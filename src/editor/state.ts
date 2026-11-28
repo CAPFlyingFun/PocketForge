@@ -1,0 +1,66 @@
+// editor/state.ts
+// ------------------------------------------------------------
+// The editor's shared "memory": the open project + what's selected.
+// Any part of the editor can read `state` and call `changed()` after
+// editing, which autosaves and redraws whatever needs it.
+// ------------------------------------------------------------
+import type { Project } from '../types';
+import { bugCatcher } from '../sample';
+
+export type Tool = 'move' | 'place';
+export type InspectorTab = 'object' | 'code' | 'game';
+
+export const state = {
+  project: bugCatcher() as Project,
+  selectedObjectId: null as string | null,
+  selectedInstanceId: null as string | null,
+  tool: 'move' as Tool,
+  snap: true,
+  tab: 'object' as InspectorTab,
+  showLeft: true,
+  showRight: true,
+  /** Which blocks are opened up for editing (by "objectId:eventIndex:actionIndex"). */
+  openBlocks: new Set<string>(),
+};
+
+const AUTOSAVE_KEY = 'pocketforge.autosave.v1';
+
+type Listener = (what: ChangeKind) => void;
+/** What changed, so only the needed panels redraw. */
+export type ChangeKind = 'all' | 'objects' | 'scene' | 'inspector' | 'selection';
+const listeners: Listener[] = [];
+
+export function onChange(fn: Listener) { listeners.push(fn); }
+
+let saveTimer = 0;
+/** Call after changing anything. Redraws and autosaves (half a second later). */
+export function changed(what: ChangeKind = 'all') {
+  listeners.forEach((fn) => fn(what));
+  clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(autosave, 500);
+}
+
+/** Quick backup in the browser. (Your real save is File › Save Project .zip!) */
+function autosave() {
+  try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(state.project)); } catch { /* storage full or blocked — fine */ }
+}
+
+export function loadAutosave(): Project | null {
+  try {
+    const raw = localStorage.getItem(AUTOSAVE_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw);
+    return p && p.format === 'pocketforge' ? p : null;
+  } catch { return null; }
+}
+
+/** Swap in a different project (New / Open / Sample). */
+export function setProject(p: Project) {
+  state.project = p;
+  state.selectedObjectId = p.objects[0]?.id ?? null;
+  state.selectedInstanceId = null;
+  state.openBlocks.clear();
+  changed('all');
+}
+
+export const selectedObject = () => state.project.objects.find((o) => o.id === state.selectedObjectId) ?? null;

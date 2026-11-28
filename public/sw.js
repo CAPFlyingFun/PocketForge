@@ -1,0 +1,78 @@
+// sw.js — PocketForge service worker
+// ------------------------------------------------------------
+// This is what makes PocketForge open with NO signal.
+//
+// Strategy: "network first, but don't wait forever".
+//   - With signal: grab the newest files from GitHub Pages (and save a copy).
+//   - Weak/no signal: after a short wait, use the saved copy instead.
+// So you always get updates when online, and never a timeout screen offline.
+// ------------------------------------------------------------
+
+// The build replaces this with the build date, so each deploy gets a fresh cache.
+const VERSION = '__BUILD_VERSION__';
+const CACHE = 'pocketforge-' + VERSION;
+
+// Everything the app needs. The editor is ONE html file, so this list is tiny.
+const FILES = [
+  './',
+  './index.html',
+  './PocketForge.html',
+  './manifest.webmanifest',
+  './icon.svg',
+  './icon-180.png',
+  './icon-192.png',
+  './icon-512.png',
+];
+
+// How long to wait for the network before falling back to the saved copy.
+const NETWORK_TIMEOUT_MS = 2500;
+
+// Install: download and save all files right away.
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE).then((cache) => cache.addAll(FILES)).then(() => self.skipWaiting()),
+  );
+});
+
+// Activate: delete old caches from previous builds.
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('pocketforge-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+// Fetch: network first with a timeout, then the cache.
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return; // only handle our own files
+
+  event.respondWith(
+    (async () => {
+      const cache = await caches.open(CACHE);
+
+      // Try the network, but give up after NETWORK_TIMEOUT_MS.
+      const network = fetch(req)
+        .then((res) => {
+          if (res && res.ok) cache.put(req, res.clone());
+          return res;
+        })
+        .catch(() => null);
+      const timeout = new Promise((resolve) => setTimeout(() => resolve(null), NETWORK_TIMEOUT_MS));
+      const fresh = await Promise.race([network, timeout]);
+      if (fresh) return fresh;
+
+      // Offline (or slow): use the saved copy. Page loads fall back to index.html.
+      const cached = (await cache.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? await cache.match('./index.html') : null);
+      if (cached) return cached;
+
+      // Nothing saved yet — wait for the network after all.
+      const late = await network;
+      return late || new Response('Offline and not cached yet. Open PocketForge once with signal.', { status: 503 });
+    })(),
+  );
+});

@@ -1,0 +1,348 @@
+// editor/inspector.ts
+// ------------------------------------------------------------
+// The right panel. Three tabs:
+//   🧩 Object – how the selected object looks + its events and blocks
+//   </> Code  – the real code behind those blocks (and turn blocks into code)
+//   ⚙️ Game   – game name, size, background
+// ------------------------------------------------------------
+import type { Action, EventDef, ObjectDef } from '../types';
+import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, EVENT_TYPES, blockSummary, defaultArgs, eventTitle, eventToCode, type Category } from '../blocks';
+import { imageFileToAsset } from '../files';
+import { uid } from '../sample';
+import { h, mount, pickFile, sheet, toast } from '../ui';
+import { changed, selectedObject, state } from './state';
+
+export function renderInspector(root: HTMLElement) {
+  const tabs = h('div', { class: 'tabs' },
+    tabBtn('object', '🧩 Object'),
+    tabBtn('code', '</> Code'),
+    tabBtn('game', '⚙️ Game'),
+  );
+  const body = h('div', { class: 'inspector-body' });
+  const obj = selectedObject();
+  if (state.tab === 'game') renderGameTab(body);
+  else if (!obj) mount(body, h('p', { class: 'hint' }, 'Pick an object on the left, or tap ＋ to make one.'));
+  else if (state.tab === 'code') renderCodeTab(body, obj);
+  else renderObjectTab(body, obj);
+  mount(root, tabs, body);
+}
+
+function tabBtn(tab: typeof state.tab, label: string) {
+  return h('button', { class: 'tab' + (state.tab === tab ? ' active' : ''), onclick: () => { state.tab = tab; changed('inspector'); } }, label);
+}
+
+/** A labeled input row. */
+function field(label: string, input: HTMLElement) {
+  return h('label', { class: 'field' }, h('span', null, label), input);
+}
+
+// ============================================================
+// Object tab
+// ============================================================
+function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
+  const s = obj.sprite;
+  const project = state.project;
+
+  // --- Name + look ---
+  const look = h('div', { class: 'card' },
+    field('Name', h('input', {
+      value: obj.name,
+      onchange: (e: Event) => {
+        const old = obj.name;
+        const name = (e.target as HTMLInputElement).value.trim() || old;
+        obj.name = name;
+        renameObjectReferences(old, name);
+        changed('all');
+      },
+    })),
+    field('Look', h('select', {
+      onchange: (e: Event) => { s.shape = (e.target as HTMLSelectElement).value as any; changed('all'); },
+    },
+      (['emoji', 'rect', 'circle', 'image'] as const).map((v) =>
+        h('option', { value: v, selected: s.shape === v }, { emoji: '😀 Emoji', rect: '⬛ Box', circle: '⚫ Circle', image: '🖼️ Image' }[v]),
+      ),
+    )),
+    s.shape === 'emoji' && field('Emoji', h('input', { value: s.emoji ?? '', oninput: (e: Event) => { s.emoji = (e.target as HTMLInputElement).value; changed('scene'); } })),
+    (s.shape === 'rect' || s.shape === 'circle') && field('Color', h('input', { type: 'color', value: s.color, oninput: (e: Event) => { s.color = (e.target as HTMLInputElement).value; changed('scene'); } })),
+    s.shape === 'image' && field('Image', h('button', {
+      class: 'btn small',
+      onclick: async () => {
+        const file = await pickFile('image/*');
+        if (!file) return;
+        const asset = await imageFileToAsset(file, uid());
+        project.assets.push(asset);
+        s.assetId = asset.id;
+        changed('all');
+      },
+    }, s.assetId ? '🖼️ Change image…' : '🖼️ Pick image…')),
+    h('div', { class: 'row2' },
+      field('Width', h('input', { type: 'number', inputmode: 'numeric', value: s.w, onchange: (e: Event) => { s.w = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); changed('scene'); } })),
+      field('Height', h('input', { type: 'number', inputmode: 'numeric', value: s.h, onchange: (e: Event) => { s.h = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); changed('scene'); } })),
+    ),
+  );
+
+  // --- Events ---
+  const events = obj.events.map((ev, ei) => renderEvent(obj, ev, ei));
+
+  mount(body,
+    look,
+    h('div', { class: 'section-title' }, 'Events'),
+    events.length ? events : h('p', { class: 'hint' }, 'No events yet. Events say WHEN blocks run.'),
+    h('button', { class: 'btn add-event', onclick: () => openEventPicker(obj) }, '＋ Add event'),
+  );
+}
+
+/** When an object is renamed, update blocks/events that point at it by name. */
+function renameObjectReferences(oldName: string, newName: string) {
+  if (oldName === newName) return;
+  for (const o of state.project.objects) {
+    for (const ev of o.events) {
+      if (ev.type === 'collision' && ev.param === oldName) ev.param = newName;
+      for (const a of ev.actions) {
+        const def = BLOCK_MAP[a.block];
+        def?.params.forEach((p) => { if (p.kind === 'object' && a.args[p.key] === oldName) a.args[p.key] = newName; });
+      }
+    }
+  }
+}
+
+function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
+  const objNames = state.project.objects.map((o) => o.name);
+
+  // Event setting (seconds or which object)
+  let paramEl: HTMLElement | null = null;
+  if (ev.type === 'timer') {
+    paramEl = h('input', { class: 'ev-param', type: 'number', step: '0.1', inputmode: 'decimal', value: ev.param ?? '1', onchange: (e: Event) => { ev.param = (e.target as HTMLInputElement).value; changed('inspector'); } });
+  } else if (ev.type === 'collision') {
+    paramEl = h('select', { class: 'ev-param', onchange: (e: Event) => { ev.param = (e.target as HTMLSelectElement).value; changed('inspector'); } },
+      h('option', { value: '' }, '(pick)'),
+      objNames.map((n) => h('option', { value: n, selected: ev.param === n }, n)),
+    );
+  }
+
+  const moveEvent = (dir: -1 | 1) => {
+    const j = ei + dir;
+    if (j < 0 || j >= obj.events.length) return;
+    [obj.events[ei], obj.events[j]] = [obj.events[j], obj.events[ei]];
+    state.openBlocks.clear();
+    changed('inspector');
+  };
+
+  return h('div', { class: 'event' },
+    h('div', { class: 'event-head' },
+      h('span', { class: 'event-title' }, eventTitle(ev)),
+      paramEl,
+      h('span', { class: 'spacer' }),
+      h('button', { class: 'icon-btn', onclick: () => moveEvent(-1), 'aria-label': 'Move up' }, '↑'),
+      h('button', { class: 'icon-btn', onclick: () => moveEvent(1), 'aria-label': 'Move down' }, '↓'),
+      h('button', {
+        class: 'icon-btn danger',
+        'aria-label': 'Delete event',
+        onclick: () => { if (confirm(`Delete "${eventTitle(ev)}" and its blocks?`)) { obj.events.splice(ei, 1); state.openBlocks.clear(); changed('inspector'); } },
+      }, '🗑'),
+    ),
+    h('div', { class: 'blocks' },
+      ev.actions.map((a, ai) => renderBlock(obj, ev, ei, a, ai)),
+      h('button', { class: 'add-block', onclick: () => openPalette(obj, ev) }, '＋ Add block'),
+    ),
+  );
+}
+
+function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, ai: number) {
+  const def = BLOCK_MAP[action.block];
+  const key = `${obj.id}:${ei}:${ai}`;
+  const open = state.openBlocks.has(key);
+  const color = def ? CATEGORY_COLORS[def.category] : '#555';
+  const summary = h('span', { class: 'block-summary' }, blockSummary(action));
+
+  const toggle = () => {
+    if (open) state.openBlocks.delete(key); else state.openBlocks.add(key);
+    changed('inspector');
+  };
+  const moveBlock = (dir: -1 | 1) => {
+    const j = ai + dir;
+    if (j < 0 || j >= ev.actions.length) return;
+    [ev.actions[ai], ev.actions[j]] = [ev.actions[j], ev.actions[ai]];
+    state.openBlocks.clear();
+    changed('inspector');
+  };
+
+  const fields = open && def
+    ? h('div', { class: 'block-fields' },
+      def.params.map((p) => {
+        const val = String(action.args[p.key] ?? '');
+        const set = (v: string) => {
+          // Plain numbers are stored as numbers; anything else (like random(1,5)) as text/code.
+          action.args[p.key] = p.kind === 'expr' && v.trim() !== '' && !isNaN(Number(v)) ? Number(v) : v;
+          summary.textContent = blockSummary(action);
+          changed('scene'); // autosave without redrawing this panel (so the keyboard stays open)
+        };
+        let input: HTMLElement;
+        if (p.kind === 'object') {
+          input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
+            h('option', { value: '' }, '(pick)'),
+            state.project.objects.map((o) => h('option', { value: o.name, selected: o.name === val }, o.name)),
+          );
+        } else if (p.kind === 'color') {
+          input = h('input', { type: 'color', value: val || '#ffffff', oninput: (e: Event) => set((e.target as HTMLInputElement).value) });
+        } else if (p.kind === 'code') {
+          input = h('textarea', { class: 'code', rows: 6, spellcheck: false, autocapitalize: 'off', autocorrect: 'off', value: val, oninput: (e: Event) => set((e.target as HTMLTextAreaElement).value) });
+        } else {
+          input = h('input', {
+            value: val,
+            spellcheck: false, autocapitalize: 'off', autocorrect: 'off',
+            class: p.kind === 'expr' ? 'mono' : '',
+            oninput: (e: Event) => set((e.target as HTMLInputElement).value),
+          });
+        }
+        return field(p.label, input);
+      }),
+      def.params.some((p) => p.kind === 'expr') && h('p', { class: 'hint tiny' }, 'Tip: number boxes also take code, like random(1, 5) or self.x + 20'),
+      h('div', { class: 'block-tools' },
+        h('button', { class: 'icon-btn', onclick: () => moveBlock(-1), 'aria-label': 'Move up' }, '↑'),
+        h('button', { class: 'icon-btn', onclick: () => moveBlock(1), 'aria-label': 'Move down' }, '↓'),
+        h('button', {
+          class: 'icon-btn',
+          'aria-label': 'Duplicate',
+          onclick: () => { ev.actions.splice(ai + 1, 0, structuredClone(action)); state.openBlocks.clear(); changed('inspector'); },
+        }, '⧉'),
+        h('span', { class: 'spacer' }),
+        h('button', { class: 'icon-btn danger', 'aria-label': 'Delete block', onclick: () => { ev.actions.splice(ai, 1); state.openBlocks.clear(); changed('inspector'); } }, '🗑'),
+      ),
+    )
+    : null;
+
+  return h('div', { class: 'block' + (open ? ' open' : ''), style: { '--cat': color } as any },
+    h('button', { class: 'block-head', onclick: toggle }, summary, h('span', { class: 'chev' }, open ? '▾' : '▸')),
+    fields,
+  );
+}
+
+/** Pop-up list of event types ("WHEN ..."). */
+function openEventPicker(obj: ObjectDef) {
+  const close = sheet('Add event — WHEN should blocks run?', h('div', { class: 'grid-list' },
+    EVENT_TYPES.map((et) => h('button', {
+      class: 'pick',
+      onclick: () => {
+        const ev: EventDef = { type: et.type, actions: [] };
+        if (et.param) ev.param = et.param.kind === 'object' ? (state.project.objects.find((o) => o.id !== obj.id)?.name ?? '') : et.param.default;
+        obj.events.push(ev);
+        close();
+        changed('inspector');
+      },
+    }, `${et.icon} ${et.label}`)),
+  ));
+}
+
+/** Pop-up block palette, grouped by category. */
+function openPalette(obj: ObjectDef, ev: EventDef) {
+  const cats = [...new Set(BLOCKS.map((b) => b.category))] as Category[];
+  const firstOther = state.project.objects.find((o) => o.id !== obj.id)?.name ?? obj.name;
+  const body = h('div', null,
+    cats.map((cat) => h('div', { class: 'palette-cat' },
+      h('div', { class: 'palette-cat-title', style: { color: CATEGORY_COLORS[cat] } }, cat),
+      h('div', { class: 'grid-list' },
+        BLOCKS.filter((b) => b.category === cat).map((b) => h('button', {
+          class: 'pick block-pick',
+          style: { '--cat': CATEGORY_COLORS[cat] } as any,
+          onclick: () => {
+            ev.actions.push({ block: b.id, args: defaultArgs(b, firstOther) });
+            close();
+            changed('inspector');
+          },
+        }, b.label.replace(/\{(\w+)\}/g, (_, k) => `[${b.params.find((p) => p.key === k)?.label ?? k}]`))),
+      ),
+    )),
+  );
+  const close = sheet('Add block', body, { wide: true });
+}
+
+// ============================================================
+// Code tab
+// ============================================================
+function renderCodeTab(body: HTMLElement, obj: ObjectDef) {
+  mount(body,
+    h('p', { class: 'hint' }, `This is the real JavaScript behind ${obj.name}'s blocks. Use "Turn into code" to edit an event as code.`),
+    obj.events.length === 0 && h('p', { class: 'hint' }, 'No events yet.'),
+    obj.events.map((ev) => {
+      const code = eventToCode(ev) || '// (no blocks yet)';
+      const onlyCode = ev.actions.length === 1 && ev.actions[0].block === 'code';
+      return h('div', { class: 'event' },
+        h('div', { class: 'event-head' },
+          h('span', { class: 'event-title' }, eventTitle(ev)),
+          h('span', { class: 'spacer' }),
+          !onlyCode && h('button', {
+            class: 'btn small',
+            onclick: () => {
+              if (!confirm('Replace these blocks with one Custom code block? (You can still add blocks after.)')) return;
+              ev.actions = [{ block: 'code', args: { code: eventToCode(ev) + '\n' } }];
+              changed('inspector');
+              toast('Turned into code ✏️');
+            },
+          }, 'Turn into code'),
+        ),
+        onlyCode
+          ? h('textarea', {
+            class: 'code', rows: 10, spellcheck: false, autocapitalize: 'off', autocorrect: 'off',
+            value: String(ev.actions[0].args.code ?? ''),
+            oninput: (e: Event) => { ev.actions[0].args.code = (e.target as HTMLTextAreaElement).value; changed('scene'); },
+          })
+          : h('pre', { class: 'code' }, code),
+      );
+    }),
+    h('details', { class: 'card cheat' },
+      h('summary', null, '📖 Code cheat sheet'),
+      h('pre', { class: 'code' }, CHEAT_SHEET),
+    ),
+  );
+}
+
+const CHEAT_SHEET = `self.x, self.y, self.w, self.h   position & size
+self.hspeed, self.vspeed         speed (pixels per frame)
+self.gravity                     pulls down each frame
+self.vars.hp                     your own variables
+self.color, self.emoji           looks
+self.destroy()                   remove this
+self.moveToward(x, y, step)
+self.keepInside()
+self.flash(0.3)
+
+game.score, game.vars.level
+game.width, game.height, game.time, dt
+game.pointer.x / .y / .down      finger
+game.joy.x / .y                  joystick (-1..1)
+game.spawn("Bug", x, y)
+game.count("Bug"), game.all("Bug")
+game.nearest("Ant", self)
+game.message("Hi!", 1.5)
+game.beep(660, 0.1)
+game.gameOver("Text")
+game.restart()
+random(min, max)
+
+other   the thing touched (in "When touching")
+return  stop running the rest of this event`;
+
+// ============================================================
+// Game tab
+// ============================================================
+function renderGameTab(body: HTMLElement) {
+  const p = state.project;
+  const st = p.settings;
+  mount(body,
+    h('div', { class: 'card' },
+      field('Game name', h('input', { value: p.name, onchange: (e: Event) => { p.name = (e.target as HTMLInputElement).value || 'Untitled'; changed('all'); } })),
+      h('div', { class: 'row2' },
+        field('Width', h('input', { type: 'number', inputmode: 'numeric', value: st.width, onchange: (e: Event) => { st.width = Math.max(100, Number((e.target as HTMLInputElement).value) || 800); changed('scene'); } })),
+        field('Height', h('input', { type: 'number', inputmode: 'numeric', value: st.height, onchange: (e: Event) => { st.height = Math.max(100, Number((e.target as HTMLInputElement).value) || 400); changed('scene'); } })),
+      ),
+      field('Background', h('input', { type: 'color', value: st.background, oninput: (e: Event) => { st.background = (e.target as HTMLInputElement).value; changed('scene'); } })),
+      h('label', { class: 'field check' },
+        h('input', { type: 'checkbox', checked: st.showScore, onchange: (e: Event) => { st.showScore = (e.target as HTMLInputElement).checked; changed('scene'); } }),
+        h('span', null, 'Show score'),
+      ),
+    ),
+    h('p', { class: 'hint' }, 'Tip: 800 × 400 fits an iPhone in landscape nicely.'),
+    h('p', { class: 'hint' }, `Objects: ${p.objects.length} · In scene: ${p.scene.length} · Images: ${p.assets.length}`),
+  );
+}

@@ -1,0 +1,257 @@
+// editor/editor.ts
+// ------------------------------------------------------------
+// Builds the whole editor screen (landscape, docked panels):
+//
+//   ┌ File  View  Help ─────── Game name ── ● Offline ── ▶ Play ┐
+//   │ Objects │        Scene (room)          │  Inspector       │
+//   │  list   │   ✋ Move  ➕ Place  🗑       │  Object/Code/Game│
+//   │         │   console (errors)            │                  │
+//   └─────────┴──────────────────────────────┴──────────────────┘
+// ------------------------------------------------------------
+import type { ObjectDef } from '../types';
+import { Game } from '../runtime';
+import { blankProject, bugCatcher, uid } from '../sample';
+import { downloadEditorHtml, exportGameHtml, openProjectFile, saveProject } from '../files';
+import { h, menu, mount, pickFile, sheet, toast } from '../ui';
+import { renderInspector } from './inspector';
+import { SceneView } from './sceneView';
+import { changed, loadAutosave, onChange, selectedObject, setProject, state } from './state';
+
+export function startEditor(root: HTMLElement) {
+  // Reopen what you were working on last time (if anything).
+  const saved = loadAutosave();
+  if (saved) state.project = saved;
+  state.selectedObjectId = state.project.objects[0]?.id ?? null;
+
+  const scene = new SceneView();
+  scene.refreshImages();
+
+  // ---------- top bar ----------
+  const nameEl = h('span', { class: 'project-name' });
+  const netEl = h('span', { class: 'net' });
+  const fileBtn: HTMLButtonElement = h('button', { class: 'menu-btn', onclick: () => fileMenu(fileBtn) }, 'File');
+  const viewBtn: HTMLButtonElement = h('button', { class: 'menu-btn', onclick: () => viewMenu(viewBtn) }, 'View');
+  const helpBtn: HTMLButtonElement = h('button', { class: 'menu-btn', onclick: () => showHelp() }, 'Help');
+  const topbar = h('header', { class: 'topbar' },
+    h('span', { class: 'logo' }, '⚒️ PocketForge'),
+    fileBtn, viewBtn, helpBtn,
+    h('span', { class: 'spacer' }),
+    nameEl,
+    h('span', { class: 'spacer' }),
+    netEl,
+    h('button', { class: 'btn play', onclick: () => play() }, '▶ Play'),
+  );
+
+  // ---------- panels ----------
+  const left = h('aside', { class: 'panel left' });
+  const right = h('aside', { class: 'panel right' });
+  const consoleEl = h('div', { class: 'console' });
+  const toolbar = h('div', { class: 'scene-toolbar' });
+  const center = h('main', { class: 'panel center' }, toolbar, h('div', { class: 'scene-wrap' }, scene.canvas), consoleEl);
+  const layout = h('div', { class: 'layout' }, left, center, right);
+
+  mount(root, topbar, layout, rotateOverlay());
+
+  // ---------- redraw functions ----------
+  function renderTop() {
+    nameEl.textContent = state.project.name;
+    layout.classList.toggle('no-left', !state.showLeft);
+    layout.classList.toggle('no-right', !state.showRight);
+  }
+
+  function renderLeft() {
+    const p = state.project;
+    mount(left,
+      h('div', { class: 'panel-head' }, h('span', null, 'Objects'), h('button', { class: 'icon-btn', onclick: addObject, 'aria-label': 'New object' }, '＋')),
+      h('div', { class: 'obj-list' },
+        p.objects.map((o) => h('button', {
+          class: 'obj-item' + (o.id === state.selectedObjectId ? ' active' : ''),
+          onclick: () => { state.selectedObjectId = o.id; state.selectedInstanceId = null; state.openBlocks.clear(); changed('selection'); },
+        },
+          h('span', { class: 'obj-icon', style: { background: o.sprite.shape === 'emoji' ? 'transparent' : o.sprite.color } }, o.sprite.shape === 'emoji' ? (o.sprite.emoji || '❓') : o.sprite.shape === 'image' ? '🖼️' : ''),
+          h('span', { class: 'obj-name' }, o.name),
+          h('span', { class: 'obj-count' }, String(p.scene.filter((i) => i.objectId === o.id).length)),
+        )),
+        p.objects.length === 0 && h('p', { class: 'hint' }, 'Tap ＋ to make your first object.'),
+      ),
+      selectedObject() && h('div', { class: 'obj-actions' },
+        h('button', { class: 'btn small', onclick: duplicateObject }, '⧉ Copy'),
+        h('button', { class: 'btn small danger', onclick: deleteObject }, '🗑 Delete'),
+      ),
+    );
+  }
+
+  function renderToolbar() {
+    const obj = selectedObject();
+    mount(toolbar,
+      h('button', { class: 'tool' + (state.tool === 'move' ? ' active' : ''), onclick: () => { state.tool = 'move'; renderToolbar(); } }, '✋ Move'),
+      h('button', {
+        class: 'tool' + (state.tool === 'place' ? ' active' : ''),
+        disabled: !obj,
+        onclick: () => { state.tool = 'place'; renderToolbar(); },
+      }, `➕ Place ${obj ? obj.name : ''}`),
+      h('button', {
+        class: 'tool',
+        disabled: !state.selectedInstanceId,
+        onclick: () => {
+          state.project.scene = state.project.scene.filter((i) => i.id !== state.selectedInstanceId);
+          state.selectedInstanceId = null;
+          changed('scene');
+        },
+      }, '🗑'),
+      h('span', { class: 'spacer' }),
+      h('button', { class: 'tool' + (state.snap ? ' active' : ''), onclick: () => { state.snap = !state.snap; renderToolbar(); } }, '▦ Snap'),
+    );
+  }
+
+  onChange((what) => {
+    if (what === 'all') scene.refreshImages();
+    renderTop();
+    if (what !== 'inspector') { renderLeft(); renderToolbar(); }
+    if (what === 'all' || what === 'inspector' || what === 'selection') renderInspector(right);
+    scene.draw();
+  });
+  changed('all');
+
+  // ---------- online / offline badge ----------
+  const updateNet = () => {
+    const online = navigator.onLine;
+    netEl.textContent = online ? '● Online' : '● Offline';
+    netEl.className = 'net ' + (online ? 'on' : 'off');
+  };
+  window.addEventListener('online', updateNet);
+  window.addEventListener('offline', updateNet);
+  updateNet();
+
+  // ---------- object actions ----------
+  function addObject() {
+    const p = state.project;
+    const emojis = ['🙂', '⭐', '🐞', '🪨', '🍎', '🚀', '🐸', '💎'];
+    let n = p.objects.length + 1;
+    while (p.objects.some((o) => o.name === `Object${n}`)) n++;
+    const obj: ObjectDef = {
+      id: uid(),
+      name: `Object${n}`,
+      sprite: { shape: 'emoji', emoji: emojis[p.objects.length % emojis.length], color: '#4da3ff', w: 40, h: 40 },
+      events: [],
+    };
+    p.objects.push(obj);
+    state.selectedObjectId = obj.id;
+    state.tab = 'object';
+    state.tool = 'place';
+    changed('all');
+    toast(`Made ${obj.name} — tap the scene to place it`);
+  }
+
+  function duplicateObject() {
+    const obj = selectedObject();
+    if (!obj) return;
+    const copy: ObjectDef = structuredClone(obj);
+    copy.id = uid();
+    copy.name = obj.name + 'Copy';
+    state.project.objects.push(copy);
+    state.selectedObjectId = copy.id;
+    changed('all');
+  }
+
+  function deleteObject() {
+    const obj = selectedObject();
+    if (!obj) return;
+    if (!confirm(`Delete ${obj.name}? This also removes it from the scene.`)) return;
+    const p = state.project;
+    p.objects = p.objects.filter((o) => o.id !== obj.id);
+    p.scene = p.scene.filter((i) => i.objectId !== obj.id);
+    state.selectedObjectId = p.objects[0]?.id ?? null;
+    state.selectedInstanceId = null;
+    changed('all');
+  }
+
+  // ---------- menus ----------
+  function fileMenu(anchor: HTMLElement) {
+    menu(anchor, [
+      { label: '📄 New project', action: () => { if (confirm('Start a new empty project? (Save first if you want to keep this one.)')) setProject(blankProject()); } },
+      { label: '📂 Open project (.zip)…', action: openProject },
+      { label: '💾 Save project (.zip)', action: () => { saveProject(state.project); toast('Saved — check Files › Downloads 💾'); } },
+      '-',
+      { label: '🎮 Export game (.html)', action: () => { if (exportGameHtml(state.project)) toast('Exported! Open it in Edge/Safari to play 🎮'); else toast('Export works in the built app (not dev mode).'); } },
+      { label: '📥 Download PocketForge.html (offline copy)', action: () => { if (downloadEditorHtml()) toast('Saved PocketForge.html — open it from Files anytime'); else toast('Works in the built app (not dev mode).'); } },
+      '-',
+      { label: '🐜 Load sample: Bug Catcher', action: () => { if (confirm('Load the Bug Catcher sample? (Save first if you want to keep this one.)')) setProject(bugCatcher()); } },
+    ]);
+  }
+
+  function viewMenu(anchor: HTMLElement) {
+    menu(anchor, [
+      { label: (state.showLeft ? '✓ ' : '　') + 'Objects panel', action: () => { state.showLeft = !state.showLeft; changed('selection'); } },
+      { label: (state.showRight ? '✓ ' : '　') + 'Inspector panel', action: () => { state.showRight = !state.showRight; changed('selection'); } },
+      { label: '⛶ Scene only', action: () => { state.showLeft = false; state.showRight = false; changed('selection'); } },
+      { label: '▤ Show everything', action: () => { state.showLeft = true; state.showRight = true; changed('selection'); } },
+    ]);
+  }
+
+  async function openProject() {
+    const file = await pickFile('.zip,.json,application/zip,application/json');
+    if (!file) return;
+    try {
+      setProject(await openProjectFile(file));
+      toast(`Opened ${state.project.name} 📂`);
+    } catch (err) {
+      alert('Could not open that file:\n' + (err as Error).message);
+    }
+  }
+
+  // ---------- console ----------
+  function log(msg: string, kind: 'error' | 'info') {
+    consoleEl.classList.add('has');
+    consoleEl.prepend(h('div', { class: 'log ' + kind }, (kind === 'error' ? '⚠️ ' : 'ℹ️ ') + msg));
+    while (consoleEl.childElementCount > 30) consoleEl.lastElementChild?.remove();
+  }
+
+  // ---------- play ----------
+  function play() {
+    consoleEl.replaceChildren();
+    consoleEl.classList.remove('has');
+    const canvas = h('canvas', { class: 'play-canvas' });
+    const errors = h('div', { class: 'play-errors' });
+    const game = new Game(structuredClone(state.project), canvas, {
+      onLog: (msg, kind) => {
+        log(msg, kind);
+        if (kind === 'error') { errors.textContent = '⚠️ ' + msg; errors.classList.add('show'); }
+      },
+    });
+    const stop = () => { game.stop(); overlay.remove(); };
+    const overlay = h('div', { class: 'play-overlay' },
+      canvas,
+      errors,
+      h('div', { class: 'play-bar' },
+        h('button', { class: 'icon-btn big', onclick: () => game.restart(), 'aria-label': 'Restart' }, '↻'),
+        h('button', { class: 'icon-btn big', onclick: stop, 'aria-label': 'Stop' }, '■'),
+      ),
+    );
+    document.body.appendChild(overlay);
+    (window as any).pfGame = game; // handy for poking at the running game from a debugger
+    game.start();
+  }
+
+  function showHelp() {
+    sheet('How PocketForge works', h('div', { class: 'help' },
+      h('p', null, h('b', null, 'Objects'), ' are the things in your game (Player, Bug, Wall). Make one with ＋ on the left.'),
+      h('p', null, h('b', null, 'Events'), ' say WHEN something happens: every frame, every few seconds, when tapped, when touching another object…'),
+      h('p', null, h('b', null, 'Blocks'), ' say WHAT happens: move, create, add score, beep, game over. Tap a block to change its numbers.'),
+      h('p', null, h('b', null, 'Code: '), 'every block is real JavaScript. See it in the </> Code tab, use a Custom code block, or turn a whole event into code.'),
+      h('p', null, h('b', null, 'Scene: '), 'use ➕ Place to drop objects in, ✋ Move to drag them around. Then ▶ Play!'),
+      h('p', null, h('b', null, 'Saving: '), 'File › Save project makes a .zip in Files › Downloads. That zip is your real save — open it later, or share it.'),
+      h('p', null, h('b', null, 'Offline: '), 'add PocketForge to your Home Screen while online and it works with no signal. Or File › Download PocketForge.html and open it in Edge from Files.'),
+    ));
+  }
+}
+
+/** "Please rotate" screen for portrait — can be dismissed. */
+function rotateOverlay() {
+  const el = h('div', { class: 'rotate' },
+    h('div', { class: 'rotate-icon' }, '📱↻'),
+    h('p', null, 'PocketForge works best sideways — rotate your phone.'),
+    h('button', { class: 'btn', onclick: () => el.remove() }, 'Continue anyway'),
+  );
+  return el;
+}

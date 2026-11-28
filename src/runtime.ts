@@ -1,0 +1,573 @@
+// runtime.ts
+// ------------------------------------------------------------
+// The game engine that actually PLAYS your project.
+// The editor's ▶ Play button and exported games both use this.
+//
+// Each frame (about 60 times a second) it:
+//   1. reads touch / joystick / keyboard input
+//   2. runs every instance's events (Every frame, timers, taps, touching...)
+//   3. moves things (speed + gravity)
+//   4. removes destroyed things
+//   5. draws everything + the score
+// ------------------------------------------------------------
+import type { EventDef, ObjectDef, Project } from './types';
+import { eventToCode } from './blocks';
+
+/** A compiled event: the code from the blocks, turned into a real function. */
+type EventFn = (self: GameInstance, game: Game, other: GameInstance | null) => void;
+
+interface CompiledEvent {
+  def: EventDef;
+  fn: EventFn | null;
+  key: string; // used to report errors only once
+}
+
+/** One live thing in the running game. In your block code this is `self` (or `other`). */
+export class GameInstance {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  hspeed = 0;
+  vspeed = 0;
+  gravity = 0;
+  color: string;
+  emoji: string;
+  visible = true;
+  /** Your own variables: self.vars.hp, self.vars.ammo ... */
+  vars: Record<string, any> = {};
+  alive = true;
+
+  // Engine bookkeeping
+  timers = new Map<CompiledEvent, number>();
+  wasOnScreen = true;
+  flashUntil = 0;
+
+  constructor(
+    public readonly id: number,
+    public readonly obj: ObjectDef,
+    x: number,
+    y: number,
+    private game: Game,
+  ) {
+    this.x = x;
+    this.y = y;
+    this.w = obj.sprite.w;
+    this.h = obj.sprite.h;
+    this.color = obj.sprite.color;
+    this.emoji = obj.sprite.emoji ?? '';
+  }
+
+  /** The object's name, e.g. "Player". */
+  get name() { return this.obj.name; }
+  /** Center point. */
+  get cx() { return this.x + this.w / 2; }
+  get cy() { return this.y + this.h / 2; }
+
+  /** Remove this from the game (at the end of the frame). */
+  destroy() { this.alive = false; }
+
+  /** Blink white for a moment (good for "got hit"). */
+  flash(seconds = 0.3) { this.flashUntil = this.game.time + seconds; }
+
+  /** Step toward a point (tx, ty) by `step` pixels, centered on this instance. */
+  moveToward(tx: number, ty: number, step: number) {
+    const dx = tx - this.cx;
+    const dy = ty - this.cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 0.5) return;
+    const s = Math.min(step, dist);
+    this.x += (dx / dist) * s;
+    this.y += (dy / dist) * s;
+  }
+
+  /** Clamp inside the screen. */
+  keepInside() {
+    this.x = Math.max(0, Math.min(this.game.width - this.w, this.x));
+    this.y = Math.max(0, Math.min(this.game.height - this.h, this.y));
+  }
+
+  /** Are we overlapping another instance? (simple box check) */
+  touches(o: GameInstance) {
+    return this.x < o.x + o.w && this.x + this.w > o.x && this.y < o.y + o.h && this.y + this.h > o.y;
+  }
+}
+
+export interface GameOptions {
+  /** Called with errors / logs so the editor can show them in its console. */
+  onLog?: (msg: string, kind: 'error' | 'info') => void;
+}
+
+/** The running game. In your block code this is `game`. */
+export class Game {
+  // ---- things your code can use ----
+  width: number;
+  height: number;
+  score = 0;
+  /** Global variables shared by everything: game.vars.level ... */
+  vars: Record<string, any> = {};
+  /** Seconds since the last frame. */
+  dt = 0;
+  /** Seconds since the game started. */
+  time = 0;
+  /** Finger / mouse: game.pointer.x, .y, .down */
+  pointer = { x: 0, y: 0, down: false };
+  /** Joystick direction from -1 to 1 (on-screen stick, arrow keys or WASD). */
+  joy = { x: 0, y: 0 };
+
+  // ---- engine internals ----
+  private ctx: CanvasRenderingContext2D;
+  private instances: GameInstance[] = [];
+  private nextId = 1;
+  private events = new Map<string, CompiledEvent[]>(); // objectId -> events
+  private images = new Map<string, HTMLImageElement>();
+  private raf = 0;
+  private lastT = 0;
+  private tapped: { x: number; y: number } | null = null;
+  private messages: { text: string; until: number }[] = [];
+  private overText: string | null = null;
+  private reported = new Set<string>();
+  private audio: AudioContext | null = null;
+  private keys = new Set<string>();
+  private usesJoystick: boolean;
+  private stick: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
+  private cleanup: (() => void)[] = [];
+  private scale = 1;
+  private offX = 0;
+  private offY = 0;
+
+  constructor(
+    private project: Project,
+    private canvas: HTMLCanvasElement,
+    private opts: GameOptions = {},
+  ) {
+    this.width = project.settings.width;
+    this.height = project.settings.height;
+    this.ctx = canvas.getContext('2d')!;
+
+    // Show the on-screen joystick only if the game actually uses it.
+    this.usesJoystick = project.objects.some((o) =>
+      o.events.some((e) => e.actions.some((a) => a.block === 'joystick' || (a.block === 'code' && String(a.args.code).includes('game.joy')))),
+    );
+
+    this.loadImages();
+    this.compile();
+    this.bindInput();
+    this.restart();
+  }
+
+  // ============================================================
+  // Public API (use these from blocks / custom code)
+  // ============================================================
+
+  /** Random number between min and max. */
+  random(min: number, max: number) { return min + Math.random() * (max - min); }
+
+  /** Create a new instance of an object by name. Returns it (or null). */
+  spawn(name: string, x: number, y: number): GameInstance | null {
+    const obj = this.project.objects.find((o) => o.name === name);
+    if (!obj) { this.log(`spawn: no object named "${name}"`, 'error'); return null; }
+    return this.addInstance(obj, x, y);
+  }
+
+  /** All live instances of an object. */
+  all(name: string) { return this.instances.filter((i) => i.alive && i.name === name); }
+
+  /** How many of an object are alive. */
+  count(name: string) { return this.all(name).length; }
+
+  /** The closest instance of an object to `from`. */
+  nearest(name: string, from: GameInstance) {
+    let best: GameInstance | null = null;
+    let bestD = Infinity;
+    for (const i of this.all(name)) {
+      if (i === from) continue;
+      const d = Math.hypot(i.cx - from.cx, i.cy - from.cy);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  }
+
+  /** Destroy every instance of an object. */
+  destroyAll(name: string) { this.all(name).forEach((i) => i.destroy()); }
+
+  /** Show a message in the middle of the screen. */
+  message(text: string, seconds = 1.5) { this.messages.push({ text, until: this.time + seconds }); }
+
+  /** Play a simple beep (no sound files needed). */
+  beep(pitch = 660, length = 0.1) {
+    try {
+      const ac = this.audio;
+      if (!ac) return;
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = 'square';
+      osc.frequency.value = pitch;
+      gain.gain.setValueAtTime(0.08, ac.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + length);
+      osc.connect(gain).connect(ac.destination);
+      osc.start();
+      osc.stop(ac.currentTime + length);
+    } catch { /* sound is optional */ }
+  }
+
+  /** Freeze the game and show a Game Over screen. Tap to restart. */
+  gameOver(text = 'Game Over') { this.overText = text; }
+
+  /** Start over from the scene layout. */
+  restart() {
+    this.instances = [];
+    this.score = 0;
+    this.vars = {};
+    this.time = 0;
+    this.messages = [];
+    this.overText = null;
+    for (const inst of this.project.scene) {
+      const obj = this.project.objects.find((o) => o.id === inst.objectId);
+      if (obj) this.addInstance(obj, inst.x, inst.y);
+    }
+  }
+
+  // ============================================================
+  // Start / stop
+  // ============================================================
+
+  start() {
+    this.lastT = performance.now();
+    const loop = (t: number) => {
+      this.dt = Math.min(0.05, (t - this.lastT) / 1000); // cap so a lag spike doesn't teleport things
+      this.lastT = t;
+      this.update();
+      this.draw();
+      this.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+
+  stop() {
+    cancelAnimationFrame(this.raf);
+    this.cleanup.forEach((fn) => fn());
+    this.cleanup = [];
+    this.audio?.close().catch(() => {});
+  }
+
+  // ============================================================
+  // Internals
+  // ============================================================
+
+  private log(msg: string, kind: 'error' | 'info' = 'info') {
+    if (this.opts.onLog) this.opts.onLog(msg, kind);
+    else if (kind === 'error') console.error(msg);
+  }
+
+  private addInstance(obj: ObjectDef, x: number, y: number) {
+    const inst = new GameInstance(this.nextId++, obj, x, y, this);
+    this.instances.push(inst);
+    for (const ev of this.events.get(obj.id) ?? []) if (ev.def.type === 'create') this.run(ev, inst, null);
+    return inst;
+  }
+
+  private loadImages() {
+    for (const a of this.project.assets) {
+      const img = new Image();
+      img.src = a.dataUrl;
+      this.images.set(a.id, img);
+    }
+  }
+
+  /** Turn every event's blocks into a JavaScript function, once, before playing. */
+  private compile() {
+    for (const obj of this.project.objects) {
+      const list: CompiledEvent[] = [];
+      obj.events.forEach((def, i) => {
+        const key = `${obj.name} › ${def.type}${def.param ? ' ' + def.param : ''} #${i + 1}`;
+        // These two helpers are available in all block code.
+        const body = `const random = (a, b) => game.random(a, b);\nconst dt = game.dt;\n${eventToCode(def)}`;
+        let fn: EventFn | null = null;
+        try {
+          fn = new Function('self', 'game', 'other', body) as EventFn;
+        } catch (err) {
+          this.log(`Code error in ${key}: ${(err as Error).message}`, 'error');
+        }
+        list.push({ def, fn, key });
+      });
+      this.events.set(obj.id, list);
+    }
+  }
+
+  /** Run one event safely — a bug in your code shows an error instead of crashing. */
+  private run(ev: CompiledEvent, self: GameInstance, other: GameInstance | null) {
+    if (!ev.fn || !self.alive) return;
+    try {
+      ev.fn(self, this, other);
+    } catch (err) {
+      if (!this.reported.has(ev.key)) {
+        this.reported.add(ev.key);
+        this.log(`Error in ${ev.key}: ${(err as Error).message}`, 'error');
+      }
+    }
+  }
+
+  private update() {
+    // Game over: wait for a tap to restart.
+    if (this.overText !== null) {
+      if (this.tapped) this.restart();
+      this.tapped = null;
+      return;
+    }
+
+    this.time += this.dt;
+    this.readKeys();
+    const tap = this.tapped;
+    this.tapped = null;
+
+    // Copy the list: things spawned this frame start running next frame.
+    const list = this.instances.slice();
+
+    for (const inst of list) {
+      if (!inst.alive) continue;
+      for (const ev of this.events.get(inst.obj.id) ?? []) {
+        switch (ev.def.type) {
+          case 'step':
+            this.run(ev, inst, null);
+            break;
+          case 'timer': {
+            const every = Math.max(0.05, parseFloat(ev.def.param || '1') || 1);
+            const t = (inst.timers.get(ev) ?? 0) + this.dt;
+            if (t >= every) { inst.timers.set(ev, t - every); this.run(ev, inst, null); }
+            else inst.timers.set(ev, t);
+            break;
+          }
+          case 'tapScreen':
+            if (tap) this.run(ev, inst, null);
+            break;
+          case 'tapSelf':
+            if (tap && tap.x >= inst.x && tap.x <= inst.x + inst.w && tap.y >= inst.y && tap.y <= inst.y + inst.h) this.run(ev, inst, null);
+            break;
+          case 'collision':
+            if (ev.def.param) {
+              for (const o of list) if (o !== inst && o.alive && o.name === ev.def.param && inst.touches(o)) this.run(ev, inst, o);
+            }
+            break;
+          case 'offscreen': {
+            const on = inst.x + inst.w > 0 && inst.x < this.width && inst.y + inst.h > 0 && inst.y < this.height;
+            if (!on && inst.wasOnScreen) this.run(ev, inst, null);
+            inst.wasOnScreen = on;
+            break;
+          }
+        }
+      }
+
+      // Physics: gravity changes vertical speed; speed moves the instance.
+      // Speeds are "pixels per frame at 60fps", like GameMaker.
+      const f = this.dt * 60;
+      inst.vspeed += inst.gravity * f;
+      inst.x += inst.hspeed * f;
+      inst.y += inst.vspeed * f;
+    }
+
+    this.instances = this.instances.filter((i) => i.alive);
+    this.messages = this.messages.filter((m) => m.until > this.time);
+  }
+
+  private draw() {
+    const { ctx, canvas } = this;
+    // Fit the game into the canvas, keeping its shape (letterbox).
+    const dpr = window.devicePixelRatio || 1;
+    const cw = canvas.clientWidth;
+    const ch = canvas.clientHeight;
+    if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
+      canvas.width = Math.round(cw * dpr);
+      canvas.height = Math.round(ch * dpr);
+    }
+    this.scale = Math.min(cw / this.width, ch / this.height);
+    this.offX = (cw - this.width * this.scale) / 2;
+    this.offY = (ch - this.height * this.scale) / 2;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.translate(this.offX, this.offY);
+    ctx.scale(this.scale, this.scale);
+
+    // Background
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, this.width, this.height);
+    ctx.clip();
+    ctx.fillStyle = this.project.settings.background;
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    for (const inst of this.instances) {
+      if (!inst.visible) continue;
+      const flashing = inst.flashUntil > this.time && Math.floor(this.time * 20) % 2 === 0;
+      drawSprite(ctx, inst.obj.sprite, inst.x, inst.y, inst.w, inst.h, flashing ? '#ffffff' : inst.color, inst.emoji, this.images);
+    }
+
+    // HUD
+    if (this.project.settings.showScore) {
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fillRect(8, 8, 130, 30);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 18px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`Score: ${Math.floor(this.score)}`, 16, 23);
+    }
+
+    // Messages
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    this.messages.forEach((m, i) => {
+      ctx.font = 'bold 28px system-ui, sans-serif';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+      const y = this.height / 2 - 40 + i * 36;
+      ctx.strokeText(m.text, this.width / 2, y);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(m.text, this.width / 2, y);
+    });
+
+    // Game over overlay
+    if (this.overText !== null) {
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillRect(0, 0, this.width, this.height);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 40px system-ui, sans-serif';
+      ctx.fillText(this.overText, this.width / 2, this.height / 2 - 16);
+      ctx.font = '18px system-ui, sans-serif';
+      ctx.fillText(`Score: ${Math.floor(this.score)}  ·  tap to play again`, this.width / 2, this.height / 2 + 28);
+    }
+    ctx.restore();
+
+    // On-screen joystick (drawn in screen space, not game space)
+    if (this.usesJoystick) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const s = this.stick;
+      const baseX = s ? s.ox : 80;
+      const baseY = s ? s.oy : ch - 80;
+      ctx.globalAlpha = s ? 0.5 : 0.22;
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(baseX, baseY, 50, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = s ? 0.85 : 0.4;
+      ctx.beginPath();
+      ctx.arc(baseX + this.joy.x * 40, baseY + this.joy.y * 40, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /** Arrow keys / WASD also drive game.joy (handy on a laptop or iPad keyboard). */
+  private readKeys() {
+    if (this.stick) return;
+    const k = this.keys;
+    const x = (k.has('ArrowRight') || k.has('d') ? 1 : 0) - (k.has('ArrowLeft') || k.has('a') ? 1 : 0);
+    const y = (k.has('ArrowDown') || k.has('s') ? 1 : 0) - (k.has('ArrowUp') || k.has('w') ? 1 : 0);
+    this.joy.x = x;
+    this.joy.y = y;
+  }
+
+  private toGame(clientX: number, clientY: number) {
+    const r = this.canvas.getBoundingClientRect();
+    return { x: (clientX - r.left - this.offX) / this.scale, y: (clientY - r.top - this.offY) / this.scale };
+  }
+
+  private bindInput() {
+    const c = this.canvas;
+    c.style.touchAction = 'none'; // stop iOS from scrolling/zooming while playing
+
+    const down = (e: PointerEvent) => {
+      e.preventDefault();
+      // iOS only allows sound after a tap, so create the audio here.
+      if (!this.audio) {
+        try { this.audio = new (window.AudioContext || (window as any).webkitAudioContext)(); } catch { /* no sound */ }
+      }
+      const r = c.getBoundingClientRect();
+      const localX = e.clientX - r.left;
+      // Left 40% of the screen = joystick (if the game uses one)
+      if (this.usesJoystick && !this.stick && localX < r.width * 0.4) {
+        this.stick = { id: e.pointerId, ox: localX, oy: e.clientY - r.top, x: 0, y: 0 };
+        return;
+      }
+      const p = this.toGame(e.clientX, e.clientY);
+      this.pointer = { x: p.x, y: p.y, down: true };
+      this.tapped = p;
+    };
+    const move = (e: PointerEvent) => {
+      if (this.stick && e.pointerId === this.stick.id) {
+        const r = c.getBoundingClientRect();
+        let dx = (e.clientX - r.left - this.stick.ox) / 40;
+        let dy = (e.clientY - r.top - this.stick.oy) / 40;
+        const len = Math.hypot(dx, dy);
+        if (len > 1) { dx /= len; dy /= len; }
+        this.joy.x = dx;
+        this.joy.y = dy;
+        return;
+      }
+      if (this.pointer.down) {
+        const p = this.toGame(e.clientX, e.clientY);
+        this.pointer.x = p.x;
+        this.pointer.y = p.y;
+      }
+    };
+    const up = (e: PointerEvent) => {
+      if (this.stick && e.pointerId === this.stick.id) {
+        this.stick = null;
+        this.joy.x = 0;
+        this.joy.y = 0;
+        return;
+      }
+      this.pointer.down = false;
+    };
+    const kd = (e: KeyboardEvent) => this.keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+    const ku = (e: KeyboardEvent) => this.keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+
+    c.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    window.addEventListener('keydown', kd);
+    window.addEventListener('keyup', ku);
+    this.cleanup.push(() => {
+      c.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('keydown', kd);
+      window.removeEventListener('keyup', ku);
+    });
+  }
+}
+
+/** Draws one sprite. Shared by the game AND the editor's scene view, so they look the same. */
+export function drawSprite(
+  ctx: CanvasRenderingContext2D,
+  sprite: ObjectDef['sprite'],
+  x: number, y: number, w: number, h: number,
+  color: string,
+  emoji: string,
+  images: Map<string, HTMLImageElement>,
+) {
+  if (emoji || sprite.shape === 'emoji') {
+    const text = emoji || sprite.emoji || '❓';
+    ctx.font = `${Math.min(w, h) * 0.9}px system-ui, "Apple Color Emoji", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + w / 2, y + h / 2 + h * 0.05);
+    return;
+  }
+  if (sprite.shape === 'image' && sprite.assetId) {
+    const img = images.get(sprite.assetId);
+    if (img && img.complete && img.naturalWidth) { ctx.drawImage(img, x, y, w, h); return; }
+  }
+  ctx.fillStyle = color;
+  if (sprite.shape === 'circle') {
+    ctx.beginPath();
+    ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillRect(x, y, w, h);
+  }
+}

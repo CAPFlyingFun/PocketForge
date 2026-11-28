@@ -1,0 +1,346 @@
+// blocks.ts
+// ------------------------------------------------------------
+// The drag-and-drop block library + event types.
+//
+// KEY IDEA: every block is a tiny piece of real JavaScript.
+// `toCode()` turns the block (with the values you typed) into code.
+// The Code tab shows that code, and the "Custom code" block lets you
+// write your own. Blocks and code are the same thing underneath.
+//
+// Inside block code you can use:
+//   self   – this instance (self.x, self.y, self.hspeed, self.vars.hp ...)
+//   game   – the game (game.score, game.width, game.spawn("Bug", x, y) ...)
+//   other  – the thing you touched (only in "When touching" events)
+//   random(min, max), dt (seconds since last frame)
+// ------------------------------------------------------------
+import type { Action, EventDef } from './types';
+
+/** What kind of box a block parameter shows in the editor. */
+export type ParamKind =
+  | 'expr'   // a number or a code expression like  random(1,5)  or  self.x
+  | 'text'   // plain text (becomes a quoted string)
+  | 'object' // dropdown of your objects
+  | 'color'  // color picker
+  | 'code';  // big multi-line code box
+
+export interface ParamDef {
+  key: string;
+  label: string;
+  kind: ParamKind;
+  default: string | number;
+}
+
+export interface BlockDef {
+  id: string;
+  category: Category;
+  /** Short name shown on the block. Use {key} to place a value inline in the summary. */
+  label: string;
+  params: ParamDef[];
+  /** Turns the block into JavaScript. `a` = the values you typed. */
+  toCode: (a: Record<string, string>) => string;
+}
+
+export type Category = 'Move' | 'Objects' | 'Score' | 'Looks' | 'Logic' | 'Sound' | 'Game' | 'Code';
+
+/** Colors for each category, so blocks are easy to tell apart at a glance. */
+export const CATEGORY_COLORS: Record<Category, string> = {
+  Move: '#3d7eff',
+  Objects: '#d9822b',
+  Score: '#2fae66',
+  Looks: '#9b59d0',
+  Logic: '#c9a227',
+  Sound: '#e0567a',
+  Game: '#5b6577',
+  Code: '#20a4b8',
+};
+
+// Helpers so typed values become safe JavaScript.
+/** An expression: if empty, use a fallback. (Expressions are YOUR code, so they go in as-is.) */
+const ex = (v: string | undefined, fallback = '0') => (v === undefined || String(v).trim() === '' ? fallback : String(v));
+/** A text value becomes a proper "quoted string". */
+const str = (v: string | undefined) => JSON.stringify(v ?? '');
+
+export const BLOCKS: BlockDef[] = [
+  // ---------------- Move ----------------
+  {
+    id: 'setSpeed', category: 'Move', label: 'Set speed  →{h}  ↓{v}',
+    params: [
+      { key: 'h', label: 'Right speed', kind: 'expr', default: 2 },
+      { key: 'v', label: 'Down speed', kind: 'expr', default: 0 },
+    ],
+    toCode: (a) => `self.hspeed = ${ex(a.h)};\nself.vspeed = ${ex(a.v)};`,
+  },
+  {
+    id: 'moveBy', category: 'Move', label: 'Move by  x{dx}  y{dy}',
+    params: [
+      { key: 'dx', label: 'X', kind: 'expr', default: 0 },
+      { key: 'dy', label: 'Y', kind: 'expr', default: 0 },
+    ],
+    toCode: (a) => `self.x += ${ex(a.dx)};\nself.y += ${ex(a.dy)};`,
+  },
+  {
+    id: 'jumpTo', category: 'Move', label: 'Jump to  x{x}  y{y}',
+    params: [
+      { key: 'x', label: 'X', kind: 'expr', default: 100 },
+      { key: 'y', label: 'Y', kind: 'expr', default: 100 },
+    ],
+    toCode: (a) => `self.x = ${ex(a.x)};\nself.y = ${ex(a.y)};`,
+  },
+  {
+    id: 'jumpRandom', category: 'Move', label: 'Jump to a random spot',
+    params: [],
+    toCode: () => `self.x = random(0, game.width - self.w);\nself.y = random(0, game.height - self.h);`,
+  },
+  {
+    id: 'joystick', category: 'Move', label: 'Move with joystick  speed {speed}',
+    params: [{ key: 'speed', label: 'Speed', kind: 'expr', default: 4 }],
+    toCode: (a) => `// game.joy.x / game.joy.y go from -1 to 1 (on-screen joystick or arrow keys)\nself.x += game.joy.x * ${ex(a.speed)} * dt * 60;\nself.y += game.joy.y * ${ex(a.speed)} * dt * 60;`,
+  },
+  {
+    id: 'followFinger', category: 'Move', label: 'Follow finger  speed {speed}',
+    params: [{ key: 'speed', label: 'Speed', kind: 'expr', default: 5 }],
+    toCode: (a) =>
+      `if (game.pointer.down) {\n  self.moveToward(game.pointer.x, game.pointer.y, ${ex(a.speed)} * dt * 60);\n}`,
+  },
+  {
+    id: 'moveTowardObject', category: 'Move', label: 'Move toward {object}  speed {speed}',
+    params: [
+      { key: 'object', label: 'Object', kind: 'object', default: '' },
+      { key: 'speed', label: 'Speed', kind: 'expr', default: 2 },
+    ],
+    toCode: (a) =>
+      `const target = game.nearest(${str(a.object)}, self);\nif (target) self.moveToward(target.cx, target.cy, ${ex(a.speed)} * dt * 60);`,
+  },
+  {
+    id: 'gravity', category: 'Move', label: 'Set gravity {g}',
+    params: [{ key: 'g', label: 'Gravity', kind: 'expr', default: 0.4 }],
+    toCode: (a) => `self.gravity = ${ex(a.g)};`,
+  },
+  {
+    id: 'bounceEdges', category: 'Move', label: 'Bounce off screen edges',
+    params: [],
+    toCode: () =>
+      `if (self.x < 0 || self.x + self.w > game.width) self.hspeed *= -1;\nif (self.y < 0 || self.y + self.h > game.height) self.vspeed *= -1;\nself.keepInside();`,
+  },
+  {
+    id: 'wrapEdges', category: 'Move', label: 'Wrap around screen edges',
+    params: [],
+    toCode: () =>
+      `if (self.x > game.width) self.x = -self.w;\nif (self.x + self.w < 0) self.x = game.width;\nif (self.y > game.height) self.y = -self.h;\nif (self.y + self.h < 0) self.y = game.height;`,
+  },
+  {
+    id: 'keepInside', category: 'Move', label: 'Stay inside the screen',
+    params: [],
+    toCode: () => `self.keepInside();`,
+  },
+
+  // ---------------- Objects ----------------
+  {
+    id: 'spawn', category: 'Objects', label: 'Create {object} at x{x} y{y}',
+    params: [
+      { key: 'object', label: 'Object', kind: 'object', default: '' },
+      { key: 'x', label: 'X', kind: 'expr', default: 'self.x' },
+      { key: 'y', label: 'Y', kind: 'expr', default: 'self.y' },
+    ],
+    toCode: (a) => `game.spawn(${str(a.object)}, ${ex(a.x, 'self.x')}, ${ex(a.y, 'self.y')});`,
+  },
+  {
+    id: 'spawnRandom', category: 'Objects', label: 'Create {object} at a random spot',
+    params: [{ key: 'object', label: 'Object', kind: 'object', default: '' }],
+    toCode: (a) => `game.spawn(${str(a.object)}, random(0, game.width - 40), random(0, game.height - 40));`,
+  },
+  {
+    id: 'destroySelf', category: 'Objects', label: 'Destroy this',
+    params: [],
+    toCode: () => `self.destroy();`,
+  },
+  {
+    id: 'destroyOther', category: 'Objects', label: 'Destroy the thing touched',
+    params: [],
+    toCode: () => `// "other" only exists inside a "When touching" event\nif (other) other.destroy();`,
+  },
+
+  // ---------------- Score / variables ----------------
+  {
+    id: 'addScore', category: 'Score', label: 'Add {amount} to score',
+    params: [{ key: 'amount', label: 'Amount', kind: 'expr', default: 1 }],
+    toCode: (a) => `game.score += ${ex(a.amount, '1')};`,
+  },
+  {
+    id: 'setScore', category: 'Score', label: 'Set score to {value}',
+    params: [{ key: 'value', label: 'Value', kind: 'expr', default: 0 }],
+    toCode: (a) => `game.score = ${ex(a.value)};`,
+  },
+  {
+    id: 'setVar', category: 'Score', label: 'Set {name} to {value}',
+    params: [
+      { key: 'name', label: 'Variable', kind: 'text', default: 'hp' },
+      { key: 'value', label: 'Value', kind: 'expr', default: 3 },
+    ],
+    toCode: (a) => `self.vars[${str(a.name)}] = ${ex(a.value)};`,
+  },
+  {
+    id: 'addVar', category: 'Score', label: 'Add {amount} to {name}',
+    params: [
+      { key: 'name', label: 'Variable', kind: 'text', default: 'hp' },
+      { key: 'amount', label: 'Amount', kind: 'expr', default: -1 },
+    ],
+    toCode: (a) => `self.vars[${str(a.name)}] = (self.vars[${str(a.name)}] ?? 0) + ${ex(a.amount, '1')};`,
+  },
+
+  // ---------------- Looks ----------------
+  {
+    id: 'setColor', category: 'Looks', label: 'Set color {color}',
+    params: [{ key: 'color', label: 'Color', kind: 'color', default: '#ff5555' }],
+    toCode: (a) => `self.color = ${str(a.color)};`,
+  },
+  {
+    id: 'setSize', category: 'Looks', label: 'Set size  w{w}  h{h}',
+    params: [
+      { key: 'w', label: 'Width', kind: 'expr', default: 40 },
+      { key: 'h', label: 'Height', kind: 'expr', default: 40 },
+    ],
+    toCode: (a) => `self.w = ${ex(a.w, '40')};\nself.h = ${ex(a.h, '40')};`,
+  },
+  {
+    id: 'setEmoji', category: 'Looks', label: 'Show emoji {emoji}',
+    params: [{ key: 'emoji', label: 'Emoji', kind: 'text', default: '⭐' }],
+    toCode: (a) => `self.emoji = ${str(a.emoji)};`,
+  },
+  {
+    id: 'flash', category: 'Looks', label: 'Flash for {seconds}s',
+    params: [{ key: 'seconds', label: 'Seconds', kind: 'expr', default: 0.3 }],
+    toCode: (a) => `self.flash(${ex(a.seconds, '0.3')});`,
+  },
+
+  // ---------------- Logic ----------------
+  // These are "gate" blocks: if the check fails, the blocks BELOW them in this event are skipped.
+  {
+    id: 'ifChance', category: 'Logic', label: 'Only continue {percent}% of the time',
+    params: [{ key: 'percent', label: 'Percent', kind: 'expr', default: 50 }],
+    toCode: (a) => `if (Math.random() * 100 >= ${ex(a.percent, '50')}) return; // stop here`,
+  },
+  {
+    id: 'ifScore', category: 'Logic', label: 'Only continue if score ≥ {value}',
+    params: [{ key: 'value', label: 'Score', kind: 'expr', default: 10 }],
+    toCode: (a) => `if (!(game.score >= ${ex(a.value)})) return; // stop here`,
+  },
+  {
+    id: 'ifVar', category: 'Logic', label: 'Only continue if {name} ≤ {value}',
+    params: [
+      { key: 'name', label: 'Variable', kind: 'text', default: 'hp' },
+      { key: 'value', label: 'Value', kind: 'expr', default: 0 },
+    ],
+    toCode: (a) => `if (!((self.vars[${str(a.name)}] ?? 0) <= ${ex(a.value)})) return; // stop here`,
+  },
+  {
+    id: 'ifCode', category: 'Logic', label: 'Only continue if {condition}',
+    params: [{ key: 'condition', label: 'Condition (code)', kind: 'expr', default: 'self.y > 100' }],
+    toCode: (a) => `if (!(${ex(a.condition, 'true')})) return; // stop here`,
+  },
+
+  // ---------------- Sound ----------------
+  {
+    id: 'beep', category: 'Sound', label: 'Beep  pitch {pitch}',
+    params: [
+      { key: 'pitch', label: 'Pitch (Hz)', kind: 'expr', default: 660 },
+      { key: 'length', label: 'Length (s)', kind: 'expr', default: 0.1 },
+    ],
+    toCode: (a) => `game.beep(${ex(a.pitch, '660')}, ${ex(a.length, '0.1')});`,
+  },
+
+  // ---------------- Game ----------------
+  {
+    id: 'message', category: 'Game', label: 'Show message {text}',
+    params: [
+      { key: 'text', label: 'Text', kind: 'text', default: 'Nice!' },
+      { key: 'seconds', label: 'Seconds', kind: 'expr', default: 1.5 },
+    ],
+    toCode: (a) => `game.message(${str(a.text)}, ${ex(a.seconds, '1.5')});`,
+  },
+  {
+    id: 'gameOver', category: 'Game', label: 'Game over {text}',
+    params: [{ key: 'text', label: 'Text', kind: 'text', default: 'Game Over' }],
+    toCode: (a) => `game.gameOver(${str(a.text)});`,
+  },
+  {
+    id: 'restart', category: 'Game', label: 'Restart game',
+    params: [],
+    toCode: () => `game.restart();`,
+  },
+
+  // ---------------- Code ----------------
+  {
+    id: 'code', category: 'Code', label: 'Custom code',
+    params: [{ key: 'code', label: 'JavaScript', kind: 'code', default: '// your code here\n' }],
+    toCode: (a) => String(a.code ?? ''),
+  },
+];
+
+/** Quick lookup: block id -> block definition. */
+export const BLOCK_MAP: Record<string, BlockDef> = Object.fromEntries(BLOCKS.map((b) => [b.id, b]));
+
+// ------------------------------------------------------------
+// Event types ("WHEN" something happens)
+// ------------------------------------------------------------
+export interface EventTypeDef {
+  type: string;
+  label: string;
+  icon: string;
+  /** If the event needs a setting: what kind? */
+  param?: { kind: 'seconds' | 'object'; label: string; default: string };
+}
+
+export const EVENT_TYPES: EventTypeDef[] = [
+  { type: 'create', label: 'When created', icon: '✨' },
+  { type: 'step', label: 'Every frame', icon: '🔁' },
+  { type: 'timer', label: 'Every … seconds', icon: '⏱️', param: { kind: 'seconds', label: 'Seconds', default: '1' } },
+  { type: 'tapScreen', label: 'When screen is tapped', icon: '👆' },
+  { type: 'tapSelf', label: 'When this is tapped', icon: '🎯' },
+  { type: 'collision', label: 'When touching …', icon: '💥', param: { kind: 'object', label: 'Object', default: '' } },
+  { type: 'offscreen', label: 'When it leaves the screen', icon: '🚪' },
+];
+
+export const EVENT_MAP: Record<string, EventTypeDef> = Object.fromEntries(EVENT_TYPES.map((e) => [e.type, e]));
+
+/** Nice title for an event, e.g. "Every 1.5 seconds" or "When touching Bug". */
+export function eventTitle(ev: EventDef): string {
+  const def = EVENT_MAP[ev.type];
+  if (!def) return ev.type;
+  if (ev.type === 'timer') return `${def.icon} Every ${ev.param || '1'} seconds`;
+  if (ev.type === 'collision') return `${def.icon} When touching ${ev.param || '(pick object)'}`;
+  return `${def.icon} ${def.label}`;
+}
+
+/** Fills in a block's default values (used when you add a new block). */
+export function defaultArgs(block: BlockDef, firstObjectName = ''): Action['args'] {
+  const args: Action['args'] = {};
+  for (const p of block.params) args[p.key] = p.kind === 'object' ? firstObjectName : p.default;
+  return args;
+}
+
+/** Turns one action into code. */
+export function actionToCode(action: Action): string {
+  const def = BLOCK_MAP[action.block];
+  if (!def) return `// unknown block "${action.block}"`;
+  const a: Record<string, string> = {};
+  for (const [k, v] of Object.entries(action.args)) a[k] = String(v);
+  return def.toCode(a);
+}
+
+/** Turns a whole event (all its blocks) into one chunk of code. */
+export function eventToCode(ev: EventDef): string {
+  // Each block gets a comment line ("// Add 1 to score") so the code is easy to follow.
+  return ev.actions.map((act) => (act.block === 'code' ? actionToCode(act) : `// ${blockSummary(act)}\n${actionToCode(act)}`)).join('\n\n');
+}
+
+/** Block summary text with the typed values filled in, e.g. "Add 1 to score". */
+export function blockSummary(action: Action): string {
+  const def = BLOCK_MAP[action.block];
+  if (!def) return action.block;
+  return def.label.replace(/\{(\w+)\}/g, (_, k) => {
+    const v = action.args[k];
+    const s = v === undefined || v === '' ? '?' : String(v);
+    return s.length > 18 ? s.slice(0, 16) + '…' : s;
+  });
+}

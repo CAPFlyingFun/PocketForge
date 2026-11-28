@@ -1,0 +1,32 @@
+{
+  "name": "pocketforge",
+  "version": "1.0.0",
+  "description": "PocketForge — a mobile-first, offline-ready game maker that runs in the browser",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CAPFlyingFun/pocketforge.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/CAPFlyingFun/pocketforge/issues"
+  },
+  "homepage": "https://github.com/CAPFlyingFun/pocketforge#readme",
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vite-plugin-singlefile": "^2.3.4"
+  },
+  "dependencies": {
+    "fflate": "^0.8.3"
+  },
+  "type": "module",
+  "private": true
+}
