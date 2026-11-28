@@ -26,11 +26,12 @@ import { outfitThumbPath } from '@ccbs/sarahlab/sarahLabTool';
 import { assetUrl } from '@ccbs/assets/assets';
 import { beardChoices, eyeChoices, hairChoices, hairColourChoices } from '../ccbsLive/liteChoices';
 import type { CcbsChange } from '../ccbsLive/ccbsActors';
+import { PREVIEW_ID, setStudio } from './studioRef';
 
 /** One 3D drawer for the editor (pictures and model info). */
 let studio: LiveModels | null = null;
 function getStudio() {
-  if (!studio) { studio = new LiveModels((look) => modelBytes(state.project, look), (msg) => toast(msg, 4000)); }
+  if (!studio) { studio = new LiveModels((look) => modelBytes(state.project, look), (msg) => toast(msg, 4000)); setStudio(studio); }
   return studio;
 }
 
@@ -376,7 +377,6 @@ function fillCharacterSettings(slot: HTMLElement, obj: ObjectDef) {
 // time; let go when the tab shows something else or a game is playing (a game
 // runs its own room). Her picture in the scene is taken from it.
 // ============================================================
-const PREVIEW_ID = -7001;
 let previewRun = 0;
 let previewKey = '';
 
@@ -385,8 +385,9 @@ function livePreview(obj: ObjectDef): { el: HTMLElement; tell: (ch: CcbsChange) 
   const studio = getStudio();
   // (another object's character is let go; this one's, drawn again after the tab was redrawn, is kept as it is)
   const key = `${obj.id}:${obj.sprite.model?.ccbs?.name}`;
-  if (previewKey !== key) { studio.ccbsDrop(PREVIEW_ID); previewKey = key; }
-  const W = 132, H = 220;
+  // (another character: the last one's room, live or put aside, is let go at once -- one room at a time)
+  if (previewKey !== key) { studio.ccbsDrop(PREVIEW_ID); studio.ccbsDropSpares(); previewKey = key; }
+  const W = 108, H = 180;
   const canvas = h('canvas', { class: 'ccbs-preview-canvas', width: W * 2, height: H * 2 }) as HTMLCanvasElement;
   const note = h('div', { class: 'ccbs-preview-note' }, 'Starting the Character Builder…');
   let dir = 300; // (her three-quarter front)
@@ -398,10 +399,12 @@ function livePreview(obj: ObjectDef): { el: HTMLElement; tell: (ch: CcbsChange) 
   const g = canvas.getContext('2d')!;
   const tick = () => {
     if (run !== previewRun) return;
-    if (!el.isConnected && performance.now() - started > 2000) { previewRun++; previewKey = ''; studio.ccbsDrop(PREVIEW_ID); return; }
+    // Another object chosen: her room is put aside, not let go -- choosing her again shows her at once.
+    if (!el.isConnected && performance.now() - started > 2000) { previewRun++; studio.ccbsLend(PREVIEW_ID); return; }
+    // While the game plays it has her room (▶ Play hands it over; it comes back when the game stops).
     const playing = !!document.querySelector('.play-overlay');
     if (playing) {
-      if (!paused) { paused = true; previewKey = ''; studio.ccbsDrop(PREVIEW_ID); note.textContent = 'Paused while the game plays'; note.hidden = false; }
+      if (!paused) { paused = true; note.textContent = 'In the game ▶'; note.hidden = false; }
       requestAnimationFrame(tick);
       return;
     }
@@ -417,9 +420,9 @@ function livePreview(obj: ObjectDef): { el: HTMLElement; tell: (ch: CcbsChange) 
       // (the builder's own word when it couldn't put her clothes on stays under her)
       const said = studio.ccbsNote(PREVIEW_ID);
       if (said.startsWith('⚠️')) { note.textContent = said; note.hidden = false; } else note.hidden = true;
-      if (!wasReady) { wasReady = true; snapAt = now + 1500; }
+      if (!wasReady) { wasReady = true; snapAt = now + 4000; }
       // Her picture in the scene and the object list: taken from the preview once she has settled after a change.
-      if (snapAt && now > snapAt) { snapAt = 0; look.thumb = canvas.toDataURL('image/png'); changed('scene'); }
+      if (snapAt && now > snapAt) { snapAt = 0; snapThumb(); }
     } else if (status !== 'loading' && status !== 'ready') {
       note.textContent = `⚠️ ${status}`;
     } else {
@@ -427,6 +430,18 @@ function livePreview(obj: ObjectDef): { el: HTMLElement; tell: (ch: CcbsChange) 
       note.textContent = said.startsWith('⚠️') ? said : `Loading her… ${Math.round((now - started) / 1000)} s${said && said !== 'ready' ? ` (${said})` : ''}`;
     }
     requestAnimationFrame(tick);
+  };
+  // Her picture in the scene: as the game will show her (from the side, her camera, facing right), once dressed.
+  const snapThumb = () => {
+    const s = obj.sprite, k = 160 / Math.max(s.w, s.h);
+    const w = Math.max(8, Math.round(s.w * k)), h = Math.max(8, Math.round(s.h * k));
+    const cell = studio.frame([{ id: PREVIEW_ID, look, pxW: w, pxH: h, dir: 0, pace: 0, anim: 'stand', playing: false, rate: 1 }], 0).get(PREVIEW_ID);
+    if (!cell) return;
+    const out = document.createElement('canvas');
+    out.width = w; out.height = h;
+    out.getContext('2d')!.drawImage(studio.canvas, cell.sx, cell.sy, cell.sw, cell.sh, 0, 0, w, h);
+    look.thumb = out.toDataURL('image/png');
+    changed('scene');
   };
   requestAnimationFrame(tick);
   return {

@@ -9,6 +9,7 @@
 //   └─────────┴──────────────────────────────┴──────────────────┘
 // ------------------------------------------------------------
 import type { ObjectDef } from '../types';
+import { existingStudio, PREVIEW_ID } from './studioRef';
 import { Game } from '../runtime';
 import { blankProject, bugCatcher, uid } from '../sample';
 import { downloadEditorHtml, exportGameHtml, openProjectFile, openSpriteFile, saveProject } from '../files';
@@ -266,13 +267,17 @@ export function startEditor(root: HTMLElement) {
     consoleEl.classList.remove('has');
     const canvas = h('canvas', { class: 'play-canvas' });
     const errors = h('div', { class: 'play-errors' });
+    // (the editor's 3D drawer, if it has one, is lent to the game: one canvas, and her preview's room is handed over)
+    const studio = existingStudio();
+    studio?.ccbsLend(PREVIEW_ID);
     const game = new Game(structuredClone(state.project), canvas, {
+      live: studio,
       onLog: (msg, kind) => {
         log(msg, kind);
         if (kind === 'error') { errors.textContent = '⚠️ ' + msg; errors.classList.add('show'); }
       },
     });
-    const stop = () => { game.stop(); overlay.remove(); };
+    const stop = () => { game.stop(); overlay.remove(); studio?.setLog((msg) => toast(msg, 4000)); };
     const overlay = h('div', { class: 'play-overlay' },
       canvas,
       errors,

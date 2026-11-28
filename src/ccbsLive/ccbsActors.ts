@@ -57,6 +57,17 @@ export function lookBook(c: NonNullable<ModelLook['ccbs']>): unknown {
   return book;
 }
 
+/** Which looks can share a room: the same character with the same options. */
+function lookKey(c: NonNullable<ModelLook['ccbs']>): string {
+  return JSON.stringify([c.name, !!c.male, c.outfit ?? '', c.belly ?? null, c.bust ?? null, c.pregnant ?? null, c.head ?? null, JSON.stringify(c.book).length]);
+}
+function lookBookPregnant(c: NonNullable<ModelLook['ccbs']>): boolean {
+  const book = lookBook(c) as { characters: { name: string; body?: { pregnancy?: { pregnant?: boolean } } }[] };
+  return !!book.characters.find((x) => x.name === c.name)?.body?.pregnancy?.pregnant;
+}
+/** Rooms put aside are let go after this many frames unclaimed (GAME TUNING: a few seconds). */
+const SPARE_FRAMES = 150;
+
 interface Actor {
   room: CcbsRoom | null;
   /** Changes asked for before she was in, done once she is. */
@@ -69,6 +80,9 @@ interface Actor {
   hips: THREE.Vector3;
   /** What her room last said while loading ('body and outfit', or a ⚠️ from the builder). */
   note: string;
+  /** Her look as she was started (the object's), and its key: a room put aside is taken back by a look with this key. */
+  start: NonNullable<ModelLook['ccbs']>;
+  key: string;
   /** Her look as it is now (the object's, with every change the game has made laid over it). */
   now: NonNullable<ModelLook['ccbs']>;
 }
@@ -85,6 +99,8 @@ export interface CcbsDraw {
 
 export class CcbsActors {
   private actors = new Map<number, Actor>();
+  /** Rooms put aside (the editor's preview while a game plays, a game's when it stops), to be taken back. */
+  private spares: { actor: Actor; since: number }[] = [];
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 10000);
   private frameNo = 0;
   /** Her light skin on a phone, as the builder itself chooses. */
@@ -107,14 +123,60 @@ export class CcbsActors {
   /** What a character's room last said while loading (a ⚠️ when the builder couldn't put her clothes on). */
   note(id: number): string { return this.actors.get(id)?.note ?? ''; }
 
-  /** Start a character's room (once per instance). */
+  /** Put a character's room aside (kept, not drawn) for a look like hers to take back. */
+  lend(id: number) {
+    const a = this.actors.get(id);
+    if (!a) return;
+    this.actors.delete(id);
+    this.spares.push({ actor: a, since: this.frameNo });
+  }
+  /**
+   * Put every game character's room aside (the game stopped): each is put back as its object has her (her save and
+   * options again, as the builder loads a character), for the editor's preview to take back.
+   */
+  lendAll() {
+    for (const [id, a] of [...this.actors]) {
+      if (id < 0) continue;
+      if (a.room && JSON.stringify(a.now) !== JSON.stringify(a.start)) {
+        a.now = { ...a.start };
+        a.room.relook(lookBook(a.start) as never, a.start.name);
+        if (a.start.outfit) a.room.press(OUTFIT_ACTION.builtin(a.start.outfit));
+        a.pregnant = lookBookPregnant(a.start);
+      }
+      a.stance = '';
+      this.lend(id);
+    }
+  }
+  /**
+   * A game frame begins with these characters on screen: a game character's room whose instance isn't among them
+   * (destroyed, restarted, off screen) is put aside, so a new instance with her look takes it back at once
+   * instead of loading her again.
+   */
+  beginFrame(ids: ReadonlySet<number>) {
+    for (const id of [...this.actors.keys()]) if (id >= 0 && !ids.has(id)) this.lend(id);
+  }
+
+  /** Let every room put aside go. */
+  dropSpares() {
+    for (const s of this.spares.splice(0)) s.actor.room?.dispose();
+  }
+
+  /** Start a character's room (once per instance): a room put aside for a look like hers is taken back first. */
   private start(id: number, look: ModelLook): Actor {
+    const key = lookKey(look.ccbs!);
+    const spare = this.spares.findIndex((s) => s.actor.key === key && !s.actor.error);
+    if (spare >= 0) {
+      const a = this.spares.splice(spare, 1)[0].actor;
+      a.seen = this.frameNo;
+      this.actors.set(id, a);
+      return a;
+    }
     const hemi = new THREE.HemisphereLight(0xffffff, 0x445566, 1.4);
     const sun = new THREE.DirectionalLight(0xffffff, 1.8);
     const c = look.ccbs!;
     const book = lookBook(c) as { characters: { name: string; body?: { pregnancy?: { pregnant?: boolean } } }[] };
     const actor: Actor = {
-      room: null, error: null, stance: '', lights: { hemi, sun }, seen: this.frameNo, hips: new THREE.Vector3(), queue: [], now: { ...c }, note: '',
+      room: null, error: null, stance: '', lights: { hemi, sun }, seen: this.frameNo, hips: new THREE.Vector3(), queue: [], now: { ...c }, start: { ...c }, key: lookKey(c), note: '',
       pregnant: !!book.characters.find((x) => x.name === c.name)?.body?.pregnancy?.pregnant,
     };
     this.actors.set(id, actor);
@@ -237,12 +299,14 @@ export class CcbsActors {
   /** End of a frame: rooms of instances that are gone are let go. */
   endFrame() {
     this.frameNo++;
+    for (const s of [...this.spares]) if (this.frameNo - s.since > SPARE_FRAMES) { s.actor.room?.dispose(); this.spares.splice(this.spares.indexOf(s), 1); }
     for (const [id, a] of [...this.actors]) {
       if (a.seen < this.frameNo - 120) { a.room?.dispose(); this.actors.delete(id); }
     }
   }
 
   dispose() {
+    this.dropSpares();
     for (const a of this.actors.values()) a.room?.dispose();
     this.actors.clear();
   }

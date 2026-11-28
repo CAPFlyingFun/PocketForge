@@ -206,7 +206,7 @@ export class LiveModels {
   /** The Character Builder's code, once. */
   private startCcbs() {
     if (this.ccbsLoading) return this.ccbsLoading;
-    this.ccbsLoading = import('./ccbsLive/ccbsActors').then((m) => (this.ccbs = new m.CcbsActors(this.renderer, this.log)));
+    this.ccbsLoading = import('./ccbsLive/ccbsActors').then((m) => (this.ccbs = new m.CcbsActors(this.renderer, (msg) => this.log(msg))));
     this.ccbsLoading.catch((err) => this.log(`The Character Builder didn't start: ${(err as Error).message}`));
     return this.ccbsLoading;
   }
@@ -219,6 +219,21 @@ export class LiveModels {
 
   /** What a live character's room last said while loading. */
   ccbsNote(id: number) { return this.ccbs?.note(id) ?? ''; }
+
+  /** Put a live character's room aside (kept for a look like hers to take back). */
+  ccbsLend(id: number) { this.ccbs?.lend(id); }
+  /** Let every room put aside go. */
+  ccbsDropSpares() { this.ccbs?.dropSpares(); }
+  /** Where log messages go (a game borrowing the editor's drawer sends them to its console). */
+  setLog(log: (msg: string) => void) { this.log = log; }
+  /**
+   * A game that borrowed this drawer stopped: its characters' rooms are put aside (for the editor's preview to take
+   * back) and its other models let go.
+   */
+  releaseGame() {
+    this.ccbs?.lendAll();
+    for (const live of [...this.lives.values()]) if (live.id >= 0) this.drop(live);
+  }
 
   /** Let a live character's room go now. */
   ccbsDrop(id: number) { this.ccbs?.drop(id); }
@@ -251,6 +266,7 @@ export class LiveModels {
     r.clear();
     // Pack the cells into the atlas in rows (shrinking them all if they don't fit).
     const todo: { item: LiveDraw; live: Live | null; src: Source | null; w: number; h: number }[] = [];
+    this.ccbs?.beginFrame(new Set(items.filter((i) => i.look.ccbs).map((i) => i.id)));
     for (const item of items) {
       if (item.look.ccbs) {
         // (a Character Builder character: its own room draws it into the cell)

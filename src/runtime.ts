@@ -261,6 +261,8 @@ export class GameInstance {
 export interface GameOptions {
   /** Called with errors / logs so the editor can show them in its console. */
   onLog?: (msg: string, kind: 'error' | 'info') => void;
+  /** The editor's 3D drawer, borrowed: the game draws with it and hands its characters back when it stops. */
+  live?: LiveModels | null;
 }
 
 /** The running game. In your block code this is `game`. */
@@ -462,7 +464,8 @@ export class Game {
   stop() {
     cancelAnimationFrame(this.raf);
     this.stopped = true;
-    this.live?.dispose();
+    if (this.live && this.live === this.opts.live) this.live.releaseGame(); // (borrowed: given back, not thrown away)
+    else this.live?.dispose();
     this.live = null;
     this.cleanup.forEach((fn) => fn());
     this.cleanup = [];
@@ -491,7 +494,9 @@ export class Game {
     if (!looks.length) return;
     import('./live3d').then((m) => {
       if (this.stopped) return;
-      this.live = new m.LiveModels((look) => modelBytes(this.project, look), (msg) => this.log(msg, 'error'));
+      const borrowed = this.opts.live;
+      if (borrowed) borrowed.setLog((msg) => this.log(msg, 'error'));
+      this.live = borrowed ?? new m.LiveModels((look) => modelBytes(this.project, look), (msg) => this.log(msg, 'error'));
       for (const look of looks) this.live.load(look);
       for (const f of this.pendingCcbs.splice(0)) f();
     }).catch((err) => this.log(`3D models need WebGL: ${(err as Error).message}`, 'error'));
