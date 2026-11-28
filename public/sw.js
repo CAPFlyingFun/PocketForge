@@ -62,7 +62,9 @@ self.addEventListener('fetch', (event) => {
       const cache = await caches.open(CCBS_CACHE);
       const kept = await cache.match(req);
       const network = fetch(req).then((res) => { if (res && res.ok) cache.put(req, res.clone()); return res; }).catch(() => null);
-      if (kept) { event.waitUntil(network); return kept; }
+      // (the background fetch just runs: event.waitUntil can't be called this late, and Safari refuses the whole
+      // answer if it is — the kept file never reached the page)
+      if (kept) { network.catch(() => {}); return kept; }
       return (await network) || new Response('Not kept on this device yet: open it once with signal.', { status: 503 });
     })());
     return;

@@ -650,10 +650,23 @@ export class Game {
         const cell = cells?.get(inst.id);
         if (cell && this.live) ctx.drawImage(this.live.canvas, cell.sx, cell.sy, cell.sw, cell.sh, inst.x, inst.y, inst.w, inst.h);
         else {
-          // still loading: its picture (or a soft box)
+          // still loading: its picture (a Character Builder character: a soft box and how it's going — her card
+          // picture has a background of its own)
           const img = this.images.get('thumb:' + inst.obj.id);
-          if (img && img.complete && img.naturalWidth) ctx.drawImage(img, inst.x, inst.y, inst.w, inst.h);
-          else { ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(inst.x, inst.y, inst.w, inst.h); }
+          const ccbs = inst.obj.sprite.model?.ccbs;
+          if (img && img.complete && img.naturalWidth && !ccbs) ctx.drawImage(img, inst.x, inst.y, inst.w, inst.h);
+          else {
+            ctx.fillStyle = 'rgba(255,255,255,0.15)';
+            ctx.fillRect(inst.x, inst.y, inst.w, inst.h);
+            if (ccbs) {
+              const st = this.live?.ccbsStatus(inst.id) ?? 'loading';
+              ctx.fillStyle = st === 'loading' ? '#fff' : '#ff8080';
+              ctx.font = 'bold 11px system-ui, sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(st === 'loading' ? 'loading…' : '⚠ didn’t load', inst.x + inst.w / 2, inst.y + inst.h / 2);
+            }
+          }
         }
         if (flashing) {
           ctx.globalAlpha = 0.5;
