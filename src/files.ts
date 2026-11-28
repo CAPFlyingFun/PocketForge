@@ -99,6 +99,7 @@ function validate(raw: any): Project {
     objects: raw.objects ?? [],
     scene: raw.scene ?? [],
     assets: raw.assets ?? [],
+    ...(Array.isArray(raw.globals) && raw.globals.length ? { globals: raw.globals } : {}),
   };
 }
 

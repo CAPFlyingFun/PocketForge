@@ -22,13 +22,16 @@ export type ParamKind =
   | 'object' // dropdown of your objects
   | 'color'  // color picker
   | 'anim'   // dropdown of this object's sheet animations
-  | 'code';  // big multi-line code box
+  | 'code'   // big multi-line code box
+  | 'choice'; // a dropdown of fixed options (ParamDef.options)
 
 export interface ParamDef {
   key: string;
   label: string;
   kind: ParamKind;
   default: string | number;
+  /** For kind 'choice': the options (value, label). */
+  options?: [string, string][];
 }
 
 export interface BlockDef {
@@ -41,13 +44,14 @@ export interface BlockDef {
   toCode: (a: Record<string, string>) => string;
 }
 
-export type Category = 'Move' | 'Objects' | 'Score' | 'Looks' | 'Animate' | 'Logic' | 'Sound' | 'Game' | 'Code';
+export type Category = 'Move' | 'Objects' | 'Score' | 'Variables' | 'Looks' | 'Animate' | 'Logic' | 'Sound' | 'Game' | 'Code';
 
 /** Colors for each category, so blocks are easy to tell apart at a glance. */
 export const CATEGORY_COLORS: Record<Category, string> = {
   Move: '#3d7eff',
   Objects: '#d9822b',
   Score: '#2fae66',
+  Variables: '#e2a03f',
   Looks: '#9b59d0',
   Animate: '#c0569e',
   Logic: '#c9a227',
@@ -236,7 +240,7 @@ export const BLOCKS: BlockDef[] = [
     toCode: (a) => `game.score = ${ex(a.value)};`,
   },
   {
-    id: 'setVar', category: 'Score', label: 'Set {name} to {value}',
+    id: 'setVar', category: 'Variables', label: 'Set {name} to {value}',
     params: [
       { key: 'name', label: 'Variable', kind: 'text', default: 'hp' },
       { key: 'value', label: 'Value', kind: 'expr', default: 3 },
@@ -244,12 +248,59 @@ export const BLOCKS: BlockDef[] = [
     toCode: (a) => `self.vars[${str(a.name)}] = ${ex(a.value)};`,
   },
   {
-    id: 'addVar', category: 'Score', label: 'Add {amount} to {name}',
+    id: 'addVar', category: 'Variables', label: 'Add {amount} to {name}',
     params: [
       { key: 'name', label: 'Variable', kind: 'text', default: 'hp' },
       { key: 'amount', label: 'Amount', kind: 'expr', default: -1 },
     ],
     toCode: (a) => `self.vars[${str(a.name)}] = (self.vars[${str(a.name)}] ?? 0) + ${ex(a.amount, '1')};`,
+  },
+
+  // ---------------- Variables ----------------
+  // (an object's own variables start at the values in its Object tab › Variables; the game's in the Game tab)
+  {
+    id: 'setVarRandom', category: 'Variables', label: 'Set {name} to a random number {min} to {max}',
+    params: [
+      { key: 'name', label: 'Variable', kind: 'text', default: 'hp' },
+      { key: 'min', label: 'Min', kind: 'expr', default: 1 },
+      { key: 'max', label: 'Max', kind: 'expr', default: 6 },
+      { key: 'whole', label: 'Numbers', kind: 'choice', default: 'whole', options: [['whole', 'Whole numbers (1, 2, 3)'], ['any', 'Any (2.47…)']] },
+    ],
+    toCode: (a) => `self.vars[${str(a.name)}] = ${a.whole === 'any' ? 'random' : 'irandom'}(${ex(a.min)}, ${ex(a.max, '1')});`,
+  },
+  {
+    id: 'setGlobal', category: 'Variables', label: 'Set game variable {name} to {value}',
+    params: [
+      { key: 'name', label: 'Game variable', kind: 'text', default: 'level' },
+      { key: 'value', label: 'Value', kind: 'expr', default: 1 },
+    ],
+    toCode: (a) => `game.vars[${str(a.name)}] = ${ex(a.value)};`,
+  },
+  {
+    id: 'addGlobal', category: 'Variables', label: 'Add {amount} to game variable {name}',
+    params: [
+      { key: 'name', label: 'Game variable', kind: 'text', default: 'level' },
+      { key: 'amount', label: 'Amount', kind: 'expr', default: 1 },
+    ],
+    toCode: (a) => `game.vars[${str(a.name)}] = (game.vars[${str(a.name)}] ?? 0) + ${ex(a.amount, '1')};`,
+  },
+  {
+    id: 'setVarOf', category: 'Variables', label: 'Set {name} of every {object} to {value}',
+    params: [
+      { key: 'object', label: 'Object', kind: 'object', default: '' },
+      { key: 'name', label: 'Its variable', kind: 'text', default: 'speed' },
+      { key: 'value', label: 'Value', kind: 'expr', default: 3 },
+    ],
+    toCode: (a) => `game.setVarOf(${str(a.object)}, ${str(a.name)}, ${ex(a.value)});`,
+  },
+  {
+    id: 'ifCompare', category: 'Logic', label: 'Only continue if {what} {op} {value}',
+    params: [
+      { key: 'what', label: 'This (a variable, or code)', kind: 'expr', default: 'self.vars.hp' },
+      { key: 'op', label: 'Is', kind: 'choice', default: '<=', options: [['<=', '≤'], ['<', '<'], ['==', '='], ['!=', '≠'], ['>=', '≥'], ['>', '>']] },
+      { key: 'value', label: 'Value', kind: 'expr', default: 0 },
+    ],
+    toCode: (a) => `if (!((${ex(a.what)}) ${['<=', '<', '==', '!=', '>=', '>'].includes(a.op) ? a.op : '<='} (${ex(a.value)}))) return; // stop here`,
   },
 
   // ---------------- Looks ----------------
@@ -275,6 +326,12 @@ export const BLOCKS: BlockDef[] = [
     id: 'flash', category: 'Looks', label: 'Flash for {seconds}s',
     params: [{ key: 'seconds', label: 'Seconds', kind: 'expr', default: 0.3 }],
     toCode: (a) => `self.flash(${ex(a.seconds, '0.3')});`,
+  },
+
+  {
+    id: 'setLayer', category: 'Looks', label: 'Move to layer {layer}',
+    params: [{ key: 'layer', label: 'Layer (higher = on top)', kind: 'expr', default: 1 }],
+    toCode: (a) => `self.layer = ${ex(a.layer)};`,
   },
 
   // ---------------- Animate (sprite sheets, e.g. from 3D models) ----------------
@@ -447,7 +504,8 @@ export function blockSummary(action: Action): string {
   if (!def) return action.block;
   return def.label.replace(/\{(\w+)\}/g, (_, k) => {
     const v = action.args[k];
-    const s = v === undefined || v === '' ? '?' : String(v);
+    const opt = def.params.find((p) => p.key === k)?.options?.find(([val]) => val === String(v));
+    const s = v === undefined || v === '' ? '?' : opt ? opt[1].split(' (')[0] : String(v);
     return s.length > 18 ? s.slice(0, 16) + '…' : s;
   });
 }

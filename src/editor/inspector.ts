@@ -5,7 +5,7 @@
 //   </> Code  – the real code behind those blocks (and turn blocks into code)
 //   ⚙️ Game   – game name, size, background
 // ------------------------------------------------------------
-import type { Action, CollisionMask, EventDef, ObjectDef } from '../types';
+import type { Action, CollisionMask, EventDef, ObjectDef, VarDef } from '../types';
 import { drawSprite } from '../runtime';
 import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, EVENT_TYPES, blockSummary, defaultArgs, eventTitle, eventToCode, type Category } from '../blocks';
 import { imageFileToAsset } from '../files';
@@ -91,6 +91,10 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
       [[0, '→ Right (normal)'], [90, '↑ Up'], [180, '← Left'], [270, '↓ Down']].map(([v, label]) =>
         h('option', { value: v, selected: (s.facing ?? 0) === v }, label)),
     )),
+    field('Layer', h('input', {
+      type: 'number', inputmode: 'numeric', value: obj.layer ?? 0, title: 'Higher numbers are drawn on top',
+      onchange: (e: Event) => { const v = Math.round(Number((e.target as HTMLInputElement).value) || 0); if (v) obj.layer = v; else delete obj.layer; changed('scene'); },
+    })),
     h('div', { class: 'row2' },
       field('Width', h('input', { type: 'number', inputmode: 'numeric', value: s.w, onchange: (e: Event) => { s.w = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); changed('scene'); } })),
       field('Height', h('input', { type: 'number', inputmode: 'numeric', value: s.h, onchange: (e: Event) => { s.h = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); changed('scene'); } })),
@@ -102,10 +106,58 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
 
   mount(body,
     look,
+    varsCard('📦 Variables', `Each ${obj.name} starts with these (self.vars.name). Other objects read them with game.varOf("${obj.name}", "name") — the starting value if there's no ${obj.name} yet.`, () => (obj.vars ??= []), () => { if (!obj.vars?.length) delete obj.vars; }),
     collisionCard(obj),
     h('div', { class: 'section-title' }, 'Events'),
     events.length ? events : h('p', { class: 'hint' }, 'No events yet. Events say WHEN blocks run.'),
     h('button', { class: 'btn add-event', onclick: () => openEventPicker(obj) }, '＋ Add event'),
+  );
+}
+
+/** 🎲 Ask for a min and a max: hands back irandom(min, max) (whole numbers) or random(min, max). */
+function askRandom(current: string, done: (code: string) => void) {
+  const m = /(i?random)\(\s*([^,]+)\s*,\s*([^)]+)\)/.exec(current);
+  const min = h('input', { type: 'number', inputmode: 'decimal', value: m ? m[2] : 1 });
+  const max = h('input', { type: 'number', inputmode: 'decimal', value: m ? m[3] : 6 });
+  const whole = h('input', { type: 'checkbox', checked: !m || m[1] === 'irandom' });
+  const close = sheet('🎲 Random number', h('div', null,
+    h('div', { class: 'row2' }, field('Min', min), field('Max', max)),
+    h('label', { class: 'field check' }, whole, h('span', null, 'Whole numbers only (1, 2, 3…)')),
+    h('p', { class: 'hint tiny' }, 'A new random number each time the block runs.'),
+    h('button', { class: 'btn', onclick: () => { done(`${(whole as HTMLInputElement).checked ? 'irandom' : 'random'}(${Number((min as HTMLInputElement).value) || 0}, ${Number((max as HTMLInputElement).value) || 0})`); close(); } }, 'Use it'),
+  ));
+}
+
+/**
+ * VARIABLES with starting values (like GameMaker's Variable Definitions): a name, a value (a number, text, or
+ * true/false), or 🎲 a random number between a min and a max, rolled for each copy as it's made.
+ */
+export function varsCard(title: string, hint: string, list: () => VarDef[], tidy: () => void) {
+  const rows = list();
+  const parse = (t: string): VarDef['value'] => {
+    const v = t.trim();
+    if (v === 'true' || v === 'false') return v === 'true';
+    return v !== '' && !isNaN(Number(v)) ? Number(v) : v;
+  };
+  return h('div', { class: 'card' },
+    h('div', { class: 'section-title' }, title),
+    h('p', { class: 'hint tiny' }, hint),
+    rows.map((v, i) => h('div', { class: 'var-row' },
+      h('input', { class: 'mono var-name', value: v.name, placeholder: 'name', spellcheck: false, autocapitalize: 'off', autocorrect: 'off', onchange: (e: Event) => { v.name = (e.target as HTMLInputElement).value.trim().replace(/[^\w]/g, '_'); changed('scene'); } }),
+      v.random
+        ? h('span', { class: 'var-random' },
+          h('input', { type: 'number', inputmode: 'decimal', value: v.random.min, title: 'min', onchange: (e: Event) => { v.random!.min = Number((e.target as HTMLInputElement).value) || 0; changed('scene'); } }),
+          '–',
+          h('input', { type: 'number', inputmode: 'decimal', value: v.random.max, title: 'max', onchange: (e: Event) => { v.random!.max = Number((e.target as HTMLInputElement).value) || 0; changed('scene'); } }),
+          h('label', { class: 'check', title: 'Whole numbers only' }, h('input', { type: 'checkbox', checked: v.random.whole, onchange: (e: Event) => { v.random!.whole = (e.target as HTMLInputElement).checked; changed('scene'); } }), '1,2,3'))
+        : h('input', { class: 'mono var-value', value: String(v.value), placeholder: 'value', onchange: (e: Event) => { v.value = parse((e.target as HTMLInputElement).value); changed('scene'); } }),
+      h('button', {
+        class: 'icon-btn dice' + (v.random ? ' on' : ''), title: 'Random between a min and a max', 'aria-label': 'Random',
+        onclick: () => { if (v.random) delete v.random; else v.random = { min: 1, max: typeof v.value === 'number' && v.value > 1 ? v.value : 6, whole: true }; changed('inspector'); },
+      }, '🎲'),
+      h('button', { class: 'icon-btn', 'aria-label': 'Delete', onclick: () => { rows.splice(i, 1); tidy(); changed('inspector'); } }, '🗑'),
+    )),
+    h('button', { class: 'btn small', onclick: () => { let n = rows.length + 1; while (rows.some((r) => r.name === `var${n}`)) n++; rows.push({ name: `var${n}`, value: 0 }); changed('inspector'); } }, '＋ Variable'),
   );
 }
 
@@ -306,19 +358,29 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
           );
         } else if (p.kind === 'color') {
           input = h('input', { type: 'color', value: val || '#ffffff', oninput: (e: Event) => set((e.target as HTMLInputElement).value) });
+        } else if (p.kind === 'choice') {
+          input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
+            (p.options ?? []).map(([v, label]) => h('option', { value: v, selected: v === (val || String(p.default)) }, label)));
         } else if (p.kind === 'code') {
           input = h('textarea', { class: 'code', rows: 6, spellcheck: false, autocapitalize: 'off', autocorrect: 'off', value: val, oninput: (e: Event) => set((e.target as HTMLTextAreaElement).value) });
         } else {
-          input = h('input', {
+          const box = h('input', {
             value: val,
             spellcheck: false, autocapitalize: 'off', autocorrect: 'off',
             class: p.kind === 'expr' ? 'mono' : '',
             oninput: (e: Event) => set((e.target as HTMLInputElement).value),
           });
+          // 🎲 a number box can be a random number between a min and a max
+          input = p.kind === 'expr'
+            ? h('div', { class: 'with-dice' }, box, h('button', {
+              class: 'icon-btn dice', 'aria-label': 'Random number', title: 'Random number between a min and a max',
+              onclick: () => askRandom(val, (code) => { (box as HTMLInputElement).value = code; set(code); }),
+            }, '🎲'))
+            : box;
         }
         return field(p.label, input);
       }),
-      def.params.some((p) => p.kind === 'expr') && h('p', { class: 'hint tiny' }, 'Tip: number boxes also take code, like random(1, 5) or self.x + 20'),
+      def.params.some((p) => p.kind === 'expr') && h('p', { class: 'hint tiny' }, 'Tip: number boxes also take code, like irandom(1, 5), self.vars.hp or game.varOf("Player", "hp"). 🎲 = a random number.'),
       h('div', { class: 'block-tools' },
         h('button', { class: 'icon-btn', onclick: () => moveBlock(-1), 'aria-label': 'Move up' }, '↑'),
         h('button', { class: 'icon-btn', onclick: () => moveBlock(1), 'aria-label': 'Move down' }, '↓'),
@@ -448,6 +510,11 @@ self.keepInside()
 self.flash(0.3)
 
 game.score, game.vars.level
+self.vars.hp                      this one's variable
+game.varOf("Player", "hp")        another object's (its start value if none)
+game.setVarOf("Bug", "speed", 2)  set it on every Bug
+irandom(1, 6)  random(0, 1)       random whole / any number
+self.layer = 3                    draw on top of lower layers
 game.width, game.height, game.time, dt
 game.pointer.x / .y / .down      finger
 game.joy.x / .y                  joystick (-1..1)
@@ -502,6 +569,7 @@ function renderGameTab(body: HTMLElement) {
       }, ([[0, 'Side (platformer)'], [30, 'Three-quarter (¾)'], [55, 'High angle'], [90, 'Top-down']] as const).map(([v, label]) =>
         h('option', { value: v, selected: (st.view3d ?? 0) === v }, label)))),
     ),
+    varsCard('🌍 Game variables', 'Shared by everything (game.vars.name), set back to these when the game starts or restarts.', () => (p.globals ??= []), () => { if (!p.globals?.length) delete p.globals; }),
     h('p', { class: 'hint' }, 'Tip: 800 × 400 fits an iPhone in landscape nicely.'),
     h('p', { class: 'hint' }, `Objects: ${p.objects.length} · In scene: ${p.scene.length} · Images: ${p.assets.length}`),
   );

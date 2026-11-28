@@ -257,3 +257,13 @@ textarea.code { resize: vertical; border-radius: 0; }
 .mask-fields { flex: 1; min-width: 0; }
 .shape-box .field span .hint { margin-left: 4px; }
 .shape-list summary { cursor: pointer; font-size: 12px; margin: 6px 0; }
+.with-dice { display: flex; gap: 4px; align-items: center; }
+.with-dice input { flex: 1; min-width: 0; }
+.icon-btn.dice { font-size: 16px; padding: 4px 6px; }
+.icon-btn.dice.on { background: var(--accent); border-radius: 6px; }
+.var-row { display: flex; gap: 4px; align-items: center; margin: 4px 0; }
+.var-row .var-name { width: 34%; }
+.var-row .var-value { flex: 1; min-width: 0; }
+.var-random { flex: 1; display: flex; gap: 3px; align-items: center; min-width: 0; }
+.var-random input[type=number] { width: 0; flex: 1; min-width: 0; }
+.var-random .check { font-size: 11px; white-space: nowrap; }

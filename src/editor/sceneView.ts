@@ -59,9 +59,11 @@ export class SceneView {
 
   private hit(x: number, y: number) {
     const p = state.project;
-    // Check from the top-most (last drawn) down.
-    for (let i = p.scene.length - 1; i >= 0; i--) {
-      const inst = p.scene[i];
+    // Check from the top-most (last drawn: highest layer) down.
+    const layerOf = (i: { objectId: string }) => p.objects.find((o) => o.id === i.objectId)?.layer ?? 0;
+    const order = p.scene.slice().sort((a, b) => layerOf(a) - layerOf(b));
+    for (let i = order.length - 1; i >= 0; i--) {
+      const inst = order[i];
       const obj = p.objects.find((o) => o.id === inst.objectId);
       if (!obj) continue;
       if (x >= inst.x && x <= inst.x + obj.sprite.w && y >= inst.y && y <= inst.y + obj.sprite.h) return inst;
@@ -143,7 +145,9 @@ export class SceneView {
     ctx.stroke();
 
     // Instances
-    for (const inst of p.scene) {
+    // (by layer, as the game draws them)
+    const layerOf = (i: { objectId: string }) => p.objects.find((o) => o.id === i.objectId)?.layer ?? 0;
+    for (const inst of p.scene.slice().sort((a, b) => layerOf(a) - layerOf(b))) {
       const obj = p.objects.find((o) => o.id === inst.objectId);
       if (!obj) continue;
       // (a live model's picture that changed since the images were loaded)

@@ -137,11 +137,26 @@ export interface Sprite {
 }
 
 /** An object "type" (like a GameMaker object): Player, Bug, Wall... */
+/**
+ * A VARIABLE with its starting value (like GameMaker's Variable Definitions). An object's are given to each copy of
+ * it as it's made (self.vars.hp); the game's (Game tab) are game.vars. `random`: start on a random number instead,
+ * between min and max (whole numbers, or any).
+ */
+export interface VarDef {
+  name: string;
+  value: number | string | boolean;
+  random?: { min: number; max: number; whole: boolean };
+}
+
 export interface ObjectDef {
   id: string;
   name: string;
   sprite: Sprite;
   events: EventDef[];
+  /** Its own variables and their starting values. */
+  vars?: VarDef[];
+  /** Which layer it's drawn on: a higher number is drawn on top (default 0). */
+  layer?: number;
 }
 
 /** A placed copy of an object in the scene (room). */
@@ -181,4 +196,6 @@ export interface Project {
   objects: ObjectDef[];
   scene: Instance[];
   assets: Asset[];
+  /** The game's own variables (game.vars) and their starting values. */
+  globals?: VarDef[];
 }

@@ -10,7 +10,24 @@
 //   4. removes destroyed things
 //   5. draws everything + the score
 // ------------------------------------------------------------
-import type { EventDef, ObjectDef, Project } from './types';
+import type { EventDef, ObjectDef, Project, VarDef } from './types';
+
+/** A variable's starting value: its value, or a new random number between its min and max. */
+export function startValue(v: VarDef): number | string | boolean {
+  if (v.random) {
+    const lo = Math.min(v.random.min, v.random.max), hi = Math.max(v.random.min, v.random.max);
+    if (v.random.whole) { const a = Math.ceil(lo), b = Math.floor(hi); return b < a ? a : a + Math.floor(Math.random() * (b - a + 1)); }
+    return lo + Math.random() * (hi - lo);
+  }
+  return v.value;
+}
+
+/** Every variable of a list, started. */
+export function startVars(list: VarDef[] | undefined): Record<string, any> {
+  const out: Record<string, any> = {};
+  for (const v of list ?? []) if (v.name.trim()) out[v.name.trim()] = startValue(v);
+  return out;
+}
 import { eventToCode } from './blocks';
 import type { LiveModels, LiveDraw, Cell } from './live3d';
 import { modelBytes } from './modelBytes';
@@ -92,9 +109,15 @@ export class GameInstance {
       this.anim = sheet.anims[0].name;
       this.imageSpeed = sheet.anims[0].frames > 1 ? sheet.fps / 60 : 0;
     }
+    // Its own variables, at their starting values (a random one rolled for this copy).
+    this.vars = startVars(obj.vars);
+    this.layer = obj.layer ?? 0;
     // Live 3D models start on "automatic" (walk when moving, stand when still), playing.
     if (obj.sprite.shape === 'model') this.imageSpeed = 1;
   }
+
+  /** Which layer it's drawn on (starts as its object's): higher is on top. self.layer = 5 moves it. */
+  layer = 0;
 
   /** It's a live 3D model (shape "model"). */
   get isModel() { return this.obj.sprite.shape === 'model' && !!this.obj.sprite.model; }
@@ -309,6 +332,25 @@ export class Game {
   /** Random number between min and max. */
   random(min: number, max: number) { return min + Math.random() * (max - min); }
 
+  /** Random WHOLE number from min to max, both included (GameMaker's irandom_range). */
+  irandom(min: number, max: number) { return startValue({ name: '', value: 0, random: { min, max, whole: true } }) as number; }
+
+  /**
+   * Another object's variable: from its first copy in the game, or — if there's none, or it doesn't have it —
+   * that object's starting value for it (Variables in its Object tab). game.varOf("Player", "hp")
+   */
+  varOf(objectName: string, name: string): any {
+    const inst = this.all(objectName)[0];
+    if (inst && name in inst.vars) return inst.vars[name];
+    const def = this.project.objects.find((o) => o.name === objectName)?.vars?.find((v) => v.name === name);
+    return def ? startValue(def) : undefined;
+  }
+
+  /** Set a variable on every copy of an object. game.setVarOf("Bug", "speed", 3) */
+  setVarOf(objectName: string, name: string, value: any) {
+    for (const i of this.all(objectName)) i.vars[name] = value;
+  }
+
   /** Create a new instance of an object by name. Returns it (or null). */
   spawn(name: string, x: number, y: number): GameInstance | null {
     const obj = this.project.objects.find((o) => o.name === name);
@@ -363,8 +405,9 @@ export class Game {
   /** Start over from the scene layout. */
   restart() {
     this.instances = [];
+    // the game's own variables, at their starting values
+    this.vars = startVars(this.project.globals);
     this.score = 0;
-    this.vars = {};
     this.time = 0;
     this.messages = [];
     this.overText = null;
@@ -451,7 +494,7 @@ export class Game {
       obj.events.forEach((def, i) => {
         const key = `${obj.name} › ${def.type}${def.param ? ' ' + def.param : ''} #${i + 1}`;
         // These two helpers are available in all block code.
-        const body = `const random = (a, b) => game.random(a, b);\nconst dt = game.dt;\n${eventToCode(def)}`;
+        const body = `const random = (a, b) => game.random(a, b);\nconst irandom = (a, b) => game.irandom(a, b);\nconst dt = game.dt;\n${eventToCode(def)}`;
         let fn: EventFn | null = null;
         try {
           fn = new Function('self', 'game', 'other', body) as EventFn;
@@ -598,7 +641,9 @@ export class Game {
     this.lastCells = cells;
     this.frameNo++;
 
-    for (const inst of this.instances) {
+    // Draw by layer, lowest first (copies on the same layer in the order they were made).
+    const order = this.instances.some((i) => i.layer) ? this.instances.slice().sort((a, b) => a.layer - b.layer) : this.instances;
+    for (const inst of order) {
       if (!inst.visible) continue;
       const flashing = inst.flashUntil > this.time && Math.floor(this.time * 20) % 2 === 0;
       if (inst.isModel) {
