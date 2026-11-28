@@ -92,6 +92,23 @@ export interface ModelLook {
   thumb?: string;
 }
 
+/**
+ * COLLISION MASK (like GameMaker's): which part of the object counts as "touching".
+ *   box        a rectangle (the whole sprite, or the part you set)
+ *   ellipse    an oval in that rectangle
+ *   precise    the art's own edges, THIS frame (follows the animation exactly)
+ *   preciseAll the art's edges over ALL its frames together (one steady shape)
+ * x / y / w / h: the rectangle inside the sprite's box, in pixels (left out = the whole box).
+ * Turns with the angle, like GameMaker's.
+ */
+export interface CollisionMask {
+  kind: 'box' | 'ellipse' | 'precise' | 'preciseAll';
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+}
+
 export interface Sprite {
   shape: 'rect' | 'circle' | 'image' | 'emoji' | 'sheet' | 'model';
   color: string;
@@ -105,6 +122,8 @@ export interface Sprite {
   sheet?: SpriteSheet;
   /** For shape "model": a live 3D model. */
   model?: ModelLook;
+  /** The collision mask (left out: the whole box, or an ellipse for a circle). */
+  mask?: CollisionMask;
   /** Which way the artwork points, in degrees (0 = right, like GameMaker sprites; 180 = left). */
   facing?: number;
 }
@@ -139,6 +158,10 @@ export interface ProjectSettings {
   height: number;
   background: string;
   showScore: boolean;
+  /** Draw every object's collision mask while playing (for tuning). */
+  showMasks?: boolean;
+  /** The 3D camera live models start with: 0 side (platformer), 30 ¾, 55 high, 90 top-down. */
+  view3d?: number;
 }
 
 /** A whole game project. */

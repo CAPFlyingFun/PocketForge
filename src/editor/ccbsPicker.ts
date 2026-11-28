@@ -21,6 +21,7 @@ import { localStorageKeyValueStore } from '@ccbs/persistence/localStorageStore';
 import { uid } from '../sample';
 import { h, mount, pickFile, sheet, toast } from '../ui';
 import { changed, state } from './state';
+import { fitBox } from './liveModelPanel';
 
 /** The characters saved in the Character Builder on this device (same website: its own storage). */
 export function buildersOwnBook(): CharacterBook {
@@ -84,13 +85,14 @@ function useCharacter(obj: ObjectDef | null, book: CharacterBook, c: CharacterSa
   const look: ModelLook = {
     name: c.name,
     ccbs: { book: JSON.parse(JSON.stringify(book)), name: c.name, male: c.body?.model === 'male-base' },
-    elevation: old?.elevation ?? 0, yaw: 0, zoom: old?.zoom ?? 1, light: old?.light ?? 1, detail: 'auto',
+    elevation: old?.elevation ?? state.project.settings.view3d ?? 0, yaw: 0, zoom: old?.zoom ?? 1, light: old?.light ?? 1, detail: 'auto',
     anims: ['walk', 'stand'], human: true,
     thumb: c.thumb,
   };
-  if (!old || old.ccbs === undefined) { obj.sprite.h = Math.max(obj.sprite.h, 96); obj.sprite.w = Math.round(obj.sprite.h * 0.44); }
+  if (!old || old.ccbs === undefined) { obj.sprite.h = Math.max(obj.sprite.h, obj.sprite.w, 96); obj.sprite.w = obj.sprite.h; }
   obj.sprite.model = look;
   obj.sprite.shape = 'model';
+  void fitBox(obj).then(() => changed('all'));
   state.selectedObjectId = obj.id;
   state.tab = 'object';
   changed('all');

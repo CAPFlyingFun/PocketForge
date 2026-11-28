@@ -5,7 +5,8 @@
 //   </> Code  – the real code behind those blocks (and turn blocks into code)
 //   ⚙️ Game   – game name, size, background
 // ------------------------------------------------------------
-import type { Action, EventDef, ObjectDef } from '../types';
+import type { Action, CollisionMask, EventDef, ObjectDef } from '../types';
+import { drawSprite } from '../runtime';
 import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, EVENT_TYPES, blockSummary, defaultArgs, eventTitle, eventToCode, type Category } from '../blocks';
 import { imageFileToAsset } from '../files';
 import { uid } from '../sample';
@@ -101,9 +102,63 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
 
   mount(body,
     look,
+    collisionCard(obj),
     h('div', { class: 'section-title' }, 'Events'),
     events.length ? events : h('p', { class: 'hint' }, 'No events yet. Events say WHEN blocks run.'),
     h('button', { class: 'btn add-event', onclick: () => openEventPicker(obj) }, '＋ Add event'),
+  );
+}
+
+/**
+ * COLLISION MASK (like GameMaker's): Box, Ellipse, Precise (this frame) or Precise (all frames), inside a rectangle
+ * you can shrink and move. The picture shows the mask in red over the art.
+ */
+function collisionCard(obj: ObjectDef) {
+  const s = obj.sprite;
+  const m: CollisionMask = s.mask ?? { kind: s.shape === 'circle' ? 'ellipse' : 'box' };
+  const save = (patch: Partial<CollisionMask>) => { s.mask = { ...m, ...patch }; changed('inspector'); };
+  const num = (label: string, key: 'x' | 'y' | 'w' | 'h', fallback: number) =>
+    field(label, h('input', {
+      type: 'number', inputmode: 'numeric', value: Math.round(m[key] ?? fallback),
+      onchange: (e: Event) => { const v = Number((e.target as HTMLInputElement).value); save({ [key]: Number.isFinite(v) ? v : fallback }); },
+    }));
+  // the preview: the art (or its picture) with the mask over it
+  const size = 120, k = size / Math.max(s.w, s.h, 1);
+  const cv = h('canvas', { class: 'mask-preview', width: Math.max(1, Math.round(s.w * k)), height: Math.max(1, Math.round(s.h * k)) });
+  const paint = (images: Map<string, HTMLImageElement>) => {
+    const g = cv.getContext('2d')!;
+    g.clearRect(0, 0, cv.width, cv.height);
+    drawSprite(g, s, 0, 0, cv.width, cv.height, s.color, s.emoji ?? '', images);
+    const x = (m.x ?? 0) * k, y = (m.y ?? 0) * k, w = (m.w ?? s.w - (m.x ?? 0)) * k, hh = (m.h ?? s.h - (m.y ?? 0)) * k;
+    g.strokeStyle = 'rgba(255,60,60,0.95)'; g.fillStyle = 'rgba(255,60,60,0.25)'; g.lineWidth = 2;
+    if (m.kind === 'ellipse') { g.beginPath(); g.ellipse(x + w / 2, y + hh / 2, w / 2, hh / 2, 0, 0, Math.PI * 2); g.fill(); g.stroke(); }
+    else { if (m.kind === 'box') g.fillRect(x, y, w, hh); g.setLineDash(m.kind === 'box' ? [] : [4, 3]); g.strokeRect(x, y, w, hh); }
+  };
+  const images = new Map<string, HTMLImageElement>();
+  const src = s.shape === 'model' ? s.model?.thumb : s.assetId ? state.project.assets.find((a) => a.id === s.assetId)?.dataUrl : undefined;
+  if (src) { const img = new Image(); img.onload = () => paint(images); img.src = src; images.set(s.shape === 'model' ? src : s.assetId!, img); }
+  setTimeout(() => paint(images));
+  const hints: Record<CollisionMask['kind'], string> = {
+    box: 'A rectangle. Fastest.',
+    ellipse: 'An oval in the rectangle: round things.',
+    precise: 'The art’s real edges, this frame — follows every animation frame (and a live 3D model’s pose) exactly.',
+    preciseAll: 'The art’s edges over all its frames together: one steady shape.',
+  };
+  return h('div', { class: 'card' },
+    h('div', { class: 'section-title' }, '🎯 Collision mask'),
+    h('div', { class: 'mask-row' },
+      cv,
+      h('div', { class: 'mask-fields' },
+        field('Shape', h('select', { onchange: (e: Event) => save({ kind: (e.target as HTMLSelectElement).value as CollisionMask['kind'] }) },
+          ([['box', '⬛ Box'], ['ellipse', '⚫ Ellipse'], ['precise', '✂️ Precise (this frame)'], ['preciseAll', '🧩 Precise (all frames)']] as const).map(([v, label]) =>
+            h('option', { value: v, selected: m.kind === v }, label)))),
+        h('p', { class: 'hint tiny' }, hints[m.kind]),
+      ),
+    ),
+    h('div', { class: 'row2' }, num('Left', 'x', 0), num('Top', 'y', 0)),
+    h('div', { class: 'row2' }, num('Width', 'w', s.w - (m.x ?? 0)), num('Height', 'h', s.h - (m.y ?? 0))),
+    h('button', { class: 'btn small', onclick: () => { s.mask = { kind: m.kind }; changed('inspector'); } }, '↺ Whole box'),
+    h('p', { class: 'hint tiny' }, 'Game tab › Show collision masks draws them in red while you play.'),
   );
 }
 
@@ -424,6 +479,19 @@ function renderGameTab(body: HTMLElement) {
         h('input', { type: 'checkbox', checked: st.showScore, onchange: (e: Event) => { st.showScore = (e.target as HTMLInputElement).checked; changed('scene'); } }),
         h('span', null, 'Show score'),
       ),
+      h('label', { class: 'field check' },
+        h('input', { type: 'checkbox', checked: !!st.showMasks, onchange: (e: Event) => { st.showMasks = (e.target as HTMLInputElement).checked; changed('scene'); } }),
+        h('span', null, 'Show collision masks while playing (red)'),
+      ),
+      field('3D view', h('select', {
+        onchange: (e: Event) => {
+          // every live model's camera at once, its box reshaped to fit (its longer side kept)
+          const v = Number((e.target as HTMLSelectElement).value);
+          st.view3d = v;
+          import('./liveModelPanel').then((m) => m.setAllViews(v));
+        },
+      }, ([[0, 'Side (platformer)'], [30, 'Three-quarter (¾)'], [55, 'High angle'], [90, 'Top-down']] as const).map(([v, label]) =>
+        h('option', { value: v, selected: (st.view3d ?? 0) === v }, label)))),
     ),
     h('p', { class: 'hint' }, 'Tip: 800 × 400 fits an iPhone in landscape nicely.'),
     h('p', { class: 'hint' }, `Objects: ${p.objects.length} · In scene: ${p.scene.length} · Images: ${p.assets.length}`),

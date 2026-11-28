@@ -14,6 +14,7 @@ import type { EventDef, ObjectDef, Project } from './types';
 import { eventToCode } from './blocks';
 import type { LiveModels, LiveDraw, Cell } from './live3d';
 import { modelBytes } from './modelBytes';
+import { Masks } from './collision';
 
 /** A compiled event: the code from the blocks, turned into a real function. */
 type EventFn = (self: GameInstance, game: Game, other: GameInstance | null) => void;
@@ -209,8 +210,9 @@ export class GameInstance {
   }
 
   /** Are we overlapping another instance? (simple box check) */
+  /** Does this touch `o`? By both objects' collision masks (box, ellipse or precise: collision.ts). */
   touches(o: GameInstance) {
-    return this.x < o.x + o.w && this.x + this.w > o.x && this.y < o.y + o.h && this.y + this.h > o.y;
+    return this.game.masks.touches(this, o);
   }
 }
 
@@ -259,6 +261,14 @@ export class Game {
   /** Live 3D models (loaded only if the game has any). */
   private live: LiveModels | null = null;
   private stopped = false;
+  /** Where each live model was drawn last frame (precise masks read it). */
+  private lastCells: Map<number, Cell> | null = null;
+  private frameNo = 0;
+  /** Collision masks (collision.ts). */
+  readonly masks = new Masks(this.images, (inst) => {
+    const cell = this.lastCells?.get(inst.id);
+    return cell && this.live ? { canvas: this.live.canvas, ...cell } : null;
+  }, () => this.frameNo);
   private liveItems: LiveDraw[] = [];
 
   constructor(
@@ -503,7 +513,7 @@ export class Game {
             if (tap) this.run(ev, inst, null);
             break;
           case 'tapSelf':
-            if (tap && tap.x >= inst.x && tap.x <= inst.x + inst.w && tap.y >= inst.y && tap.y <= inst.y + inst.h) this.run(ev, inst, null);
+            if (tap && this.masks.inside(inst, tap.x, tap.y)) this.run(ev, inst, null);
             break;
           case 'collision':
             if (ev.def.param) {
@@ -534,6 +544,7 @@ export class Game {
       }
     }
 
+    for (const i of this.instances) if (!i.alive) this.masks.forget(i.id);
     this.instances = this.instances.filter((i) => i.alive);
     this.messages = this.messages.filter((m) => m.until > this.time);
   }
@@ -584,6 +595,8 @@ export class Game {
       }
       try { cells = this.live.frame(this.liveItems, this.dt); } catch (err) { this.log(`3D drawing failed: ${(err as Error).message}`, 'error'); this.live = null; }
     }
+    this.lastCells = cells;
+    this.frameNo++;
 
     for (const inst of this.instances) {
       if (!inst.visible) continue;
@@ -626,6 +639,9 @@ export class Game {
       const rot = inst.angleUsed ? inst.angle - (inst.obj.sprite.facing ?? 0) : 0;
       drawSprite(ctx, inst.obj.sprite, inst.x, inst.y, inst.w, inst.h, flashing ? '#ffffff' : inst.color, inst.emoji, this.images, rot, inst.flipX, inst.flipY);
     }
+
+    // Game › Show collision masks: every mask, in red, over the art.
+    if (this.project.settings.showMasks) for (const inst of this.instances) if (inst.visible) this.masks.draw(ctx, inst);
 
     // HUD
     if (this.project.settings.showScore) {

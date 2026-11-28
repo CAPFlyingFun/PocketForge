@@ -1,0 +1,243 @@
+// collision.ts
+// ------------------------------------------------------------
+// 🎯 COLLISION MASKS, like GameMaker's.
+//
+// Every object can choose what part of it counts as "touching":
+//   • Box        — a rectangle: the whole sprite, or a smaller/offset one you set
+//   • Ellipse    — an oval inside that rectangle (good for round things)
+//   • Precise    — the art's real edges, THIS frame: follows the animation and,
+//                  for a live 3D model, the exact pose it's drawn in right now
+//   • Precise (all frames) — the art's edges over all its frames together:
+//                  one steady shape that doesn't change as it animates
+// Masks turn with the angle and mirror with flips, like the art does
+// (live 3D models turn inside their box instead, so their box doesn't turn).
+//
+// How a test works: first the masks' outer boxes must overlap (quick). Then,
+// unless both are plain unturned boxes, points across the overlap are checked
+// against both masks — about 48 × 48 points at most, so it stays fast.
+// ------------------------------------------------------------
+import type { CollisionMask, ObjectDef } from './types';
+import { drawSprite } from './runtime';
+import type { GameInstance } from './runtime';
+
+/** Precise masks are worked out at this many pixels on their longer side. */
+const MASK_RES = 64;
+/** A pixel counts as solid from this alpha (0-255). */
+const SOLID = 96;
+/** The most points checked across an overlap (per side). */
+const SAMPLES = 48;
+
+interface Bitmap { w: number; h: number; bits: Uint8Array }
+
+/** What the game tells the masks about an instance's live 3D model this frame. */
+export type ModelPicture = (inst: GameInstance) => { canvas: CanvasImageSource; sx: number; sy: number; sw: number; sh: number } | null;
+
+/** Which mask an object uses (a circle shape is an ellipse unless told otherwise). */
+export function maskOf(obj: ObjectDef): CollisionMask {
+  return obj.sprite.mask ?? { kind: obj.sprite.shape === 'circle' ? 'ellipse' : 'box' };
+}
+
+export class Masks {
+  private still = new Map<string, Bitmap>();
+  private perFrame = new Map<number, { frame: number; bmp: Bitmap }>();
+  private union = new Map<number, Bitmap>();
+  private canvas = document.createElement('canvas');
+  private ctx = this.canvas.getContext('2d', { willReadFrequently: true })!;
+
+  constructor(private images: Map<string, HTMLImageElement>, private model: ModelPicture, private frameNo: () => number) {}
+
+  /** Does `a` touch `b`? */
+  touches(a: GameInstance, b: GameInstance): boolean {
+    const ba = this.bounds(a), bb = this.bounds(b);
+    const x0 = Math.max(ba.x0, bb.x0), y0 = Math.max(ba.y0, bb.y0);
+    const x1 = Math.min(ba.x1, bb.x1), y1 = Math.min(ba.y1, bb.y1);
+    if (x0 >= x1 || y0 >= y1) return false;
+    if (this.plainBox(a) && this.plainBox(b)) return true;
+    const nx = Math.min(SAMPLES, Math.max(1, Math.ceil(x1 - x0)));
+    const ny = Math.min(SAMPLES, Math.max(1, Math.ceil(y1 - y0)));
+    for (let j = 0; j < ny; j++) {
+      const py = y0 + ((j + 0.5) * (y1 - y0)) / ny;
+      for (let i = 0; i < nx; i++) {
+        const px = x0 + ((i + 0.5) * (x1 - x0)) / nx;
+        if (this.inside(a, px, py) && this.inside(b, px, py)) return true;
+      }
+    }
+    return false;
+  }
+
+  /** Is the game point (px, py) inside the instance's mask? (Handy for taps too.) */
+  inside(inst: GameInstance, px: number, py: number): boolean {
+    const m = maskOf(inst.obj);
+    const r = this.rect(inst);
+    const p = this.toLocal(inst, px, py);
+    if (p.x < r.x || p.x > r.x + r.w || p.y < r.y || p.y > r.y + r.h) return false;
+    if (m.kind === 'box') return true;
+    if (m.kind === 'ellipse') {
+      const dx = (p.x - (r.x + r.w / 2)) / (r.w / 2), dy = (p.y - (r.y + r.h / 2)) / (r.h / 2);
+      return dx * dx + dy * dy <= 1;
+    }
+    const bmp = this.bitmap(inst, m.kind === 'preciseAll');
+    if (!bmp) return true; // (nothing to read yet, e.g. a model still loading: its box)
+    const bx = Math.floor((p.x / Math.max(1, inst.w)) * bmp.w), by = Math.floor((p.y / Math.max(1, inst.h)) * bmp.h);
+    if (bx < 0 || by < 0 || bx >= bmp.w || by >= bmp.h) return false;
+    return bmp.bits[by * bmp.w + bx] === 1;
+  }
+
+  /** Draw the mask over the instance (Game › Show collision masks). */
+  draw(ctx: CanvasRenderingContext2D, inst: GameInstance) {
+    const m = maskOf(inst.obj);
+    const r = this.rect(inst);
+    const t = this.turn(inst);
+    ctx.save();
+    ctx.translate(inst.x + inst.w / 2, inst.y + inst.h / 2);
+    ctx.rotate((-t.angle * Math.PI) / 180);
+    ctx.scale(t.flipX ? -1 : 1, t.flipY ? -1 : 1);
+    ctx.translate(-inst.w / 2, -inst.h / 2);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(255,60,60,0.95)';
+    ctx.fillStyle = 'rgba(255,60,60,0.28)';
+    if (m.kind === 'precise' || m.kind === 'preciseAll') {
+      const bmp = this.bitmap(inst, m.kind === 'preciseAll');
+      if (bmp) {
+        const c = document.createElement('canvas');
+        c.width = bmp.w; c.height = bmp.h;
+        const g = c.getContext('2d')!;
+        const img = g.createImageData(bmp.w, bmp.h);
+        for (let i = 0; i < bmp.bits.length; i++) if (bmp.bits[i]) { img.data[i * 4] = 255; img.data[i * 4 + 1] = 50; img.data[i * 4 + 2] = 50; img.data[i * 4 + 3] = 120; }
+        g.putImageData(img, 0, 0);
+        ctx.imageSmoothingEnabled = false;
+        ctx.save();
+        ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+        ctx.drawImage(c, 0, 0, inst.w, inst.h);
+        ctx.restore();
+      }
+      ctx.strokeRect(r.x, r.y, r.w, r.h);
+    } else if (m.kind === 'ellipse') {
+      ctx.beginPath();
+      ctx.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    } else {
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+      ctx.strokeRect(r.x, r.y, r.w, r.h);
+    }
+    ctx.restore();
+  }
+
+  // ------------------------------------------------------------
+
+  /** The mask's rectangle inside the instance's box (scaled if the instance was resized). */
+  private rect(inst: GameInstance) {
+    const m = maskOf(inst.obj), s = inst.obj.sprite;
+    const kx = inst.w / Math.max(1, s.w), ky = inst.h / Math.max(1, s.h);
+    const x = (m.x ?? 0) * kx, y = (m.y ?? 0) * ky;
+    return { x, y, w: (m.w ?? s.w - (m.x ?? 0)) * kx, h: (m.h ?? s.h - (m.y ?? 0)) * ky };
+  }
+
+  /** How the art is turned and mirrored when it's drawn (the mask turns with it). */
+  private turn(inst: GameInstance) {
+    const s = inst.obj.sprite;
+    if (s.shape === 'model') return { angle: 0, flipX: false, flipY: false };
+    if (s.shape === 'sheet' && s.sheet) {
+      const directional = s.sheet.directions > 1;
+      return { angle: !directional && inst.angleUsed ? inst.angle : 0, flipX: inst.flipX, flipY: directional ? false : inst.flipY };
+    }
+    return { angle: inst.angleUsed ? inst.angle - (s.facing ?? 0) : 0, flipX: inst.flipX, flipY: inst.flipY };
+  }
+
+  private plainBox(inst: GameInstance) {
+    return maskOf(inst.obj).kind === 'box' && this.turn(inst).angle % 360 === 0;
+  }
+
+  /** A game point in the instance's own box (unturned, unflipped). */
+  private toLocal(inst: GameInstance, px: number, py: number) {
+    const t = this.turn(inst);
+    const cx = inst.x + inst.w / 2, cy = inst.y + inst.h / 2;
+    let dx = px - cx, dy = py - cy;
+    if (t.angle % 360) {
+      // drawn turned by -angle (counter-clockwise on screen); undo it
+      const a = (t.angle * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+      const rx = dx * c - dy * s, ry = dx * s + dy * c;
+      dx = rx; dy = ry;
+    }
+    if (t.flipX) dx = -dx;
+    if (t.flipY) dy = -dy;
+    return { x: dx + inst.w / 2, y: dy + inst.h / 2 };
+  }
+
+  /** The mask's outer box in the game. */
+  private bounds(inst: GameInstance) {
+    const r = this.rect(inst), t = this.turn(inst);
+    const cx = inst.x + inst.w / 2, cy = inst.y + inst.h / 2;
+    const a = (-t.angle * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [lx, ly] of [[r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]]) {
+      let dx = lx - inst.w / 2, dy = ly - inst.h / 2;
+      if (t.flipX) dx = -dx;
+      if (t.flipY) dy = -dy;
+      const wx = cx + dx * c - dy * s, wy = cy + dx * s + dy * c;
+      x0 = Math.min(x0, wx); y0 = Math.min(y0, wy); x1 = Math.max(x1, wx); y1 = Math.max(y1, wy);
+    }
+    return { x0, y0, x1, y1 };
+  }
+
+  /** The art's solid pixels: this frame, or all frames together. */
+  private bitmap(inst: GameInstance, all: boolean): Bitmap | null {
+    const s = inst.obj.sprite;
+    const { w, h } = this.res(inst.w, inst.h);
+    if (s.shape === 'model') {
+      // A live 3D model: read the picture it was drawn as this frame.
+      const now = this.frameNo();
+      let one = this.perFrame.get(inst.id);
+      if (!one || one.frame !== now) {
+        const pic = this.model(inst);
+        if (!pic) return this.union.get(inst.id) ?? null;
+        const bmp = this.read(w, h, (g) => g.drawImage(pic.canvas, pic.sx, pic.sy, pic.sw, pic.sh, 0, 0, w, h));
+        one = { frame: now, bmp };
+        this.perFrame.set(inst.id, one);
+        // (all frames: every pose it has been drawn in, together)
+        const u = this.union.get(inst.id);
+        if (!u || u.w !== w || u.h !== h) this.union.set(inst.id, { w, h, bits: bmp.bits.slice() });
+        else for (let i = 0; i < u.bits.length; i++) u.bits[i] |= bmp.bits[i];
+      }
+      return all ? this.union.get(inst.id) ?? one.bmp : one.bmp;
+    }
+    const sheet = s.shape === 'sheet' ? s.sheet : undefined;
+    const row = sheet ? (inst.currentAnim?.row ?? 0) + inst.dirIndex : 0;
+    const col = sheet ? Math.floor(inst.imageIndex) : 0;
+    const key = `${inst.obj.id}|${s.shape}|${s.assetId ?? ''}|${inst.emoji}|${w}x${h}|${all ? 'all' : `${row},${col}`}`;
+    let bmp = this.still.get(key);
+    if (!bmp) {
+      const img = s.assetId ? this.images.get(s.assetId) : undefined;
+      if ((s.shape === 'image' || s.shape === 'sheet') && !(img && img.complete && img.naturalWidth)) return null;
+      bmp = this.read(w, h, (g) => {
+        if (sheet && all) {
+          for (let r = 0; r < sheet.rows; r++) for (let c = 0; c < sheet.cols; c++) drawSprite(g, s, 0, 0, w, h, '#fff', '', this.images, 0, false, false, { row: r, col: c });
+        } else {
+          drawSprite(g, s, 0, 0, w, h, '#fff', inst.emoji, this.images, 0, false, false, sheet ? { row, col } : undefined);
+        }
+      });
+      this.still.set(key, bmp);
+      if (this.still.size > 500) this.still.delete(this.still.keys().next().value!);
+    }
+    return bmp;
+  }
+
+  private res(w: number, h: number) {
+    const k = MASK_RES / Math.max(w, h, 1);
+    return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
+  }
+
+  private read(w: number, h: number, paint: (g: CanvasRenderingContext2D) => void): Bitmap {
+    const c = this.canvas, g = this.ctx;
+    c.width = w; c.height = h;
+    g.clearRect(0, 0, w, h);
+    paint(g);
+    const data = g.getImageData(0, 0, w, h).data;
+    const bits = new Uint8Array(w * h);
+    for (let i = 0; i < bits.length; i++) bits[i] = data[i * 4 + 3] >= SOLID ? 1 : 0;
+    return { w, h, bits };
+  }
+
+  /** Let go of an instance's model masks. */
+  forget(id: number) { this.perFrame.delete(id); this.union.delete(id); }
+}

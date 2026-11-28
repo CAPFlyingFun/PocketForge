@@ -202,7 +202,7 @@ async function place(name: string, blob: Blob, where: Where, url?: string): Prom
 }
 
 function lookFrom(name: string, from: Pick<ModelLook, 'assetId' | 'keptId' | 'url'>): ModelLook {
-  return { name, ...from, elevation: 0, yaw: 0, zoom: 1, light: 1, detail: 'auto', anims: [] };
+  return { name, ...from, elevation: state.project.settings.view3d ?? 0, yaw: 0, zoom: 1, light: 1, detail: 'auto', anims: [] };
 }
 
 /** Put the look on the object (or a new object), learn what's in the model, take its picture. */
@@ -229,12 +229,8 @@ async function useLook(obj: ObjectDef | null, look: ModelLook) {
     const info = await getStudio().info(look);
     look.human = info.human;
     look.anims = [...new Set([...info.clips, ...(info.human ? ['walk', 'run', 'stand'] : [])])];
-    // A new box takes the model's shape: its longer side 112 px (GAME TUNING), at most 3 : 1.
-    if (!old) {
-      const a = Math.max(1 / 3, Math.min(3, info.aspect));
-      obj.sprite.h = Math.round(a >= 1 ? 112 : 112 * a);
-      obj.sprite.w = Math.round(a >= 1 ? 112 / a : 112);
-    }
+    // A new box takes the model's shape as the camera sees it: its longer side 112 px (GAME TUNING).
+    if (!old) { obj.sprite.w = obj.sprite.h = 112; await fitBox(obj); }
     look.thumb = await getStudio().picture(look);
     close();
     toast(`${obj.name}: ${info.triangles.toLocaleString()} triangles${info.clips.length ? ` · ${info.clips.length} animations` : ''}${info.human ? ' · walks like a person' : ''}${state.tool === 'place' ? ' — tap the scene to place it' : ''}`, 4500);
@@ -274,7 +270,7 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
         h('button', { class: 'btn small', onclick: () => openModelPicker(obj) }, '🔄 Change model…'),
       ),
     ),
-    row('Camera', h('select', { onchange: (e: Event) => set({ elevation: Number((e.target as HTMLSelectElement).value) }) },
+    row('Camera', h('select', { onchange: async (e: Event) => { set({ elevation: Number((e.target as HTMLSelectElement).value) }); await fitBox(obj); changed('all'); } },
       VIEWS.map(([label, v]) => h('option', { value: v, selected: look.elevation === v }, label)))),
     row('Model turn', h('select', { onchange: (e: Event) => set({ yaw: Number((e.target as HTMLSelectElement).value) }) },
       [[0, 'As made (glTF faces you)'], [90, 'Turn 90°'], [180, 'Turn 180°'], [270, 'Turn 270°']].map(([v, label]) =>
@@ -327,12 +323,48 @@ function fillCharacterSettings(slot: HTMLElement, obj: ObjectDef) {
         h('button', { class: 'btn small', onclick: () => openModelPicker(obj) }, '🔄 Change character…'),
       ),
     ),
-    row('Camera', h('select', { onchange: (e: Event) => set({ elevation: Number((e.target as HTMLSelectElement).value) }) },
+    row('Camera', h('select', { onchange: async (e: Event) => { set({ elevation: Number((e.target as HTMLSelectElement).value) }); await fitBox(obj); changed('all'); } },
       VIEWS.map(([label, v]) => h('option', { value: v, selected: look.elevation === v }, label)))),
     row('Zoom', h('input', { type: 'range', min: 0.5, max: 2, step: 0.05, value: look.zoom, oninput: (e: Event) => set({ zoom: Number((e.target as HTMLInputElement).value) }) })),
     row('Light', h('input', { type: 'range', min: 0.3, max: 2, step: 0.05, value: look.light, oninput: (e: Event) => set({ light: Number((e.target as HTMLInputElement).value) }) })),
     h('p', { class: 'hint tiny' }, 'She walks when she moves and stands when she stops (or "Play animation" walk / stand). Each copy of her in a game runs her whole room, like Galaxy Defenders’ heroine: best for main characters.'),
   );
+}
+
+/**
+ * Reshape a live model's box to what its camera sees (its longer side kept): tall for a side view, about square
+ * from straight above. Its collision mask, if set, is scaled with it.
+ */
+export async function fitBox(obj: ObjectDef) {
+  const look = obj.sprite.model;
+  if (!look) return;
+  let H: number, r: number;
+  if (look.ccbs) { H = 1; r = 0.22; } // (a person: her radius about a fifth of her height)
+  else {
+    try { const m = await getStudio().info(look); H = m.height; r = m.sideRadius; } catch { return; }
+  }
+  const e = (look.elevation * Math.PI) / 180;
+  const tall = H * Math.cos(e) + 2 * r * Math.sin(e), wide = 2 * r;
+  const ratio = Math.max(1 / 4, Math.min(4, tall / Math.max(1e-6, wide)));
+  const s = obj.sprite, L = Math.max(s.w, s.h);
+  const w = Math.round(ratio >= 1 ? L / ratio : L), h = Math.round(ratio >= 1 ? L : L * ratio);
+  if (s.mask && (s.mask.x !== undefined || s.mask.w !== undefined)) {
+    const kx = w / s.w, ky = h / s.h, m = s.mask;
+    s.mask = { kind: m.kind, ...(m.x !== undefined ? { x: Math.round(m.x * kx) } : {}), ...(m.y !== undefined ? { y: Math.round(m.y * ky) } : {}), ...(m.w !== undefined ? { w: Math.round(m.w * kx) } : {}), ...(m.h !== undefined ? { h: Math.round(m.h * ky) } : {}) };
+  }
+  s.w = w; s.h = h;
+  if (!look.ccbs) { try { look.thumb = await getStudio().picture(look); } catch { /* fine */ } }
+}
+
+/** Game tab › 3D view: every live model's camera at once. */
+export async function setAllViews(elevation: number) {
+  for (const o of state.project.objects) {
+    if (o.sprite.shape !== 'model' || !o.sprite.model) continue;
+    o.sprite.model.elevation = elevation;
+    await fitBox(o);
+  }
+  changed('all');
+  toast(elevation >= 89 ? 'Every 3D model is seen from straight above 🔝' : elevation ? 'Every 3D model is seen from above at an angle' : 'Every 3D model is seen from the side');
 }
 
 function row(label: string, input: HTMLElement) {

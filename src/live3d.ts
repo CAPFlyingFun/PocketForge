@@ -88,6 +88,9 @@ export interface ModelInfo {
   materials: string[];
   /** Height ÷ width as it stands, for the object's box. */
   aspect: number;
+  /** Its height and its radius round its middle (model units), for framing at another camera angle. */
+  height: number;
+  sideRadius: number;
 }
 
 interface PartLevels {
@@ -211,7 +214,7 @@ export class LiveModels {
   /** What's in a loaded model. */
   async info(look: ModelLook): Promise<ModelInfo> {
     const s = await this.load(look);
-    return { clips: s.clipNames, human: s.human, triangles: s.triangles, materials: s.materials, aspect: s.height / Math.max(1e-6, s.width) };
+    return { clips: s.clipNames, human: s.human, triangles: s.triangles, materials: s.materials, aspect: s.height / Math.max(1e-6, s.width), height: s.height, sideRadius: s.sideRadius };
   }
 
   /**
