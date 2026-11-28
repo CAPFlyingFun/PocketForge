@@ -34,6 +34,8 @@ export interface ParamDef {
   default: string | number;
   /** For kind 'choice': the options (value, label). */
   options?: [string, string][];
+  /** For kind 'object': what leaving it blank means (shown in its dropdown and on the block). */
+  blank?: string;
 }
 
 export interface BlockDef {
@@ -65,9 +67,13 @@ export const CATEGORY_COLORS: Record<Category, string> = {
 
 // Helpers so typed values become safe JavaScript.
 /** An expression: if empty, use a fallback. (Expressions are YOUR code, so they go in as-is.) */
-const ex = (v: string | undefined, fallback = '0') => (v === undefined || String(v).trim() === '' ? fallback : String(v));
+/** An expression as typed; a phone's curly quotes (“ ” ‘ ’) made straight, or the code can't run. */
+const ex = (v: string | undefined, fallback = '0') => (v === undefined || String(v).trim() === '' ? fallback : String(v).replace(/[\u201c\u201d\u201e\u201f]/g, '"').replace(/[\u2018\u2019\u201a\u201b]/g, "'"));
 /** A text value becomes a proper "quoted string". */
 const str = (v: string | undefined) => JSON.stringify(v ?? '');
+/** Which character a Character block changes: blank = this object; an object's name = every one of it. */
+const WHO: ParamDef = { key: 'who', label: 'Which character', kind: 'object', default: '', blank: 'self' };
+const onWho = (a: Record<string, string>, call: string) => (a.who ? `for (const o of game.all(${str(a.who)})) o.${call};` : `self.${call};`);
 
 export const BLOCKS: BlockDef[] = [
   // ---------------- Move ----------------
@@ -339,44 +345,49 @@ export const BLOCKS: BlockDef[] = [
 
   // ---------------- Character (a live Character Builder character) ----------------
   {
-    id: 'ccbsOutfit', category: 'Character', label: 'Wear outfit {outfit}',
-    params: [{ key: 'outfit', label: 'Outfit', kind: 'outfit', default: 'her own' }],
-    toCode: (a) => `self.wearOutfit(${str(a.outfit)});`,
+    id: 'ccbsOutfit', category: 'Character', label: '{who}: wear outfit {outfit}',
+    params: [WHO, { key: 'outfit', label: 'Outfit', kind: 'outfit', default: 'her own' }],
+    toCode: (a) => onWho(a, `wearOutfit(${str(a.outfit)})`),
   },
   {
-    id: 'ccbsBelly', category: 'Character', label: 'Set belly to {percent}%',
-    params: [{ key: 'percent', label: 'Belly % (0-200)', kind: 'expr', default: 100 }],
-    toCode: (a) => `self.setBelly(${ex(a.percent, '0')});`,
+    id: 'ccbsBelly', category: 'Character', label: '{who}: set belly to {percent}%',
+    params: [WHO, { key: 'percent', label: 'Belly % (0-200)', kind: 'expr', default: 100 }],
+    toCode: (a) => onWho(a, `setBelly(${ex(a.percent, '0')})`),
   },
   {
-    id: 'ccbsBust', category: 'Character', label: 'Set bust size to {size}',
-    params: [{ key: 'size', label: 'Bust size (-100 to 100)', kind: 'expr', default: 0 }],
-    toCode: (a) => `self.setBust(${ex(a.size, '0')});`,
+    id: 'ccbsBellyAdd', category: 'Character', label: '{who}: grow belly by {amount}%',
+    params: [WHO, { key: 'amount', label: 'Grow by % (minus shrinks)', kind: 'expr', default: 1 }],
+    toCode: (a) => onWho(a, `addBelly(${ex(a.amount, '1')})`),
   },
   {
-    id: 'ccbsPregnant', category: 'Character', label: 'Pregnant: {on}',
-    params: [{ key: 'on', label: 'Pregnant', kind: 'choice', default: 'on', options: [['on', 'On'], ['off', 'Off']] }],
-    toCode: (a) => `self.setPregnant(${a.on === 'off' ? 'false' : 'true'});`,
+    id: 'ccbsBust', category: 'Character', label: '{who}: set bust size to {size}',
+    params: [WHO, { key: 'size', label: 'Bust size (-100 to 100)', kind: 'expr', default: 0 }],
+    toCode: (a) => onWho(a, `setBust(${ex(a.size, '0')})`),
   },
   {
-    id: 'ccbsHair', category: 'Character', label: 'Set hairstyle to {style}',
-    params: [{ key: 'style', label: 'Hairstyle', kind: 'choice', default: 'ponytail', options: allHairChoices() }],
-    toCode: (a) => `self.setHair(${str(a.style)});`,
+    id: 'ccbsPregnant', category: 'Character', label: '{who}: pregnant {on}',
+    params: [WHO, { key: 'on', label: 'Pregnant', kind: 'choice', default: 'on', options: [['on', 'On'], ['off', 'Off']] }],
+    toCode: (a) => onWho(a, `setPregnant(${a.on === 'off' ? 'false' : 'true'})`),
   },
   {
-    id: 'ccbsHairColour', category: 'Character', label: 'Set hair colour to {colour}',
-    params: [{ key: 'colour', label: 'Hair colour', kind: 'choice', default: '', options: hairColourChoices() }],
-    toCode: (a) => `self.setHairColour(${str(a.colour)});`,
+    id: 'ccbsHair', category: 'Character', label: '{who}: set hairstyle to {style}',
+    params: [WHO, { key: 'style', label: 'Hairstyle', kind: 'choice', default: 'ponytail', options: allHairChoices() }],
+    toCode: (a) => onWho(a, `setHair(${str(a.style)})`),
   },
   {
-    id: 'ccbsEyes', category: 'Character', label: 'Set eye colour to {colour}',
-    params: [{ key: 'colour', label: 'Eye colour', kind: 'choice', default: '', options: eyeChoices() }],
-    toCode: (a) => `self.setEyeColour(${str(a.colour)});`,
+    id: 'ccbsHairColour', category: 'Character', label: '{who}: set hair colour to {colour}',
+    params: [WHO, { key: 'colour', label: 'Hair colour', kind: 'choice', default: '', options: hairColourChoices() }],
+    toCode: (a) => onWho(a, `setHairColour(${str(a.colour)})`),
   },
   {
-    id: 'ccbsBeard', category: 'Character', label: 'Set facial hair to {style}',
-    params: [{ key: 'style', label: 'Facial hair', kind: 'choice', default: 'stubble', options: beardChoices() }],
-    toCode: (a) => `self.setBeard(${str(a.style)});`,
+    id: 'ccbsEyes', category: 'Character', label: '{who}: set eye colour to {colour}',
+    params: [WHO, { key: 'colour', label: 'Eye colour', kind: 'choice', default: '', options: eyeChoices() }],
+    toCode: (a) => onWho(a, `setEyeColour(${str(a.colour)})`),
+  },
+  {
+    id: 'ccbsBeard', category: 'Character', label: '{who}: set facial hair to {style}',
+    params: [WHO, { key: 'style', label: 'Facial hair', kind: 'choice', default: 'stubble', options: beardChoices() }],
+    toCode: (a) => onWho(a, `setBeard(${str(a.style)})`),
   },
 
   // ---------------- Animate (sprite sheets, e.g. from 3D models) ----------------
@@ -550,7 +561,8 @@ export function blockSummary(action: Action): string {
   return def.label.replace(/\{(\w+)\}/g, (_, k) => {
     const v = action.args[k];
     const opt = def.params.find((p) => p.key === k)?.options?.find(([val]) => val === String(v));
-    const s = v === undefined || v === '' ? '?' : opt ? opt[1].split(' (')[0] : String(v);
+    const p = def.params.find((q) => q.key === k);
+    const s = v === undefined || v === '' ? p?.blank ?? '?' : opt ? opt[1].split(' (')[0] : String(v);
     return s.length > 18 ? s.slice(0, 16) + '…' : s;
   });
 }

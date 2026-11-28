@@ -120,13 +120,29 @@ export class GameInstance {
   layer = 0;
 
   /** A live Character Builder character: her belly 0-200 % (the builder's BELLY slider). */
-  setBelly(percent: number) { this.ccbs({ belly: Math.max(0, Math.min(200, Math.round(percent))) }); }
+  setBelly(percent: number) {
+    const v = Math.max(0, Math.min(200, Math.round(Number(percent) || 0)));
+    this.bellyNow = v;
+    this.ccbs({ belly: v });
+  }
   /** ...her bust size, -100..100. */
   setBust(size: number) { this.ccbs({ bust: Math.max(-100, Math.min(100, Math.round(size))) }); }
   /** ...pregnant or not. */
   setPregnant(on: boolean) { this.ccbs({ pregnant: !!on }); }
   /** ...wear a Character Builder outfit by its name ('her own': her saved clothes again). */
   wearOutfit(name: string) { this.ccbs({ outfit: String(name ?? '') }); }
+  /** ...her belly now, 0-200 % (as set on her object, then by blocks). */
+  get belly(): number {
+    if (this.bellyNow === null) {
+      const c = this.obj.sprite.model?.ccbs;
+      const saved = (c?.book as { characters?: { name: string; body?: { bump?: number } }[] } | undefined)?.characters?.find((x) => x.name === c?.name)?.body;
+      this.bellyNow = c?.belly ?? saved?.bump ?? 0;
+    }
+    return this.bellyNow;
+  }
+  private bellyNow: number | null = null;
+  /** ...grow (or shrink, with a minus) her belly by this many %. */
+  addBelly(amount: number) { this.setBelly(this.belly + Number(amount || 0)); }
   /** ...CCBS Lite's head: her hairstyle (an id, 'none' bald), hair colour and eye colour ('#rrggbb'), his facial hair. */
   setHair(style: string) { this.ccbs({ hair: String(style ?? '') }); }
   setHairColour(colour: string) { this.ccbs({ hairColour: String(colour ?? '') }); }
@@ -134,7 +150,7 @@ export class GameInstance {
   setBeard(style: string) { this.ccbs({ beard: String(style ?? 'none') }); }
   private ccbs(ch: import('./ccbsLive/ccbsActors').CcbsChange) {
     const look = this.obj.sprite.model;
-    if (!look?.ccbs) return;
+    if (!look?.ccbs) { this.game.warnOnce(`${this.name} isn't a Character Builder character — in the Character block, pick which character it changes`); return; }
     this.game.ccbsChange(this.id, look, ch);
   }
 
@@ -367,6 +383,10 @@ export class Game {
     return def ? startValue(def) : undefined;
   }
 
+  private warned = new Set<string>();
+  /** A message for the console, once a game. */
+  warnOnce(msg: string) { if (!this.warned.has(msg)) { this.warned.add(msg); this.log(msg, 'error'); } }
+
   /** (for GameInstance.setBelly & co.) */
   ccbsChange(id: number, look: import('./types').ModelLook, ch: import('./ccbsLive/ccbsActors').CcbsChange) {
     if (this.live) this.live.ccbsChange(id, look, ch);
@@ -526,7 +546,8 @@ export class Game {
       obj.events.forEach((def, i) => {
         const key = `${obj.name} › ${def.type}${def.param ? ' ' + def.param : ''} #${i + 1}`;
         // These two helpers are available in all block code.
-        const body = `const random = (a, b) => game.random(a, b);\nconst irandom = (a, b) => game.irandom(a, b);\nconst dt = game.dt;\n${eventToCode(def)}`;
+        // (like GameMaker, a variable's name alone means it: Belly is self.vars.Belly, level is game.vars.level)
+        const body = `const random = (a, b) => game.random(a, b);\nconst irandom = (a, b) => game.irandom(a, b);\nconst dt = game.dt;\nwith (game.vars) with (self.vars) {\n${eventToCode(def)}\n}`;
         let fn: EventFn | null = null;
         try {
           fn = new Function('self', 'game', 'other', body) as EventFn;

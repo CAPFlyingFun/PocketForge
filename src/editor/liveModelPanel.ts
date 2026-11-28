@@ -496,7 +496,7 @@ function characterOptions(obj: ObjectDef, tell: (ch: CcbsChange) => void = () =>
     !c.male && h('label', { class: 'field check' },
       h('input', { type: 'checkbox', checked: c.pregnant ?? !!saved?.pregnancy?.pregnant, onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; set({ pregnant: on }); tell({ pregnant: on }); } }),
       h('span', null, 'Pregnant (her babies, kicks and birth in the builder)')),
-    h('p', { class: 'hint tiny' }, 'CCBS Lite: these start the character that way in the game (painted outfits only — no cloth to simulate). The Character blocks (Wear outfit, Set belly, Set hairstyle, Set eye colour…) change them while the game plays, as the builder does.'),
+    h('p', { class: 'hint tiny' }, 'CCBS Lite: these start the character that way in the game (painted outfits only — no cloth to simulate). The Character blocks (wear outfit, set belly, grow belly, set hairstyle… — each can change this character or another object’s) change them while the game plays, as the builder does.'),
   );
 }
 

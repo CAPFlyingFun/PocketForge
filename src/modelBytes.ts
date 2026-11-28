@@ -56,6 +56,8 @@ export async function withModelsInside(project: Project, which: 'all' | 'portabl
   for (const o of copy.objects) {
     const look = o.sprite.model;
     if (!look || o.sprite.shape !== 'model') continue;
+    // (a Character Builder character has no model file: her save is in the project, her body comes from the builder's site)
+    if (look.ccbs) { delete look.assetId; delete look.keptId; delete look.url; continue; }
     if (look.assetId && copy.assets.some((a) => a.id === look.assetId)) continue;
     if (which === 'portable' && look.url) continue;
     const key = look.keptId ?? look.url ?? look.name;

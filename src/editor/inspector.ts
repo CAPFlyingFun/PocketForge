@@ -366,7 +366,7 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
             : h('input', { value: val, placeholder: 'animation name', oninput: (e: Event) => set((e.target as HTMLInputElement).value) });
         } else if (p.kind === 'object') {
           input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
-            h('option', { value: '' }, '(pick)'),
+            h('option', { value: '' }, p.blank ? `(${p.blank})` : '(pick)'),
             state.project.objects.map((o) => h('option', { value: o.name, selected: o.name === val }, o.name)),
           );
         } else if (p.kind === 'color') {
