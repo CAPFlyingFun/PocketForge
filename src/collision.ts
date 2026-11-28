@@ -21,7 +21,7 @@ import { drawSprite } from './runtime';
 import type { GameInstance } from './runtime';
 
 /** Precise masks are worked out at this many pixels on their longer side. */
-const MASK_RES = 64;
+const MASK_RES = 96;
 /** A pixel counts as solid from this alpha (0-255). */
 const SOLID = 96;
 /** The most points checked across an overlap (per side). */
@@ -40,7 +40,8 @@ export function maskOf(obj: ObjectDef): CollisionMask {
 export class Masks {
   private still = new Map<string, Bitmap>();
   private perFrame = new Map<number, { frame: number; bmp: Bitmap }>();
-  private union = new Map<number, Bitmap>();
+  /** A live model's poses over time, per way it faces (eight): turning doesn't smear one shape over another. */
+  private union = new Map<string, Bitmap>();
   private canvas = document.createElement('canvas');
   private ctx = this.canvas.getContext('2d', { willReadFrequently: true })!;
 
@@ -111,7 +112,6 @@ export class Masks {
         ctx.drawImage(c, 0, 0, inst.w, inst.h);
         ctx.restore();
       }
-      ctx.strokeRect(r.x, r.y, r.w, r.h);
     } else if (m.kind === 'ellipse') {
       ctx.beginPath();
       ctx.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2, 0, 0, Math.PI * 2);
@@ -128,6 +128,8 @@ export class Masks {
   /** The mask's rectangle inside the instance's box (scaled if the instance was resized). */
   private rect(inst: GameInstance) {
     const m = maskOf(inst.obj), s = inst.obj.sprite;
+    // (a precise mask is the art's edges alone: no rectangle of its own)
+    if (m.kind === 'precise' || m.kind === 'preciseAll') return { x: 0, y: 0, w: inst.w, h: inst.h };
     const kx = inst.w / Math.max(1, s.w), ky = inst.h / Math.max(1, s.h);
     const x = (m.x ?? 0) * kx, y = (m.y ?? 0) * ky;
     return { x, y, w: (m.w ?? s.w - (m.x ?? 0)) * kx, h: (m.h ?? s.h - (m.y ?? 0)) * ky };
@@ -187,19 +189,21 @@ export class Masks {
     if (s.shape === 'model') {
       // A live 3D model: read the picture it was drawn as this frame.
       const now = this.frameNo();
+      const dir = inst.angleUsed ? inst.angle : inst.flipX ? 180 : inst.modelDir;
+      const ukey = `${inst.id}|${((Math.round(dir / 45) % 8) + 8) % 8}`;
       let one = this.perFrame.get(inst.id);
       if (!one || one.frame !== now) {
         const pic = this.model(inst);
-        if (!pic) return this.union.get(inst.id) ?? null;
+        if (!pic) return this.union.get(ukey) ?? null;
         const bmp = this.read(w, h, (g) => g.drawImage(pic.canvas, pic.sx, pic.sy, pic.sw, pic.sh, 0, 0, w, h));
         one = { frame: now, bmp };
         this.perFrame.set(inst.id, one);
         // (all frames: every pose it has been drawn in, together)
-        const u = this.union.get(inst.id);
-        if (!u || u.w !== w || u.h !== h) this.union.set(inst.id, { w, h, bits: bmp.bits.slice() });
+        const u = this.union.get(ukey);
+        if (!u || u.w !== w || u.h !== h) this.union.set(ukey, { w, h, bits: bmp.bits.slice() });
         else for (let i = 0; i < u.bits.length; i++) u.bits[i] |= bmp.bits[i];
       }
-      return all ? this.union.get(inst.id) ?? one.bmp : one.bmp;
+      return all ? this.union.get(ukey) ?? one.bmp : one.bmp;
     }
     const sheet = s.shape === 'sheet' ? s.sheet : undefined;
     const row = sheet ? (inst.currentAnim?.row ?? 0) + inst.dirIndex : 0;
@@ -239,5 +243,8 @@ export class Masks {
   }
 
   /** Let go of an instance's model masks. */
-  forget(id: number) { this.perFrame.delete(id); this.union.delete(id); }
+  forget(id: number) {
+    this.perFrame.delete(id);
+    for (const k of [...this.union.keys()]) if (k.startsWith(id + '|')) this.union.delete(k);
+  }
 }

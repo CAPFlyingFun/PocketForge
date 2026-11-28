@@ -261,6 +261,7 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
   const set = (patch: Partial<ModelLook>, picture = true) => { Object.assign(look, patch); changed('scene'); if (picture) repicture(); };
 
   const hideBox = h('div', { class: 'hide-parts' });
+  const shapeBox = h('div', { class: 'shape-box' });
   mount(slot,
     h('div', { class: 'sheet-info' },
       pic,
@@ -280,6 +281,7 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
     row('Detail', h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; set({ detail: v === 'auto' ? 'auto' : Number(v) }, false); } },
       h('option', { value: 'auto', selected: look.detail === 'auto' }, 'Auto (by size on screen)'),
       DETAIL_LEVELS.map((d) => h('option', { value: d, selected: look.detail === d }, `${d}% of its triangles`)))),
+    shapeBox,
     hideBox,
     h('p', { class: 'hint tiny' }, 'It faces the way it moves (or its angle once you set one). Animations: pick them in "Play animation" — blank = automatic (walk when moving, stand when still).'),
   );
@@ -293,6 +295,36 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
           h('input', { type: 'checkbox', checked: look.human !== false, onchange: (e: Event) => set({ human: (e.target as HTMLInputElement).checked }) }),
           ' Walk it like a person (the Character Builder\'s walk)'),
       );
+    }
+    // ITS SHAPES: the Character Builder body's belly and bust, and every shape key the model has
+    if (m.shapes.length) {
+      const slider = (label: string, value: number, min: number, max: number, step: number, unit: string, apply: (v: number) => void) => {
+        const out = h('span', { class: 'hint tiny' }, `${value}${unit}`);
+        return h('label', { class: 'field' }, h('span', null, label, ' ', out), h('input', {
+          type: 'range', min, max, step, value,
+          oninput: (e: Event) => { const v = Number((e.target as HTMLInputElement).value); out.textContent = `${v}${unit}`; apply(v); },
+        }));
+      };
+      const builder = m.shapes.includes('belly') && m.shapes.includes('belly200');
+      if (builder) {
+        shapeBox.append(
+          h('div', { class: 'hint tiny' }, 'Character Builder body (its file is 100% pregnant):'),
+          slider('Belly', look.belly ?? 100, 0, 200, 1, '%', (v) => set({ belly: v })),
+          slider('Bust size', look.bust ?? 0, -100, 100, 1, '', (v) => set({ bust: v })),
+        );
+      }
+      const shapes = look.shapes ?? {};
+      const list = m.shapes.filter((n) => !(builder && /^belly\d*$|^breastGrow$|^shape:breastGrowMore$/.test(n)));
+      if (list.length) {
+        shapeBox.append(h('details', { class: 'shape-list' },
+          h('summary', null, `Shape keys (${list.length})`),
+          list.map((n) => slider(n, shapes[n] ?? 0, 0, 1, 0.01, '', (v) => {
+            const next = { ...(look.shapes ?? {}) };
+            if (v) next[n] = v; else delete next[n];
+            set({ shapes: next });
+          })),
+        ));
+      }
     }
     if (m.materials.length > 1) {
       const hidden = new Set(look.hide ?? []);

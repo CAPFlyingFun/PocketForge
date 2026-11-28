@@ -255,3 +255,5 @@ textarea.code { resize: vertical; border-radius: 0; }
 .mask-row { display: flex; gap: 10px; align-items: flex-start; }
 .mask-preview { flex-shrink: 0; max-width: 120px; max-height: 120px; background: repeating-conic-gradient(#2a2c33 0 25%, #22242a 0 50%) 0 0 / 12px 12px; border: 1px solid var(--line); border-radius: 6px; }
 .mask-fields { flex: 1; min-width: 0; }
+.shape-box .field span .hint { margin-left: 4px; }
+.shape-list summary { cursor: pointer; font-size: 12px; margin: 6px 0; }

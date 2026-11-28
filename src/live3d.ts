@@ -91,12 +91,16 @@ export interface ModelInfo {
   /** Its height and its radius round its middle (model units), for framing at another camera angle. */
   height: number;
   sideRadius: number;
+  /** Its shape keys' names. */
+  shapes: string[];
 }
 
 interface PartLevels {
   /** For each DETAIL_LEVELS entry, the geometry to draw (null = not worked out). */
   levels: (THREE.BufferGeometry | null)[];
   triangles: number;
+  /** Its shape keys (morph targets), kept on the CPU for baking a look's shapes (shapeLevels). */
+  morph?: { dict: Record<string, number>; pos: THREE.BufferAttribute[]; nrm: THREE.BufferAttribute[] | null; relative: boolean; basePos: THREE.BufferAttribute; baseNrm: THREE.BufferAttribute | null };
 }
 
 interface Source {
@@ -113,6 +117,10 @@ interface Source {
   sideRadius: number;
   offset: THREE.Vector3;
   materials: string[];
+  /** Every shape key's name (for the sliders). */
+  shapeNames: string[];
+  /** Its parts with a look's shapes baked in, by the shapes' key. */
+  shaped: Map<string, PartLevels[]>;
 }
 
 interface Live {
@@ -133,6 +141,8 @@ interface Live {
   clock: number;
   level: number;
   seen: number;
+  /** Its parts, with its look's shapes baked in (or the model's own). */
+  parts: PartLevels[];
 }
 
 /** Model files are given to us as bytes by the game (from the project, the device, or the web). */
@@ -214,7 +224,7 @@ export class LiveModels {
   /** What's in a loaded model. */
   async info(look: ModelLook): Promise<ModelInfo> {
     const s = await this.load(look);
-    return { clips: s.clipNames, human: s.human, triangles: s.triangles, materials: s.materials, aspect: s.height / Math.max(1e-6, s.width), height: s.height, sideRadius: s.sideRadius };
+    return { clips: s.clipNames, human: s.human, triangles: s.triangles, materials: s.materials, aspect: s.height / Math.max(1e-6, s.width), height: s.height, sideRadius: s.sideRadius, shapes: s.shapeNames };
   }
 
   /**
@@ -291,7 +301,9 @@ export class LiveModels {
   /** A still picture of a model (for the editor), as a PNG data URL. */
   async picture(look: ModelLook, size = 160): Promise<string> {
     const src = await this.load(look);
-    const aspect = src.height / Math.max(1e-6, src.width);
+    // (its shape as its camera sees it: tall from the side, about square from above)
+    const e = (look.elevation * Math.PI) / 180;
+    const aspect = (src.height * Math.cos(e) + 2 * src.sideRadius * Math.sin(e)) / (2 * src.sideRadius);
     const w = aspect >= 1 ? Math.round(size / Math.min(aspect, 2.5)) : size;
     const h = aspect >= 1 ? size : Math.round(size * aspect);
     const cells = this.frame([{ id: -1, look, pxW: w, pxH: h, dir: 0, pace: 0, anim: 'stand', playing: false, rate: 1 }], 0);
@@ -353,7 +365,15 @@ export class LiveModels {
       for (const [name, a] of Object.entries(g.attributes)) own.setAttribute(name, a);
       if (g.index) own.setIndex(g.index);
       for (const gr of g.groups) own.addGroup(gr.start, gr.count, gr.materialIndex);
-      parts.push({ levels: DETAIL_LEVELS.map((_, i) => (i === 0 ? own : null)), triangles: t });
+      const mp = g.morphAttributes.position as THREE.BufferAttribute[] | undefined;
+      const dict = (mesh as THREE.Mesh).morphTargetDictionary;
+      parts.push({
+        levels: DETAIL_LEVELS.map((_, i) => (i === 0 ? own : null)), triangles: t,
+        morph: mp?.length && dict ? {
+          dict: { ...dict }, pos: mp, nrm: (g.morphAttributes.normal as THREE.BufferAttribute[] | undefined) ?? null, relative: g.morphTargetsRelative,
+          basePos: g.attributes.position as THREE.BufferAttribute, baseNrm: (g.attributes.normal as THREE.BufferAttribute | undefined) ?? null,
+        } : undefined,
+      });
     });
 
     // Lighter copies, each from the one before (quicker), a breath between so the page keeps drawing.
@@ -417,6 +437,8 @@ export class LiveModels {
       sideRadius: Math.max(1e-4, Math.hypot(size.x, size.z) / 2),
       offset: new THREE.Vector3(-center.x, -box.min.y, -center.z),
       materials: [...materials],
+      shapeNames: [...new Set(parts.flatMap((p) => Object.keys(p.morph?.dict ?? {})))],
+      shaped: new Map(),
     };
   }
 
@@ -468,6 +490,7 @@ export class LiveModels {
       mixer: src.clips.length ? new THREE.AnimationMixer(copy) : null,
       action: null, actionName: '',
       rig, measure, perUnit, out: [], out2: [], walked: 0, clock: Math.random() * 10, level: -1, seen: this.frameNo,
+      parts: shapeLevels(src, shapeWeights(look)),
     };
     this.lives.set(id, live);
     return live;
@@ -558,7 +581,7 @@ export class LiveModels {
     let tris = 0;
     if (level !== live.level) {
       live.meshes.forEach((m, i) => {
-        const g = src.parts[i]?.levels[level] ?? src.parts[i]?.levels[0];
+        const g = live.parts[i]?.levels[level] ?? live.parts[i]?.levels[0];
         if (g) m.geometry = g;
       });
       live.level = level;
@@ -631,6 +654,7 @@ function compact(g: THREE.BufferGeometry, index: Uint32Array): THREE.BufferGeome
     out.setAttribute(name, new THREE.BufferAttribute(arr, n, a.normalized));
   }
   out.setIndex(new THREE.BufferAttribute(order.length > 65535 ? tri : new Uint16Array(tri), 1));
+  out.userData.order = Uint32Array.from(order); // (which of the model's points each of its points is: shapeLevels)
   return out;
 }
 
@@ -703,4 +727,105 @@ function deinterleave(root: THREE.Object3D) {
     const morphs = g.morphAttributes as Record<string, (THREE.BufferAttribute | THREE.InterleavedBufferAttribute)[]>;
     for (const kind of Object.keys(morphs)) morphs[kind] = morphs[kind].map((m) => fix(m) as THREE.BufferAttribute);
   });
+}
+
+
+// ============================================================
+// Shapes (morph targets), baked once per look
+// ============================================================
+
+/**
+ * The Character Builder body's belly and bust, as its own shape keys' weights (its BELLY slider's rules, as Anthill
+ * Airways' crowd copies them: devRoom.ts bellyWeights / bustWeights). Her file's own shape is a 100% belly.
+ */
+const BELLY_KEYS: [number, string | null][] = [
+  [2, 'belly200'], [1.5, 'belly150'], [1, null], [0.75, 'belly75'], [0.6, 'belly60'], [0.5, 'belly50'], [0.3, 'belly30'], [0.25, 'belly25'], [0, 'belly'],
+];
+function bellyWeights(size: number): Record<string, number> {
+  const s = Math.min(2, Math.max(0, size));
+  const out: Record<string, number> = {};
+  for (let i = 0; i + 1 < BELLY_KEYS.length; i++) {
+    const [hi, hiName] = BELLY_KEYS[i];
+    const [lo, loName] = BELLY_KEYS[i + 1];
+    if (s > hi || s < lo) continue;
+    const k = (s - lo) / (hi - lo);
+    if (hiName) out[hiName] = k;
+    if (loName) out[loName] = 1 - k;
+    break;
+  }
+  return out;
+}
+function bustWeights(bumpPercent: number, sizePercent = 0): Record<string, number> {
+  const p = Math.min(200, Math.max(0, bumpPercent));
+  const base = p <= 100 ? 1 + (0.3 * p) / 100 : 1.3 + (0.25 * (p - 100)) / 100;
+  const size = Math.min(100, Math.max(-100, sizePercent));
+  const volume = base + ((size >= 0 ? 2.0 : 0.5) - base) * (Math.abs(size) / 100);
+  const units = (Math.cbrt(volume) - 1) / (Math.cbrt(1.55) - 1);
+  return { breastGrow: Math.min(1, units), 'shape:breastGrowMore': Math.max(0, units - 1) };
+}
+
+/** Every shape weight a look asks for (its own sliders, then the belly and bust). */
+export function shapeWeights(look: ModelLook): Record<string, number> {
+  const out: Record<string, number> = { ...(look.shapes ?? {}) };
+  if (look.belly != null || look.bust != null) {
+    const belly = look.belly ?? 100;
+    Object.assign(out, bellyWeights(belly / 100), bustWeights(belly, look.bust ?? 0));
+  }
+  return out;
+}
+
+/** The parts with these shapes baked in (worked out once per set of weights; the lighter copies too). */
+function shapeLevels(src: Source, weights: Record<string, number>): PartLevels[] {
+  const used = Object.entries(weights).filter(([n, w]) => Math.abs(w) > 1e-4 && src.shapeNames.includes(n)).sort();
+  if (!used.length) return src.parts;
+  const key = JSON.stringify(used);
+  const have = src.shaped.get(key);
+  if (have) return have;
+  const made = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
+  const parts = src.parts.map((part) => {
+    const m = part.morph;
+    const list = m ? used.filter(([n]) => m.dict[n] !== undefined) : [];
+    if (!m || !list.length) return part;
+    const n = m.basePos.count;
+    const pos = new Float32Array(n * 3), nrm = m.baseNrm ? new Float32Array(n * 3) : null;
+    for (let v = 0; v < n; v++) {
+      pos[v * 3] = m.basePos.getX(v); pos[v * 3 + 1] = m.basePos.getY(v); pos[v * 3 + 2] = m.basePos.getZ(v);
+      if (nrm && m.baseNrm) { nrm[v * 3] = m.baseNrm.getX(v); nrm[v * 3 + 1] = m.baseNrm.getY(v); nrm[v * 3 + 2] = m.baseNrm.getZ(v); }
+    }
+    for (const [name, w] of list) {
+      const k = m.dict[name];
+      const dp = m.pos[k], dn = m.nrm?.[k];
+      if (!dp) continue;
+      for (let v = 0; v < n; v++) {
+        pos[v * 3] += w * (dp.getX(v) - (m.relative ? 0 : m.basePos.getX(v)));
+        pos[v * 3 + 1] += w * (dp.getY(v) - (m.relative ? 0 : m.basePos.getY(v)));
+        pos[v * 3 + 2] += w * (dp.getZ(v) - (m.relative ? 0 : m.basePos.getZ(v)));
+        if (nrm && dn) { nrm[v * 3] += w * dn.getX(v); nrm[v * 3 + 1] += w * dn.getY(v); nrm[v * 3 + 2] += w * dn.getZ(v); }
+      }
+    }
+    const bake = (g: THREE.BufferGeometry | null) => {
+      if (!g) return g;
+      let out = made.get(g);
+      if (out) return out;
+      const order = g.userData.order as Uint32Array | undefined;
+      const count = order ? order.length : n;
+      const p = new Float32Array(count * 3), q = nrm ? new Float32Array(count * 3) : null;
+      for (let i = 0; i < count; i++) {
+        const v = order ? order[i] : i;
+        p[i * 3] = pos[v * 3]; p[i * 3 + 1] = pos[v * 3 + 1]; p[i * 3 + 2] = pos[v * 3 + 2];
+        if (q && nrm) { q[i * 3] = nrm[v * 3]; q[i * 3 + 1] = nrm[v * 3 + 1]; q[i * 3 + 2] = nrm[v * 3 + 2]; }
+      }
+      out = new THREE.BufferGeometry();
+      for (const [name, a] of Object.entries(g.attributes)) out.setAttribute(name, a);
+      out.setAttribute('position', new THREE.BufferAttribute(p, 3));
+      if (q) out.setAttribute('normal', new THREE.BufferAttribute(q, 3));
+      if (g.index) out.setIndex(g.index);
+      for (const gr of g.groups) out.addGroup(gr.start, gr.count, gr.materialIndex);
+      made.set(g, out);
+      return out;
+    };
+    return { ...part, levels: part.levels.map(bake) };
+  });
+  src.shaped.set(key, parts);
+  return parts;
 }

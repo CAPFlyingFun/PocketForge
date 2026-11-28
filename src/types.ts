@@ -80,6 +80,14 @@ export interface ModelLook {
   anims: string[];
   /** It's a human skeleton: PocketForge can walk it itself (the Character Builder's walk). */
   human?: boolean;
+  /**
+   * Its own shape keys (glTF morph targets), by name, 0..1: baked into this object's copy of the model once (no
+   * cost per frame). The Character Builder's body files have 43 of them.
+   */
+  shapes?: Record<string, number>;
+  /** The Character Builder's body: its belly, 0-200 % (its own BELLY slider), and bust size -100..100. */
+  belly?: number;
+  bust?: number;
   /** Hide the parts with these material names (e.g. the builder body's bikini). */
   hide?: string[];
   /**

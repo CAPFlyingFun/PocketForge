@@ -131,6 +131,14 @@ function collisionCard(obj: ObjectDef) {
     drawSprite(g, s, 0, 0, cv.width, cv.height, s.color, s.emoji ?? '', images);
     const x = (m.x ?? 0) * k, y = (m.y ?? 0) * k, w = (m.w ?? s.w - (m.x ?? 0)) * k, hh = (m.h ?? s.h - (m.y ?? 0)) * k;
     g.strokeStyle = 'rgba(255,60,60,0.95)'; g.fillStyle = 'rgba(255,60,60,0.25)'; g.lineWidth = 2;
+    if (m.kind === 'precise' || m.kind === 'preciseAll') {
+      // the mask IS the art: tint the art itself, no rectangle
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = 'rgba(255,60,60,0.45)';
+      g.fillRect(0, 0, cv.width, cv.height);
+      g.globalCompositeOperation = 'source-over';
+      return;
+    }
     if (m.kind === 'ellipse') { g.beginPath(); g.ellipse(x + w / 2, y + hh / 2, w / 2, hh / 2, 0, 0, Math.PI * 2); g.fill(); g.stroke(); }
     else { if (m.kind === 'box') g.fillRect(x, y, w, hh); g.setLineDash(m.kind === 'box' ? [] : [4, 3]); g.strokeRect(x, y, w, hh); }
   };
@@ -138,11 +146,12 @@ function collisionCard(obj: ObjectDef) {
   const src = s.shape === 'model' ? s.model?.thumb : s.assetId ? state.project.assets.find((a) => a.id === s.assetId)?.dataUrl : undefined;
   if (src) { const img = new Image(); img.onload = () => paint(images); img.src = src; images.set(s.shape === 'model' ? src : s.assetId!, img); }
   setTimeout(() => paint(images));
+  const precise = m.kind === 'precise' || m.kind === 'preciseAll';
   const hints: Record<CollisionMask['kind'], string> = {
     box: 'A rectangle. Fastest.',
     ellipse: 'An oval in the rectangle: round things.',
     precise: 'The art’s real edges, this frame — follows every animation frame (and a live 3D model’s pose) exactly.',
-    preciseAll: 'The art’s edges over all its frames together: one steady shape.',
+    preciseAll: 'The art’s edges over all its frames together: one steady shape (a 3D model: per way it faces).',
   };
   return h('div', { class: 'card' },
     h('div', { class: 'section-title' }, '🎯 Collision mask'),
@@ -155,9 +164,9 @@ function collisionCard(obj: ObjectDef) {
         h('p', { class: 'hint tiny' }, hints[m.kind]),
       ),
     ),
-    h('div', { class: 'row2' }, num('Left', 'x', 0), num('Top', 'y', 0)),
-    h('div', { class: 'row2' }, num('Width', 'w', s.w - (m.x ?? 0)), num('Height', 'h', s.h - (m.y ?? 0))),
-    h('button', { class: 'btn small', onclick: () => { s.mask = { kind: m.kind }; changed('inspector'); } }, '↺ Whole box'),
+    precise ? null : h('div', { class: 'row2' }, num('Left', 'x', 0), num('Top', 'y', 0)),
+    precise ? null : h('div', { class: 'row2' }, num('Width', 'w', s.w - (m.x ?? 0)), num('Height', 'h', s.h - (m.y ?? 0))),
+    precise ? null : h('button', { class: 'btn small', onclick: () => { s.mask = { kind: m.kind }; changed('inspector'); } }, '↺ Whole box'),
     h('p', { class: 'hint tiny' }, 'Game tab › Show collision masks draws them in red while you play.'),
   );
 }
