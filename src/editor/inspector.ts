@@ -7,6 +7,19 @@
 // ------------------------------------------------------------
 import type { Action, CollisionMask, EventDef, ObjectDef, VarDef } from '../types';
 import { drawSprite } from '../runtime';
+import { OUTFITS } from '@ccbs/sarahlab/sarahLabTool';
+
+/** The Character Builder's built-in outfits, hers or his. */
+/**
+ * The Character Builder's built-in outfits for a body. CCBS LITE wears its PAINTED ones only (painted on her skin: no
+ * cloth tee or skirt to simulate, so they put on in a moment and cost nothing a frame).
+ */
+export function outfitNames(male: boolean, paintedOnly = true): string[] {
+  return OUTFITS.filter((o) => o.name !== 'none' && !!o.his === male && (!paintedOnly || isPainted(o))).map((o) => o.name);
+}
+function isPainted(o: (typeof OUTFITS)[number]): boolean {
+  return (o.paint?.length ?? 0) > 0 && !o.procedural && !o.skirt && o.garments.every((g) => g === 'bikini');
+}
 import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, EVENT_TYPES, blockSummary, defaultArgs, eventTitle, eventToCode, type Category } from '../blocks';
 import { imageFileToAsset } from '../files';
 import { uid } from '../sample';
@@ -358,6 +371,11 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
           );
         } else if (p.kind === 'color') {
           input = h('input', { type: 'color', value: val || '#ffffff', oninput: (e: Event) => set((e.target as HTMLInputElement).value) });
+        } else if (p.kind === 'outfit') {
+          const names = outfitNames(!!obj.sprite.model?.ccbs?.male);
+          input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
+            [['her own', obj.sprite.model?.ccbs?.male ? 'His own (as saved)' : 'Her own (as saved)'], ...names.map((n) => [n, n])].map(([v, label]) =>
+              h('option', { value: v, selected: v === (val || 'her own') }, label)));
         } else if (p.kind === 'choice') {
           input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
             (p.options ?? []).map(([v, label]) => h('option', { value: v, selected: v === (val || String(p.default)) }, label)));

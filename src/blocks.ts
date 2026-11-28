@@ -14,6 +14,7 @@
 //   random(min, max), dt (seconds since last frame)
 // ------------------------------------------------------------
 import type { Action, EventDef } from './types';
+import { allHairChoices, beardChoices, eyeChoices, hairColourChoices } from './ccbsLive/liteChoices';
 
 /** What kind of box a block parameter shows in the editor. */
 export type ParamKind =
@@ -23,7 +24,8 @@ export type ParamKind =
   | 'color'  // color picker
   | 'anim'   // dropdown of this object's sheet animations
   | 'code'   // big multi-line code box
-  | 'choice'; // a dropdown of fixed options (ParamDef.options)
+  | 'choice'  // a dropdown of fixed options (ParamDef.options)
+  | 'outfit'; // a dropdown of the Character Builder's outfits
 
 export interface ParamDef {
   key: string;
@@ -44,7 +46,7 @@ export interface BlockDef {
   toCode: (a: Record<string, string>) => string;
 }
 
-export type Category = 'Move' | 'Objects' | 'Score' | 'Variables' | 'Looks' | 'Animate' | 'Logic' | 'Sound' | 'Game' | 'Code';
+export type Category = 'Move' | 'Objects' | 'Score' | 'Variables' | 'Looks' | 'Character' | 'Animate' | 'Logic' | 'Sound' | 'Game' | 'Code';
 
 /** Colors for each category, so blocks are easy to tell apart at a glance. */
 export const CATEGORY_COLORS: Record<Category, string> = {
@@ -52,6 +54,7 @@ export const CATEGORY_COLORS: Record<Category, string> = {
   Objects: '#d9822b',
   Score: '#2fae66',
   Variables: '#e2a03f',
+  Character: '#d8608c',
   Looks: '#9b59d0',
   Animate: '#c0569e',
   Logic: '#c9a227',
@@ -332,6 +335,48 @@ export const BLOCKS: BlockDef[] = [
     id: 'setLayer', category: 'Looks', label: 'Move to layer {layer}',
     params: [{ key: 'layer', label: 'Layer (higher = on top)', kind: 'expr', default: 1 }],
     toCode: (a) => `self.layer = ${ex(a.layer)};`,
+  },
+
+  // ---------------- Character (a live Character Builder character) ----------------
+  {
+    id: 'ccbsOutfit', category: 'Character', label: 'Wear outfit {outfit}',
+    params: [{ key: 'outfit', label: 'Outfit', kind: 'outfit', default: 'her own' }],
+    toCode: (a) => `self.wearOutfit(${str(a.outfit)});`,
+  },
+  {
+    id: 'ccbsBelly', category: 'Character', label: 'Set belly to {percent}%',
+    params: [{ key: 'percent', label: 'Belly % (0-200)', kind: 'expr', default: 100 }],
+    toCode: (a) => `self.setBelly(${ex(a.percent, '0')});`,
+  },
+  {
+    id: 'ccbsBust', category: 'Character', label: 'Set bust size to {size}',
+    params: [{ key: 'size', label: 'Bust size (-100 to 100)', kind: 'expr', default: 0 }],
+    toCode: (a) => `self.setBust(${ex(a.size, '0')});`,
+  },
+  {
+    id: 'ccbsPregnant', category: 'Character', label: 'Pregnant: {on}',
+    params: [{ key: 'on', label: 'Pregnant', kind: 'choice', default: 'on', options: [['on', 'On'], ['off', 'Off']] }],
+    toCode: (a) => `self.setPregnant(${a.on === 'off' ? 'false' : 'true'});`,
+  },
+  {
+    id: 'ccbsHair', category: 'Character', label: 'Set hairstyle to {style}',
+    params: [{ key: 'style', label: 'Hairstyle', kind: 'choice', default: 'ponytail', options: allHairChoices() }],
+    toCode: (a) => `self.setHair(${str(a.style)});`,
+  },
+  {
+    id: 'ccbsHairColour', category: 'Character', label: 'Set hair colour to {colour}',
+    params: [{ key: 'colour', label: 'Hair colour', kind: 'choice', default: '', options: hairColourChoices() }],
+    toCode: (a) => `self.setHairColour(${str(a.colour)});`,
+  },
+  {
+    id: 'ccbsEyes', category: 'Character', label: 'Set eye colour to {colour}',
+    params: [{ key: 'colour', label: 'Eye colour', kind: 'choice', default: '', options: eyeChoices() }],
+    toCode: (a) => `self.setEyeColour(${str(a.colour)});`,
+  },
+  {
+    id: 'ccbsBeard', category: 'Character', label: 'Set facial hair to {style}',
+    params: [{ key: 'style', label: 'Facial hair', kind: 'choice', default: 'stubble', options: beardChoices() }],
+    toCode: (a) => `self.setBeard(${str(a.style)});`,
   },
 
   // ---------------- Animate (sprite sheets, e.g. from 3D models) ----------------

@@ -21,6 +21,10 @@ import { uid } from '../sample';
 import { h, mount, pickFile, sheet, toast } from '../ui';
 import { changed, state } from './state';
 import { fillCcbsSection } from './ccbsPicker';
+import { outfitNames } from './inspector';
+import { outfitThumbPath } from '@ccbs/sarahlab/sarahLabTool';
+import { assetUrl } from '@ccbs/assets/assets';
+import { beardChoices, eyeChoices, hairChoices, hairColourChoices } from '../ccbsLive/liteChoices';
 
 /** One 3D drawer for the editor (pictures and model info). */
 let studio: LiveModels | null = null;
@@ -355,12 +359,73 @@ function fillCharacterSettings(slot: HTMLElement, obj: ObjectDef) {
         h('button', { class: 'btn small', onclick: () => openModelPicker(obj) }, '🔄 Change character…'),
       ),
     ),
+    characterOptions(obj),
     row('Camera', h('select', { onchange: async (e: Event) => { set({ elevation: Number((e.target as HTMLSelectElement).value) }); await fitBox(obj); changed('all'); } },
       VIEWS.map(([label, v]) => h('option', { value: v, selected: look.elevation === v }, label)))),
     row('Zoom', h('input', { type: 'range', min: 0.5, max: 2, step: 0.05, value: look.zoom, oninput: (e: Event) => set({ zoom: Number((e.target as HTMLInputElement).value) }) })),
     row('Light', h('input', { type: 'range', min: 0.3, max: 2, step: 0.05, value: look.light, oninput: (e: Event) => set({ light: Number((e.target as HTMLInputElement).value) }) })),
     h('p', { class: 'hint tiny' }, 'She walks when she moves and stands when she stops (or "Play animation" walk / stand). Each copy of her in a game runs her whole room, like Galaxy Defenders’ heroine: best for main characters.'),
   );
+}
+
+/**
+ * A live character's own options, laid over her save as the game starts: an outfit of the Character Builder's
+ * (pictures from its site), her belly, bust and whether she's pregnant. Blocks change them while she plays.
+ */
+function characterOptions(obj: ObjectDef) {
+  const c = obj.sprite.model!.ccbs!;
+  const saved = (c.book as { characters?: { name: string; body?: { bump?: number; pregnancy?: { pregnant?: boolean } } }[] }).characters?.find((x) => x.name === c.name)?.body;
+  const set = (patch: Partial<typeof c>) => { Object.assign(c, patch); changed('scene'); };
+  const slider = (label: string, value: number, min: number, max: number, unit: string, apply: (v: number) => void) => {
+    const out = h('span', { class: 'hint tiny' }, ` ${value}${unit}`);
+    return h('label', { class: 'field' }, h('span', null, label, out), h('input', {
+      type: 'range', min, max, step: 1, value,
+      oninput: (e: Event) => { const v = Number((e.target as HTMLInputElement).value); out.textContent = ` ${v}${unit}`; apply(v); },
+    }));
+  };
+  const outfitLabel = h('b', null, c.outfit ?? (c.male ? 'His own' : 'Her own'));
+  const head = () => (c.head ??= {});
+  const choose = (label: string, choices: [string, string][], value: string | undefined, apply: (v: string) => void) =>
+    h('label', { class: 'field' }, h('span', null, label), h('select', {
+      onchange: (e: Event) => apply((e.target as HTMLSelectElement).value),
+    }, choices.map(([v, name]) => h('option', { value: v, selected: (value ?? '') === v }, name))));
+  const swatches = (label: string, choices: [string, string][], value: string | undefined, apply: (v: string) => void) => {
+    const row = h('div', { class: 'swatch-row' });
+    const draw = (now: string) => mount(row, choices.map(([v, name]) => h('button', {
+      class: 'swatch' + (now === v ? ' on' : ''), title: name, 'aria-label': name,
+      style: v ? `background:${v}` : '',
+      onclick: () => { apply(v); draw(v); },
+    }, v ? '' : '↺')));
+    draw(value ?? '');
+    return h('div', { class: 'field' }, h('span', null, label), row);
+  };
+  return h('div', { class: 'card ccbs-options' },
+    h('div', { class: 'section-title' }, '👗 Character options'),
+    h('div', { class: 'field' }, h('span', null, 'Outfit'), h('div', null, outfitLabel, ' ',
+      h('button', { class: 'btn small', onclick: () => pickOutfit(!!c.male, c.outfit, !c.fresh, (name) => { set({ outfit: name || undefined }); outfitLabel.textContent = name ?? (c.male ? 'His own' : 'Her own'); }) }, '👕 Change…'))),
+    h('div', { class: 'section-title small' }, '💇 Head'),
+    choose('Hairstyle', hairChoices(!!c.male), c.head?.hair, (v) => { head().hair = v || undefined; changed('scene'); }),
+    swatches('Hair colour', hairColourChoices(), c.head?.hairColour, (v) => { head().hairColour = v || undefined; changed('scene'); }),
+    swatches('Eye colour', eyeChoices(), c.head?.eyes, (v) => { head().eyes = v || undefined; changed('scene'); }),
+    c.male && choose('Facial hair', beardChoices(), c.head?.beard ?? 'none', (v) => { head().beard = v; changed('scene'); }),
+    !c.male && h('div', { class: 'section-title small' }, '🤰 Body'),
+    !c.male && slider('Belly', c.belly ?? saved?.bump ?? 0, 0, 200, '%', (v) => set({ belly: v })),
+    !c.male && slider('Bust size', c.bust ?? 0, -100, 100, '', (v) => set({ bust: v })),
+    !c.male && h('label', { class: 'field check' },
+      h('input', { type: 'checkbox', checked: c.pregnant ?? !!saved?.pregnancy?.pregnant, onchange: (e: Event) => set({ pregnant: (e.target as HTMLInputElement).checked }) }),
+      h('span', null, 'Pregnant (her babies, kicks and birth in the builder)')),
+    h('p', { class: 'hint tiny' }, 'CCBS Lite: these start the character that way in the game (painted outfits only — no cloth to simulate). The Character blocks (Wear outfit, Set belly, Set hairstyle, Set eye colour…) change them while the game plays, as the builder does.'),
+  );
+}
+
+/** The Character Builder's outfits, with their card pictures from its site. */
+function pickOutfit(male: boolean, current: string | undefined, own: boolean, done: (name: string | undefined) => void) {
+  const close = sheet('👕 Outfit', h('div', { class: 'grid-list outfit-grid' },
+    own && h('button', { class: 'pick' + (!current ? ' on' : ''), onclick: () => { close(); done(undefined); } }, h('b', null, male ? 'His own (as saved)' : 'Her own (as saved)')),
+    outfitNames(male).map((name) => h('button', { class: 'pick outfit-pick' + (current === name ? ' on' : ''), onclick: () => { close(); done(name); } },
+      h('img', { src: assetUrl(outfitThumbPath(name)), alt: '', loading: 'lazy', onerror: (e: Event) => ((e.target as HTMLElement).style.visibility = 'hidden') }),
+      h('span', null, name))),
+  ), { wide: true });
 }
 
 /**

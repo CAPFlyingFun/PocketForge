@@ -22,6 +22,7 @@ import { uid } from '../sample';
 import { h, mount, pickFile, sheet, toast } from '../ui';
 import { changed, state } from './state';
 import { fitBox } from './liveModelPanel';
+import { freshBook, freshOutfit } from '../ccbsLive/liteChoices';
 
 /** The characters saved in the Character Builder on this device (same website: its own storage). */
 export function buildersOwnBook(): CharacterBook {
@@ -37,8 +38,19 @@ export function buildersOwnBook(): CharacterBook {
 export function fillCcbsSection(box: HTMLElement, obj: ObjectDef | null, done: () => void) {
   const own = buildersOwnBook();
   const use = (book: CharacterBook, c: CharacterSave) => { useCharacter(obj, bookFor(book, [c.name], false), c); done(); };
+  const fresh = (male: boolean) => {
+    const name = prompt(male ? 'Name your new male character:' : 'Name your new female character:', male ? 'Hero' : 'Heroine')?.trim();
+    if (!name) return;
+    const book = sanitizeBook(freshBook(name.slice(0, 40), male));
+    const c = book.characters[0];
+    if (!c) return;
+    useCharacter(obj, book, c, freshOutfit(male));
+    done();
+  };
   mount(box,
     h('div', { class: 'grid-list' },
+      h('button', { class: 'pick', onclick: () => fresh(false) }, h('b', null, '＋ New female'), h('span', { class: 'hint tiny' }, 'CCBS Lite: the builder’s base body — pick her hair, eyes, outfit and belly here')),
+      h('button', { class: 'pick', onclick: () => fresh(true) }, h('b', null, '＋ New male'), h('span', { class: 'hint tiny' }, 'CCBS Lite: the male base body — hair, facial hair, eyes and outfit here')),
       h('button', {
         class: 'pick',
         onclick: async () => {
@@ -70,7 +82,7 @@ function characterButton(c: CharacterSave, onclick: () => void) {
 }
 
 /** Put the character on the object (or a new object). */
-function useCharacter(obj: ObjectDef | null, book: CharacterBook, c: CharacterSave) {
+function useCharacter(obj: ObjectDef | null, book: CharacterBook, c: CharacterSave, outfit?: string) {
   const p = state.project;
   if (!obj) {
     const base = c.name.replace(/[^\w]+/g, '') || 'Character';
@@ -84,7 +96,7 @@ function useCharacter(obj: ObjectDef | null, book: CharacterBook, c: CharacterSa
   const old = obj.sprite.model;
   const look: ModelLook = {
     name: c.name,
-    ccbs: { book: JSON.parse(JSON.stringify(book)), name: c.name, male: c.body?.model === 'male-base' },
+    ccbs: { book: JSON.parse(JSON.stringify(book)), name: c.name, male: c.body?.model === 'male-base', ...(outfit ? { outfit, fresh: true } : {}) },
     elevation: old?.elevation ?? state.project.settings.view3d ?? 0, yaw: 0, zoom: old?.zoom ?? 1, light: old?.light ?? 1, detail: 'auto',
     anims: ['walk', 'stand'], human: true,
     thumb: c.thumb,

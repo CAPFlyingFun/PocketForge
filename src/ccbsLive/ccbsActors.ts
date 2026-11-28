@@ -10,14 +10,65 @@ import * as THREE from 'three';
 import { openCcbsRoom, ROOM_UNITS, SARAH_LAB_ACTION, type CcbsRoom } from './ccbsRoom';
 import type { ModelLook } from '../types';
 import { wearsLightSkin } from '@ccbs/sarahlab/skinChoice';
+import { pregnancyOf } from '@ccbs/sarahlab/pregnancy';
+import { SARAH_LAB_FIELD } from '@ccbs/sarahlab/sarahLabTool';
+import { OUTFIT_ACTION } from '@ccbs/sarahlab/outfitPanel';
+import { CHARACTER_ACTION } from '@ccbs/sarahlab/characterPanel';
+import { headOf } from '@ccbs/sarahlab/characterSaves';
+import { isMaleModel } from '@ccbs/sarahlab/sarahLabTool';
+
+/** What a game can change on a live character while it plays (blocks: Set belly, Wear outfit...). */
+export interface CcbsChange {
+  belly?: number; bust?: number; pregnant?: boolean; outfit?: string;
+  /** CCBS LITE's head: a hairstyle id ('none': bald), a hair colour, an eye colour ('#rrggbb'; '' her own), his facial hair. */
+  hair?: string; hairColour?: string; eyes?: string; beard?: string;
+}
+/** The head choices CCBS Lite lays over a character's own (kept on the look, `ModelLook.ccbs.head`). */
+export type CcbsHead = NonNullable<NonNullable<ModelLook['ccbs']>['head']>;
+
+
+/** Her save with the object's own choices laid over it (belly, bust, pregnant; a built-in outfit instead of hers). */
+export function lookBook(c: NonNullable<ModelLook['ccbs']>): unknown {
+  const book = JSON.parse(JSON.stringify(c.book)) as { characters: { name: string; body?: Record<string, any>; clothes?: unknown }[] };
+  const ch = book.characters?.find((x) => x.name === c.name);
+  if (ch?.body) {
+    if (c.belly != null) ch.body.bump = c.belly;
+    if (c.bust != null) {
+      let sh: { version: number; shape: Record<string, number> } = { version: 1, shape: {} };
+      try { sh = JSON.parse(ch.body.shape || '{"version":1,"shape":{}}'); } catch { /* a fresh one */ }
+      sh.shape = { ...(sh.shape ?? {}), breastSize: c.bust };
+      ch.body.shape = JSON.stringify(sh);
+    }
+    if (c.pregnant != null) ch.body.pregnancy = { ...pregnancyOf(ch.body as never), pregnant: c.pregnant };
+    const lite = c.head;
+    if (lite && Object.values(lite).some((v) => v != null)) {
+      const male = typeof ch.body.model === 'string' && isMaleModel(ch.body.model);
+      const own = headOf(ch.body as never, male);
+      const colour = (v: string | undefined, was: string | null) => (v == null ? was : v === '' ? null : v);
+      ch.body.head = {
+        ...own,
+        hair: { ...own.hair, ...(lite.hair != null ? { style: lite.hair } : {}), colour: colour(lite.hairColour, own.hair.colour) },
+        eyes: { ...own.eyes, colour: colour(lite.eyes, own.eyes.colour) },
+        ...(male && lite.beard != null ? { beard: { style: lite.beard, colour: own.beard?.colour ?? null, amount: own.beard?.amount ?? 0.8 } } : {}),
+      };
+    }
+  }
+  if (c.outfit && ch) ch.clothes = null;
+  return book;
+}
 
 interface Actor {
   room: CcbsRoom | null;
+  /** Changes asked for before she was in, done once she is. */
+  queue: CcbsChange[];
+  pregnant: boolean;
   error: string | null;
   stance: 'walk' | 'stand' | '';
   lights: { hemi: THREE.HemisphereLight; sun: THREE.DirectionalLight };
   seen: number;
   hips: THREE.Vector3;
+  /** Her look as it is now (the object's, with every change the game has made laid over it). */
+  now: NonNullable<ModelLook['ccbs']>;
 }
 
 /** What the game asks of one character this frame. */
@@ -55,15 +106,20 @@ export class CcbsActors {
   private start(id: number, look: ModelLook): Actor {
     const hemi = new THREE.HemisphereLight(0xffffff, 0x445566, 1.4);
     const sun = new THREE.DirectionalLight(0xffffff, 1.8);
-    const actor: Actor = { room: null, error: null, stance: '', lights: { hemi, sun }, seen: this.frameNo, hips: new THREE.Vector3() };
-    this.actors.set(id, actor);
     const c = look.ccbs!;
+    const book = lookBook(c) as { characters: { name: string; body?: { pregnancy?: { pregnant?: boolean } } }[] };
+    const actor: Actor = {
+      room: null, error: null, stance: '', lights: { hemi, sun }, seen: this.frameNo, hips: new THREE.Vector3(), queue: [], now: { ...c },
+      pregnant: !!book.characters.find((x) => x.name === c.name)?.body?.pregnancy?.pregnant,
+    };
+    this.actors.set(id, actor);
     openCcbsRoom({
-      renderer: this.renderer, book: c.book as never, name: c.name, lightSkin: this.light,
+      renderer: this.renderer, book: book as never, name: c.name, outfit: c.outfit, lightSkin: this.light,
       prepareScene: (scene) => { scene.add(hemi, sun, sun.target); },
     }).then((room) => {
       if (!this.actors.has(id)) { room.dispose(); return; }
       actor.room = room;
+      for (const ch of actor.queue.splice(0)) this.apply(actor, c.name, ch);
     }).catch((err) => {
       actor.error = (err as Error).message || String(err);
       this.log(`Character "${c.name}" didn't load: ${actor.error}`);
@@ -122,6 +178,43 @@ export class CcbsActors {
     scene.background = null; scene.fog = null;
     try { this.renderer.render(scene, cam); } finally { scene.background = bg; scene.fog = fog; }
     return true;
+  }
+
+  /** Change a live character while the game plays (done when she's in, if she isn't yet). */
+  change(id: number, look: ModelLook, ch: CcbsChange) {
+    const actor = this.actors.get(id) ?? this.start(id, look);
+    if (actor.room) this.apply(actor, look.ccbs!.name, ch); else actor.queue.push(ch);
+  }
+
+  private apply(actor: Actor, name: string, ch: CcbsChange) {
+    const room = actor.room!;
+    const now = actor.now;
+    if (ch.belly != null) now.belly = ch.belly;
+    if (ch.bust != null) now.bust = ch.bust;
+    if (ch.pregnant != null) now.pregnant = ch.pregnant;
+    if (ch.outfit != null) now.outfit = ch.outfit === 'her own' ? '' : ch.outfit;
+    // A head change: her save is given the new head and her card pressed again (as the builder loads a character:
+    // a moment, her files are kept), then her outfit put back on.
+    if (ch.hair != null || ch.hairColour != null || ch.eyes != null || ch.beard != null) {
+      const head = { ...(now.head ?? {}) };
+      if (ch.hair != null) head.hair = ch.hair;
+      if (ch.hairColour != null) head.hairColour = ch.hairColour;
+      if (ch.eyes != null) head.eyes = ch.eyes;
+      if (ch.beard != null) head.beard = ch.beard;
+      now.head = head;
+      room.relook(lookBook(now) as never, name);
+      if (now.outfit) room.press(OUTFIT_ACTION.builtin(now.outfit));
+      actor.pregnant = !!now.pregnant;
+      return;
+    }
+    if (ch.belly != null) room.setSlider(SARAH_LAB_FIELD.bump, ch.belly);
+    if (ch.bust != null) room.setSlider(`${SARAH_LAB_FIELD.body}breastSize`, ch.bust);
+    if (ch.pregnant != null && ch.pregnant !== actor.pregnant) { room.press(SARAH_LAB_ACTION.pregnant); actor.pregnant = ch.pregnant; }
+    // (her own clothes again: her save card; a built-in outfit: its card)
+    if (ch.outfit != null) {
+      if (ch.outfit === '' || ch.outfit === 'her own') room.press(CHARACTER_ACTION.load(name));
+      else if (!room.press(OUTFIT_ACTION.builtin(ch.outfit))) this.log(`No Character Builder outfit called "${ch.outfit}"`);
+    }
   }
 
   /** End of a frame: rooms of instances that are gone are let go. */

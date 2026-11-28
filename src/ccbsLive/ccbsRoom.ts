@@ -19,6 +19,7 @@ import * as THREE from 'three';
 import { buildSarahLabScene, type SarahLabHooks } from '@ccbs/sarahlab/SarahLabScene';
 import { SARAH_LAB_ACTION, SARAH_LAB_FIELD } from '@ccbs/sarahlab/sarahLabTool';
 import { CHARACTER_ACTION } from '@ccbs/sarahlab/characterPanel';
+import { OUTFIT_ACTION } from '@ccbs/sarahlab/outfitPanel';
 import { sanitizeBook, type CharacterBook } from '@ccbs/sarahlab/characterSaves';
 import { UNITS_PER_METRE } from '@ccbs/sarahlab/units';
 import type { AppScene, RoomRenderer } from '@ccbs/app/Scene';
@@ -37,6 +38,8 @@ export interface CcbsRoomOptions {
   /** The character, as the builder exports it (just this one and the outfits it is based on). */
   readonly book: CharacterBook;
   readonly name: string;
+  /** One of the builder's built-in outfits to wear instead of her own (by name). */
+  readonly outfit?: string;
   /** The builder's light skin (a phone's). */
   readonly lightSkin: boolean;
   /** Called with the room's empty scene before she loads: put lights in it here. */
@@ -54,6 +57,8 @@ export interface CcbsRoom {
   setSlider(field: string, value: number): boolean;
   /** Where her hips are now (room units), so the camera can follow her walk along the room's strip. */
   hips(out: THREE.Vector3): THREE.Vector3;
+  /** Her save changed (CCBS Lite's head): the new one kept and her card pressed again. */
+  relook(next: CharacterBook, name: string): void;
   dispose(): void;
 }
 
@@ -122,6 +127,8 @@ export async function openCcbsRoom(options: CcbsRoomOptions): Promise<CcbsRoom> 
   if (!press(CHARACTER_ACTION.load(options.name))) throw new Error('the Character Builder has no card for this character');
   // (another body, the male base model, loads itself from the card: the held-back load is only let go for hers —
   // GDM found a second load of him drew two of him over each other)
+  // A built-in outfit asked for: its card in the room's OUTFIT panel, as a finger would press it.
+  if (options.outfit && !press(OUTFIT_ACTION.builtin(options.outfit))) say(`no outfit called "${options.outfit}"`);
   if (saved.body?.model === 'v2-body' || !saved.body) releaseLoad();
 
   let disposed = false;
@@ -189,7 +196,9 @@ export async function openCcbsRoom(options: CcbsRoomOptions): Promise<CcbsRoom> 
   const sliderOf = (field: string): HTMLInputElement | null => {
     if (!sliders.has(field)) {
       const label = control(`[data-field="${field}"]`);
-      const input = label?.nextElementSibling instanceof HTMLInputElement && label.nextElementSibling.type === 'range' ? label.nextElementSibling : null;
+      // (the belly slider sits straight after its label; a body control's after the line its label is on)
+      const next = label?.nextElementSibling instanceof HTMLInputElement ? label.nextElementSibling : label?.parentElement?.nextElementSibling;
+      const input = next instanceof HTMLInputElement && next.type === 'range' ? next : null;
       sliders.set(field, input);
     }
     return sliders.get(field) ?? null;
@@ -203,6 +212,11 @@ export async function openCcbsRoom(options: CcbsRoomOptions): Promise<CcbsRoom> 
       input.value = String(Math.max(Number(input.min), Math.min(Number(input.max), Math.round(value))));
       input.dispatchEvent(new Event('input'));
       return true;
+    },
+    relook(next: CharacterBook, name: string) {
+      if (disposed) return;
+      book = sanitizeBook(next);
+      press(CHARACTER_ACTION.load(name));
     },
     hips(out: THREE.Vector3) {
       if (pelvis) pelvis.getWorldPosition(out); else out.set(0, 0, 0);

@@ -119,6 +119,25 @@ export class GameInstance {
   /** Which layer it's drawn on (starts as its object's): higher is on top. self.layer = 5 moves it. */
   layer = 0;
 
+  /** A live Character Builder character: her belly 0-200 % (the builder's BELLY slider). */
+  setBelly(percent: number) { this.ccbs({ belly: Math.max(0, Math.min(200, Math.round(percent))) }); }
+  /** ...her bust size, -100..100. */
+  setBust(size: number) { this.ccbs({ bust: Math.max(-100, Math.min(100, Math.round(size))) }); }
+  /** ...pregnant or not. */
+  setPregnant(on: boolean) { this.ccbs({ pregnant: !!on }); }
+  /** ...wear a Character Builder outfit by its name ('her own': her saved clothes again). */
+  wearOutfit(name: string) { this.ccbs({ outfit: String(name ?? '') }); }
+  /** ...CCBS Lite's head: her hairstyle (an id, 'none' bald), hair colour and eye colour ('#rrggbb'), his facial hair. */
+  setHair(style: string) { this.ccbs({ hair: String(style ?? '') }); }
+  setHairColour(colour: string) { this.ccbs({ hairColour: String(colour ?? '') }); }
+  setEyeColour(colour: string) { this.ccbs({ eyes: String(colour ?? '') }); }
+  setBeard(style: string) { this.ccbs({ beard: String(style ?? 'none') }); }
+  private ccbs(ch: import('./ccbsLive/ccbsActors').CcbsChange) {
+    const look = this.obj.sprite.model;
+    if (!look?.ccbs) return;
+    this.game.ccbsChange(this.id, look, ch);
+  }
+
   /** It's a live 3D model (shape "model"). */
   get isModel() { return this.obj.sprite.shape === 'model' && !!this.obj.sprite.model; }
   /** Which way a live model faces when its angle was never set: the last way it moved. */
@@ -346,6 +365,13 @@ export class Game {
     return def ? startValue(def) : undefined;
   }
 
+  /** (for GameInstance.setBelly & co.) */
+  ccbsChange(id: number, look: import('./types').ModelLook, ch: import('./ccbsLive/ccbsActors').CcbsChange) {
+    if (this.live) this.live.ccbsChange(id, look, ch);
+    else this.pendingCcbs.push(() => this.live?.ccbsChange(id, look, ch));
+  }
+  private pendingCcbs: (() => void)[] = [];
+
   /** Set a variable on every copy of an object. game.setVarOf("Bug", "speed", 3) */
   setVarOf(objectName: string, name: string, value: any) {
     for (const i of this.all(objectName)) i.vars[name] = value;
@@ -467,6 +493,7 @@ export class Game {
       if (this.stopped) return;
       this.live = new m.LiveModels((look) => modelBytes(this.project, look), (msg) => this.log(msg, 'error'));
       for (const look of looks) this.live.load(look);
+      for (const f of this.pendingCcbs.splice(0)) f();
     }).catch((err) => this.log(`3D models need WebGL: ${(err as Error).message}`, 'error'));
   }
 

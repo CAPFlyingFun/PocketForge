@@ -267,3 +267,13 @@ textarea.code { resize: vertical; border-radius: 0; }
 .var-random { flex: 1; display: flex; gap: 3px; align-items: center; min-width: 0; }
 .var-random input[type=number] { width: 0; flex: 1; min-width: 0; }
 .var-random .check { font-size: 11px; white-space: nowrap; }
+.outfit-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.outfit-pick { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.outfit-pick img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 6px; background: #1b1c21; }
+.pick.on { outline: 2px solid var(--accent); }
+
+/* CCBS Lite: colour swatches */
+.swatch-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.swatch { width: 32px; height: 32px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); padding: 0; background: #333; color: #ddd; font-size: 14px; }
+.swatch.on { border-color: #fff; box-shadow: 0 0 0 2px #4da3ff; }
+.section-title.small { font-size: 12px; opacity: .8; margin-top: 8px; }

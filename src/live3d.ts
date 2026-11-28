@@ -211,6 +211,12 @@ export class LiveModels {
     return this.ccbsLoading;
   }
 
+  /** Change a live Character Builder character while it plays (belly, bust, pregnant, outfit). */
+  ccbsChange(id: number, look: ModelLook, ch: import('./ccbsLive/ccbsActors').CcbsChange) {
+    if (this.ccbs) this.ccbs.change(id, look, ch);
+    else void this.startCcbs().then((c) => c.change(id, look, ch));
+  }
+
   /** A live character's state, by instance: 'ready', 'loading' or its error. */
   ccbsStatus(id: number) { return this.ccbs?.status(id) ?? 'loading'; }
 

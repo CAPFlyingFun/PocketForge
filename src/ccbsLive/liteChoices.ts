@@ -1,0 +1,42 @@
+// ccbsLive/liteChoices.ts
+// ------------------------------------------------------------
+// 🧍 CCBS LITE's choices, read straight from the Character Builder's own lists
+// (ccbs/src, a copy of the builder's code): its hairstyles, hair colours, eye
+// colours, facial hair and its PAINTED outfits. Used by the object's
+// Character options card and by the Character blocks.
+// ------------------------------------------------------------
+import { HAIR_STYLES, MALE_HAIR_STYLES } from '@ccbs/sarahlab/hairStyles';
+import { HAIR_COLOURS } from '@ccbs/sarahlab/hairColours';
+import { EYE_COLOURS } from '@ccbs/sarahlab/faceLook';
+import { BEARD_STYLE_IDS } from '@ccbs/sarahlab/faceRig';
+
+/** [value, label] pairs, as a <select> or a block's choice wants them. */
+export type Choices = [string, string][];
+
+/** Hairstyles for a body ('' her own hair, 'none' bald). */
+export function hairChoices(male: boolean): Choices {
+  const styles = male ? MALE_HAIR_STYLES : HAIR_STYLES;
+  return [['', male ? 'His own' : 'Her own'], ...styles.map((s): [string, string] => [s.id, s.name]), ['none', 'None (bald)']];
+}
+/** Every hairstyle either body has (for a block, which doesn't know whose head it is). */
+export function allHairChoices(): Choices {
+  const seen = new Set<string>();
+  const out: Choices = [];
+  for (const s of [...HAIR_STYLES, ...MALE_HAIR_STYLES]) if (!seen.has(s.id)) { seen.add(s.id); out.push([s.id, s.name]); }
+  out.push(['none', 'None (bald)']);
+  return out;
+}
+export const hairColourChoices = (): Choices => [['', 'Own colour'], ...HAIR_COLOURS.map((c): [string, string] => [c.colour, c.name])];
+export const eyeChoices = (): Choices => [['', 'Own colour'], ...EYE_COLOURS.map((c): [string, string] => [c.colour, c.name])];
+export const beardChoices = (): Choices => BEARD_STYLE_IDS.map((id): [string, string] => [id, id === 'none' ? 'Clean-shaven' : id[0].toUpperCase() + id.slice(1)]);
+
+/** A brand-new character for CCBS Lite: the builder's base body, as its room opens, under a name. */
+export function freshBook(name: string, male: boolean): unknown {
+  return {
+    version: 1,
+    characters: [{ name, savedAt: '', body: { model: male ? 'male-base' : 'v2-body', bump: 0, shape: '', refine: false, random: { rules: {}, groups: [] } }, clothes: null }],
+    outfits: [],
+  };
+}
+/** What a new character starts in: a painted tee and leggings (hers), his boxer briefs (his). */
+export const freshOutfit = (male: boolean): string => (male ? 'his boxer briefs' : 'painted tee + leggings');

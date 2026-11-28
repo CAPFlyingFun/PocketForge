@@ -95,7 +95,19 @@ export interface ModelLook {
    * runs her, clothes and all — src/ccbsLive). The book is the builder's export
    * (this character and the outfits hers are based on).
    */
-  ccbs?: { book: unknown; name: string; male?: boolean };
+  ccbs?: {
+    book: unknown; name: string; male?: boolean;
+    /** Wear one of the Character Builder's built-in outfits instead of her own (its name, as in its OUTFIT list). */
+    outfit?: string;
+    /** Her belly, 0-200 % (the builder's BELLY slider); her bust size, -100..100; pregnant or not. Left out: as saved. */
+    belly?: number;
+    bust?: number;
+    pregnant?: boolean;
+    /** CCBS LITE: a head over her own — a hairstyle id ('none' bald), hair and eye colours ('#rrggbb'), his facial hair. */
+    head?: { hair?: string; hairColour?: string; eyes?: string; beard?: string };
+    /** Made in PocketForge (CCBS Lite's ＋ New), not imported from the builder. */
+    fresh?: boolean;
+  };
   /** A small still picture, for the editor and while loading (data: URL). */
   thumb?: string;
 }
