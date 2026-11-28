@@ -41,6 +41,13 @@ export class GameInstance {
   flipY = false;
   /** Mirror the art left-to-right (like GameMaker image_xscale = -1). */
   flipX = false;
+  // ---- Sprite-sheet animation (like GameMaker sprite_index / image_index / image_speed) ----
+  /** Name of the animation playing (sheet sprites only), e.g. "walk". */
+  anim = '';
+  /** Which frame is showing (can be fractional while animating). */
+  imageIndex = 0;
+  /** Frames to advance per game frame at 60fps, like GameMaker's image_speed. 0 = paused. */
+  imageSpeed = 0;
   /** Like GameMaker: where this was at the start of the frame. */
   xprevious = 0;
   yprevious = 0;
@@ -76,6 +83,36 @@ export class GameInstance {
     this.h = obj.sprite.h;
     this.color = obj.sprite.color;
     this.emoji = obj.sprite.emoji ?? '';
+    // Sheet sprites start on their first animation, playing at the sheet's speed.
+    const sheet = obj.sprite.shape === 'sheet' ? obj.sprite.sheet : undefined;
+    if (sheet && sheet.anims.length) {
+      this.anim = sheet.anims[0].name;
+      this.imageSpeed = sheet.anims[0].frames > 1 ? sheet.fps / 60 : 0;
+    }
+  }
+
+  /** The sheet animation that's playing (or null). */
+  get currentAnim() {
+    const sheet = this.obj.sprite.shape === 'sheet' ? this.obj.sprite.sheet : undefined;
+    if (!sheet) return null;
+    return sheet.anims.find((a) => a.name === this.anim) ?? sheet.anims[0] ?? null;
+  }
+
+  /** Play a sheet animation by name, e.g. self.playAnim("walk"). fps is optional. */
+  playAnim(name: string, fps?: number) {
+    const sheet = this.obj.sprite.sheet;
+    if (!sheet) return;
+    if (!sheet.anims.some((a) => a.name === name)) return;
+    if (this.anim !== name) { this.anim = name; this.imageIndex = 0; }
+    this.imageSpeed = (fps ?? sheet.fps) / 60;
+  }
+
+  /** Which direction row of the sheet to show, picked from the angle (0 = right, counter-clockwise). */
+  get dirIndex() {
+    const dirs = this.obj.sprite.sheet?.directions ?? 1;
+    if (dirs <= 1) return 0;
+    const a = (((this.angleUsed ? this.angle : 0) % 360) + 360) % 360;
+    return Math.round(a / (360 / dirs)) % dirs;
   }
 
   /** The object's name, e.g. "Player". */
@@ -352,6 +389,7 @@ export class Game {
 
   private loadImages() {
     for (const a of this.project.assets) {
+      if (!a.mime.startsWith('image/')) continue; // e.g. .glb models aren't drawn directly
       const img = new Image();
       img.src = a.dataUrl;
       this.images.set(a.id, img);
@@ -449,6 +487,13 @@ export class Game {
       inst.vspeed += inst.gravity * f;
       inst.x += inst.hspeed * f;
       inst.y += inst.vspeed * f;
+
+      // Sheet animation: move to the next frame(s), looping around.
+      const anim = inst.currentAnim;
+      if (anim && anim.frames > 0) {
+        inst.imageIndex += inst.imageSpeed * f;
+        inst.imageIndex = ((inst.imageIndex % anim.frames) + anim.frames) % anim.frames;
+      }
     }
 
     this.instances = this.instances.filter((i) => i.alive);
@@ -486,6 +531,23 @@ export class Game {
     for (const inst of this.instances) {
       if (!inst.visible) continue;
       const flashing = inst.flashUntil > this.time && Math.floor(this.time * 20) % 2 === 0;
+      const sheet = inst.obj.sprite.shape === 'sheet' ? inst.obj.sprite.sheet : undefined;
+      if (sheet) {
+        // Sheet sprites: the angle picks a DIRECTION ROW instead of rotating
+        // (only 1-direction sheets rotate). image_index picks the column.
+        const anim = inst.currentAnim;
+        const directional = sheet.directions > 1;
+        const frame = { row: (anim?.row ?? 0) + inst.dirIndex, col: Math.floor(inst.imageIndex) };
+        const rot = !directional && inst.angleUsed ? inst.angle : 0;
+        drawSprite(ctx, inst.obj.sprite, inst.x, inst.y, inst.w, inst.h, inst.color, '', this.images, rot, inst.flipX, directional ? false : inst.flipY, frame);
+        if (flashing) {
+          ctx.globalAlpha = 0.5;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(inst.x, inst.y, inst.w, inst.h);
+          ctx.globalAlpha = 1;
+        }
+        continue;
+      }
       // The art is turned by (angle - which way the art already faces), once the angle is used.
       const rot = inst.angleUsed ? inst.angle - (inst.obj.sprite.facing ?? 0) : 0;
       drawSprite(ctx, inst.obj.sprite, inst.x, inst.y, inst.w, inst.h, flashing ? '#ffffff' : inst.color, inst.emoji, this.images, rot, inst.flipX, inst.flipY);
@@ -639,6 +701,8 @@ export function drawSprite(
   angle = 0,
   flipX = false,
   flipY = false,
+  /** For sheet sprites: which frame (column) and row to draw. */
+  frame?: { row: number; col: number },
 ) {
   // Rotate (degrees, counter-clockwise like GameMaker) and/or mirror around the sprite's center.
   if (angle % 360 || flipX || flipY) {
@@ -647,9 +711,19 @@ export function drawSprite(
     ctx.rotate((-angle * Math.PI) / 180);
     ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
     ctx.translate(-(x + w / 2), -(y + h / 2));
-    drawSprite(ctx, sprite, x, y, w, h, color, emoji, images, 0);
+    drawSprite(ctx, sprite, x, y, w, h, color, emoji, images, 0, false, false, frame);
     ctx.restore();
     return;
+  }
+  if (sprite.shape === 'sheet' && sprite.sheet && sprite.assetId) {
+    const img = images.get(sprite.assetId);
+    const sh = sprite.sheet;
+    if (img && img.complete && img.naturalWidth) {
+      const row = Math.max(0, Math.min(sh.rows - 1, frame?.row ?? 0));
+      const col = Math.max(0, Math.min(sh.cols - 1, frame?.col ?? 0));
+      ctx.drawImage(img, col * sh.frameW, row * sh.frameH, sh.frameW, sh.frameH, x, y, w, h);
+      return;
+    }
   }
   if (emoji || sprite.shape === 'emoji') {
     const text = emoji || sprite.emoji || '❓';

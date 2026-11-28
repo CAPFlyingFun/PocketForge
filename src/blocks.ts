@@ -21,6 +21,7 @@ export type ParamKind =
   | 'text'   // plain text (becomes a quoted string)
   | 'object' // dropdown of your objects
   | 'color'  // color picker
+  | 'anim'   // dropdown of this object's sheet animations
   | 'code';  // big multi-line code box
 
 export interface ParamDef {
@@ -40,7 +41,7 @@ export interface BlockDef {
   toCode: (a: Record<string, string>) => string;
 }
 
-export type Category = 'Move' | 'Objects' | 'Score' | 'Looks' | 'Logic' | 'Sound' | 'Game' | 'Code';
+export type Category = 'Move' | 'Objects' | 'Score' | 'Looks' | 'Animate' | 'Logic' | 'Sound' | 'Game' | 'Code';
 
 /** Colors for each category, so blocks are easy to tell apart at a glance. */
 export const CATEGORY_COLORS: Record<Category, string> = {
@@ -48,6 +49,7 @@ export const CATEGORY_COLORS: Record<Category, string> = {
   Objects: '#d9822b',
   Score: '#2fae66',
   Looks: '#9b59d0',
+  Animate: '#c0569e',
   Logic: '#c9a227',
   Sound: '#e0567a',
   Game: '#5b6577',
@@ -275,6 +277,38 @@ export const BLOCKS: BlockDef[] = [
     toCode: (a) => `self.flash(${ex(a.seconds, '0.3')});`,
   },
 
+  // ---------------- Animate (sprite sheets, e.g. from 3D models) ----------------
+  {
+    id: 'playAnim', category: 'Animate', label: 'Play animation {anim}',
+    params: [
+      { key: 'anim', label: 'Animation', kind: 'anim', default: '' },
+      { key: 'fps', label: 'Speed (fps, blank = normal)', kind: 'expr', default: '' },
+    ],
+    toCode: (a) => `self.playAnim(${str(a.anim)}${String(a.fps ?? '').trim() ? `, ${a.fps}` : ''});`,
+  },
+  {
+    id: 'animWhenMoving', category: 'Animate', label: 'Play {moving} when moving, {still} when still',
+    params: [
+      { key: 'moving', label: 'When moving', kind: 'anim', default: '' },
+      { key: 'still', label: 'When still (blank = freeze)', kind: 'anim', default: '' },
+    ],
+    toCode: (a) =>
+      `const moving = self.movingDirection();\nif (moving !== null) self.playAnim(${str(a.moving)});\n` +
+      (String(a.still ?? '').trim()
+        ? `else self.playAnim(${str(a.still)});`
+        : `else { self.imageSpeed = 0; self.imageIndex = 0; } // freeze on the first frame`),
+  },
+  {
+    id: 'setFrame', category: 'Animate', label: 'Show frame {index} (stop animating)',
+    params: [{ key: 'index', label: 'Frame (0 = first)', kind: 'expr', default: 0 }],
+    toCode: (a) => `self.imageSpeed = 0;\nself.imageIndex = ${ex(a.index)};`,
+  },
+  {
+    id: 'animSpeed', category: 'Animate', label: 'Animation speed {fps} fps',
+    params: [{ key: 'fps', label: 'Frames per second', kind: 'expr', default: 10 }],
+    toCode: (a) => `self.imageSpeed = ${ex(a.fps, '10')} / 60;`,
+  },
+
   // ---------------- Logic ----------------
   // These are "gate" blocks: if the check fails, the blocks BELOW them in this event are skipped.
   {
@@ -378,6 +412,7 @@ export function eventTitle(ev: EventDef): string {
 export function defaultArgs(block: BlockDef, firstObjectName = ''): Action['args'] {
   const args: Action['args'] = {};
   for (const p of block.params) args[p.key] = p.kind === 'object' ? firstObjectName : p.default;
+  // Animation boxes start on the object's first animation (filled in by the editor).
   return args;
 }
 

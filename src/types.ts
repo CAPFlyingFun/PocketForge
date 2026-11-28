@@ -24,8 +24,36 @@ export interface EventDef {
 }
 
 /** How an object looks. */
+/** One animation inside a sprite sheet (e.g. "walk" with 8 frames). */
+export interface SheetAnim {
+  name: string;
+  /** Number of frames. */
+  frames: number;
+  /** First row of this animation in the sheet (one row per direction). */
+  row: number;
+}
+
+/**
+ * A sprite sheet: a grid of frames in ONE image.
+ * Rows = animation × direction, columns = frames.
+ * (Made by "Import 3D model", or later by the sprite editor.)
+ */
+export interface SpriteSheet {
+  frameW: number;
+  frameH: number;
+  cols: number;
+  rows: number;
+  /** 1, 4 or 8. With more than 1, the frame is picked from the angle instead of rotating. */
+  directions: number;
+  anims: SheetAnim[];
+  /** Default animation speed in frames per second. */
+  fps: number;
+  /** If it came from a 3D model: which asset + the settings used, so it can be re-rendered. */
+  source?: { modelAssetId?: string; settings: Record<string, any> };
+}
+
 export interface Sprite {
-  shape: 'rect' | 'circle' | 'image' | 'emoji';
+  shape: 'rect' | 'circle' | 'image' | 'emoji' | 'sheet';
   color: string;
   w: number;
   h: number;
@@ -33,6 +61,8 @@ export interface Sprite {
   assetId?: string;
   /** For shape "emoji": the emoji/text to draw. */
   emoji?: string;
+  /** For shape "sheet": the frame layout (image is assetId). */
+  sheet?: SpriteSheet;
   /** Which way the artwork points, in degrees (0 = right, like GameMaker sprites; 180 = left). */
   facing?: number;
 }
@@ -53,7 +83,7 @@ export interface Instance {
   y: number;
 }
 
-/** An imported file (image for now; sounds later). */
+/** An imported file: images, sprite sheets, 3D models (.glb). */
 export interface Asset {
   id: string;
   name: string;

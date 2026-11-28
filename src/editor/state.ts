@@ -6,6 +6,7 @@
 // ------------------------------------------------------------
 import type { Project } from '../types';
 import { bugCatcher } from '../sample';
+import { toast } from '../ui';
 
 export type Tool = 'move' | 'place';
 export type InspectorTab = 'object' | 'code' | 'game';
@@ -41,8 +42,15 @@ export function changed(what: ChangeKind = 'all') {
 }
 
 /** Quick backup in the browser. (Your real save is File › Save Project .zip!) */
+let warnedFull = false;
 function autosave() {
-  try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(state.project)); } catch { /* storage full or blocked — fine */ }
+  try {
+    localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(state.project));
+    warnedFull = false;
+  } catch {
+    // Browser backup is small (about 5 MB) — big 3D models won't fit. Warn once.
+    if (!warnedFull) { warnedFull = true; toast('Project too big for quick backup — use File › Save project 💾', 4000); }
+  }
 }
 
 export function loadAutosave(): Project | null {

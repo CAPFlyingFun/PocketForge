@@ -40,10 +40,11 @@ function bytesToDataUrl(bytes: Uint8Array, mime: string): string {
   for (let i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
   return `data:${mime};base64,${btoa(bin)}`;
 }
-const extFor = (mime: string) => (mime.split('/')[1] || 'bin').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
+const extFor = (mime: string) =>
+  mime === 'model/gltf-binary' ? 'glb' : (mime.split('/')[1] || 'bin').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
 const mimeFor = (file: string) => {
   const ext = file.split('.').pop()?.toLowerCase();
-  return ({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' } as Record<string, string>)[ext ?? ''] ?? 'application/octet-stream';
+  return ({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', glb: 'model/gltf-binary' } as Record<string, string>)[ext ?? ''] ?? 'application/octet-stream';
 };
 
 /** Build the project .zip bytes. Images go in assets/ as real files you can open. */

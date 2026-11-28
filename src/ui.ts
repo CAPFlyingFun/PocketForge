@@ -92,7 +92,7 @@ export function menu(anchor: HTMLElement, items: ({ label: string; action: () =>
 /** Ask the user to pick a file from Files / Photos. */
 export function pickFile(accept: string): Promise<File | null> {
   return new Promise((resolve) => {
-    const input = h('input', { type: 'file', accept, style: { display: 'none' } });
+    const input = h('input', { type: 'file', accept: accept || undefined, style: { display: 'none' } });
     input.addEventListener('change', () => { resolve(input.files?.[0] ?? null); input.remove(); });
     document.body.appendChild(input);
     input.click();

@@ -20,12 +20,14 @@
   },
   "homepage": "https://github.com/CAPFlyingFun/pocketforge#readme",
   "devDependencies": {
+    "@types/three": "^0.187.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
     "vite-plugin-singlefile": "^2.3.4"
   },
   "dependencies": {
-    "fflate": "^0.8.3"
+    "fflate": "^0.8.3",
+    "three": "^0.187.0"
   },
   "type": "module",
   "private": true

@@ -221,3 +221,19 @@ textarea.code { resize: vertical; border-radius: 0; }
   .layout.no-left { grid-template-columns: 0 minmax(0, 1fr) minmax(260px, 36%); }
   .topbar { height: calc(36px + var(--st)); }
 }
+
+/* ---------- 3D model import ---------- */
+.model-import { display: flex; gap: 12px; align-items: flex-start; }
+.model-left { flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px; width: 200px; }
+.model-preview { width: 200px; height: 200px; border-radius: 8px; border: 1px solid var(--line); }
+.model-right { flex: 1; min-width: 0; }
+.model-right .field input[type=range] { flex: 1; }
+.row-btns { display: flex; gap: 6px; }
+.row-btns .btn { flex: 1; padding: 6px 4px; }
+.clip-row { display: flex; align-items: center; gap: 6px; }
+.clip-row .field { flex: 1; margin: 2px 0; }
+.frames-input { width: 56px; background: #1b1c21; border: 1px solid var(--line); border-radius: 6px; padding: 3px 5px; }
+.model-right .btn.play { width: 100%; margin-top: 8px; }
+.sheet-info { display: flex; gap: 10px; align-items: center; margin: 6px 0; }
+.sheet-thumb { width: 64px; height: 64px; border-radius: 6px; background: #1b1c21; border: 1px solid var(--line); flex-shrink: 0; }
+.sheet-info .btn { margin-top: 4px; }

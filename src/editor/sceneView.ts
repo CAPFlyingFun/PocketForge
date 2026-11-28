@@ -34,6 +34,7 @@ export class SceneView {
   refreshImages() {
     this.images.clear();
     for (const a of state.project.assets) {
+      if (!a.mime.startsWith('image/')) continue;
       const img = new Image();
       img.onload = () => this.draw();
       img.src = a.dataUrl;

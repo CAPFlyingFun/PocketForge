@@ -68,7 +68,7 @@ export function startEditor(root: HTMLElement) {
           class: 'obj-item' + (o.id === state.selectedObjectId ? ' active' : ''),
           onclick: () => { state.selectedObjectId = o.id; state.selectedInstanceId = null; state.openBlocks.clear(); changed('selection'); },
         },
-          h('span', { class: 'obj-icon', style: { background: o.sprite.shape === 'emoji' ? 'transparent' : o.sprite.color } }, o.sprite.shape === 'emoji' ? (o.sprite.emoji || '❓') : o.sprite.shape === 'image' ? '🖼️' : ''),
+          h('span', { class: 'obj-icon', style: { background: o.sprite.shape === 'emoji' ? 'transparent' : o.sprite.color } }, o.sprite.shape === 'emoji' ? (o.sprite.emoji || '❓') : o.sprite.shape === 'image' ? '🖼️' : o.sprite.shape === 'sheet' ? '🧊' : ''),
           h('span', { class: 'obj-name' }, o.name),
           h('span', { class: 'obj-count' }, String(p.scene.filter((i) => i.objectId === o.id).length)),
         )),
@@ -171,6 +171,7 @@ export function startEditor(root: HTMLElement) {
     menu(anchor, [
       { label: '📄 New project', action: () => { if (confirm('Start a new empty project? (Save first if you want to keep this one.)')) setProject(blankProject()); } },
       { label: '📂 Open project (.zip)…', action: openProject },
+      { label: '🧊 Import 3D model (.glb) → sprites…', action: importModel },
       { label: '💾 Save project (.zip)', action: () => { saveProject(state.project); toast('Saved — check Files › Downloads 💾'); } },
       '-',
       { label: '🎮 Export game (.html)', action: () => { if (exportGameHtml(state.project)) toast('Exported! Open it in Edge/Safari to play 🎮'); else toast('Export works in the built app (not dev mode).'); } },
@@ -187,6 +188,15 @@ export function startEditor(root: HTMLElement) {
       { label: '⛶ Scene only', action: () => { state.showLeft = false; state.showRight = false; changed('selection'); } },
       { label: '▤ Show everything', action: () => { state.showLeft = true; state.showRight = true; changed('selection'); } },
     ]);
+  }
+
+  async function importModel() {
+    // No file-type filter: iPhone's picker greys out .glb files if we ask for them by type.
+    const file = await pickFile('');
+    if (!file) return;
+    toast('Loading 3D model… 🧊');
+    const { openModelImport } = await import('./modelImport');
+    await openModelImport(file);
   }
 
   async function openProject() {

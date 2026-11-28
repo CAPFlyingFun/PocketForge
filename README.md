@@ -21,6 +21,7 @@ A game maker you can use **on your phone** — drag-and-drop blocks *and* real c
 - **File › Save project** → `MyGame.pocketforge.zip` (your real save — `project.json` + `assets/`)
 - **File › Open project** ← a `.zip`
 - **File › Export game** → one `.html` file anyone can play offline (great for demos in the repo)
+- **File › Import 3D model (.glb) → sprites**: renders any glTF model (Meshy, CCBS, Blender…) into a sprite sheet — 1/4/8 directions × its animations — and makes an object that picks the right direction from its angle. Keeps the .glb for re-rendering (and 3D mode later). Supports meshopt-compressed models; not Draco/KTX2 yet.
 - Starts with a sample, **Bug Catcher** 🐜
 
 ## Developing
@@ -49,6 +50,7 @@ src/
     sceneView.ts     the scene canvas (place / move things)
     inspector.ts     Object / Code / Game tabs, block editing
     state.ts         shared editor state + autosave
+    modelImport.ts   3D model (.glb) -> sprite sheet renderer (Three.js)
 public/
   sw.js              offline service worker
   manifest.webmanifest, icons
