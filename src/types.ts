@@ -33,6 +33,8 @@ export interface Sprite {
   assetId?: string;
   /** For shape "emoji": the emoji/text to draw. */
   emoji?: string;
+  /** Which way the artwork points, in degrees (0 = right, like GameMaker sprites; 180 = left). */
+  facing?: number;
 }
 
 /** An object "type" (like a GameMaker object): Player, Bug, Wall... */

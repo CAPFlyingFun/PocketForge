@@ -75,6 +75,12 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
         changed('all');
       },
     }, s.assetId ? '🖼️ Change image…' : '🖼️ Pick image…')),
+    field('Art faces', h('select', {
+      onchange: (e: Event) => { s.facing = Number((e.target as HTMLSelectElement).value); changed('scene'); },
+    },
+      [[0, '→ Right (normal)'], [90, '↑ Up'], [180, '← Left'], [270, '↓ Down']].map(([v, label]) =>
+        h('option', { value: v, selected: (s.facing ?? 0) === v }, label)),
+    )),
     h('div', { class: 'row2' },
       field('Width', h('input', { type: 'number', inputmode: 'numeric', value: s.w, onchange: (e: Event) => { s.w = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); changed('scene'); } })),
       field('Height', h('input', { type: 'number', inputmode: 'numeric', value: s.h, onchange: (e: Event) => { s.h = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); changed('scene'); } })),
@@ -299,6 +305,9 @@ function renderCodeTab(body: HTMLElement, obj: ObjectDef) {
 
 const CHEAT_SHEET = `self.x, self.y, self.w, self.h   position & size
 self.hspeed, self.vspeed         speed (pixels per frame)
+self.direction, self.speed       GameMaker-style (0 = right, 90 = up)
+self.angle                       image angle (rotation when drawn)
+self.directionTo(x, y)
 self.gravity                     pulls down each frame
 self.vars.hp                     your own variables
 self.color, self.emoji           looks
@@ -318,7 +327,14 @@ game.message("Hi!", 1.5)
 game.beep(660, 0.1)
 game.gameOver("Text")
 game.restart()
+game.pointDirection(x1, y1, x2, y2)
+game.pointDistance(x1, y1, x2, y2)
+game.lengthdirX(len, dir), game.lengthdirY(len, dir)
 random(min, max)
+
+GameMaker → PocketForge
+image_angle = direction   →  self.angle = self.direction
+direction = image_angle   →  self.direction = self.angle
 
 other   the thing touched (in "When touching")
 return  stop running the rest of this event`;

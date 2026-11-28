@@ -111,6 +111,55 @@ export const BLOCKS: BlockDef[] = [
     toCode: (a) =>
       `const target = game.nearest(${str(a.object)}, self);\nif (target) self.moveToward(target.cx, target.cy, ${ex(a.speed)} * dt * 60);`,
   },
+  // ---- GameMaker-style direction / speed / angle ----
+  {
+    id: 'setDirSpeed', category: 'Move', label: 'Set direction {dir}°  speed {speed}',
+    params: [
+      { key: 'dir', label: 'Direction (0=right, 90=up)', kind: 'expr', default: 0 },
+      { key: 'speed', label: 'Speed', kind: 'expr', default: 3 },
+    ],
+    toCode: (a) => `self.direction = ${ex(a.dir)};\nself.speed = ${ex(a.speed, '3')};`,
+  },
+  {
+    id: 'turnBy', category: 'Move', label: 'Turn direction by {deg}°',
+    params: [{ key: 'deg', label: 'Degrees (+ = left)', kind: 'expr', default: 15 }],
+    toCode: (a) => `self.direction += ${ex(a.deg, '15')};`,
+  },
+  {
+    id: 'pointToObject', category: 'Move', label: 'Point direction at {object}',
+    params: [{ key: 'object', label: 'Object', kind: 'object', default: '' }],
+    toCode: (a) => `const target = game.nearest(${str(a.object)}, self);\nif (target) self.direction = self.directionTo(target.cx, target.cy);`,
+  },
+  {
+    id: 'pointToFinger', category: 'Move', label: 'Point direction at finger',
+    params: [],
+    toCode: () => `if (game.pointer.down) self.direction = self.directionTo(game.pointer.x, game.pointer.y);`,
+  },
+  {
+    id: 'angleFromDir', category: 'Looks', label: 'Face moving direction (angle = direction)',
+    params: [],
+    toCode: () => `// like GameMaker: image_angle = direction\nif (self.speed > 0.01) self.angle = self.direction;`,
+  },
+  {
+    id: 'dirFromAngle', category: 'Move', label: 'Move where it faces (direction = angle)',
+    params: [{ key: 'speed', label: 'Speed (blank = keep)', kind: 'expr', default: '' }],
+    toCode: (a) => `// like GameMaker: direction = image_angle\nself.direction = self.angle;${String(a.speed ?? '').trim() ? `\nself.speed = ${a.speed};` : ''}`,
+  },
+  {
+    id: 'faceJoystick', category: 'Looks', label: 'Face joystick direction',
+    params: [],
+    toCode: () => `if (game.joy.x !== 0 || game.joy.y !== 0) self.angle = game.pointDirection(0, 0, game.joy.x, game.joy.y);`,
+  },
+  {
+    id: 'setAngle', category: 'Looks', label: 'Set angle {deg}°',
+    params: [{ key: 'deg', label: 'Angle (0=right, 90=up)', kind: 'expr', default: 0 }],
+    toCode: (a) => `self.angle = ${ex(a.deg)};`,
+  },
+  {
+    id: 'rotateBy', category: 'Looks', label: 'Rotate image by {deg}°',
+    params: [{ key: 'deg', label: 'Degrees (+ = left)', kind: 'expr', default: 5 }],
+    toCode: (a) => `self.angle += ${ex(a.deg, '5')};`,
+  },
   {
     id: 'gravity', category: 'Move', label: 'Set gravity {g}',
     params: [{ key: 'g', label: 'Gravity', kind: 'expr', default: 0.4 }],

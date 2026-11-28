@@ -31,6 +31,14 @@ export class GameInstance {
   hspeed = 0;
   vspeed = 0;
   gravity = 0;
+  /** Like GameMaker's image_angle: how the sprite is DRAWN (degrees, 0 = right, 90 = up). */
+  get angle() { return this._angle; }
+  set angle(a: number) { this._angle = a; this.angleUsed = true; }
+  private _angle = 0;
+  /** True once anything sets the angle (only then do we turn the art to match). */
+  angleUsed = false;
+  /** Remembers the direction while speed is 0 (so it isn't lost when stopped). */
+  private _dir = 0;
   color: string;
   emoji: string;
   visible = true;
@@ -63,6 +71,35 @@ export class GameInstance {
   /** Center point. */
   get cx() { return this.x + this.w / 2; }
   get cy() { return this.y + this.h / 2; }
+
+  // ---- GameMaker-style direction + speed ----
+  // These are just another way of looking at hspeed/vspeed:
+  //   direction = which way it's moving (degrees, 0 = right, 90 = up, 180 = left, 270 = down)
+  //   speed     = how fast (pixels per frame)
+  // Setting one updates hspeed/vspeed for you, exactly like GameMaker.
+
+  get speed() { return Math.hypot(this.hspeed, this.vspeed); }
+  set speed(s: number) {
+    const d = this.direction;
+    this.hspeed = Math.cos((d * Math.PI) / 180) * s;
+    this.vspeed = -Math.sin((d * Math.PI) / 180) * s; // minus because screen y goes DOWN
+  }
+
+  get direction() {
+    if (this.hspeed !== 0 || this.vspeed !== 0) {
+      this._dir = (((Math.atan2(-this.vspeed, this.hspeed) * 180) / Math.PI) + 360) % 360;
+    }
+    return this._dir;
+  }
+  set direction(d: number) {
+    const s = this.speed;
+    this._dir = ((d % 360) + 360) % 360;
+    this.hspeed = Math.cos((this._dir * Math.PI) / 180) * s;
+    this.vspeed = -Math.sin((this._dir * Math.PI) / 180) * s;
+  }
+
+  /** Direction from this instance's center to a point. */
+  directionTo(x: number, y: number) { return this.game.pointDirection(this.cx, this.cy, x, y); }
 
   /** Remove this from the game (at the end of the frame). */
   destroy() { this.alive = false; }
@@ -159,6 +196,16 @@ export class Game {
   // ============================================================
   // Public API (use these from blocks / custom code)
   // ============================================================
+
+  /** GameMaker's point_direction: degrees from (x1,y1) to (x2,y2). 0 = right, 90 = up. */
+  pointDirection(x1: number, y1: number, x2: number, y2: number) {
+    return (((Math.atan2(-(y2 - y1), x2 - x1) * 180) / Math.PI) + 360) % 360;
+  }
+  /** GameMaker's point_distance. */
+  pointDistance(x1: number, y1: number, x2: number, y2: number) { return Math.hypot(x2 - x1, y2 - y1); }
+  /** GameMaker's lengthdir_x / lengthdir_y: how far x/y to go `len` pixels in direction `dir`. */
+  lengthdirX(len: number, dir: number) { return Math.cos((dir * Math.PI) / 180) * len; }
+  lengthdirY(len: number, dir: number) { return -Math.sin((dir * Math.PI) / 180) * len; }
 
   /** Random number between min and max. */
   random(min: number, max: number) { return min + Math.random() * (max - min); }
@@ -401,7 +448,9 @@ export class Game {
     for (const inst of this.instances) {
       if (!inst.visible) continue;
       const flashing = inst.flashUntil > this.time && Math.floor(this.time * 20) % 2 === 0;
-      drawSprite(ctx, inst.obj.sprite, inst.x, inst.y, inst.w, inst.h, flashing ? '#ffffff' : inst.color, inst.emoji, this.images);
+      // The art is turned by (angle - which way the art already faces), once the angle is used.
+      const rot = inst.angleUsed ? inst.angle - (inst.obj.sprite.facing ?? 0) : 0;
+      drawSprite(ctx, inst.obj.sprite, inst.x, inst.y, inst.w, inst.h, flashing ? '#ffffff' : inst.color, inst.emoji, this.images, rot);
     }
 
     // HUD
@@ -549,7 +598,18 @@ export function drawSprite(
   color: string,
   emoji: string,
   images: Map<string, HTMLImageElement>,
+  angle = 0,
 ) {
+  // Rotate around the sprite's center (degrees, counter-clockwise like GameMaker).
+  if (angle % 360) {
+    ctx.save();
+    ctx.translate(x + w / 2, y + h / 2);
+    ctx.rotate((-angle * Math.PI) / 180);
+    ctx.translate(-(x + w / 2), -(y + h / 2));
+    drawSprite(ctx, sprite, x, y, w, h, color, emoji, images, 0);
+    ctx.restore();
+    return;
+  }
   if (emoji || sprite.shape === 'emoji') {
     const text = emoji || sprite.emoji || '❓';
     ctx.font = `${Math.min(w, h) * 0.9}px system-ui, "Apple Color Emoji", sans-serif`;
