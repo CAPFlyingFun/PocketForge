@@ -38,8 +38,22 @@ export function renderInspector(root: HTMLElement) {
   else if (!obj) mount(body, h('p', { class: 'hint' }, 'Pick an object on the left, or tap ＋ to make one.'));
   else if (state.tab === 'code') renderCodeTab(body, obj);
   else renderObjectTab(body, obj);
+  // Drawn again after a change (a number typed, a block moved): kept where it was scrolled to, not thrown back to the
+  // top -- as long as it's the same tab of the same object. (Again over the next frames: parts that fill in later,
+  // like a live model's settings, make it taller.)
+  const view = `${state.tab}:${obj?.id ?? ''}`;
+  const was = root.querySelector<HTMLElement>('.inspector-body');
+  const keep = was && lastView === view ? was.scrollTop : 0;
+  lastView = view;
   mount(root, tabs, body);
+  if (keep) {
+    body.scrollTop = keep;
+    let tries = 0;
+    const again = () => { if (body.isConnected && body.scrollTop < keep && tries++ < 20) { body.scrollTop = keep; requestAnimationFrame(again); } };
+    requestAnimationFrame(again);
+  }
 }
+let lastView = '';
 
 function tabBtn(tab: typeof state.tab, label: string) {
   return h('button', { class: 'tab' + (state.tab === tab ? ' active' : ''), onclick: () => { state.tab = tab; changed('inspector'); } }, label);
