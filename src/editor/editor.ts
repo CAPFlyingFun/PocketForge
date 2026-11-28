@@ -11,7 +11,7 @@
 import type { ObjectDef } from '../types';
 import { Game } from '../runtime';
 import { blankProject, bugCatcher, uid } from '../sample';
-import { downloadEditorHtml, exportGameHtml, openProjectFile, saveProject } from '../files';
+import { downloadEditorHtml, exportGameHtml, openProjectFile, openSpriteFile, saveProject } from '../files';
 import { h, menu, mount, pickFile, sheet, toast } from '../ui';
 import { renderInspector } from './inspector';
 import { SceneView } from './sceneView';
@@ -172,6 +172,7 @@ export function startEditor(root: HTMLElement) {
       { label: '📄 New project', action: () => { if (confirm('Start a new empty project? (Save first if you want to keep this one.)')) setProject(blankProject()); } },
       { label: '📂 Open project (.zip)…', action: openProject },
       { label: '🧊 Import 3D model (.glb) → sprites…', action: importModel },
+      { label: '🧍 Import sprite sheet (.zip, e.g. from CCBS)…', action: importSprite },
       { label: '💾 Save project (.zip)', action: () => { saveProject(state.project); toast('Saved — check Files › Downloads 💾'); } },
       '-',
       { label: '🎮 Export game (.html)', action: () => { if (exportGameHtml(state.project)) toast('Exported! Open it in Edge/Safari to play 🎮'); else toast('Export works in the built app (not dev mode).'); } },
@@ -197,6 +198,34 @@ export function startEditor(root: HTMLElement) {
     toast('Loading 3D model… 🧊');
     const { openModelImport } = await import('./modelImport');
     await openModelImport(file);
+  }
+
+  /** A sprite sheet made elsewhere (CCBS's "Sprites for PocketForge") becomes an object. */
+  async function importSprite() {
+    const file = await pickFile('');
+    if (!file) return;
+    try {
+      const got = await openSpriteFile(file, uid());
+      const p = state.project;
+      p.assets.push(got.asset);
+      let name = got.name.replace(/[^\w]+/g, '') || 'Sprite';
+      for (let n = 2; p.objects.some((o) => o.name === name); n++) name = (got.name.replace(/[^\w]+/g, '') || 'Sprite') + n;
+      const obj: ObjectDef = {
+        id: uid(),
+        name,
+        // characters come in a bit bigger than a 3D prop (GAME TUNING)
+        sprite: { shape: 'sheet', assetId: got.asset.id, sheet: got.sheet, color: '#ffffff', w: 96, h: 96 },
+        events: [],
+      };
+      p.objects.push(obj);
+      state.selectedObjectId = obj.id;
+      state.tab = 'object';
+      state.tool = 'place';
+      changed('all');
+      toast(`Made ${name}: ${got.sheet.directions} directions, ${got.sheet.anims.map((a) => a.name).join(', ')} — tap the scene to place it`, 4000);
+    } catch (err) {
+      alert('Could not import that sprite sheet:\n' + (err as Error).message);
+    }
   }
 
   async function openProject() {

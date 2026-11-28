@@ -290,7 +290,15 @@ function openPalette(obj: ObjectDef, ev: EventDef) {
           onclick: () => {
             const args = defaultArgs(b, firstOther);
             // Animation boxes start on this object's first animation
-            b.params.forEach((p) => { if (p.kind === 'anim' && p.key !== 'still') args[p.key] = obj.sprite.sheet?.anims[0]?.name ?? ''; });
+            // (smart picks: a "walk"/"run" animation for moving, a "still"/"idle" one for standing)
+            const anims = obj.sprite.sheet?.anims ?? [];
+            const find = (re: RegExp) => anims.find((a) => re.test(a.name))?.name;
+            b.params.forEach((p) => {
+              if (p.kind !== 'anim') return;
+              if (p.key === 'still') args[p.key] = find(/still|idle|stand/i) ?? '';
+              else if (p.key === 'moving') args[p.key] = find(/walk|run|move/i) ?? anims[0]?.name ?? '';
+              else args[p.key] = anims[0]?.name ?? '';
+            });
             ev.actions.push({ block: b.id, args });
             close();
             changed('inspector');

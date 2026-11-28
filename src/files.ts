@@ -156,3 +156,42 @@ export function downloadEditorHtml(): boolean {
   download('PocketForge.html', html, 'text/html');
   return true;
 }
+
+// ------------------------------------------------------------
+// Import sprite sheet (.zip) — e.g. from CCBS's "Sprites for PocketForge"
+// ------------------------------------------------------------
+// The zip holds sprite.json (the sheet's layout) and sheet.png (the picture).
+// sprite.json uses the same numbers as our SpriteSheet type.
+export interface ImportedSprite {
+  name: string;
+  sheet: import('./types').SpriteSheet;
+  asset: Asset;
+}
+
+export async function openSpriteFile(file: File, id: string): Promise<ImportedSprite> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!(bytes[0] === 0x50 && bytes[1] === 0x4b)) throw new Error('That is not a sprite .zip.');
+  const files = unzipSync(bytes);
+  const jsonPath = Object.keys(files).find((p) => p.endsWith('sprite.json') && !p.startsWith('__MACOSX'));
+  if (!jsonPath) throw new Error('No sprite.json in this zip.');
+  const base = jsonPath.slice(0, -'sprite.json'.length);
+  const raw = JSON.parse(strFromU8(files[jsonPath]));
+  if (raw.format !== 'pocketforge-sprite') throw new Error("This zip isn't a PocketForge sprite sheet.");
+  const png = files[base + 'sheet.png'];
+  if (!png) throw new Error('No sheet.png in this zip.');
+  const num = (v: unknown, d: number) => (typeof v === 'number' && isFinite(v) && v > 0 ? v : d);
+  const sheet = {
+    frameW: num(raw.frameW, 128),
+    frameH: num(raw.frameH, 128),
+    cols: num(raw.cols, 1),
+    rows: num(raw.rows, 1),
+    directions: num(raw.directions, 1),
+    fps: num(raw.fps, 10),
+    anims: (Array.isArray(raw.anims) ? raw.anims : [])
+      .filter((a: any) => a && typeof a.name === 'string')
+      .map((a: any) => ({ name: a.name, frames: num(a.frames, 1), row: Math.max(0, Math.round(a.row ?? 0)) })),
+  };
+  if (!sheet.anims.length) sheet.anims.push({ name: 'still', frames: 1, row: 0 });
+  const name = String(raw.name || file.name.replace(/\.pfsprite\.zip$|\.zip$/i, '') || 'Sprite');
+  return { name, sheet, asset: { id, name: `${name}-sheet`, mime: 'image/png', dataUrl: bytesToDataUrl(png, 'image/png') } };
+}

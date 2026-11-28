@@ -22,6 +22,7 @@ A game maker you can use **on your phone** — drag-and-drop blocks *and* real c
 - **File › Open project** ← a `.zip`
 - **File › Export game** → one `.html` file anyone can play offline (great for demos in the repo)
 - **File › Import 3D model (.glb) → sprites**: renders any glTF model (Meshy, CCBS, Blender…) into a sprite sheet — 1/4/8 directions × its animations — and makes an object that picks the right direction from its angle. Keeps the .glb for re-rendering (and 3D mode later). Supports meshopt-compressed models; not Draco/KTX2 yet.
+- **File › Import sprite sheet (.zip)**: a `.pfsprite.zip` (`sprite.json` + `sheet.png`) — e.g. from the Custom Character Builder's *Sprites for PocketForge* — becomes an object with its directions and animations.
 - Starts with a sample, **Bug Catcher** 🐜
 
 ## Developing
