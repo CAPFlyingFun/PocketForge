@@ -1,0 +1,98 @@
+// editor/ccbsPicker.ts
+// ------------------------------------------------------------
+// 🧍 Character Builder characters, LIVE.
+//
+// Two ways in:
+//   📥 an export from the Character Builder (.json, or .zip with your own
+//      pictures) — the same file its Library › EXPORT makes;
+//   📚 the characters saved in the Character Builder ON THIS DEVICE — it's
+//      the same website, so PocketForge can read its saved characters directly.
+// The character is kept in the project as the builder's own saved-character
+// data (her body, belly, head, clothes); the builder's room dresses and moves
+// her live in the game (src/ccbsLive). The bodies themselves come from the
+// builder's site and are kept on the device after the first time.
+// ------------------------------------------------------------
+import type { ModelLook, ObjectDef } from '../types';
+import { CHARACTER_BOOK_KEY, CHARACTER_BOOK_VERSION, EMPTY_BOOK, importBook, sanitizeBook, type CharacterBook, type CharacterSave } from '@ccbs/sarahlab/characterSaves';
+import { bookFor, unpackImport } from '@ccbs/sarahlab/characterExport';
+import { keepPicture } from '@ccbs/sarahlab/pictureStore';
+import { createStorageRoot } from '@ccbs/persistence/StorageRoot';
+import { localStorageKeyValueStore } from '@ccbs/persistence/localStorageStore';
+import { uid } from '../sample';
+import { h, mount, pickFile, sheet, toast } from '../ui';
+import { changed, state } from './state';
+
+/** The characters saved in the Character Builder on this device (same website: its own storage). */
+export function buildersOwnBook(): CharacterBook {
+  try {
+    const store = createStorageRoot(localStorageKeyValueStore()).open<CharacterBook>({ key: CHARACTER_BOOK_KEY, version: CHARACTER_BOOK_VERSION, defaults: EMPTY_BOOK, sanitize: (raw: unknown) => sanitizeBook(raw) });
+    return store.read();
+  } catch {
+    return EMPTY_BOOK;
+  }
+}
+
+/** Fill a section of the model picker with the Character Builder's characters. */
+export function fillCcbsSection(box: HTMLElement, obj: ObjectDef | null, done: () => void) {
+  const own = buildersOwnBook();
+  const use = (book: CharacterBook, c: CharacterSave) => { useCharacter(obj, bookFor(book, [c.name], false), c); done(); };
+  mount(box,
+    h('div', { class: 'grid-list' },
+      h('button', {
+        class: 'pick',
+        onclick: async () => {
+          const file = await pickFile('');
+          if (!file) return;
+          const got = unpackImport(new Uint8Array(await file.arrayBuffer()));
+          const book = got ? importBook(got.text) : null;
+          if (!got || !book || !book.characters.length) { alert(`${file.name} isn't a Character Builder export.`); return; }
+          // (her own pictures, if any: kept where the builder keeps them, on this device)
+          for (const p of got.pictures) { try { await keepPicture('imported', p.type, p.bytes); } catch { /* fine */ } }
+          if (book.characters.length === 1) { use(book, book.characters[0]); return; }
+          const close = sheet('Which character?', h('div', { class: 'grid-list' }, book.characters.map((c) => characterButton(c, () => { close(); use(book, c); }))));
+        },
+      }, h('b', null, '📥 Import a CCBS export'), h('span', { class: 'hint tiny' }, '.json or .zip from the Character Builder’s Library › EXPORT')),
+    ),
+    own.characters.length
+      ? h('div', null,
+        h('div', { class: 'hint tiny', style: { margin: '8px 0 4px' } }, `Saved in your Character Builder on this device (${own.characters.length}):`),
+        h('div', { class: 'grid-list' }, own.characters.map((c) => characterButton(c, () => use(own, c)))))
+      : h('p', { class: 'hint tiny' }, 'No characters saved in the Character Builder on this device yet — import an export instead.'),
+  );
+}
+
+function characterButton(c: CharacterSave, onclick: () => void) {
+  return h('button', { class: 'pick ccbs-pick', onclick },
+    c.thumb ? h('img', { src: c.thumb, alt: '', class: 'ccbs-thumb' }) : null,
+    h('b', null, c.name),
+    h('span', { class: 'hint tiny' }, `${c.body?.model === 'male-base' ? 'male' : 'female'}${c.body ? ` · belly ${Math.round(c.body.bump)}%` : ''}`));
+}
+
+/** Put the character on the object (or a new object). */
+function useCharacter(obj: ObjectDef | null, book: CharacterBook, c: CharacterSave) {
+  const p = state.project;
+  if (!obj) {
+    const base = c.name.replace(/[^\w]+/g, '') || 'Character';
+    let name = base;
+    for (let n = 2; p.objects.some((o) => o.name === name); n++) name = base + n;
+    // (a person's box: about 2.3 : 1, GAME TUNING)
+    obj = { id: uid(), name, sprite: { shape: 'model', color: '#ffffff', w: 56, h: 128 }, events: [] };
+    p.objects.push(obj);
+    state.tool = 'place';
+  }
+  const old = obj.sprite.model;
+  const look: ModelLook = {
+    name: c.name,
+    ccbs: { book: JSON.parse(JSON.stringify(book)), name: c.name, male: c.body?.model === 'male-base' },
+    elevation: old?.elevation ?? 0, yaw: 0, zoom: old?.zoom ?? 1, light: old?.light ?? 1, detail: 'auto',
+    anims: ['walk', 'stand'], human: true,
+    thumb: c.thumb,
+  };
+  if (!old || old.ccbs === undefined) { obj.sprite.h = Math.max(obj.sprite.h, 96); obj.sprite.w = Math.round(obj.sprite.h * 0.44); }
+  obj.sprite.model = look;
+  obj.sprite.shape = 'model';
+  state.selectedObjectId = obj.id;
+  state.tab = 'object';
+  changed('all');
+  toast(`${obj.name}: the Character Builder dresses and moves her live in the game (the first time, her body downloads: about 16 MB)${state.tool === 'place' ? ' — tap the scene to place her' : ''}`, 5000);
+}

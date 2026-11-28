@@ -20,6 +20,7 @@ import { MODEL_PRESETS, download, findByUrl, forgetModel, keepModel, listModels,
 import { uid } from '../sample';
 import { h, mount, pickFile, sheet, toast } from '../ui';
 import { changed, state } from './state';
+import { fillCcbsSection } from './ccbsPicker';
 
 /** One 3D drawer for the editor (pictures and model info). */
 let studio: LiveModels | null = null;
@@ -59,6 +60,9 @@ export async function openModelPicker(obj: ObjectDef | null) {
 
     mount(body,
       h('p', { class: 'hint' }, 'A live model is drawn fresh every frame: it turns to any direction and plays its animations smoothly. People (rigged humans like the Character Builder bodies) walk by themselves.'),
+
+      h('div', { class: 'section-title' }, '🧍 Character Builder characters (live: clothes, belly, hair)'),
+      (() => { const box = h('div'); fillCcbsSection(box, obj, done); return box; })(),
 
       h('div', { class: 'section-title' }, 'Add a model'),
       h('div', { class: 'grid-list' },
@@ -247,6 +251,7 @@ async function useLook(obj: ObjectDef | null, look: ModelLook) {
 
 export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
   const look = obj.sprite.model!;
+  if (look.ccbs) { fillCharacterSettings(slot, obj); return; }
   const where = look.assetId ? '📁 inside this project' : look.keptId ? '📦 kept on this device' : '🌐 from the web each time';
   const info = h('div', { class: 'hint tiny' }, 'Reading the model…');
   const pic = h('img', { class: 'sheet-thumb model-thumb', src: look.thumb ?? '', alt: '' });
@@ -307,6 +312,27 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
   } catch (err) {
     info.textContent = `⚠️ ${(err as Error).message}`;
   }
+}
+
+/** A Character Builder character's settings: camera and size; her look is the builder's. */
+function fillCharacterSettings(slot: HTMLElement, obj: ObjectDef) {
+  const look = obj.sprite.model!;
+  const set = (patch: Partial<ModelLook>) => { Object.assign(look, patch); changed('scene'); };
+  mount(slot,
+    h('div', { class: 'sheet-info' },
+      h('img', { class: 'sheet-thumb model-thumb', src: look.thumb ?? '', alt: '' }),
+      h('div', null,
+        h('div', null, h('b', null, look.name), h('span', { class: 'hint tiny' }, ' · 🧍 Character Builder, live')),
+        h('div', { class: 'hint tiny' }, 'Her clothes, belly, hair and face are the Character Builder’s, drawn live. Change her there, then import her again.'),
+        h('button', { class: 'btn small', onclick: () => openModelPicker(obj) }, '🔄 Change character…'),
+      ),
+    ),
+    row('Camera', h('select', { onchange: (e: Event) => set({ elevation: Number((e.target as HTMLSelectElement).value) }) },
+      VIEWS.map(([label, v]) => h('option', { value: v, selected: look.elevation === v }, label)))),
+    row('Zoom', h('input', { type: 'range', min: 0.5, max: 2, step: 0.05, value: look.zoom, oninput: (e: Event) => set({ zoom: Number((e.target as HTMLInputElement).value) }) })),
+    row('Light', h('input', { type: 'range', min: 0.3, max: 2, step: 0.05, value: look.light, oninput: (e: Event) => set({ light: Number((e.target as HTMLInputElement).value) }) })),
+    h('p', { class: 'hint tiny' }, 'She walks when she moves and stands when she stops (or "Play animation" walk / stand). Each copy of her in a game runs her whole room, like Galaxy Defenders’ heroine: best for main characters.'),
+  );
 }
 
 function row(label: string, input: HTMLElement) {

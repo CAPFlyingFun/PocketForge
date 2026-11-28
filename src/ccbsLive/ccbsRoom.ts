@@ -1,0 +1,229 @@
+// ccbsLive/ccbsRoom.ts
+// ------------------------------------------------------------
+// 🧍 A CHARACTER BUILDER CHARACTER, LIVE: the builder's own Character Room,
+// run out of sight, exactly as Galaxy Defenders: Motherlands runs it
+// (GDM Game/src/heroine/builderRoom.ts, Joshua's own code, followed here).
+//
+// The builder's body is not a model file with clothes on it: her shape, painted
+// clothes, cloth tee, skirts, hair, face, breathing and springs are all put
+// together every frame by the builder's Character Room (ccbs/src, a copy of the
+// builder's code, never edited by hand). So the WHOLE room runs here:
+//   • its buttons and sliders are built into a <div> that is never shown;
+//   • its own floor and lights are taken out (parked, never drawn);
+//   • the character is dressed through its own "load this character" card;
+//   • PocketForge draws the room's scene into its 3D canvas (live3d.ts).
+// The room works in centimetres, her feet at its origin, facing +Z; her
+// objects stay in its own scene (its cloth and shaders depend on that space).
+// ------------------------------------------------------------
+import * as THREE from 'three';
+import { buildSarahLabScene, type SarahLabHooks } from '@ccbs/sarahlab/SarahLabScene';
+import { SARAH_LAB_ACTION, SARAH_LAB_FIELD } from '@ccbs/sarahlab/sarahLabTool';
+import { CHARACTER_ACTION } from '@ccbs/sarahlab/characterPanel';
+import { sanitizeBook, type CharacterBook } from '@ccbs/sarahlab/characterSaves';
+import { UNITS_PER_METRE } from '@ccbs/sarahlab/units';
+import type { AppScene, RoomRenderer } from '@ccbs/app/Scene';
+
+/** The builder's units in one metre (it draws her in centimetres). */
+export const ROOM_UNITS = UNITS_PER_METRE;
+/** The step the room is run at while she is dressed out of sight (seconds). */
+const HIDDEN_STEP = 1 / 30;
+/** Give up on loading after this long: a file that never arrives must not hang the game. */
+const LOAD_TIMEOUT_MS = 240_000;
+/** The cloth tee is eased on and let hang (the room's DRESS timings end at 4.3 s). */
+const TEE_DRESS_SECONDS = 6;
+
+export interface CcbsRoomOptions {
+  readonly renderer: THREE.WebGLRenderer;
+  /** The character, as the builder exports it (just this one and the outfits it is based on). */
+  readonly book: CharacterBook;
+  readonly name: string;
+  /** The builder's light skin (a phone's). */
+  readonly lightSkin: boolean;
+  /** Called with the room's empty scene before she loads: put lights in it here. */
+  readonly prepareScene?: (scene: THREE.Scene) => void;
+  readonly onProgress?: (stage: string) => void;
+}
+
+export interface CcbsRoom {
+  readonly scene: THREE.Scene;
+  readonly model: THREE.Object3D;
+  /** Her height standing, in room units (centimetres). */
+  readonly height: number;
+  step(dt: number): void;
+  press(action: string): boolean;
+  setSlider(field: string, value: number): boolean;
+  /** Where her hips are now (room units), so the camera can follow her walk along the room's strip. */
+  hips(out: THREE.Vector3): THREE.Vector3;
+  dispose(): void;
+}
+
+function nextFrame(): Promise<void> {
+  return new Promise((done) => {
+    let finished = false;
+    const finish = () => { if (!finished) { finished = true; done(); } };
+    requestAnimationFrame(finish);
+    setTimeout(finish, 100);
+  });
+}
+
+export async function openCcbsRoom(options: CcbsRoomOptions): Promise<CcbsRoom> {
+  const say = (stage: string) => options.onProgress?.(stage);
+  const ui = document.createElement('div'); // (its controls: built, usable from code, never seen)
+
+  // The room listens on its canvas for lost / restored graphics; it is given a stand-in canvas so it never listens for
+  // touches on PocketForge's own, and the two graphics events alone are passed on.
+  const realCanvas = options.renderer.domElement;
+  const standInCanvas = document.createElement('canvas');
+  const passOn = (event: Event) => { standInCanvas.dispatchEvent(new Event(event.type)); };
+  realCanvas.addEventListener('webglcontextlost', passOn);
+  realCanvas.addEventListener('webglcontextrestored', passOn);
+  const gl = new Proxy(options.renderer, {
+    get(target, key) {
+      if (key === 'domElement') return standInCanvas;
+      const value = Reflect.get(target, key, target) as unknown;
+      return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+    },
+  });
+  const roomRenderer: RoomRenderer = { gl, render: () => {}, size: () => ({ width: 390, height: 844 }) };
+
+  let book: CharacterBook = sanitizeBook(options.book);
+  const saved = book.characters.find((c) => c.name === options.name);
+  if (!saved) throw new Error(`the character "${options.name}" isn't in that file`);
+
+  let releaseLoad: () => void = () => {};
+  const beforeLoad = new Promise<void>((done) => { releaseLoad = done; });
+  let readyCount = 0;
+  const hooks: SarahLabHooks = {
+    onBack: () => {},
+    lightBody: options.lightSkin,
+    // (kept in memory only: a game's character is never written into the Character Builder's own saves)
+    characters: { read: () => book, write: (next) => { book = next; } },
+    beforeLoad,
+    onReady: () => { readyCount++; },
+  };
+  const scene: AppScene = buildSarahLabScene({ renderer: roomRenderer, uiLayer: ui }, hooks);
+
+  // The room's furniture (floor, ring, strip, stool, its lights): parked in a group that is never drawn.
+  const parked = new THREE.Group();
+  for (const thing of [...scene.three.children]) parked.add(thing);
+  options.prepareScene?.(scene.three);
+  scene.resize(390, 844);
+  await scene.enter();
+
+  const control = (selector: string): HTMLElement | null => ui.querySelector<HTMLElement>(selector);
+  const press = (action: string): boolean => {
+    const button = control(`[data-action="${CSS.escape(action)}"]`);
+    if (!button) return false;
+    button.click();
+    return true;
+  };
+
+  // Her look goes on BEFORE her files are fetched: the builder's own "load this character" card.
+  if (!press(CHARACTER_ACTION.load(options.name))) throw new Error('the Character Builder has no card for this character');
+  // (another body, the male base model, loads itself from the card: the held-back load is only let go for hers —
+  // GDM found a second load of him drew two of him over each other)
+  if (saved.body?.model === 'v2-body' || !saved.body) releaseLoad();
+
+  let disposed = false;
+  const step = (dt: number): void => {
+    if (disposed) return;
+    scene.update({ rawDt: dt, simDt: dt, elapsed: 0 });
+    scene.three.updateMatrixWorld(true);
+  };
+  const started = performance.now();
+  const status = () => control(`[data-field="${SARAH_LAB_FIELD.status}"]`)?.textContent ?? '';
+  const waitFor = async (what: string, done: () => boolean): Promise<void> => {
+    say(what);
+    while (!done()) {
+      if (performance.now() - started > LOAD_TIMEOUT_MS) throw new Error(`the character didn't finish loading (${what}). The builder says: "${status()}"`);
+      step(HIDDEN_STEP);
+      await nextFrame();
+    }
+  };
+  const findModel = (): THREE.Object3D | null => {
+    for (const child of scene.three.children) {
+      let skinned = false;
+      child.traverse((n) => { if ((n as THREE.SkinnedMesh).isSkinnedMesh) skinned = true; });
+      if (skinned) return child;
+    }
+    return null;
+  };
+  const findCloth = (): boolean => scene.three.children.some((c) => (c as THREE.Mesh).isMesh && !(c as THREE.SkinnedMesh).isSkinnedMesh && c.visible);
+
+  try {
+    await waitFor('body and outfit', () => readyCount >= 1 && !!findModel()?.visible);
+    // A cloth tee or skirt is cut to her, eased on and let hang before she is shown.
+    for (let k = 0; k < 30; k++) { step(HIDDEN_STEP); await nextFrame(); }
+    if (findCloth()) {
+      say('putting the cloth on');
+      const steps = Math.ceil(TEE_DRESS_SECONDS / HIDDEN_STEP);
+      for (let k = 0; k < steps; k++) { step(HIDDEN_STEP); if (k % 8 === 7) await nextFrame(); }
+    }
+    for (let k = 0; k < 6; k++) { step(HIDDEN_STEP); await nextFrame(); }
+  } catch (error) {
+    disposed = true;
+    scene.dispose();
+    throw error;
+  }
+  const model = findModel();
+  if (!model) { scene.dispose(); throw new Error('the Character Builder room has no character in it'); }
+
+  // Her height standing, from her skin's points (her bones' crown is inside her skull).
+  let skin: THREE.SkinnedMesh | null = null;
+  model.traverse((n) => { const m = n as THREE.SkinnedMesh; if (m.isSkinnedMesh && (!skin || m.skeleton.bones.length > skin.skeleton.bones.length)) skin = m; });
+  let top = 0;
+  const point = new THREE.Vector3();
+  model.traverse((n) => {
+    const mesh = n as THREE.SkinnedMesh;
+    if (!mesh.isSkinnedMesh || !mesh.visible) return;
+    const count = mesh.geometry.getAttribute('position').count;
+    for (let i = 0; i < count; i += 7) {
+      mesh.getVertexPosition(i, point);
+      top = Math.max(top, point.applyMatrix4(mesh.matrixWorld).y);
+    }
+  });
+  const pelvis = (skin as THREE.SkinnedMesh | null)?.skeleton.bones[0] ?? null;
+  say('ready');
+
+  const sliders = new Map<string, HTMLInputElement | null>();
+  const sliderOf = (field: string): HTMLInputElement | null => {
+    if (!sliders.has(field)) {
+      const label = control(`[data-field="${field}"]`);
+      const input = label?.nextElementSibling instanceof HTMLInputElement && label.nextElementSibling.type === 'range' ? label.nextElementSibling : null;
+      sliders.set(field, input);
+    }
+    return sliders.get(field) ?? null;
+  };
+
+  return {
+    scene: scene.three, model, height: Math.max(50, top), step, press,
+    setSlider(field: string, value: number): boolean {
+      const input = disposed ? null : sliderOf(field);
+      if (!input) return false;
+      input.value = String(Math.max(Number(input.min), Math.min(Number(input.max), Math.round(value))));
+      input.dispatchEvent(new Event('input'));
+      return true;
+    },
+    hips(out: THREE.Vector3) {
+      if (pelvis) pelvis.getWorldPosition(out); else out.set(0, 0, 0);
+      out.y = 0;
+      return out;
+    },
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+      realCanvas.removeEventListener('webglcontextlost', passOn);
+      realCanvas.removeEventListener('webglcontextrestored', passOn);
+      scene.dispose();
+      parked.traverse((n) => {
+        const mesh = n as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.geometry?.dispose();
+        for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) m?.dispose();
+      });
+      parked.clear();
+    },
+  };
+}
+
+export { SARAH_LAB_ACTION, SARAH_LAB_FIELD };

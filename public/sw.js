@@ -39,10 +39,17 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('pocketforge-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('pocketforge-') && k !== CACHE && k !== CCBS_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
+
+// THE CHARACTER BUILDER'S FILES (its bodies, hair, skins, painted-garment pictures), asked for by a live
+// Character Builder character from the builder's own site (same website). Kept in a cache of their own that a new
+// PocketForge build does NOT clear: answered from the device at once, and fetched again in the background so a
+// newer file replaces the kept one next time ("stale while revalidate").
+const CCBS_CACHE = 'pocketforge-ccbs-files';
+const CCBS_PATH = '/Custom-Character-Builder-System/';
 
 // Fetch: network first with a timeout, then the cache.
 self.addEventListener('fetch', (event) => {
@@ -50,6 +57,16 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // only handle our own files
+  if (url.pathname.startsWith(CCBS_PATH)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CCBS_CACHE);
+      const kept = await cache.match(req);
+      const network = fetch(req).then((res) => { if (res && res.ok) cache.put(req, res.clone()); return res; }).catch(() => null);
+      if (kept) { event.waitUntil(network); return kept; }
+      return (await network) || new Response('Not kept on this device yet: open it once with signal.', { status: 503 });
+    })());
+    return;
+  }
 
   event.respondWith(
     (async () => {

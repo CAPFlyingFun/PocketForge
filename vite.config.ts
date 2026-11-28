@@ -14,6 +14,47 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+// ------------------------------------------------------------
+// THE CHARACTER BUILDER, LIVE (ccbs/): a copy of the Custom Character Builder
+// System's code, never edited by hand (ccbs/COPIED_FROM.md), read through the
+// "@ccbs" alias — as Galaxy Defenders reads its Char_B. Its models and pictures
+// are NOT copied: the builder's loader builds every address from
+// `import.meta.env.BASE_URL`, which here is changed (as the file goes by) to the
+// builder's own site, so they come from there (same website as PocketForge) and
+// the service worker keeps them on the device.
+// ------------------------------------------------------------
+const CCBS_SRC = resolve(import.meta.dirname, 'ccbs/src').split('\\').join('/');
+const CCBS_SITE = 'https://capflyingfun.github.io/Custom-Character-Builder-System/';
+function ccbs(): Plugin {
+  const version = (JSON.parse(readFileSync(resolve(import.meta.dirname, 'ccbs/package.json'), 'utf8')) as { version: string }).version;
+  return {
+    name: 'pocketforge-ccbs',
+    enforce: 'pre',
+    config() {
+      return {
+        define: {
+          __APP_VERSION__: JSON.stringify(version),
+          __BUILD_COMMIT__: JSON.stringify('in-pocketforge'),
+          __BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10)),
+          __RELAY_URL__: JSON.stringify(''),
+          __PUBLIC_REV__: JSON.stringify({}),
+          __PUBLIC_SIZE__: JSON.stringify({}),
+        },
+      };
+    },
+    transform(code, id) {
+      const file = id.split('?')[0].split('\\').join('/');
+      if (!file.startsWith(CCBS_SRC + '/')) return null;
+      if (!code.includes('import.meta.env.BASE_URL')) {
+        if (file.endsWith('/assets/assets.ts')) this.error('ccbs/src/assets/assets.ts no longer reads import.meta.env.BASE_URL: update the ccbs() plugin in vite.config.ts.');
+        return null;
+      }
+      // (a test page can point it elsewhere: window.__PF_CCBS_SITE__)
+      return { code: code.replaceAll('import.meta.env.BASE_URL', `((globalThis).__PF_CCBS_SITE__ ?? ${JSON.stringify(CCBS_SITE)})`), map: null };
+    },
+  };
+}
+
 // Small custom plugin that runs after the build finishes.
 function pocketForgeExtras(): Plugin {
   return {
@@ -38,7 +79,8 @@ function pocketForgeExtras(): Plugin {
 export default defineConfig({
   // Relative paths so it works at /pocketforge/ on GitHub Pages AND from a local file.
   base: './',
-  plugins: [viteSingleFile(), pocketForgeExtras()],
+  plugins: [ccbs(), viteSingleFile(), pocketForgeExtras()],
+  resolve: { alias: { '@ccbs': resolve(import.meta.dirname, 'ccbs/src') } },
   build: {
     outDir: 'dist',
     emptyOutDir: true,

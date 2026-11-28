@@ -82,6 +82,12 @@ export interface ModelLook {
   human?: boolean;
   /** Hide the parts with these material names (e.g. the builder body's bikini). */
   hide?: string[];
+  /**
+   * A Character Builder CHARACTER, live (no model file: the builder's own room
+   * runs her, clothes and all — src/ccbsLive). The book is the builder's export
+   * (this character and the outfits hers are based on).
+   */
+  ccbs?: { book: unknown; name: string; male?: boolean };
   /** A small still picture, for the editor and while loading (data: URL). */
   thumb?: string;
 }

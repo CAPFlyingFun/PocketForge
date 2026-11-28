@@ -39,6 +39,7 @@ import { measureHuman } from './vendor/ccbs/humanSkeleton';
 import { poseHuman, humanStride } from './vendor/ccbs/humanPose';
 import { walkWeight, weighWalk } from './vendor/ccbs/walkWeight';
 import type { HumanMeasure, HumanStance, MutableJointTurn } from './vendor/ccbs/humanRig';
+import type { CcbsActors } from './ccbsLive/ccbsActors';
 
 /** The lighter copies, in % of the model's triangles. */
 export const DETAIL_LEVELS = [100, 50, 25, 10, 5, 3, 2, 1];
@@ -153,6 +154,9 @@ export class LiveModels {
   private frameNo = 0;
   /** Triangles drawn last frame (for the console / testing). */
   lastTriangles = 0;
+  /** Live Character Builder characters (loaded only when a game has one: the builder's code is big). */
+  private ccbs: CcbsActors | null = null;
+  private ccbsLoading: Promise<CcbsActors> | null = null;
 
   constructor(private getBytes: GetBytes, private log: (msg: string) => void = console.warn) {
     this.canvas = document.createElement('canvas');
@@ -167,6 +171,12 @@ export class LiveModels {
 
   /** Start loading a model (safe to call again; it loads once). */
   load(look: ModelLook): Promise<Source> {
+    if (look.ccbs) {
+      this.startCcbs();
+      const none = Promise.reject(new Error('a Character Builder character has no model file'));
+      none.catch(() => {});
+      return none;
+    }
     const key = modelKey(look);
     let p = this.sources.get(key);
     if (!p) {
@@ -179,6 +189,17 @@ export class LiveModels {
     }
     return p;
   }
+
+  /** The Character Builder's code, once. */
+  private startCcbs() {
+    if (this.ccbsLoading) return this.ccbsLoading;
+    this.ccbsLoading = import('./ccbsLive/ccbsActors').then((m) => (this.ccbs = new m.CcbsActors(this.renderer, this.log)));
+    this.ccbsLoading.catch((err) => this.log(`The Character Builder didn't start: ${(err as Error).message}`));
+    return this.ccbsLoading;
+  }
+
+  /** A live character's state, by instance: 'ready', 'loading' or its error. */
+  ccbsStatus(id: number) { return this.ccbs?.status(id) ?? 'loading'; }
 
   /** 'ready', 'loading', or the error. */
   status(look: ModelLook): 'ready' | 'loading' | string {
@@ -204,8 +225,15 @@ export class LiveModels {
     r.setScissorTest(false);
     r.clear();
     // Pack the cells into the atlas in rows (shrinking them all if they don't fit).
-    const todo: { item: LiveDraw; live: Live; src: Source; w: number; h: number }[] = [];
+    const todo: { item: LiveDraw; live: Live | null; src: Source | null; w: number; h: number }[] = [];
     for (const item of items) {
+      if (item.look.ccbs) {
+        // (a Character Builder character: its own room draws it into the cell)
+        if (!this.ccbs) { this.startCcbs(); continue; }
+        const k = Math.min(1, CELL_MOST / Math.max(item.pxW, item.pxH, 1));
+        todo.push({ item, live: null, src: null, w: Math.max(2, Math.round(item.pxW * k)), h: Math.max(2, Math.round(item.pxH * k)) });
+        continue;
+      }
       const key = modelKey(item.look);
       const src = this.ready.get(key);
       if (!src) { this.load(item.look); continue; }
@@ -234,6 +262,13 @@ export class LiveModels {
       if (!spot) return;
       const w = Math.ceil(t.w * shrink);
       const h = Math.ceil(t.h * shrink);
+      if (!t.live || !t.src) {
+        r.setViewport(spot.x, ATLAS - spot.y - h, w, h);
+        r.setScissor(spot.x, ATLAS - spot.y - h, w, h);
+        r.setScissorTest(true);
+        if (this.ccbs?.draw(t.item, dt, w, h)) cells.set(t.item.id, { sx: spot.x, sy: spot.y, sw: w, sh: h });
+        return;
+      }
       this.pose(t.live, t.src, t.item, dt);
       tris += this.setDetail(t.live, t.src, t.item.look, h);
       this.aim(t.src, t.item.look, w, h);
@@ -246,6 +281,7 @@ export class LiveModels {
       cells.set(t.item.id, { sx: spot.x, sy: spot.y, sw: w, sh: h });
     });
     this.lastTriangles = tris;
+    this.ccbs?.endFrame();
     return cells;
   }
 
@@ -267,6 +303,7 @@ export class LiveModels {
   }
 
   dispose() {
+    this.ccbs?.dispose();
     for (const live of [...this.lives.values()]) this.drop(live);
     for (const src of this.ready.values()) {
       for (const p of src.parts) for (const g of p.levels) g?.dispose();
