@@ -22,6 +22,7 @@ A game maker you can use **on your phone** — drag-and-drop blocks *and* real c
 - **File › Open project** ← a `.zip`
 - **File › Export game** → one `.html` file anyone can play offline (great for demos in the repo)
 - **File › Import 3D model (.glb) → sprites**: renders any glTF model (Meshy, CCBS, Blender…) into a sprite sheet — 1/4/8 directions × its animations — and makes an object that picks the right direction from its angle. Keeps the .glb for re-rendering (and 3D mode later). Supports meshopt-compressed models; not Draco/KTX2 yet.
+- **File › Live 3D models**: any .glb (Meshy, the fire ants, Blender…) or the Character Builder's female / male bodies, drawn live every frame — any direction, its own animations, and rigged humans walk, run and stand by themselves (the Character Builder's walk). Lighter copies (50% to 1% of the triangles) are picked by size on screen; off-screen models aren't drawn. Keep a model **on this device** (My models: once, every project, offline), **inside the project**, or **from the web each time** (one-time). Saved .zips carry device-only models; exported games carry every model they use.
 - **File › Import sprite sheet (.zip)**: a `.pfsprite.zip` (`sprite.json` + `sheet.png`) — e.g. from the Custom Character Builder's *Sprites for PocketForge* — becomes an object with its directions and animations.
 - Starts with a sample, **Bug Catcher** 🐜
 
@@ -44,6 +45,10 @@ src/
   blocks.ts          block library + event types (each block -> JavaScript)
   runtime.ts         the game engine that plays projects
   files.ts           save/open .zip, export .html
+  live3d.ts          live 3D models in the 2D game (load once, clone, detail levels, people walk)
+  modelStore.ts      My models: .glb files kept on the device (IndexedDB)
+  modelBytes.ts      where a model's bytes come from; carrying models in saves/exports
+  vendor/ccbs/       the Character Builder's walk (unchanged copy, CCBS commit 863d52e)
   sample.ts          Bug Catcher sample + blank project
   ui.ts              tiny DOM helpers (h(), menus, sheets, toasts)
   editor/
@@ -52,6 +57,7 @@ src/
     inspector.ts     Object / Code / Game tabs, block editing
     state.ts         shared editor state + autosave
     modelImport.ts   3D model (.glb) -> sprite sheet renderer (Three.js)
+    liveModelPanel.ts  pick a live model + its settings
 public/
   sw.js              offline service worker
   manifest.webmanifest, icons

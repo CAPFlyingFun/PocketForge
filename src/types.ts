@@ -52,8 +52,42 @@ export interface SpriteSheet {
   source?: { modelAssetId?: string; settings: Record<string, any> };
 }
 
+/**
+ * A LIVE 3D model: drawn fresh every frame, so it can face any direction
+ * and play its animations smoothly (sprite sheets are pictures taken ahead).
+ * Works for any .glb: Meshy models, the fire ants, the Character Builder's bodies.
+ */
+export interface ModelLook {
+  /** The model when it's inside this project ("just this project"). */
+  assetId?: string;
+  /** The model when it's kept on this device ("My models", modelStore.ts). */
+  keptId?: string;
+  /** Where it can be downloaded again (a kept model's web address), for another device. */
+  url?: string;
+  /** Its name, for the lists. */
+  name: string;
+  /** Camera height angle: 0 = side view, 90 = straight down (like the sprite importer). */
+  elevation: number;
+  /** Extra turn so the model faces RIGHT at direction 0. */
+  yaw: number;
+  /** 1 = the model fills its box; bigger = closer. */
+  zoom: number;
+  /** Light strength (1 = normal). */
+  light: number;
+  /** % of its triangles to draw, or 'auto' (by how big it is on screen). */
+  detail: 'auto' | number;
+  /** Its animation names (its clips, plus walk/run/stand for human rigs), for the block menus. */
+  anims: string[];
+  /** It's a human skeleton: PocketForge can walk it itself (the Character Builder's walk). */
+  human?: boolean;
+  /** Hide the parts with these material names (e.g. the builder body's bikini). */
+  hide?: string[];
+  /** A small still picture, for the editor and while loading (data: URL). */
+  thumb?: string;
+}
+
 export interface Sprite {
-  shape: 'rect' | 'circle' | 'image' | 'emoji' | 'sheet';
+  shape: 'rect' | 'circle' | 'image' | 'emoji' | 'sheet' | 'model';
   color: string;
   w: number;
   h: number;
@@ -63,6 +97,8 @@ export interface Sprite {
   emoji?: string;
   /** For shape "sheet": the frame layout (image is assetId). */
   sheet?: SpriteSheet;
+  /** For shape "model": a live 3D model. */
+  model?: ModelLook;
   /** Which way the artwork points, in degrees (0 = right, like GameMaker sprites; 180 = left). */
   facing?: number;
 }

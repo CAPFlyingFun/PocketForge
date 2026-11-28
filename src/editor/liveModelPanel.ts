@@ -1,0 +1,314 @@
+// editor/liveModelPanel.ts
+// ------------------------------------------------------------
+// 🧍 Picking a LIVE 3D model for an object, and its settings.
+//
+// Where a model can come from:
+//   📁 a .glb file (Meshy, Blender, the fire ants…)
+//   ⬇️ the Character Builder's female / male bodies (downloaded from CCBS)
+//   🌐 any web address
+// …and where it's kept:
+//   📦 ON THIS DEVICE ("My models"): saved once, used by every project,
+//       works offline, nothing added to the project file. Best for big models.
+//   📁 INSIDE THIS PROJECT: the project carries it (bigger project file).
+//   🌐 FROM THE WEB EACH TIME (one-time): nothing saved; needs internet.
+// An exported game always carries the models it uses inside it.
+// ------------------------------------------------------------
+import type { ModelLook, ObjectDef } from '../types';
+import { LiveModels, DETAIL_LEVELS } from '../live3d';
+import { modelBytes } from '../modelBytes';
+import { MODEL_PRESETS, download, findByUrl, forgetModel, keepModel, listModels, type KeptModel } from '../modelStore';
+import { uid } from '../sample';
+import { h, mount, pickFile, sheet, toast } from '../ui';
+import { changed, state } from './state';
+
+/** One 3D drawer for the editor (pictures and model info). */
+let studio: LiveModels | null = null;
+function getStudio() {
+  if (!studio) studio = new LiveModels((look) => modelBytes(state.project, look), (msg) => toast(msg, 4000));
+  return studio;
+}
+
+const VIEWS: [string, number][] = [
+  ['Side view', 0],
+  ['Three-quarter (¾)', 30],
+  ['High angle', 55],
+  ['Top-down', 90],
+];
+
+const mb = (bytes: number) => `${(bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)} MB`;
+
+// ============================================================
+// The picker
+// ============================================================
+
+/** Choose a model for `obj` (or for a NEW object when obj is null). */
+export async function openModelPicker(obj: ObjectDef | null) {
+  const body = h('div', { class: 'model-picker' });
+  const close = sheet(obj ? `🧍 Live 3D model for ${obj.name}` : '🧍 Live 3D models', body, { wide: true });
+  const done = () => close();
+
+  const refresh = async () => {
+    const kept = await listModels();
+    const inProject = state.project.assets.filter((a) => a.mime === 'model/gltf-binary');
+    let estimate = '';
+    try {
+      const e = await navigator.storage?.estimate?.();
+      if (e?.usage != null && e.quota) estimate = ` · this browser is using ${mb(e.usage)} of ${mb(e.quota)}`;
+    } catch { /* fine */ }
+    const keptUrls = new Set(kept.map((k) => k.url).filter(Boolean));
+
+    mount(body,
+      h('p', { class: 'hint' }, 'A live model is drawn fresh every frame: it turns to any direction and plays its animations smoothly. People (rigged humans like the Character Builder bodies) walk by themselves.'),
+
+      h('div', { class: 'section-title' }, 'Add a model'),
+      h('div', { class: 'grid-list' },
+        h('button', {
+          class: 'pick',
+          onclick: async () => {
+            const file = await pickFile(''); // (no filter: iPhone greys out .glb files otherwise)
+            if (!file) return;
+            const bytes = await file.arrayBuffer();
+            if (new TextDecoder().decode(new Uint8Array(bytes, 0, 4)) !== 'glTF') { alert('That is not a .glb file.'); return; }
+            const where = await askWhere(file.name, bytes.byteLength, false);
+            if (!where) return;
+            const look = await place(file.name.replace(/\.[^.]+$/, ''), new Blob([bytes]), where);
+            await useLook(obj, look);
+            done();
+          },
+        }, h('b', null, '📁 From a file (.glb)'), h('span', { class: 'hint tiny' }, 'Meshy, Blender, the fire ants…')),
+        MODEL_PRESETS.map((p) => h('button', {
+          class: 'pick',
+          onclick: async () => {
+            const there = await findByUrl(p.url);
+            if (there) { await useLook(obj, lookFrom(there.name, { keptId: there.id, url: there.url })); done(); return; }
+            const where = await askWhere(p.name, p.aboutMb * 1e6, true);
+            if (!where) return;
+            if (where === 'web') { await useLook(obj, lookFrom(p.name, { url: p.url })); done(); return; }
+            const blob = await downloading(p.name, p.url);
+            if (!blob) return;
+            await useLook(obj, await place(p.name, blob, where, p.url));
+            done();
+          },
+        }, h('b', null, `⬇️ ${p.name}`), h('span', { class: 'hint tiny' }, `${keptUrls.has(p.url) ? '✓ on this device · ' : `about ${p.aboutMb} MB · `}${p.note}`))),
+        h('button', {
+          class: 'pick',
+          onclick: async () => {
+            const url = prompt('Web address of a .glb file:')?.trim();
+            if (!url) return;
+            const name = decodeURIComponent(url.split('/').pop() || 'Model').replace(/\.[^.]+$/, '');
+            const where = await askWhere(name, 0, true);
+            if (!where) return;
+            if (where === 'web') { await useLook(obj, lookFrom(name, { url })); done(); return; }
+            const blob = await downloading(name, url);
+            if (!blob) return;
+            await useLook(obj, await place(name, blob, where, url));
+            done();
+          },
+        }, h('b', null, '🌐 From a web address'), h('span', { class: 'hint tiny' }, 'Any .glb link (GitHub Pages, releases…)')),
+      ),
+
+      h('div', { class: 'section-title' }, `📦 On this device (My models)${estimate}`),
+      kept.length
+        ? h('div', { class: 'kept-list' }, kept.map((k) => keptRow(k, obj, done, refresh)))
+        : h('p', { class: 'hint tiny' }, 'Nothing kept yet. Models kept here work in every project, even offline.'),
+
+      inProject.length > 0 && h('div', { class: 'section-title' }, '📁 Inside this project'),
+      inProject.length > 0 && h('div', { class: 'kept-list' }, inProject.map((a) => h('div', { class: 'kept-row' },
+        h('span', null, a.name, h('span', { class: 'hint tiny' }, ` · ${mb((a.dataUrl.length * 3) / 4)}`)),
+        h('button', { class: 'btn small', onclick: async () => { await useLook(obj, lookFrom(a.name.replace(/\.[^.]+$/, ''), { assetId: a.id })); done(); } }, 'Use'),
+      ))),
+    );
+  };
+  await refresh();
+}
+
+function keptRow(k: KeptModel, obj: ObjectDef | null, done: () => void, refresh: () => void) {
+  const used = state.project.objects.filter((o) => o.sprite.model?.keptId === k.id).map((o) => o.name);
+  return h('div', { class: 'kept-row' },
+    h('span', null, k.name, h('span', { class: 'hint tiny' }, ` · ${mb(k.size)}${k.url ? ' · 🌐 can re-download' : ''}${used.length ? ` · used by ${used.join(', ')}` : ''}`)),
+    h('button', { class: 'btn small', onclick: async () => { await useLook(obj, lookFrom(k.name, { keptId: k.id, url: k.url })); done(); } }, 'Use'),
+    h('button', {
+      class: 'btn small danger',
+      onclick: async () => {
+        if (!confirm(`Remove "${k.name}" from this device?${used.length ? `\n(${used.join(', ')} use it${k.url ? ' — it will download again when needed' : ' and will lose it'})` : ''}`)) return;
+        await forgetModel(k.id);
+        refresh();
+      },
+    }, '🗑'),
+  );
+}
+
+type Where = 'device' | 'project' | 'web';
+
+/** Ask where to keep a model. */
+function askWhere(name: string, bytes: number, fromWeb: boolean): Promise<Where | null> {
+  return new Promise((resolve) => {
+    let picked: Where | null = null;
+    const choose = (w: Where) => { picked = w; close(); };
+    let close: () => void = () => {};
+    const big = bytes > 8e6;
+    close = sheet(`Where should "${name}" live?`, h('div', { class: 'grid-list' },
+      h('button', { class: 'pick', onclick: () => choose('device') },
+        h('b', null, '📦 Keep on this device' + (big || fromWeb ? ' (recommended)' : '')),
+        h('span', { class: 'hint tiny' }, 'Saved once, works in every project and offline. The project only remembers which model it is.')),
+      h('button', { class: 'pick', onclick: () => choose('project') },
+        h('b', null, '📁 Inside this project'),
+        h('span', { class: 'hint tiny' }, `The project carries the model${bytes ? ` (+${mb(bytes)})` : ''}.${big ? ' Big: the project may be too large to autosave.' : ''}`)),
+      fromWeb && h('button', { class: 'pick', onclick: () => choose('web') },
+        h('b', null, '🌐 From the web each time (one-time)'),
+        h('span', { class: 'hint tiny' }, 'Nothing is saved. Downloads when the game starts; needs internet.')),
+    ), { onClose: () => resolve(picked) });
+  });
+}
+
+/** Download with a progress sheet. */
+async function downloading(name: string, url: string): Promise<Blob | null> {
+  const line = h('p', null, 'Starting…');
+  const close = sheet(`⬇️ ${name}`, h('div', null, line));
+  try {
+    const blob = await download(url, (share, got) => { line.textContent = share >= 0 ? `${Math.round(share * 100)}% · ${got.toFixed(1)} MB` : `${got.toFixed(1)} MB`; });
+    close();
+    return blob;
+  } catch (err) {
+    close();
+    alert(`Couldn't download ${name}:\n${(err as Error).message}`);
+    return null;
+  }
+}
+
+/** Save the model where it was asked to go; returns the look that points at it. */
+async function place(name: string, blob: Blob, where: Where, url?: string): Promise<ModelLook> {
+  if (where === 'device') {
+    try {
+      const k = await keepModel(name, blob, url);
+      return lookFrom(name, { keptId: k.id, url });
+    } catch (err) {
+      toast(`This device wouldn't keep it (${(err as Error).message}) — putting it in the project instead.`, 4000);
+    }
+  }
+  const dataUrl = await new Promise<string>((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(String(fr.result).replace(/^data:[^;]*;/, 'data:model/gltf-binary;'));
+    fr.onerror = () => rej(fr.error);
+    fr.readAsDataURL(blob);
+  });
+  const asset = { id: uid(), name: name + '.glb', mime: 'model/gltf-binary', dataUrl };
+  state.project.assets.push(asset);
+  return lookFrom(name, { assetId: asset.id, url });
+}
+
+function lookFrom(name: string, from: Pick<ModelLook, 'assetId' | 'keptId' | 'url'>): ModelLook {
+  return { name, ...from, elevation: 0, yaw: 0, zoom: 1, light: 1, detail: 'auto', anims: [] };
+}
+
+/** Put the look on the object (or a new object), learn what's in the model, take its picture. */
+async function useLook(obj: ObjectDef | null, look: ModelLook) {
+  const p = state.project;
+  if (!obj) {
+    const base = look.name.replace(/[^\w]+/g, '') || 'Model';
+    let name = base;
+    for (let n = 2; p.objects.some((o) => o.name === name); n++) name = base + n;
+    obj = { id: uid(), name, sprite: { shape: 'model', color: '#ffffff', w: 64, h: 128 }, events: [] };
+    p.objects.push(obj);
+    state.tool = 'place';
+  }
+  const old = obj.sprite.model;
+  // Keep the camera settings when only the model changes (not its turn: that's the model's own).
+  if (old) Object.assign(look, { elevation: old.elevation, zoom: old.zoom, light: old.light, detail: old.detail });
+  obj.sprite.model = look;
+  obj.sprite.shape = 'model';
+  state.selectedObjectId = obj.id;
+  state.tab = 'object';
+  const wait = h('p', null, `Loading ${look.name}… (the first time it also works out its lighter copies)`);
+  const close = sheet('🧍 Loading model', wait);
+  try {
+    const info = await getStudio().info(look);
+    look.human = info.human;
+    look.anims = [...new Set([...info.clips, ...(info.human ? ['walk', 'run', 'stand'] : [])])];
+    // A new box takes the model's shape: its longer side 112 px (GAME TUNING), at most 3 : 1.
+    if (!old) {
+      const a = Math.max(1 / 3, Math.min(3, info.aspect));
+      obj.sprite.h = Math.round(a >= 1 ? 112 : 112 * a);
+      obj.sprite.w = Math.round(a >= 1 ? 112 / a : 112);
+    }
+    look.thumb = await getStudio().picture(look);
+    close();
+    toast(`${obj.name}: ${info.triangles.toLocaleString()} triangles${info.clips.length ? ` · ${info.clips.length} animations` : ''}${info.human ? ' · walks like a person' : ''}${state.tool === 'place' ? ' — tap the scene to place it' : ''}`, 4500);
+  } catch (err) {
+    close();
+    alert(`That model didn't load:\n${(err as Error).message}`);
+  }
+  changed('all');
+}
+
+// ============================================================
+// The settings card (in the Object tab)
+// ============================================================
+
+export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
+  const look = obj.sprite.model!;
+  const where = look.assetId ? '📁 inside this project' : look.keptId ? '📦 kept on this device' : '🌐 from the web each time';
+  const info = h('div', { class: 'hint tiny' }, 'Reading the model…');
+  const pic = h('img', { class: 'sheet-thumb model-thumb', src: look.thumb ?? '', alt: '' });
+  let timer = 0;
+  const repicture = () => {
+    clearTimeout(timer);
+    timer = window.setTimeout(async () => {
+      try { look.thumb = await getStudio().picture(look); pic.src = look.thumb; changed('scene'); } catch { /* shown by info */ }
+    }, 250);
+  };
+  const set = (patch: Partial<ModelLook>, picture = true) => { Object.assign(look, patch); changed('scene'); if (picture) repicture(); };
+
+  const hideBox = h('div', { class: 'hide-parts' });
+  mount(slot,
+    h('div', { class: 'sheet-info' },
+      pic,
+      h('div', null,
+        h('div', null, h('b', null, look.name), h('span', { class: 'hint tiny' }, ` · ${where}`)),
+        info,
+        h('button', { class: 'btn small', onclick: () => openModelPicker(obj) }, '🔄 Change model…'),
+      ),
+    ),
+    row('Camera', h('select', { onchange: (e: Event) => set({ elevation: Number((e.target as HTMLSelectElement).value) }) },
+      VIEWS.map(([label, v]) => h('option', { value: v, selected: look.elevation === v }, label)))),
+    row('Model turn', h('select', { onchange: (e: Event) => set({ yaw: Number((e.target as HTMLSelectElement).value) }) },
+      [[0, 'As made (glTF faces you)'], [90, 'Turn 90°'], [180, 'Turn 180°'], [270, 'Turn 270°']].map(([v, label]) =>
+        h('option', { value: v, selected: look.yaw === v }, label)))),
+    row('Zoom', h('input', { type: 'range', min: 0.5, max: 2, step: 0.05, value: look.zoom, oninput: (e: Event) => set({ zoom: Number((e.target as HTMLInputElement).value) }) })),
+    row('Light', h('input', { type: 'range', min: 0.3, max: 2, step: 0.05, value: look.light, oninput: (e: Event) => set({ light: Number((e.target as HTMLInputElement).value) }) })),
+    row('Detail', h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; set({ detail: v === 'auto' ? 'auto' : Number(v) }, false); } },
+      h('option', { value: 'auto', selected: look.detail === 'auto' }, 'Auto (by size on screen)'),
+      DETAIL_LEVELS.map((d) => h('option', { value: d, selected: look.detail === d }, `${d}% of its triangles`)))),
+    hideBox,
+    h('p', { class: 'hint tiny' }, 'It faces the way it moves (or its angle once you set one). Animations: pick them in "Play animation" — blank = automatic (walk when moving, stand when still).'),
+  );
+
+  try {
+    const m = await getStudio().info(look);
+    info.textContent = `${m.triangles.toLocaleString()} triangles · ${m.clips.length ? `animations: ${m.clips.join(', ')}` : 'no animations'}${m.human ? ' · 🚶 human skeleton' : ''}`;
+    if (m.human) {
+      mount(hideBox,
+        h('label', { class: 'check' },
+          h('input', { type: 'checkbox', checked: look.human !== false, onchange: (e: Event) => set({ human: (e.target as HTMLInputElement).checked }) }),
+          ' Walk it like a person (the Character Builder\'s walk)'),
+      );
+    }
+    if (m.materials.length > 1) {
+      const hidden = new Set(look.hide ?? []);
+      hideBox.append(h('div', { class: 'hint tiny' }, 'Parts shown:'), h('div', { class: 'chips' }, m.materials.map((name) => h('label', { class: 'check chip' },
+        h('input', {
+          type: 'checkbox', checked: !hidden.has(name),
+          onchange: (e: Event) => {
+            if ((e.target as HTMLInputElement).checked) hidden.delete(name); else hidden.add(name);
+            set({ hide: [...hidden] });
+          },
+        }), ' ' + name))));
+    }
+  } catch (err) {
+    info.textContent = `⚠️ ${(err as Error).message}`;
+  }
+}
+
+function row(label: string, input: HTMLElement) {
+  return h('label', { class: 'field' }, h('span', null, label), input);
+}

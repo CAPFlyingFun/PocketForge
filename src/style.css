@@ -237,3 +237,16 @@ textarea.code { resize: vertical; border-radius: 0; }
 .sheet-info { display: flex; gap: 10px; align-items: center; margin: 6px 0; }
 .sheet-thumb { width: 64px; height: 64px; border-radius: 6px; background: #1b1c21; border: 1px solid var(--line); flex-shrink: 0; }
 .sheet-info .btn { margin-top: 4px; }
+
+/* ---------- live 3D models ---------- */
+.model-picker .pick b { display: block; margin-bottom: 3px; }
+.model-picker .pick .hint { display: block; }
+.model-picker .section-title { margin-top: 12px; }
+.kept-list { display: flex; flex-direction: column; gap: 4px; }
+.kept-row { display: flex; align-items: center; gap: 6px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+.kept-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.model-thumb { object-fit: contain; height: 88px; }
+.live-slot { margin: 4px 0; }
+.check { display: flex; align-items: center; gap: 4px; font-size: 13px; margin: 4px 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; padding: 2px 8px; margin: 0; }

@@ -12,6 +12,8 @@
 // ------------------------------------------------------------
 import type { EventDef, ObjectDef, Project } from './types';
 import { eventToCode } from './blocks';
+import type { LiveModels, LiveDraw, Cell } from './live3d';
+import { modelBytes } from './modelBytes';
 
 /** A compiled event: the code from the blocks, turned into a real function. */
 type EventFn = (self: GameInstance, game: Game, other: GameInstance | null) => void;
@@ -89,7 +91,14 @@ export class GameInstance {
       this.anim = sheet.anims[0].name;
       this.imageSpeed = sheet.anims[0].frames > 1 ? sheet.fps / 60 : 0;
     }
+    // Live 3D models start on "automatic" (walk when moving, stand when still), playing.
+    if (obj.sprite.shape === 'model') this.imageSpeed = 1;
   }
+
+  /** It's a live 3D model (shape "model"). */
+  get isModel() { return this.obj.sprite.shape === 'model' && !!this.obj.sprite.model; }
+  /** Which way a live model faces when its angle was never set: the last way it moved. */
+  modelDir = 0;
 
   /** The sheet animation that's playing (or null). */
   get currentAnim() {
@@ -100,6 +109,8 @@ export class GameInstance {
 
   /** Play a sheet animation by name, e.g. self.playAnim("walk"). fps is optional. */
   playAnim(name: string, fps?: number) {
+    // Live 3D models: any of its clip names, or walk / run / stand for people ('' = automatic).
+    if (this.isModel) { this.anim = name; this.imageSpeed = 1; return; }
     const sheet = this.obj.sprite.sheet;
     if (!sheet) return;
     if (!sheet.anims.some((a) => a.name === name)) return;
@@ -245,6 +256,10 @@ export class Game {
   private scale = 1;
   private offX = 0;
   private offY = 0;
+  /** Live 3D models (loaded only if the game has any). */
+  private live: LiveModels | null = null;
+  private stopped = false;
+  private liveItems: LiveDraw[] = [];
 
   constructor(
     private project: Project,
@@ -262,6 +277,7 @@ export class Game {
 
     this.loadImages();
     this.compile();
+    this.startModels();
     this.bindInput();
     this.restart();
   }
@@ -366,6 +382,9 @@ export class Game {
 
   stop() {
     cancelAnimationFrame(this.raf);
+    this.stopped = true;
+    this.live?.dispose();
+    this.live = null;
     this.cleanup.forEach((fn) => fn());
     this.cleanup = [];
     this.audio?.close().catch(() => {});
@@ -387,7 +406,26 @@ export class Game {
     return inst;
   }
 
+  /** If any object is a live 3D model, load the 3D code and start loading the models. */
+  private startModels() {
+    const looks = this.project.objects.filter((o) => o.sprite.shape === 'model' && o.sprite.model).map((o) => o.sprite.model!);
+    if (!looks.length) return;
+    import('./live3d').then((m) => {
+      if (this.stopped) return;
+      this.live = new m.LiveModels((look) => modelBytes(this.project, look), (msg) => this.log(msg, 'error'));
+      for (const look of looks) this.live.load(look);
+    }).catch((err) => this.log(`3D models need WebGL: ${(err as Error).message}`, 'error'));
+  }
+
   private loadImages() {
+    // (a live model's still picture, shown in the editor and while it loads)
+    for (const o of this.project.objects) {
+      const thumb = o.sprite.shape === 'model' ? o.sprite.model?.thumb : undefined;
+      if (!thumb) continue;
+      const img = new Image();
+      img.src = thumb;
+      this.images.set('thumb:' + o.id, img);
+    }
     for (const a of this.project.assets) {
       if (!a.mime.startsWith('image/')) continue; // e.g. .glb models aren't drawn directly
       const img = new Image();
@@ -528,9 +566,45 @@ export class Game {
     ctx.fillStyle = this.project.settings.background;
     ctx.fillRect(0, 0, this.width, this.height);
 
+    // Live 3D models: every one on screen is drawn into the 3D canvas first, then copied in draw order below.
+    let cells: Map<number, Cell> | null = null;
+    if (this.live) {
+      const k = this.scale * dpr;
+      this.liveItems.length = 0;
+      for (const inst of this.instances) {
+        if (!inst.visible || !inst.isModel) continue;
+        const on = inst.x + inst.w > 0 && inst.x < this.width && inst.y + inst.h > 0 && inst.y < this.height;
+        // (still remembers where it moved, so it faces that way)
+        const dx = inst.x - inst.xprevious, dy = inst.y - inst.yprevious;
+        if (Math.abs(dx) + Math.abs(dy) > 0.01) inst.modelDir = (Math.atan2(-dy, dx) * 180) / Math.PI;
+        if (!on) continue; // (off screen: not posed, not drawn)
+        const dir = inst.angleUsed ? inst.angle : inst.flipX ? 180 : inst.modelDir;
+        const pace = this.dt > 0 ? Math.hypot(dx, dy) / this.dt / Math.max(1, inst.h) : 0;
+        this.liveItems.push({ id: inst.id, look: inst.obj.sprite.model!, pxW: inst.w * k, pxH: inst.h * k, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1 });
+      }
+      try { cells = this.live.frame(this.liveItems, this.dt); } catch (err) { this.log(`3D drawing failed: ${(err as Error).message}`, 'error'); this.live = null; }
+    }
+
     for (const inst of this.instances) {
       if (!inst.visible) continue;
       const flashing = inst.flashUntil > this.time && Math.floor(this.time * 20) % 2 === 0;
+      if (inst.isModel) {
+        const cell = cells?.get(inst.id);
+        if (cell && this.live) ctx.drawImage(this.live.canvas, cell.sx, cell.sy, cell.sw, cell.sh, inst.x, inst.y, inst.w, inst.h);
+        else {
+          // still loading: its picture (or a soft box)
+          const img = this.images.get('thumb:' + inst.obj.id);
+          if (img && img.complete && img.naturalWidth) ctx.drawImage(img, inst.x, inst.y, inst.w, inst.h);
+          else { ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(inst.x, inst.y, inst.w, inst.h); }
+        }
+        if (flashing) {
+          ctx.globalAlpha = 0.5;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(inst.x, inst.y, inst.w, inst.h);
+          ctx.globalAlpha = 1;
+        }
+        continue;
+      }
       const sheet = inst.obj.sprite.shape === 'sheet' ? inst.obj.sprite.sheet : undefined;
       if (sheet) {
         // Sheet sprites: the angle picks a DIRECTION ROW instead of rotating
@@ -715,6 +789,14 @@ export function drawSprite(
     ctx.restore();
     return;
   }
+  if (sprite.shape === 'model') {
+    // (the editor: its still picture; the game draws live models itself)
+    const img = sprite.model?.thumb ? images.get(sprite.model.thumb) : undefined;
+    if (img && img.complete && img.naturalWidth) { ctx.drawImage(img, x, y, w, h); return; }
+    ctx.fillStyle = 'rgba(255,255,255,0.15)';
+    ctx.fillRect(x, y, w, h);
+    return;
+  }
   if (sprite.shape === 'sheet' && sprite.sheet && sprite.assetId) {
     const img = images.get(sprite.assetId);
     const sh = sprite.sheet;
@@ -727,6 +809,7 @@ export function drawSprite(
   }
   if (emoji || sprite.shape === 'emoji') {
     const text = emoji || sprite.emoji || '❓';
+    ctx.fillStyle = '#ffffff'; // (opaque: emoji take the fill's see-through-ness)
     ctx.font = `${Math.min(w, h) * 0.9}px system-ui, "Apple Color Emoji", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

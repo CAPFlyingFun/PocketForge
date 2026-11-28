@@ -1,0 +1,666 @@
+// live3d.ts
+// ------------------------------------------------------------
+// 🧍 LIVE 3D MODELS IN A 2D GAME.
+//
+// A "model" object is drawn fresh every frame from its .glb, so it can face
+// ANY direction (not just 8) and play its animations smoothly. The same
+// models, loaded the same way, are what a true 3D mode will use later.
+//
+// How it stays fast on a phone (the same ideas as Anthill Airways' crowd):
+//   • LOAD ONCE, CLONE MANY: each model file is read once; every instance is
+//     a copy that shares its shape and textures and has its own skeleton.
+//   • LIGHTER COPIES: when a model loads, lighter versions of it are worked
+//     out (50%, 25%, 10%, 5%, 3%, 2%, 1% of its triangles) over the SAME
+//     points, so its skeleton and textures still fit. AUTO picks one by how
+//     big the object is on screen: a small character doesn't need 200k
+//     triangles.
+//   • NOT DRAWN OFF SCREEN: an instance outside the view isn't posed or drawn.
+//   • PICTURES AT 1024 AT MOST: 2048 textures are drawn down once as the file
+//     is read (a quarter of the graphics memory).
+//
+// How it fits a 2D game: every visible model is rendered into its own cell
+// of ONE hidden 3D canvas (an "atlas"), then the 2D game draws that cell in
+// the instance's box, in the normal draw order — so 2D sprites and 3D models
+// layer just like any other objects.
+//
+// People: if the model has a human skeleton (the Character Builder's bodies,
+// most Meshy humans), PocketForge can walk it with the Character Builder's
+// own walk (src/vendor/ccbs), so a rigged model with no animations still
+// stands, breathes, walks and runs.
+// ------------------------------------------------------------
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
+import type { ModelLook } from './types';
+import { HumanRig } from './vendor/ccbs/HumanRigView';
+import { measureHuman } from './vendor/ccbs/humanSkeleton';
+import { poseHuman, humanStride } from './vendor/ccbs/humanPose';
+import { walkWeight, weighWalk } from './vendor/ccbs/walkWeight';
+import type { HumanMeasure, HumanStance, MutableJointTurn } from './vendor/ccbs/humanRig';
+
+/** The lighter copies, in % of the model's triangles. */
+export const DETAIL_LEVELS = [100, 50, 25, 10, 5, 3, 2, 1];
+/** Textures bigger than this are drawn down as the file is read. */
+const PICTURE_MOST = 1024;
+/** The hidden canvas every model is drawn into. */
+const ATLAS = 2048;
+/** No model is drawn bigger than this (in screen pixels) — sharper than that isn't seen on a phone. */
+const CELL_MOST = 768;
+/**
+ * AUTO DETAIL: about how many triangles a model gets for its height on
+ * screen (in device pixels): 0.15 × height² — a 128 px tall character about
+ * 2,500, a 256 px one about 10,000, a 512 px one about 40,000. GAME TUNING.
+ */
+const AUTO_TRIS_PER_PX2 = 0.15;
+const AUTO_TRIS_LEAST = 600;
+
+/** What the game asks to draw this frame, for one instance. */
+export interface LiveDraw {
+  /** The instance (stays the same while it lives). */
+  id: number;
+  look: ModelLook;
+  /** Its box in device pixels (where it goes on the screen). */
+  pxW: number;
+  pxH: number;
+  /** Which way it faces, in degrees (0 right, 90 up/away, counter-clockwise). */
+  dir: number;
+  /** How fast it's moving, in its box-heights a second (so the walk keeps pace on any size). */
+  pace: number;
+  /** The animation asked for ('' = automatic: walk when moving, stand when still). */
+  anim: string;
+  /** false = frozen (imageSpeed 0). */
+  playing: boolean;
+  /** Playback speed (1 = normal). */
+  rate: number;
+}
+
+/** Where an instance was drawn in the atlas (copy it with drawImage). */
+export interface Cell { sx: number; sy: number; sw: number; sh: number }
+
+/** What we learn about a model when it loads (shown in the editor). */
+export interface ModelInfo {
+  clips: string[];
+  human: boolean;
+  triangles: number;
+  materials: string[];
+  /** Height ÷ width as it stands, for the object's box. */
+  aspect: number;
+}
+
+interface PartLevels {
+  /** For each DETAIL_LEVELS entry, the geometry to draw (null = not worked out). */
+  levels: (THREE.BufferGeometry | null)[];
+  triangles: number;
+}
+
+interface Source {
+  root: THREE.Object3D;
+  clips: THREE.AnimationClip[];
+  clipNames: string[];
+  /** Template meshes in traverse order, with their lighter copies. */
+  parts: PartLevels[];
+  triangles: number;
+  human: boolean;
+  /** Size standing, after centering (feet at y = 0). */
+  height: number;
+  width: number;
+  sideRadius: number;
+  offset: THREE.Vector3;
+  materials: string[];
+}
+
+interface Live {
+  id: number;
+  key: string;
+  pivot: THREE.Group;
+  meshes: THREE.Mesh[];
+  mixer: THREE.AnimationMixer | null;
+  action: THREE.AnimationAction | null;
+  actionName: string;
+  rig: HumanRig | null;
+  measure: HumanMeasure | null;
+  /** Bind units per model unit (for the walk's stride). */
+  perUnit: number;
+  out: MutableJointTurn[];
+  out2: MutableJointTurn[];
+  walked: number;
+  clock: number;
+  level: number;
+  seen: number;
+}
+
+/** Model files are given to us as bytes by the game (from the project, the device, or the web). */
+export type GetBytes = (look: ModelLook) => Promise<ArrayBuffer>;
+
+/** Which file a look uses (two looks of the same file share one load). */
+export function modelKey(look: ModelLook) {
+  return look.keptId ? 'k:' + look.keptId : look.assetId ? 'a:' + look.assetId : 'u:' + (look.url ?? look.name);
+}
+
+export class LiveModels {
+  readonly canvas: HTMLCanvasElement;
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 1000);
+  private hemi = new THREE.HemisphereLight(0xffffff, 0x445566, 1.4);
+  private sun = new THREE.DirectionalLight(0xffffff, 1.8);
+  private sources = new Map<string, Promise<Source>>();
+  private ready = new Map<string, Source>();
+  private failed = new Map<string, string>();
+  private lives = new Map<number, Live>();
+  private frameNo = 0;
+  /** Triangles drawn last frame (for the console / testing). */
+  lastTriangles = 0;
+
+  constructor(private getBytes: GetBytes, private log: (msg: string) => void = console.warn) {
+    this.canvas = document.createElement('canvas');
+    // preserveDrawingBuffer: the 2D game copies cells out after the render (iOS needs it kept).
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(ATLAS, ATLAS, false);
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.autoClear = false;
+    this.scene.add(this.hemi, this.sun);
+  }
+
+  /** Start loading a model (safe to call again; it loads once). */
+  load(look: ModelLook): Promise<Source> {
+    const key = modelKey(look);
+    let p = this.sources.get(key);
+    if (!p) {
+      p = this.read(look).then(
+        (src) => { this.ready.set(key, src); return src; },
+        (err) => { const msg = (err as Error).message || String(err); this.failed.set(key, msg); this.log(`3D model "${look.name}" didn't load: ${msg}`); throw err; },
+      );
+      p.catch(() => {});
+      this.sources.set(key, p);
+    }
+    return p;
+  }
+
+  /** 'ready', 'loading', or the error. */
+  status(look: ModelLook): 'ready' | 'loading' | string {
+    const key = modelKey(look);
+    if (this.ready.has(key)) return 'ready';
+    return this.failed.get(key) ?? 'loading';
+  }
+
+  /** What's in a loaded model. */
+  async info(look: ModelLook): Promise<ModelInfo> {
+    const s = await this.load(look);
+    return { clips: s.clipNames, human: s.human, triangles: s.triangles, materials: s.materials, aspect: s.height / Math.max(1e-6, s.width) };
+  }
+
+  /**
+   * Draw every model of this frame into the atlas. Returns where each one is.
+   * Instances not in `items` are let go.
+   */
+  frame(items: LiveDraw[], dt: number): Map<number, Cell> {
+    this.frameNo++;
+    const cells = new Map<number, Cell>();
+    const r = this.renderer;
+    r.setScissorTest(false);
+    r.clear();
+    // Pack the cells into the atlas in rows (shrinking them all if they don't fit).
+    const todo: { item: LiveDraw; live: Live; src: Source; w: number; h: number }[] = [];
+    for (const item of items) {
+      const key = modelKey(item.look);
+      const src = this.ready.get(key);
+      if (!src) { this.load(item.look); continue; }
+      let live = this.lives.get(item.id);
+      if (live && live.key !== key) { this.drop(live); live = undefined; }
+      if (!live) live = this.make(item.id, key, src, item.look);
+      live.seen = this.frameNo;
+      const k = Math.min(1, CELL_MOST / Math.max(item.pxW, item.pxH, 1));
+      todo.push({ item, live, src, w: Math.max(2, Math.round(item.pxW * k)), h: Math.max(2, Math.round(item.pxH * k)) });
+    }
+    // Let go of instances that are gone.
+    for (const live of [...this.lives.values()]) if (live.seen < this.frameNo - 30) this.drop(live);
+
+    let shrink = 1;
+    let spots: { x: number; y: number }[] = [];
+    for (let tries = 0; tries < 6; tries++) {
+      spots = pack(todo.map((t) => ({ w: Math.ceil(t.w * shrink), h: Math.ceil(t.h * shrink) })), ATLAS);
+      if (spots.length === todo.length) break;
+      shrink *= 0.75;
+    }
+
+    let tris = 0;
+    for (const live of this.lives.values()) live.pivot.visible = false;
+    todo.forEach((t, i) => {
+      const spot = spots[i];
+      if (!spot) return;
+      const w = Math.ceil(t.w * shrink);
+      const h = Math.ceil(t.h * shrink);
+      this.pose(t.live, t.src, t.item, dt);
+      tris += this.setDetail(t.live, t.src, t.item.look, h);
+      this.aim(t.src, t.item.look, w, h);
+      t.live.pivot.visible = true;
+      r.setViewport(spot.x, ATLAS - spot.y - h, w, h);
+      r.setScissor(spot.x, ATLAS - spot.y - h, w, h);
+      r.setScissorTest(true);
+      r.render(this.scene, this.camera);
+      t.live.pivot.visible = false;
+      cells.set(t.item.id, { sx: spot.x, sy: spot.y, sw: w, sh: h });
+    });
+    this.lastTriangles = tris;
+    return cells;
+  }
+
+  /** A still picture of a model (for the editor), as a PNG data URL. */
+  async picture(look: ModelLook, size = 160): Promise<string> {
+    const src = await this.load(look);
+    const aspect = src.height / Math.max(1e-6, src.width);
+    const w = aspect >= 1 ? Math.round(size / Math.min(aspect, 2.5)) : size;
+    const h = aspect >= 1 ? size : Math.round(size * aspect);
+    const cells = this.frame([{ id: -1, look, pxW: w, pxH: h, dir: 0, pace: 0, anim: 'stand', playing: false, rate: 1 }], 0);
+    const cell = cells.get(-1);
+    const out = document.createElement('canvas');
+    out.width = w;
+    out.height = h;
+    if (cell) out.getContext('2d')!.drawImage(this.canvas, cell.sx, cell.sy, cell.sw, cell.sh, 0, 0, w, h);
+    const live = this.lives.get(-1);
+    if (live) this.drop(live);
+    return out.toDataURL('image/png');
+  }
+
+  dispose() {
+    for (const live of [...this.lives.values()]) this.drop(live);
+    for (const src of this.ready.values()) {
+      for (const p of src.parts) for (const g of p.levels) g?.dispose();
+      src.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        m.geometry.dispose();
+        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+          for (const v of Object.values(mat as unknown as Record<string, unknown>)) if ((v as THREE.Texture)?.isTexture) (v as THREE.Texture).dispose();
+          mat.dispose();
+        }
+      });
+    }
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
+
+  // ============================================================
+  // Loading
+  // ============================================================
+
+  private async read(look: ModelLook): Promise<Source> {
+    const bytes = await this.getBytes(look);
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder); // the Character Builder's files use meshopt
+    const gltf = await loader.parseAsync(bytes, '');
+    const root = gltf.scene as THREE.Object3D;
+    deinterleave(root);
+    shrinkPictures(root);
+
+    const parts: PartLevels[] = [];
+    const materials = new Set<string>();
+    let triangles = 0;
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.frustumCulled = false; // (a skinned mesh's bounds are its rest pose's)
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if (m.name) materials.add(m.name);
+      const g = mesh.geometry;
+      const t = (g.index ? g.index.count : g.attributes.position.count) / 3;
+      triangles += t;
+      // Level 100% is the model's own points without its morph shapes (they're a huge texture on the graphics chip).
+      const own = new THREE.BufferGeometry();
+      for (const [name, a] of Object.entries(g.attributes)) own.setAttribute(name, a);
+      if (g.index) own.setIndex(g.index);
+      for (const gr of g.groups) own.addGroup(gr.start, gr.count, gr.materialIndex);
+      parts.push({ levels: DETAIL_LEVELS.map((_, i) => (i === 0 ? own : null)), triangles: t });
+    });
+
+    // Lighter copies, each from the one before (quicker), a breath between so the page keeps drawing.
+    await MeshoptSimplifier.ready;
+    let k = 0;
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      (mesh.userData as { pfPart?: number }).pfPart = k++;
+    });
+    const meshes: THREE.Mesh[] = [];
+    root.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+    for (let i = 0; i < meshes.length; i++) {
+      const g = meshes[i].geometry;
+      const part = parts[i];
+      if (!g.index || part.triangles < 400 || g.groups.length > 1) {
+        // (small or multi-material parts stay whole at every level)
+        for (let l = 1; l < DETAIL_LEVELS.length; l++) part.levels[l] = part.levels[0];
+        continue;
+      }
+      const pos = g.attributes.position;
+      const points = new Float32Array(pos.count * 3);
+      for (let v = 0; v < pos.count; v++) { points[v * 3] = pos.getX(v); points[v * 3 + 1] = pos.getY(v); points[v * 3 + 2] = pos.getZ(v); }
+      let index = new Uint32Array(g.index.array);
+      for (let l = 1; l < DETAIL_LEVELS.length; l++) {
+        const target = Math.max(3, Math.floor((g.index.count * DETAIL_LEVELS[l]) / 100 / 3) * 3);
+        const [lighter] = MeshoptSimplifier.simplify(index, points, 3, target, 1);
+        if (lighter.length < 3) { part.levels[l] = part.levels[l - 1]; continue; }
+        index = lighter as Uint32Array<ArrayBuffer>;
+        part.levels[l] = compact(g, lighter);
+        await new Promise((res) => setTimeout(res, 0));
+      }
+    }
+
+    // Is it a person? (a skeleton the Character Builder's walk understands)
+    let human = false;
+    let rig: HumanRig | null = null;
+    try {
+      rig = new HumanRig(root);
+      const m = measureHuman(rig.bind);
+      human = m.legLength > 0;
+      if (human) rig.apply(poseHuman(m, rig.bind, { stance: 'stand', phase: 0, seconds: 0, lean: 0 }, []));
+    } catch { human = false; rig = null; }
+
+    // Measure it standing, then center it with its feet on y = 0.
+    root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(root, triangles < 400_000);
+    rig?.rest();
+    rig?.dispose();
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    return {
+      root,
+      clips: gltf.animations ?? [],
+      clipNames: niceClipNames(gltf.animations ?? []),
+      parts,
+      triangles: Math.round(triangles),
+      human,
+      height: Math.max(1e-4, size.y),
+      width: Math.max(1e-4, size.x, size.z),
+      sideRadius: Math.max(1e-4, Math.hypot(size.x, size.z) / 2),
+      offset: new THREE.Vector3(-center.x, -box.min.y, -center.z),
+      materials: [...materials],
+    };
+  }
+
+  // ============================================================
+  // Per instance
+  // ============================================================
+
+  private make(id: number, key: string, src: Source, look: ModelLook): Live {
+    const copy = cloneSkinned(src.root);
+    copy.position.copy(src.offset);
+    const pivot = new THREE.Group();
+    pivot.add(copy);
+    this.scene.add(pivot);
+    const meshes: THREE.Mesh[] = [];
+    const hide = new Set(look.hide ?? []);
+    copy.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.frustumCulled = false;
+      m.morphTargetInfluences = undefined; // (its shapes aren't drawn live: see read())
+      m.morphTargetDictionary = undefined;
+      meshes.push(m);
+      const names = (Array.isArray(m.material) ? m.material : [m.material]).map((x) => x.name);
+      if (names.some((n) => hide.has(n))) m.visible = false;
+    });
+    let rig: HumanRig | null = null;
+    let measure: HumanMeasure | null = null;
+    let perUnit = 1;
+    if (src.human && look.human !== false) {
+      try {
+        rig = new HumanRig(copy);
+        measure = measureHuman(rig.bind);
+        // Bind units per model unit: two of its joints measured both ways.
+        copy.updateMatrixWorld(true);
+        const skin = findSkin(copy);
+        const a = measure.joints.head, b = measure.joints.ankleL;
+        const ja = rig.bind[a], jb = rig.bind[b];
+        const bindD = Math.hypot(ja.x - jb.x, ja.y - jb.y, ja.z - jb.z);
+        if (skin) {
+          const pa = new THREE.Vector3().setFromMatrixPosition(skin.skeleton.bones[a].matrixWorld);
+          const pb = new THREE.Vector3().setFromMatrixPosition(skin.skeleton.bones[b].matrixWorld);
+          const worldD = pa.distanceTo(pb);
+          if (worldD > 1e-6) perUnit = bindD / worldD;
+        }
+      } catch { rig = null; measure = null; }
+    }
+    const live: Live = {
+      id, key, pivot, meshes,
+      mixer: src.clips.length ? new THREE.AnimationMixer(copy) : null,
+      action: null, actionName: '',
+      rig, measure, perUnit, out: [], out2: [], walked: 0, clock: Math.random() * 10, level: -1, seen: this.frameNo,
+    };
+    this.lives.set(id, live);
+    return live;
+  }
+
+  private drop(live: Live) {
+    this.scene.remove(live.pivot);
+    live.mixer?.stopAllAction();
+    live.rig?.dispose();
+    this.lives.delete(live.id);
+  }
+
+  /** Face its direction and play its animation (a clip, or the people walk). */
+  private pose(live: Live, src: Source, item: LiveDraw, dt: number) {
+    live.pivot.rotation.y = ((90 + item.dir + item.look.yaw) * Math.PI) / 180;
+    const step = item.playing ? dt * item.rate : 0;
+    live.clock += step;
+    const want = item.anim.toLowerCase();
+    const moving = item.pace > 0.02;
+
+    // 1) The model's own animations, if one matches.
+    if (live.mixer) {
+      const names = src.clipNames;
+      const lower = names.map((n) => n.toLowerCase());
+      let i = want ? lower.findIndex((n) => n === want) : -1;
+      if (i < 0 && want) i = lower.findIndex((n) => n.includes(want));
+      if (i < 0 && !want) {
+        // automatic: walk/run when moving, idle/stand when still
+        i = moving ? lower.findIndex((n) => /walk|run|move/.test(n)) : lower.findIndex((n) => /idle|stand|breath/.test(n));
+        if (i < 0 && !live.rig) i = moving ? 0 : -1;
+      }
+      if (i >= 0 && !(live.rig && /^(walk|run|stand)$/.test(want) && !lower.includes(want))) {
+        const clip = src.clips[i];
+        if (live.actionName !== names[i]) {
+          const next = live.mixer.clipAction(clip);
+          next.reset().play();
+          if (live.action && live.action !== next) live.action.crossFadeTo(next, 0.2, false);
+          live.action = next;
+          live.actionName = names[i];
+        }
+        live.mixer.update(step);
+        return;
+      }
+      if (live.action) { live.action.stop(); live.action = null; live.actionName = ''; }
+    }
+
+    // 2) A person with no matching clip: the Character Builder's own stand / walk / run.
+    if (live.rig && live.measure) {
+      const stance: HumanStance = want === 'run' ? 'run' : want === 'walk' ? 'walk' : want === 'stand' || want === 'idle' ? 'stand' : moving ? (item.pace > 1.6 ? 'run' : 'walk') : 'stand';
+      // How far it walked, in the skeleton's own units: box-heights a second × model height × bind units per unit.
+      const stride = humanStride(live.measure, stance === 'stand' ? 'walk' : stance);
+      if (stance !== 'stand') {
+        // (box-heights a second × the box's height in model units = model units a second)
+        const pace = Math.max(item.pace, 0.25); // (an animation asked for while standing still walks on the spot)
+        live.walked += step * pace * 2 * this.halfView(src, item.look, 1) * live.perUnit;
+      }
+      const phase = ((live.walked / Math.max(1e-6, stride)) % 1 + 1) % 1;
+      let turns = poseHuman(live.measure, live.rig.bind, { stance, phase, seconds: live.clock, lean: 0 }, live.out);
+      if (stance !== 'stand') turns = weighWalk(live.measure, turns, walkWeight(phase, stance), live.out2);
+      live.rig.apply(turns);
+      return;
+    }
+    // 3) Neither: it stays as it was made (still models, props).
+    live.mixer?.update(0);
+  }
+
+  /** Half the camera's view height, in model units, for a cell of this width ÷ height. */
+  private halfView(src: Source, look: ModelLook, aspect: number) {
+    const e = (look.elevation * Math.PI) / 180;
+    const tall = src.height * Math.cos(e) + 2 * src.sideRadius * Math.sin(e);
+    const wide = 2 * src.sideRadius;
+    return (Math.max(tall / 2, wide / 2 / aspect) * 1.08) / Math.max(0.1, look.zoom);
+  }
+
+  /** Pick its lighter copy for its size on screen. Returns the triangles drawn. */
+  private setDetail(live: Live, src: Source, look: ModelLook, hPx: number) {
+    let level = 0;
+    if (look.detail === 'auto') {
+      const target = Math.max(AUTO_TRIS_LEAST, AUTO_TRIS_PER_PX2 * hPx * hPx);
+      for (let l = DETAIL_LEVELS.length - 1; l >= 0; l--) {
+        if ((src.triangles * DETAIL_LEVELS[l]) / 100 >= target) { level = l; break; }
+      }
+    } else {
+      const want = Math.max(1, Math.min(100, Number(look.detail) || 100));
+      level = DETAIL_LEVELS.findIndex((d) => d <= want);
+      if (level < 0) level = DETAIL_LEVELS.length - 1;
+    }
+    let tris = 0;
+    if (level !== live.level) {
+      live.meshes.forEach((m, i) => {
+        const g = src.parts[i]?.levels[level] ?? src.parts[i]?.levels[0];
+        if (g) m.geometry = g;
+      });
+      live.level = level;
+    }
+    for (const m of live.meshes) if (m.visible) tris += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
+    return tris;
+  }
+
+  /** Point the camera so the model fits a w × h cell (like the sprite importer's studio). */
+  private aim(src: Source, look: ModelLook, w: number, h: number) {
+    const e = (look.elevation * Math.PI) / 180;
+    const aspect = w / h;
+    const halfV = this.halfView(src, look, aspect);
+    const halfH = halfV * aspect;
+    const c = this.camera;
+    Object.assign(c, { left: -halfH, right: halfH, top: halfV, bottom: -halfV });
+    const radius = Math.hypot(src.height, src.sideRadius * 2);
+    const dist = radius * 10;
+    const cy = src.height / 2;
+    c.position.set(0, cy + Math.sin(e) * dist, Math.cos(e) * dist);
+    if (look.elevation >= 89) c.up.set(0, 0, -1); else c.up.set(0, 1, 0);
+    c.lookAt(0, cy, 0);
+    c.near = 0.01;
+    c.far = dist * 3;
+    c.updateProjectionMatrix();
+    this.hemi.intensity = 1.4 * (look.light ?? 1);
+    this.sun.intensity = 1.8 * (look.light ?? 1);
+    // Light from upper-left-front of the CAMERA, like classic sprites.
+    this.sun.position.set(-2 * radius, c.position.y + 4 * radius, c.position.z + 3 * radius);
+  }
+}
+
+// ============================================================
+// Helpers
+// ============================================================
+
+/** Shelf packing: rows of cells, tallest first. Returns spots in the input's order (shorter if it didn't fit). */
+function pack(cells: { w: number; h: number }[], size: number): { x: number; y: number }[] {
+  const order = cells.map((c, i) => ({ ...c, i })).sort((a, b) => b.h - a.h);
+  const out: { x: number; y: number }[] = new Array(cells.length);
+  let x = 0, y = 0, rowH = 0, placed = 0;
+  for (const c of order) {
+    if (c.w > size || c.h > size) return [];
+    if (x + c.w > size) { x = 0; y += rowH + 1; rowH = 0; }
+    if (y + c.h > size) return out.filter(Boolean).length === cells.length ? out : [];
+    out[c.i] = { x, y };
+    x += c.w + 1;
+    rowH = Math.max(rowH, c.h);
+    placed++;
+  }
+  return placed === cells.length ? out : [];
+}
+
+/** A lighter copy of a part: only the points its triangles use, renumbered (bones and textures still fit). */
+function compact(g: THREE.BufferGeometry, index: Uint32Array): THREE.BufferGeometry {
+  const remap = new Int32Array(g.attributes.position.count).fill(-1);
+  const order: number[] = [];
+  const tri = new Uint32Array(index.length);
+  for (let i = 0; i < index.length; i++) {
+    const v = index[i];
+    if (remap[v] < 0) { remap[v] = order.length; order.push(v); }
+    tri[i] = remap[v];
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes) as [string, THREE.BufferAttribute][]) {
+    const Arr = a.array.constructor as new (n: number) => THREE.TypedArray;
+    const n = a.itemSize;
+    const arr = new Arr(order.length * n);
+    for (let j = 0; j < order.length; j++) for (let c = 0; c < n; c++) arr[j * n + c] = a.array[order[j] * n + c];
+    out.setAttribute(name, new THREE.BufferAttribute(arr, n, a.normalized));
+  }
+  out.setIndex(new THREE.BufferAttribute(order.length > 65535 ? tri : new Uint16Array(tri), 1));
+  return out;
+}
+
+function findSkin(root: THREE.Object3D): THREE.SkinnedMesh | null {
+  let best: THREE.SkinnedMesh | null = null;
+  root.traverse((o) => {
+    const m = o as THREE.SkinnedMesh;
+    if (m.isSkinnedMesh && (!best || m.skeleton.bones.length > best.skeleton.bones.length)) best = m;
+  });
+  return best;
+}
+
+/** Clean animation names: "Armature|Walk" -> "Walk" (same as the sprite importer). */
+export function niceClipNames(clips: THREE.AnimationClip[]) {
+  const used = new Set<string>(['still']);
+  return clips.map((c, i) => {
+    const base = (c.name.split('|').pop() || `anim${i + 1}`).trim().replace(/\s+/g, '_') || `anim${i + 1}`;
+    let name = base;
+    let n = 2;
+    while (used.has(name)) name = `${base}${n++}`;
+    used.add(name);
+    return name;
+  });
+}
+
+/** Textures over PICTURE_MOST are drawn down once (from Anthill Airways' crowd). */
+function shrinkPictures(root: THREE.Object3D) {
+  const done = new Set<THREE.Texture>();
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      for (const v of Object.values(m as unknown as Record<string, unknown>)) {
+        const t = v as THREE.Texture;
+        if (!t?.isTexture || done.has(t)) continue;
+        done.add(t);
+        const img = t.image as { width?: number; height?: number; close?: () => void } | undefined;
+        if (!img?.width || !img.height || Math.max(img.width, img.height) <= PICTURE_MOST) continue;
+        const k = PICTURE_MOST / Math.max(img.width, img.height);
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * k));
+        c.height = Math.max(1, Math.round(img.height * k));
+        const g = c.getContext('2d');
+        if (!g) continue;
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(img as CanvasImageSource, 0, 0, c.width, c.height);
+        img.close?.();
+        t.image = c;
+        t.needsUpdate = true;
+      }
+    }
+  });
+}
+
+/** Unpack interleaved attributes (the male base model stores them packed) — from Anthill Airways' crowd. */
+function deinterleave(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const g = (o as THREE.Mesh).geometry;
+    if (!g) return;
+    const fix = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) => {
+      if (!(a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) return a;
+      const ia = a as THREE.InterleavedBufferAttribute;
+      const Arr = ia.data.array.constructor as new (n: number) => THREE.TypedArray;
+      const out = new Arr(ia.count * ia.itemSize);
+      const src = ia.data.array, stride = ia.data.stride, off = ia.offset;
+      for (let i = 0; i < ia.count; i++) for (let c = 0; c < ia.itemSize; c++) out[i * ia.itemSize + c] = src[i * stride + off + c];
+      return new THREE.BufferAttribute(out, ia.itemSize, ia.normalized);
+    };
+    for (const name of Object.keys(g.attributes)) g.setAttribute(name, fix(g.attributes[name]) as THREE.BufferAttribute);
+    const morphs = g.morphAttributes as Record<string, (THREE.BufferAttribute | THREE.InterleavedBufferAttribute)[]>;
+    for (const kind of Object.keys(morphs)) morphs[kind] = morphs[kind].map((m) => fix(m) as THREE.BufferAttribute);
+  });
+}

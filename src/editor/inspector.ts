@@ -31,8 +31,14 @@ function tabBtn(tab: typeof state.tab, label: string) {
   return h('button', { class: 'tab' + (state.tab === tab ? ' active' : ''), onclick: () => { state.tab = tab; changed('inspector'); } }, label);
 }
 
+/** The animation names an object has (a sheet's, or a live model's clips + walk/run/stand). */
+function animNamesOf(obj: ObjectDef): string[] {
+  if (obj.sprite.shape === 'model') return obj.sprite.model?.anims ?? [];
+  return (obj.sprite.sheet?.anims ?? []).map((a) => a.name);
+}
+
 /** A labeled input row. */
-function field(label: string, input: HTMLElement) {
+export function field(label: string, input: HTMLElement) {
   return h('label', { class: 'field' }, h('span', null, label), input);
 }
 
@@ -58,10 +64,12 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
     field('Look', h('select', {
       onchange: (e: Event) => { s.shape = (e.target as HTMLSelectElement).value as any; changed('all'); },
     },
-      ([...(s.sheet ? ['sheet'] : []), 'emoji', 'rect', 'circle', 'image'] as const).map((v) =>
-        h('option', { value: v, selected: s.shape === v }, ({ sheet: '🧊 3D model sprites', emoji: '😀 Emoji', rect: '⬛ Box', circle: '⚫ Circle', image: '🖼️ Image' } as Record<string, string>)[v]),
+      ([...(s.model ? ['model'] : []), ...(s.sheet ? ['sheet'] : []), 'emoji', 'rect', 'circle', 'image'] as const).map((v) =>
+        h('option', { value: v, selected: s.shape === v }, ({ model: '🧍 Live 3D model', sheet: '🧊 3D model sprites', emoji: '😀 Emoji', rect: '⬛ Box', circle: '⚫ Circle', image: '🖼️ Image' } as Record<string, string>)[v]),
       ),
     )),
+    s.shape !== 'model' && h('button', { class: 'btn small', onclick: async () => { const m = await import('./liveModelPanel'); m.openModelPicker(obj); } }, '🧍 Use a live 3D model…'),
+    s.shape === 'model' && s.model && liveSlot(obj),
     s.shape === 'sheet' && s.sheet && sheetInfo(obj),
     s.shape === 'emoji' && field('Emoji', h('input', { value: s.emoji ?? '', oninput: (e: Event) => { s.emoji = (e.target as HTMLInputElement).value; changed('scene'); } })),
     (s.shape === 'rect' || s.shape === 'circle') && field('Color', h('input', { type: 'color', value: s.color, oninput: (e: Event) => { s.color = (e.target as HTMLInputElement).value; changed('scene'); } })),
@@ -76,7 +84,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
         changed('all');
       },
     }, s.assetId ? '🖼️ Change image…' : '🖼️ Pick image…')),
-    s.shape !== 'sheet' && field('Art faces', h('select', {
+    s.shape !== 'sheet' && s.shape !== 'model' && field('Art faces', h('select', {
       onchange: (e: Event) => { s.facing = Number((e.target as HTMLSelectElement).value); changed('scene'); },
     },
       [[0, '→ Right (normal)'], [90, '↑ Up'], [180, '← Left'], [270, '↓ Down']].map(([v, label]) =>
@@ -97,6 +105,13 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
     events.length ? events : h('p', { class: 'hint' }, 'No events yet. Events say WHEN blocks run.'),
     h('button', { class: 'btn add-event', onclick: () => openEventPicker(obj) }, '＋ Add event'),
   );
+}
+
+/** The live model's settings (loaded on demand: the 3D code is big). */
+function liveSlot(obj: ObjectDef) {
+  const slot = h('div', { class: 'live-slot' }, h('p', { class: 'hint tiny' }, 'Loading 3D settings…'));
+  import('./liveModelPanel').then((m) => m.fillModelSettings(slot, obj));
+  return slot;
 }
 
 /** Info + preview for sprites made from a 3D model. */
@@ -213,11 +228,11 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
         };
         let input: HTMLElement;
         if (p.kind === 'anim') {
-          const anims = obj.sprite.sheet?.anims ?? [];
+          const anims = animNamesOf(obj);
           input = anims.length
             ? h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
-              h('option', { value: '' }, '(none)'),
-              anims.map((an) => h('option', { value: an.name, selected: an.name === val }, an.name)),
+              h('option', { value: '' }, obj.sprite.shape === 'model' ? '(automatic)' : '(none)'),
+              anims.map((an) => h('option', { value: an, selected: an === val }, an)),
             )
             : h('input', { value: val, placeholder: 'animation name', oninput: (e: Event) => set((e.target as HTMLInputElement).value) });
         } else if (p.kind === 'object') {
@@ -291,13 +306,13 @@ function openPalette(obj: ObjectDef, ev: EventDef) {
             const args = defaultArgs(b, firstOther);
             // Animation boxes start on this object's first animation
             // (smart picks: a "walk"/"run" animation for moving, a "still"/"idle" one for standing)
-            const anims = obj.sprite.sheet?.anims ?? [];
-            const find = (re: RegExp) => anims.find((a) => re.test(a.name))?.name;
+            const anims = animNamesOf(obj);
+            const find = (re: RegExp) => anims.find((a) => re.test(a));
             b.params.forEach((p) => {
               if (p.kind !== 'anim') return;
               if (p.key === 'still') args[p.key] = find(/still|idle|stand/i) ?? '';
-              else if (p.key === 'moving') args[p.key] = find(/walk|run|move/i) ?? anims[0]?.name ?? '';
-              else args[p.key] = anims[0]?.name ?? '';
+              else if (p.key === 'moving') args[p.key] = find(/walk|run|move/i) ?? anims[0] ?? '';
+              else args[p.key] = anims[0] ?? '';
             });
             ev.actions.push({ block: b.id, args });
             close();

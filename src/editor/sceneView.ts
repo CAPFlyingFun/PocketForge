@@ -40,6 +40,15 @@ export class SceneView {
       img.src = a.dataUrl;
       this.images.set(a.id, img);
     }
+    // Live 3D models show their still picture in the editor.
+    for (const o of state.project.objects) {
+      const thumb = o.sprite.shape === 'model' ? o.sprite.model?.thumb : undefined;
+      if (!thumb || this.images.has(thumb)) continue;
+      const img = new Image();
+      img.onload = () => this.draw();
+      img.src = thumb;
+      this.images.set(thumb, img);
+    }
   }
 
   /** Screen point -> scene point. */
@@ -137,6 +146,14 @@ export class SceneView {
     for (const inst of p.scene) {
       const obj = p.objects.find((o) => o.id === inst.objectId);
       if (!obj) continue;
+      // (a live model's picture that changed since the images were loaded)
+      const thumb = obj.sprite.shape === 'model' ? obj.sprite.model?.thumb : undefined;
+      if (thumb && !this.images.has(thumb)) {
+        const img = new Image();
+        img.onload = () => this.draw();
+        img.src = thumb;
+        this.images.set(thumb, img);
+      }
       drawSprite(ctx, obj.sprite, inst.x, inst.y, obj.sprite.w, obj.sprite.h, obj.sprite.color, obj.sprite.emoji ?? '', this.images);
       if (inst.id === state.selectedInstanceId) {
         ctx.strokeStyle = '#4da3ff';

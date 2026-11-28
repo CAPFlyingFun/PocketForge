@@ -68,7 +68,9 @@ export function startEditor(root: HTMLElement) {
           class: 'obj-item' + (o.id === state.selectedObjectId ? ' active' : ''),
           onclick: () => { state.selectedObjectId = o.id; state.selectedInstanceId = null; state.openBlocks.clear(); changed('selection'); },
         },
-          h('span', { class: 'obj-icon', style: { background: o.sprite.shape === 'emoji' ? 'transparent' : o.sprite.color } }, o.sprite.shape === 'emoji' ? (o.sprite.emoji || '❓') : o.sprite.shape === 'image' ? '🖼️' : o.sprite.shape === 'sheet' ? '🧊' : ''),
+          o.sprite.shape === 'model' && o.sprite.model?.thumb
+            ? h('img', { class: 'obj-icon', src: o.sprite.model.thumb, alt: '', style: { objectFit: 'contain', background: 'transparent' } })
+            : h('span', { class: 'obj-icon', style: { background: o.sprite.shape === 'emoji' || o.sprite.shape === 'model' ? 'transparent' : o.sprite.color } }, o.sprite.shape === 'emoji' ? (o.sprite.emoji || '❓') : o.sprite.shape === 'image' ? '🖼️' : o.sprite.shape === 'sheet' ? '🧊' : o.sprite.shape === 'model' ? '🧍' : ''),
           h('span', { class: 'obj-name' }, o.name),
           h('span', { class: 'obj-count' }, String(p.scene.filter((i) => i.objectId === o.id).length)),
         )),
@@ -171,11 +173,23 @@ export function startEditor(root: HTMLElement) {
     menu(anchor, [
       { label: '📄 New project', action: () => { if (confirm('Start a new empty project? (Save first if you want to keep this one.)')) setProject(blankProject()); } },
       { label: '📂 Open project (.zip)…', action: openProject },
+      { label: '🧍 Live 3D models (any .glb, CCBS bodies)…', action: async () => { const m = await import('./liveModelPanel'); m.openModelPicker(null); } },
       { label: '🧊 Import 3D model (.glb) → sprites…', action: importModel },
       { label: '🧍 Import sprite sheet (.zip, e.g. from CCBS)…', action: importSprite },
-      { label: '💾 Save project (.zip)', action: () => { saveProject(state.project); toast('Saved — check Files › Downloads 💾'); } },
+      { label: '💾 Save project (.zip)', action: async () => {
+        // (models kept only on this device go inside the zip, so it opens anywhere; downloadable ones stay links)
+        const { withModelsInside } = await import('../modelBytes');
+        try { saveProject(await withModelsInside(state.project, 'portable')); toast('Saved — check Files › Downloads 💾'); }
+        catch (err) { alert('Could not save:\n' + (err as Error).message); }
+      } },
       '-',
-      { label: '🎮 Export game (.html)', action: () => { if (exportGameHtml(state.project)) toast('Exported! Open it in Edge/Safari to play 🎮'); else toast('Export works in the built app (not dev mode).'); } },
+      { label: '🎮 Export game (.html)', action: async () => {
+        // (an exported game carries every 3D model it uses, so it plays offline anywhere)
+        const { withModelsInside } = await import('../modelBytes');
+        let project = state.project;
+        try { project = await withModelsInside(state.project, 'all'); } catch (err) { alert('A 3D model could not be put in the game:\n' + (err as Error).message); return; }
+        if (exportGameHtml(project)) toast('Exported! Open it in Edge/Safari to play 🎮'); else toast('Export works in the built app (not dev mode).');
+      } },
       { label: '📥 Download PocketForge.html (offline copy)', action: () => { if (downloadEditorHtml()) toast('Saved PocketForge.html — open it from Files anytime'); else toast('Works in the built app (not dev mode).'); } },
       '-',
       { label: '🐜 Load sample: Bug Catcher', action: () => { if (confirm('Load the Bug Catcher sample? (Save first if you want to keep this one.)')) setProject(bugCatcher()); } },

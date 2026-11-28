@@ -60,8 +60,9 @@ export function toast(text: string, ms = 2200) {
 }
 
 /** A pop-up sheet (used for menus and the block palette). Returns a close() function. */
-export function sheet(title: string, body: Node, opts: { wide?: boolean } = {}): () => void {
-  const close = () => backdrop.remove();
+export function sheet(title: string, body: Node, opts: { wide?: boolean; onClose?: () => void } = {}): () => void {
+  let open = true;
+  const close = () => { if (!open) return; open = false; backdrop.remove(); opts.onClose?.(); };
   const backdrop = h(
     'div',
     { class: 'sheet-backdrop', onpointerdown: (e: Event) => { if (e.target === backdrop) close(); } },
