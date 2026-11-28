@@ -294,6 +294,7 @@ export function startEditor(root: HTMLElement) {
       h('p', null, h('b', null, 'Code: '), 'every block is real JavaScript. See it in the </> Code tab, use a Custom code block, or turn a whole event into code.'),
       h('p', null, h('b', null, 'Scene: '), 'use ➕ Place to drop objects in, ✋ Move to drag them around. Then ▶ Play!'),
       h('p', null, h('b', null, 'Saving: '), 'File › Save project makes a .zip in Files › Downloads. That zip is your real save — open it later, or share it.'),
+      h('p', { class: 'hint tiny' }, `PocketForge ${__PF_VERSION__}`),
       h('p', null, h('b', null, 'Offline: '), 'add PocketForge to your Home Screen while online and it works with no signal. Or File › Download PocketForge.html and open it in Edge from Files.'),
     ));
   }
@@ -305,6 +306,7 @@ function rotateOverlay() {
     h('div', { class: 'rotate-icon' }, '📱↻'),
     h('p', null, 'PocketForge works best sideways — rotate your phone.'),
     h('button', { class: 'btn', onclick: () => el.remove() }, 'Continue anyway'),
+    h('p', { class: 'rotate-version' }, `PocketForge ${__PF_VERSION__}`),
   );
   return el;
 }

@@ -280,3 +280,4 @@ textarea.code { resize: vertical; border-radius: 0; }
 .ccbs-preview { position: relative; width: 132px; height: 220px; flex: none; border-radius: 10px; background: #1b2230; overflow: hidden; cursor: pointer; }
 .ccbs-preview-canvas { width: 132px; height: 220px; display: block; }
 .ccbs-preview-note { position: absolute; inset: auto 6px 6px 6px; font-size: 11px; color: #cbd5e1; text-align: center; background: rgba(0,0,0,.45); border-radius: 6px; padding: 3px; }
+.rotate-version { margin-top: 18px; font-size: 12px; opacity: .6; }

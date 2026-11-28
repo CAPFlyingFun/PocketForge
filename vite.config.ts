@@ -10,6 +10,16 @@
 //      from the Files app — same file, no internet needed at all.
 // ------------------------------------------------------------
 import { defineConfig, type Plugin } from 'vite';
+import { execSync } from 'node:child_process';
+
+/** PocketForge's own version, shown on the rotate screen and in Help: package version · build date · commit. */
+function pfVersion(): string {
+  const pkg = (JSON.parse(readFileSync(resolve(import.meta.dirname, 'package.json'), 'utf8')) as { version: string }).version;
+  let commit = '';
+  try { commit = execSync('git rev-parse --short HEAD', { cwd: import.meta.dirname }).toString().trim(); } catch { /* not a git checkout */ }
+  const date = new Date().toISOString().slice(0, 10);
+  return `v${pkg} · ${date}${commit ? ` · ${commit}` : ''}`;
+}
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -80,6 +90,7 @@ export default defineConfig({
   // Relative paths so it works at /pocketforge/ on GitHub Pages AND from a local file.
   base: './',
   plugins: [ccbs(), viteSingleFile(), pocketForgeExtras()],
+  define: { __PF_VERSION__: JSON.stringify(pfVersion()) },
   resolve: { alias: { '@ccbs': resolve(import.meta.dirname, 'ccbs/src') } },
   build: {
     outDir: 'dist',
