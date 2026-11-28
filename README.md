@@ -2,7 +2,7 @@
 
 A game maker you can use **on your phone** — drag-and-drop blocks *and* real code — that keeps working **with no signal**.
 
-**Open it:** https://capflyingfun.github.io/pocketforge/
+**Open it:** https://capflyingfun.github.io/PocketForge/
 
 ## Use it offline
 
