@@ -217,6 +217,14 @@ export class CcbsActors {
     }
   }
 
+  /** Let one character's room go now (the editor's preview, when it is closed). */
+  drop(id: number) {
+    const a = this.actors.get(id);
+    if (!a) return;
+    a.room?.dispose();
+    this.actors.delete(id);
+  }
+
   /** End of a frame: rooms of instances that are gone are let go. */
   endFrame() {
     this.frameNo++;

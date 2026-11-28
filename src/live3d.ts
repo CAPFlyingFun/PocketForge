@@ -217,6 +217,9 @@ export class LiveModels {
     else void this.startCcbs().then((c) => c.change(id, look, ch));
   }
 
+  /** Let a live character's room go now. */
+  ccbsDrop(id: number) { this.ccbs?.drop(id); }
+
   /** A live character's state, by instance: 'ready', 'loading' or its error. */
   ccbsStatus(id: number) { return this.ccbs?.status(id) ?? 'loading'; }
 

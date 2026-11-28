@@ -25,11 +25,12 @@ import { outfitNames } from './inspector';
 import { outfitThumbPath } from '@ccbs/sarahlab/sarahLabTool';
 import { assetUrl } from '@ccbs/assets/assets';
 import { beardChoices, eyeChoices, hairChoices, hairColourChoices } from '../ccbsLive/liteChoices';
+import type { CcbsChange } from '../ccbsLive/ccbsActors';
 
 /** One 3D drawer for the editor (pictures and model info). */
 let studio: LiveModels | null = null;
 function getStudio() {
-  if (!studio) studio = new LiveModels((look) => modelBytes(state.project, look), (msg) => toast(msg, 4000));
+  if (!studio) { studio = new LiveModels((look) => modelBytes(state.project, look), (msg) => toast(msg, 4000)); }
   return studio;
 }
 
@@ -350,16 +351,17 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
 function fillCharacterSettings(slot: HTMLElement, obj: ObjectDef) {
   const look = obj.sprite.model!;
   const set = (patch: Partial<ModelLook>) => { Object.assign(look, patch); changed('scene'); };
+  const preview = livePreview(obj);
   mount(slot,
     h('div', { class: 'sheet-info' },
-      h('img', { class: 'sheet-thumb model-thumb', src: look.thumb ?? '', alt: '' }),
+      preview.el,
       h('div', null,
         h('div', null, h('b', null, look.name), h('span', { class: 'hint tiny' }, ' · 🧍 Character Builder, live')),
-        h('div', { class: 'hint tiny' }, 'Her clothes, belly, hair and face are the Character Builder’s, drawn live. Change her there, then import her again.'),
+        h('div', { class: 'hint tiny' }, 'Drawn live by the Character Builder, as she’ll look in the game. Change her below (tap her to turn her).'),
         h('button', { class: 'btn small', onclick: () => openModelPicker(obj) }, '🔄 Change character…'),
       ),
     ),
-    characterOptions(obj),
+    characterOptions(obj, preview.tell),
     row('Camera', h('select', { onchange: async (e: Event) => { set({ elevation: Number((e.target as HTMLSelectElement).value) }); await fitBox(obj); changed('all'); } },
       VIEWS.map(([label, v]) => h('option', { value: v, selected: look.elevation === v }, label)))),
     row('Zoom', h('input', { type: 'range', min: 0.5, max: 2, step: 0.05, value: look.zoom, oninput: (e: Event) => set({ zoom: Number((e.target as HTMLInputElement).value) }) })),
@@ -368,11 +370,73 @@ function fillCharacterSettings(slot: HTMLElement, obj: ObjectDef) {
   );
 }
 
+// ============================================================
+// THE LIVE PREVIEW: the character drawn by her own Character Builder room in
+// the Object tab, so what's set here shows at once (as in CCBS). One at a
+// time; let go when the tab shows something else or a game is playing (a game
+// runs its own room). Her picture in the scene is taken from it.
+// ============================================================
+const PREVIEW_ID = -7001;
+let previewRun = 0;
+let previewKey = '';
+
+function livePreview(obj: ObjectDef): { el: HTMLElement; tell: (ch: CcbsChange) => void } {
+  const run = ++previewRun;
+  const studio = getStudio();
+  // (another object's character is let go; this one's, drawn again after the tab was redrawn, is kept as it is)
+  const key = `${obj.id}:${obj.sprite.model?.ccbs?.name}`;
+  if (previewKey !== key) { studio.ccbsDrop(PREVIEW_ID); previewKey = key; }
+  const W = 132, H = 220;
+  const canvas = h('canvas', { class: 'ccbs-preview-canvas', width: W * 2, height: H * 2 }) as HTMLCanvasElement;
+  const note = h('div', { class: 'ccbs-preview-note' }, 'Starting the Character Builder…');
+  let dir = 300; // (her three-quarter front)
+  const el = h('div', { class: 'ccbs-preview', onclick: () => { dir = (dir + 45) % 360; } }, canvas, note);
+  const look = obj.sprite.model!;
+  const view = (): ModelLook => ({ ...look, elevation: 0, yaw: 0, zoom: 1, light: look.light });
+  const started = performance.now();
+  let last = performance.now(), wasReady = false, snapAt = 0, paused = false;
+  const g = canvas.getContext('2d')!;
+  const tick = () => {
+    if (run !== previewRun) return;
+    if (!el.isConnected && performance.now() - started > 2000) { previewRun++; previewKey = ''; studio.ccbsDrop(PREVIEW_ID); return; }
+    const playing = !!document.querySelector('.play-overlay');
+    if (playing) {
+      if (!paused) { paused = true; previewKey = ''; studio.ccbsDrop(PREVIEW_ID); note.textContent = 'Paused while the game plays'; note.hidden = false; }
+      requestAnimationFrame(tick);
+      return;
+    }
+    paused = false;
+    const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    const cells = studio.frame([{ id: PREVIEW_ID, look: view(), pxW: W * 2, pxH: H * 2, dir, pace: 0, anim: 'stand', playing: true, rate: 1 }], dt);
+    const cell = cells.get(PREVIEW_ID);
+    const status = studio.ccbsStatus(PREVIEW_ID);
+    if (cell) {
+      g.clearRect(0, 0, canvas.width, canvas.height);
+      g.drawImage(studio.canvas, cell.sx, cell.sy, cell.sw, cell.sh, 0, 0, canvas.width, canvas.height);
+      note.hidden = true;
+      if (!wasReady) { wasReady = true; snapAt = now + 1500; }
+      // Her picture in the scene and the object list: taken from the preview once she has settled after a change.
+      if (snapAt && now > snapAt) { snapAt = 0; look.thumb = canvas.toDataURL('image/png'); changed('scene'); }
+    } else if (status !== 'loading' && status !== 'ready') {
+      note.textContent = `⚠️ ${status}`;
+    } else {
+      note.textContent = `Loading her… ${Math.round((now - started) / 1000)} s`;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  return {
+    el,
+    tell: (ch) => { studio.ccbsChange(PREVIEW_ID, view(), ch); if (wasReady) snapAt = performance.now() + (ch.hair || ch.hairColour || ch.eyes || ch.beard ? 4000 : 1500); },
+  };
+}
+
 /**
  * A live character's own options, laid over her save as the game starts: an outfit of the Character Builder's
  * (pictures from its site), her belly, bust and whether she's pregnant. Blocks change them while she plays.
  */
-function characterOptions(obj: ObjectDef) {
+function characterOptions(obj: ObjectDef, tell: (ch: CcbsChange) => void = () => {}) {
   const c = obj.sprite.model!.ccbs!;
   const saved = (c.book as { characters?: { name: string; body?: { bump?: number; pregnancy?: { pregnant?: boolean } } }[] }).characters?.find((x) => x.name === c.name)?.body;
   const set = (patch: Partial<typeof c>) => { Object.assign(c, patch); changed('scene'); };
@@ -402,17 +466,17 @@ function characterOptions(obj: ObjectDef) {
   return h('div', { class: 'card ccbs-options' },
     h('div', { class: 'section-title' }, '👗 Character options'),
     h('div', { class: 'field' }, h('span', null, 'Outfit'), h('div', null, outfitLabel, ' ',
-      h('button', { class: 'btn small', onclick: () => pickOutfit(!!c.male, c.outfit, !c.fresh, (name) => { set({ outfit: name || undefined }); outfitLabel.textContent = name ?? (c.male ? 'His own' : 'Her own'); }) }, '👕 Change…'))),
+      h('button', { class: 'btn small', onclick: () => pickOutfit(!!c.male, c.outfit, !c.fresh, (name) => { set({ outfit: name || undefined }); tell({ outfit: name ?? 'her own' }); outfitLabel.textContent = name ?? (c.male ? 'His own' : 'Her own'); }) }, '👕 Change…'))),
     h('div', { class: 'section-title small' }, '💇 Head'),
-    choose('Hairstyle', hairChoices(!!c.male), c.head?.hair, (v) => { head().hair = v || undefined; changed('scene'); }),
-    swatches('Hair colour', hairColourChoices(), c.head?.hairColour, (v) => { head().hairColour = v || undefined; changed('scene'); }),
-    swatches('Eye colour', eyeChoices(), c.head?.eyes, (v) => { head().eyes = v || undefined; changed('scene'); }),
-    c.male && choose('Facial hair', beardChoices(), c.head?.beard ?? 'none', (v) => { head().beard = v; changed('scene'); }),
+    choose('Hairstyle', hairChoices(!!c.male), c.head?.hair, (v) => { head().hair = v || undefined; changed('scene'); tell({ hair: v }); }),
+    swatches('Hair colour', hairColourChoices(), c.head?.hairColour, (v) => { head().hairColour = v || undefined; changed('scene'); tell({ hairColour: v }); }),
+    swatches('Eye colour', eyeChoices(), c.head?.eyes, (v) => { head().eyes = v || undefined; changed('scene'); tell({ eyes: v }); }),
+    c.male && choose('Facial hair', beardChoices(), c.head?.beard ?? 'none', (v) => { head().beard = v; changed('scene'); tell({ beard: v }); }),
     !c.male && h('div', { class: 'section-title small' }, '🤰 Body'),
-    !c.male && slider('Belly', c.belly ?? saved?.bump ?? 0, 0, 200, '%', (v) => set({ belly: v })),
-    !c.male && slider('Bust size', c.bust ?? 0, -100, 100, '', (v) => set({ bust: v })),
+    !c.male && slider('Belly', c.belly ?? saved?.bump ?? 0, 0, 200, '%', (v) => { set({ belly: v }); tell({ belly: v }); }),
+    !c.male && slider('Bust size', c.bust ?? 0, -100, 100, '', (v) => { set({ bust: v }); tell({ bust: v }); }),
     !c.male && h('label', { class: 'field check' },
-      h('input', { type: 'checkbox', checked: c.pregnant ?? !!saved?.pregnancy?.pregnant, onchange: (e: Event) => set({ pregnant: (e.target as HTMLInputElement).checked }) }),
+      h('input', { type: 'checkbox', checked: c.pregnant ?? !!saved?.pregnancy?.pregnant, onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; set({ pregnant: on }); tell({ pregnant: on }); } }),
       h('span', null, 'Pregnant (her babies, kicks and birth in the builder)')),
     h('p', { class: 'hint tiny' }, 'CCBS Lite: these start the character that way in the game (painted outfits only — no cloth to simulate). The Character blocks (Wear outfit, Set belly, Set hairstyle, Set eye colour…) change them while the game plays, as the builder does.'),
   );

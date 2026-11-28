@@ -108,5 +108,5 @@ function useCharacter(obj: ObjectDef | null, book: CharacterBook, c: CharacterSa
   state.selectedObjectId = obj.id;
   state.tab = 'object';
   changed('all');
-  toast(`${obj.name}: the Character Builder dresses and moves her live in the game (the first time, her body downloads: about 16 MB)${state.tool === 'place' ? ' — tap the scene to place her' : ''}`, 5000);
+  toast(`${obj.name}: the Character Builder dresses and moves her live in the game (her body downloads once, about 16 MB, then it's kept on this device)${state.tool === 'place' ? ' — tap the scene to place her' : ''}`, 5000);
 }
