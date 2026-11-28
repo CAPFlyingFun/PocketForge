@@ -67,6 +67,8 @@ interface Actor {
   lights: { hemi: THREE.HemisphereLight; sun: THREE.DirectionalLight };
   seen: number;
   hips: THREE.Vector3;
+  /** What her room last said while loading ('body and outfit', or a ⚠️ from the builder). */
+  note: string;
   /** Her look as it is now (the object's, with every change the game has made laid over it). */
   now: NonNullable<ModelLook['ccbs']>;
 }
@@ -102,6 +104,9 @@ export class CcbsActors {
     return !a ? 'loading' : a.error ?? (a.room ? 'ready' : 'loading');
   }
 
+  /** What a character's room last said while loading (a ⚠️ when the builder couldn't put her clothes on). */
+  note(id: number): string { return this.actors.get(id)?.note ?? ''; }
+
   /** Start a character's room (once per instance). */
   private start(id: number, look: ModelLook): Actor {
     const hemi = new THREE.HemisphereLight(0xffffff, 0x445566, 1.4);
@@ -109,13 +114,17 @@ export class CcbsActors {
     const c = look.ccbs!;
     const book = lookBook(c) as { characters: { name: string; body?: { pregnancy?: { pregnant?: boolean } } }[] };
     const actor: Actor = {
-      room: null, error: null, stance: '', lights: { hemi, sun }, seen: this.frameNo, hips: new THREE.Vector3(), queue: [], now: { ...c },
+      room: null, error: null, stance: '', lights: { hemi, sun }, seen: this.frameNo, hips: new THREE.Vector3(), queue: [], now: { ...c }, note: '',
       pregnant: !!book.characters.find((x) => x.name === c.name)?.body?.pregnancy?.pregnant,
     };
     this.actors.set(id, actor);
     openCcbsRoom({
       renderer: this.renderer, book: book as never, name: c.name, outfit: c.outfit, lightSkin: this.light,
       prepareScene: (scene) => { scene.add(hemi, sun, sun.target); },
+      onProgress: (stage) => {
+        actor.note = stage;
+        if (stage.startsWith('⚠️')) this.log(`Character "${c.name}": ${stage.slice(2).trim()}`);
+      },
     }).then((room) => {
       if (!this.actors.has(id)) { room.dispose(); return; }
       actor.room = room;

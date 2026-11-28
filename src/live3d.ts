@@ -217,6 +217,9 @@ export class LiveModels {
     else void this.startCcbs().then((c) => c.change(id, look, ch));
   }
 
+  /** What a live character's room last said while loading. */
+  ccbsNote(id: number) { return this.ccbs?.note(id) ?? ''; }
+
   /** Let a live character's room go now. */
   ccbsDrop(id: number) { this.ccbs?.drop(id); }
 

@@ -414,14 +414,17 @@ function livePreview(obj: ObjectDef): { el: HTMLElement; tell: (ch: CcbsChange) 
     if (cell) {
       g.clearRect(0, 0, canvas.width, canvas.height);
       g.drawImage(studio.canvas, cell.sx, cell.sy, cell.sw, cell.sh, 0, 0, canvas.width, canvas.height);
-      note.hidden = true;
+      // (the builder's own word when it couldn't put her clothes on stays under her)
+      const said = studio.ccbsNote(PREVIEW_ID);
+      if (said.startsWith('⚠️')) { note.textContent = said; note.hidden = false; } else note.hidden = true;
       if (!wasReady) { wasReady = true; snapAt = now + 1500; }
       // Her picture in the scene and the object list: taken from the preview once she has settled after a change.
       if (snapAt && now > snapAt) { snapAt = 0; look.thumb = canvas.toDataURL('image/png'); changed('scene'); }
     } else if (status !== 'loading' && status !== 'ready') {
       note.textContent = `⚠️ ${status}`;
     } else {
-      note.textContent = `Loading her… ${Math.round((now - started) / 1000)} s`;
+      const said = studio.ccbsNote(PREVIEW_ID);
+      note.textContent = said.startsWith('⚠️') ? said : `Loading her… ${Math.round((now - started) / 1000)} s${said && said !== 'ready' ? ` (${said})` : ''}`;
     }
     requestAnimationFrame(tick);
   };

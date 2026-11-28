@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { buildSarahLabScene, type SarahLabHooks } from '@ccbs/sarahlab/SarahLabScene';
 import { SARAH_LAB_ACTION, SARAH_LAB_FIELD } from '@ccbs/sarahlab/sarahLabTool';
-import { CHARACTER_ACTION } from '@ccbs/sarahlab/characterPanel';
+import { CHARACTER_ACTION, CHARACTER_FIELD } from '@ccbs/sarahlab/characterPanel';
 import { OUTFIT_ACTION } from '@ccbs/sarahlab/outfitPanel';
 import { sanitizeBook, type CharacterBook } from '@ccbs/sarahlab/characterSaves';
 import { UNITS_PER_METRE } from '@ccbs/sarahlab/units';
@@ -57,6 +57,8 @@ export interface CcbsRoom {
   setSlider(field: string, value: number): boolean;
   /** Where her hips are now (room units), so the camera can follow her walk along the room's strip. */
   hips(out: THREE.Vector3): THREE.Vector3;
+  /** What the builder said when it loaded her ("Loaded …", or why her clothes weren't put on). */
+  message(): string;
   /** Her save changed (CCBS Lite's head): the new one kept and her card pressed again. */
   relook(next: CharacterBook, name: string): void;
   dispose(): void;
@@ -125,6 +127,10 @@ export async function openCcbsRoom(options: CcbsRoomOptions): Promise<CcbsRoom> 
 
   // Her look goes on BEFORE her files are fetched: the builder's own "load this character" card.
   if (!press(CHARACTER_ACTION.load(options.name))) throw new Error('the Character Builder has no card for this character');
+  const loadMessage = () => ui.querySelector(`[data-field="${CHARACTER_FIELD.status}"]`)?.textContent?.trim() ?? '';
+  // (her clothes not put on -- an outfit she was based on is missing -- is said, not passed over in silence)
+  { const said = loadMessage(); if (said && !said.startsWith('Loaded')) say(`⚠️ ${said}`); }
+  // ("Her own" outfit: no built-in outfit is pressed after her load, which would replace her clothes)
   // (another body, the male base model, loads itself from the card: the held-back load is only let go for hers —
   // GDM found a second load of him drew two of him over each other)
   // A built-in outfit asked for: its card in the room's OUTFIT panel, as a finger would press it.
@@ -213,6 +219,7 @@ export async function openCcbsRoom(options: CcbsRoomOptions): Promise<CcbsRoom> 
       input.dispatchEvent(new Event('input'));
       return true;
     },
+    message: loadMessage,
     relook(next: CharacterBook, name: string) {
       if (disposed) return;
       book = sanitizeBook(next);
