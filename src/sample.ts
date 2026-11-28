@@ -28,7 +28,7 @@ export function bugCatcher(): Project {
   p.objects = [
     {
       id: 'ant', name: 'Ant',
-      sprite: { shape: 'emoji', emoji: '🐜', color: '#000000', w: 44, h: 44 },
+      sprite: { shape: 'emoji', emoji: '🐜', color: '#000000', w: 44, h: 44, facing: 180 },
       events: [
         { type: 'create', actions: [{ block: 'setVar', args: { name: 'hp', value: 3 } }] },
         {

@@ -37,6 +37,16 @@ export class GameInstance {
   private _angle = 0;
   /** True once anything sets the angle (only then do we turn the art to match). */
   angleUsed = false;
+  /** Mirror the art top-to-bottom (like GameMaker image_yscale = -1). Keeps side-view art upright. */
+  flipY = false;
+  /** Mirror the art left-to-right (like GameMaker image_xscale = -1). */
+  flipX = false;
+  /** Like GameMaker: where this was at the start of the frame. */
+  xprevious = 0;
+  yprevious = 0;
+  /** How far it moved during the last full frame (any kind of movement). */
+  private lastDx = 0;
+  private lastDy = 0;
   /** Remembers the direction while speed is 0 (so it isn't lost when stopped). */
   private _dir = 0;
   color: string;
@@ -60,6 +70,8 @@ export class GameInstance {
   ) {
     this.x = x;
     this.y = y;
+    this.xprevious = x;
+    this.yprevious = y;
     this.w = obj.sprite.w;
     this.h = obj.sprite.h;
     this.color = obj.sprite.color;
@@ -96,6 +108,30 @@ export class GameInstance {
     this._dir = ((d % 360) + 360) % 360;
     this.hspeed = Math.cos((this._dir * Math.PI) / 180) * s;
     this.vspeed = -Math.sin((this._dir * Math.PI) / 180) * s;
+  }
+
+  /**
+   * Which way it is ACTUALLY moving, from any kind of movement:
+   * speed/direction, joystick, Move by, Follow finger, dragging...
+   * Returns null if it isn't moving.
+   */
+  movingDirection(): number | null {
+    if (this.speed > 0.01) return this.direction;
+    // Moved so far this frame? (e.g. a joystick block above this one)
+    let dx = this.x - this.xprevious;
+    let dy = this.y - this.yprevious;
+    // If not, use last frame's movement (so block order doesn't matter).
+    if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) { dx = this.lastDx; dy = this.lastDy; }
+    if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return null;
+    return this.game.pointDirection(0, 0, dx, dy);
+  }
+
+  /** Called by the engine at the start of each frame. */
+  beginFrame() {
+    this.lastDx = this.x - this.xprevious;
+    this.lastDy = this.y - this.yprevious;
+    this.xprevious = this.x;
+    this.yprevious = this.y;
   }
 
   /** Direction from this instance's center to a point. */
@@ -371,6 +407,8 @@ export class Game {
     // Copy the list: things spawned this frame start running next frame.
     const list = this.instances.slice();
 
+    for (const inst of list) inst.beginFrame();
+
     for (const inst of list) {
       if (!inst.alive) continue;
       for (const ev of this.events.get(inst.obj.id) ?? []) {
@@ -450,7 +488,7 @@ export class Game {
       const flashing = inst.flashUntil > this.time && Math.floor(this.time * 20) % 2 === 0;
       // The art is turned by (angle - which way the art already faces), once the angle is used.
       const rot = inst.angleUsed ? inst.angle - (inst.obj.sprite.facing ?? 0) : 0;
-      drawSprite(ctx, inst.obj.sprite, inst.x, inst.y, inst.w, inst.h, flashing ? '#ffffff' : inst.color, inst.emoji, this.images, rot);
+      drawSprite(ctx, inst.obj.sprite, inst.x, inst.y, inst.w, inst.h, flashing ? '#ffffff' : inst.color, inst.emoji, this.images, rot, inst.flipX, inst.flipY);
     }
 
     // HUD
@@ -599,12 +637,15 @@ export function drawSprite(
   emoji: string,
   images: Map<string, HTMLImageElement>,
   angle = 0,
+  flipX = false,
+  flipY = false,
 ) {
-  // Rotate around the sprite's center (degrees, counter-clockwise like GameMaker).
-  if (angle % 360) {
+  // Rotate (degrees, counter-clockwise like GameMaker) and/or mirror around the sprite's center.
+  if (angle % 360 || flipX || flipY) {
     ctx.save();
     ctx.translate(x + w / 2, y + h / 2);
     ctx.rotate((-angle * Math.PI) / 180);
+    ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
     ctx.translate(-(x + w / 2), -(y + h / 2));
     drawSprite(ctx, sprite, x, y, w, h, color, emoji, images, 0);
     ctx.restore();

@@ -308,6 +308,9 @@ self.hspeed, self.vspeed         speed (pixels per frame)
 self.direction, self.speed       GameMaker-style (0 = right, 90 = up)
 self.angle                       image angle (rotation when drawn)
 self.directionTo(x, y)
+self.movingDirection()           way it's really moving (or null)
+self.flipX, self.flipY           mirror (image_xscale / image_yscale = -1)
+self.xprevious, self.yprevious   position at start of frame
 self.gravity                     pulls down each frame
 self.vars.hp                     your own variables
 self.color, self.emoji           looks

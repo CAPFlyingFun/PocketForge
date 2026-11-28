@@ -138,7 +138,20 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'angleFromDir', category: 'Looks', label: 'Face moving direction (angle = direction)',
     params: [],
-    toCode: () => `// like GameMaker: image_angle = direction\nif (self.speed > 0.01) self.angle = self.direction;`,
+    // Uses REAL movement, so it also works with joystick, Move by, Follow finger, etc.
+    toCode: () => `// like GameMaker: image_angle = direction\n// (also works for joystick / Move by movement)\nconst moving = self.movingDirection();\nif (moving !== null) self.angle = moving;`,
+  },
+  {
+    id: 'angleFromDirUpright', category: 'Looks', label: 'Face moving direction (stay upright)',
+    params: [],
+    // Same as above, but side-view art (like 🐜) gets mirrored instead of going upside down.
+    toCode: () => `const moving = self.movingDirection();\nif (moving !== null) {\n  self.angle = moving;\n  // pointing more left than right compared to the art? mirror it so it stays upright\n  const turn = moving - (self.obj.sprite.facing ?? 0);\n  self.flipY = Math.cos(turn * Math.PI / 180) < -0.01;\n}`,
+  },
+  {
+    id: 'flipToMove', category: 'Looks', label: 'Flip left/right to face movement (no rotating)',
+    params: [],
+    // Like GameMaker image_xscale = sign(hspeed): just mirrors, never rotates.
+    toCode: () => `const moving = self.movingDirection();\nif (moving !== null) {\n  const goingLeft = Math.cos(moving * Math.PI / 180) < -0.01;\n  const goingRight = Math.cos(moving * Math.PI / 180) > 0.01;\n  const artFacesLeft = Math.cos((self.obj.sprite.facing ?? 0) * Math.PI / 180) < 0;\n  if (goingLeft || goingRight) self.flipX = goingLeft !== artFacesLeft;\n}`,
   },
   {
     id: 'dirFromAngle', category: 'Move', label: 'Move where it faces (direction = angle)',
@@ -380,7 +393,17 @@ export function actionToCode(action: Action): string {
 /** Turns a whole event (all its blocks) into one chunk of code. */
 export function eventToCode(ev: EventDef): string {
   // Each block gets a comment line ("// Add 1 to score") so the code is easy to follow.
-  return ev.actions.map((act) => (act.block === 'code' ? actionToCode(act) : `// ${blockSummary(act)}\n${actionToCode(act)}`)).join('\n\n');
+  // Built-in blocks are wrapped in { } so their temporary variables (like "target")
+  // can't clash when the same block is used twice in one event.
+  // Custom code is NOT wrapped, so variables you make there can be used further down.
+  return ev.actions
+    .map((act) => {
+      if (act.block === 'code') return actionToCode(act);
+      const code = actionToCode(act);
+      const wrapped = /\b(const|let)\b/.test(code) ? `{\n${code.replace(/^/gm, '  ')}\n}` : code;
+      return `// ${blockSummary(act)}\n${wrapped}`;
+    })
+    .join('\n\n');
 }
 
 /** Block summary text with the typed values filled in, e.g. "Add 1 to score". */
