@@ -253,7 +253,9 @@ export class CcbsActors {
     room.hips(actor.hips);
     const target = actor.hips.clone().setY(H * (look.focus ?? 0.5));
     // (at direction 0 her front, +Z, faces screen-right: the camera on her right side, -X... see live3d's notes)
-    const a = ((-90 - item.dir - look.yaw) * Math.PI) / 180;
+    // (turned toward the camera, whichever way she faces: the camera swung toward her front)
+    const turnCam = (look.toCamera ?? 0) * (Math.cos((item.dir * Math.PI) / 180) >= 0 ? 1 : -1);
+    const a = ((-90 - item.dir - look.yaw + turnCam) * Math.PI) / 180;
     const d = H * 10;
     cam.position.set(target.x + Math.sin(a) * Math.cos(e) * d, target.y + Math.sin(e) * d, target.z + Math.cos(a) * Math.cos(e) * d);
     if (look.elevation >= 89) cam.up.set(-Math.sin(a), 0, -Math.cos(a)); else cam.up.set(0, 1, 0);

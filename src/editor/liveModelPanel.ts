@@ -289,6 +289,11 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
     row('Model turn', h('select', { onchange: (e: Event) => set({ yaw: Number((e.target as HTMLSelectElement).value) }) },
       [[0, 'As made (glTF faces you)'], [90, 'Turn 90°'], [180, 'Turn 180°'], [270, 'Turn 270°']].map(([v, label]) =>
         h('option', { value: v, selected: look.yaw === v }, label)))),
+    (() => {
+      const v = look.toCamera ?? 0;
+      const out = h('span', { class: 'hint tiny' }, ` ${v}°`);
+      return row('Turn to camera', h('span', { class: 'turn-cam' }, h('input', { type: 'range', min: -90, max: 90, step: 5, value: v, oninput: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); out.textContent = ` ${n}°`; set({ toCamera: n || undefined }); } }), out));
+    })(),
     row('Zoom', h('input', { type: 'range', min: 0.5, max: 2, step: 0.05, value: look.zoom, oninput: (e: Event) => set({ zoom: Number((e.target as HTMLInputElement).value) }) })),
     row('Light', h('input', { type: 'range', min: 0.3, max: 2, step: 0.05, value: look.light, oninput: (e: Event) => set({ light: Number((e.target as HTMLInputElement).value) }) })),
     row('Detail', h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; set({ detail: v === 'auto' ? 'auto' : Number(v) }, false); } },
@@ -374,6 +379,11 @@ function fillCharacterSettings(slot: HTMLElement, obj: ObjectDef) {
     h('div', { class: 'card' }, h('div', { class: 'section-title' }, '🧍 Idle motion'), idleFields(look, 'object')),
     row('Camera', h('select', { onchange: async (e: Event) => { set({ elevation: Number((e.target as HTMLSelectElement).value) }); await fitBox(obj); changed('all'); } },
       VIEWS.map(([label, v]) => h('option', { value: v, selected: look.elevation === v }, label)))),
+    (() => {
+      const v = look.toCamera ?? 0;
+      const out = h('span', { class: 'hint tiny' }, ` ${v}°`);
+      return row('Turn to camera', h('span', { class: 'turn-cam' }, h('input', { type: 'range', min: -90, max: 90, step: 5, value: v, oninput: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); out.textContent = ` ${n}°`; set({ toCamera: n || undefined }); } }), out));
+    })(),
     row('Zoom', h('input', { type: 'range', min: 0.5, max: 2, step: 0.05, value: look.zoom, oninput: (e: Event) => set({ zoom: Number((e.target as HTMLInputElement).value) }) })),
     row('Light', h('input', { type: 'range', min: 0.3, max: 2, step: 0.05, value: look.light, oninput: (e: Event) => set({ light: Number((e.target as HTMLInputElement).value) }) })),
     h('p', { class: 'hint tiny' }, 'She walks when she moves and stands when she stops (or "Play animation" walk / stand). Each copy of her in a game runs her whole room, like Galaxy Defenders’ heroine: best for main characters.'),

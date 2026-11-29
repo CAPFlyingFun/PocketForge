@@ -120,6 +120,12 @@ export class GameInstance {
     if (obj.sprite.shape === 'model') this.imageSpeed = 1;
   }
 
+  /**
+   * Which way THIS copy's art faces (degrees: 0 right, 90 up, 180 left), when it differs from its object's "Art faces"
+   * -- e.g. an emoji changed by code (self.emoji = '🐞'; self.facing = 135), so it still turns to where it goes.
+   */
+  facing: number | undefined = undefined;
+
   /** 🧍 How much of its idle motion shows: 1 standing still, easing to 0 as it moves. */
   idleW = 0;
 
@@ -1140,7 +1146,7 @@ export class Game {
         continue;
       }
       // The art is turned by (angle - which way the art already faces), once the angle is used.
-      const rot = inst.angleUsed ? inst.angle - (inst.obj.sprite.facing ?? 0) : 0;
+      const rot = inst.angleUsed ? inst.angle - (inst.facing ?? inst.obj.sprite.facing ?? 0) : 0;
       drawSprite(ctx, inst.obj.sprite, inst.x, inst.y, inst.w, inst.h, flashing ? '#ffffff' : inst.color, inst.emoji, this.images, rot, inst.flipX, inst.flipY);
     }
 

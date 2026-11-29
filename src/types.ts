@@ -97,6 +97,10 @@ export interface ModelLook {
    */
   /** 🧍 Its idle motion while it stands still (sway, bob, breathe, lean, look around). */
   idle?: IdleMotion;
+  /**
+   * Turned toward the camera by this many degrees (0 straight side-on; 45 a three-quarter view), whichever way it faces.
+   */
+  toCamera?: number;
   /** Where its camera looks, as a share of its height (0.5 its middle; a close-up's is near its head). */
   focus?: number;
   ccbs?: {

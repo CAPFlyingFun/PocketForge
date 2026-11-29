@@ -535,7 +535,9 @@ export class LiveModels {
 
   /** Face its direction and play its animation (a clip, or the people walk). */
   private pose(live: Live, src: Source, item: LiveDraw, dt: number) {
-    live.pivot.rotation.y = ((90 + item.dir + item.look.yaw) * Math.PI) / 180;
+    // (turned toward the camera, whichever way it faces: its front swung toward the viewer)
+    const toCam = (item.look.toCamera ?? 0) * (Math.cos((item.dir * Math.PI) / 180) >= 0 ? -1 : 1);
+    live.pivot.rotation.y = ((90 + item.dir + item.look.yaw + toCam) * Math.PI) / 180;
     const step = item.playing ? dt * item.rate : 0;
     live.clock += step;
     const want = item.anim.toLowerCase();
