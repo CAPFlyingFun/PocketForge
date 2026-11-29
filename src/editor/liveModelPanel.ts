@@ -364,8 +364,9 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
 /** A Character Builder character's settings: camera and size; her look is the builder's. */
 function fillCharacterSettings(slot: HTMLElement, obj: ObjectDef) {
   const look = obj.sprite.model!;
-  const set = (patch: Partial<ModelLook>) => { Object.assign(look, patch); changed('scene'); };
   const preview = livePreview(obj);
+  // (camera, turn, zoom, light: her picture in the scene taken again at once)
+  const set = (patch: Partial<ModelLook>) => { Object.assign(look, patch); changed('scene'); preview.again(); };
   mount(slot,
     h('div', { class: 'sheet-info' },
       preview.el,
@@ -399,7 +400,7 @@ function fillCharacterSettings(slot: HTMLElement, obj: ObjectDef) {
 let previewRun = 0;
 let previewKey = '';
 
-function livePreview(obj: ObjectDef): { el: HTMLElement; tell: (ch: CcbsChange) => void } {
+function livePreview(obj: ObjectDef): { el: HTMLElement; tell: (ch: CcbsChange) => void; again: () => void } {
   const run = ++previewRun;
   const studio = getStudio();
   // (another object's character is let go; this one's, drawn again after the tab was redrawn, is kept as it is)
@@ -414,7 +415,9 @@ function livePreview(obj: ObjectDef): { el: HTMLElement; tell: (ch: CcbsChange) 
   const look = obj.sprite.model!;
   const view = (): ModelLook => ({ ...look, elevation: 0, yaw: 0, zoom: 1, light: look.light });
   const started = performance.now();
-  let last = performance.now(), wasReady = false, snapAt = 0, paused = false;
+  let last = performance.now(), wasReady = false, paused = false;
+  // (when to take her picture for the scene again: soon after a change, and again as clothes or hair finish loading)
+  let snaps: number[] = [];
   const g = canvas.getContext('2d')!;
   const tick = () => {
     if (run !== previewRun) return;
@@ -439,9 +442,9 @@ function livePreview(obj: ObjectDef): { el: HTMLElement; tell: (ch: CcbsChange) 
       // (the builder's own word when it couldn't put her clothes on stays under her)
       const said = studio.ccbsNote(PREVIEW_ID);
       if (said.startsWith('⚠️')) { note.textContent = said; note.hidden = false; } else note.hidden = true;
-      if (!wasReady) { wasReady = true; snapAt = now + 4000; }
-      // Her picture in the scene and the object list: taken from the preview once she has settled after a change.
-      if (snapAt && now > snapAt) { snapAt = 0; snapThumb(); }
+      if (!wasReady) { wasReady = true; snaps = [now + 300, now + 2000, now + 5000]; }
+      // Her picture in the scene and the object list: taken from the preview after a change, and again as it settles.
+      if (snaps.length && now > snaps[0]) { snaps = snaps.filter((t) => t > now); snapThumb(); }
     } else if (status !== 'loading' && status !== 'ready') {
       note.textContent = `⚠️ ${status}`;
     } else {
@@ -462,10 +465,13 @@ function livePreview(obj: ObjectDef): { el: HTMLElement; tell: (ch: CcbsChange) 
     look.thumb = out.toDataURL('image/png');
     changed('scene');
   };
+  // (a change: her picture at once, then as clothes, hair or a belly finish -- a few seconds on a phone)
+  const again = () => { const t = performance.now(); snaps = [snaps[0] && snaps[0] < t + 250 ? snaps[0] : t + 250, t + 1200, t + 3000, t + 6000, t + 10000]; };
   requestAnimationFrame(tick);
   return {
     el,
-    tell: (ch) => { studio.ccbsChange(PREVIEW_ID, view(), ch); if (wasReady) snapAt = performance.now() + (ch.hair || ch.hairColour || ch.eyes || ch.beard ? 4000 : 1500); },
+    tell: (ch) => { studio.ccbsChange(PREVIEW_ID, view(), ch); again(); },
+    again,
   };
 }
 

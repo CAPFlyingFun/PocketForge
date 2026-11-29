@@ -22,6 +22,8 @@ export class SceneView {
   readonly canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private images = new Map<string, HTMLImageElement>();
+  /** Each object's live-model picture last drawn (kept until its next one is in, then let go). */
+  private shownOf = new Map<string, string>();
   private scale = 1;
   private offX = 0;
   private offY = 0;
@@ -214,12 +216,24 @@ export class SceneView {
       const thumb = obj.sprite.shape === 'model' ? obj.sprite.model?.thumb : undefined;
       if (thumb && !this.images.has(thumb)) {
         const img = new Image();
-        img.onload = () => this.draw();
+        // (once in, its picture before is let go: a character's is taken again after each change)
+        img.onload = () => {
+          const before = this.shownOf.get(obj.id);
+          if (obj.sprite.model?.thumb === thumb) { this.shownOf.set(obj.id, thumb); if (before && before !== thumb) this.images.delete(before); }
+          this.draw();
+        };
         img.src = thumb;
         this.images.set(thumb, img);
       }
+      // (its new picture still loading: the one before stays, no grey flash)
+      let sprite = obj.sprite;
+      const img = thumb ? this.images.get(thumb) : undefined;
+      if (thumb && !(img?.complete && img.naturalWidth)) {
+        const before = this.shownOf.get(obj.id);
+        if (before) sprite = { ...obj.sprite, model: { ...obj.sprite.model!, thumb: before } };
+      }
       const { w, h } = sizeOf(inst, obj);
-      drawSprite(ctx, obj.sprite, inst.x, inst.y, w, h, obj.sprite.color, obj.sprite.emoji ?? '', this.images);
+      drawSprite(ctx, sprite, inst.x, inst.y, w, h, obj.sprite.color, obj.sprite.emoji ?? '', this.images);
       if (inst.id === state.selectedInstanceId) {
         ctx.strokeStyle = '#4da3ff';
         ctx.lineWidth = 2 / this.scale;
