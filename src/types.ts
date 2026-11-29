@@ -95,6 +95,10 @@ export interface ModelLook {
    * runs her, clothes and all — src/ccbsLive). The book is the builder's export
    * (this character and the outfits hers are based on).
    */
+  /** 🧍 Its idle motion while it stands still (sway, bob, breathe, lean, look around). */
+  idle?: IdleMotion;
+  /** Where its camera looks, as a share of its height (0.5 its middle; a close-up's is near its head). */
+  focus?: number;
   ccbs?: {
     book: unknown; name: string; male?: boolean;
     /** Wear one of the Character Builder's built-in outfits instead of her own (its name, as in its OUTFIT list). */
@@ -109,6 +113,8 @@ export interface ModelLook {
     fresh?: boolean;
     /** 💾 What the game changes on her (belly, outfit, hair...) is saved on this device: the next play starts her that way. */
     remember?: boolean;
+    /** 🎨 CCBS Lite's own painted outfit: a piece of each kind (any of the builder's painted styles) in a colour. In place of `outfit`. */
+    paint?: LitePaint;
   };
   /** A small still picture, for the editor and while loading (data: URL). */
   thumb?: string;
@@ -210,10 +216,67 @@ export interface ProjectSettings {
   showMasks?: boolean;
   /** The 3D camera live models start with: 0 side (platformer), 30 ¾, 55 high, 90 top-down. */
   view3d?: number;
+  /** What the score is called on screen ("Score" when left out): "Coins", "Bugs"... */
+  scoreLabel?: string;
   /** 💾 The score is saved on this device (it always carries from room to room). */
   saveScore?: boolean;
   /** 💾 The game starts again at the last room reached (saved on this device). */
   saveRoom?: boolean;
+}
+
+/** 🎨 One painted piece: one of the builder's painted styles (its template id), its colour and fabric. */
+export interface LitePiece { id: string; colour: string; fabric?: 'jersey' | 'athletic' | 'sweater' | 'ribbed' | 'pantyhose' | 'flat' }
+/** 🎨 A painted outfit made in PocketForge: a piece of each kind, any left out. */
+export interface LitePaint { legwear?: LitePiece; bottom?: LitePiece; onePiece?: LitePiece; top?: LitePiece }
+
+/** 🧍 Idle motion laid on a live 3D model (in the game and in a live portrait). Each amount 0..1, speed in times a second. */
+export interface IdleMotion {
+  sway?: number;
+  bob?: number;
+  breathe?: number;
+  lean?: number;
+  look?: number;
+  /** How fast it all goes (1 = a calm person; 2 twice as fast). */
+  speed?: number;
+}
+
+/** 💬 One line of a story. */
+export interface StoryLine {
+  speaker?: string;
+  text: string;
+  /** A picture beside it: an image's asset id. */
+  image?: string;
+  /** Or a live 3D object drawn there, close up (its name). */
+  live?: string;
+  /** How close: 1 = head and shoulders, 0 = the whole of it. */
+  closeUp?: number;
+  /** Its idle motion for this line (the object's own when left out). */
+  idle?: IdleMotion;
+  side?: 'left' | 'right';
+  /** The speaker's name colour. */
+  colour?: string;
+}
+/** 💬 A story: lines played one after another in a box at the bottom. */
+export interface Story {
+  id: string;
+  name: string;
+  lines: StoryLine[];
+  /** Pause the game while it plays (true unless set false): tap to go on. Not paused: lines go on by themselves. */
+  pause?: boolean;
+}
+
+/** How a room is gone into (🎬). */
+export type TransitionKind = 'fade' | 'wipe' | 'iris' | 'slide' | 'zoom' | 'crossfade' | 'cut';
+export interface Transition {
+  kind: TransitionKind;
+  /** For wipe and slide: which way it goes. */
+  dir?: 'left' | 'right' | 'up' | 'down';
+  /** For fade, wipe and iris: its colour (black when left out). */
+  colour?: string;
+  /** How long each half takes, in seconds. */
+  seconds?: number;
+  /** How long it stays covered between the two halves (the new room settles behind it), in seconds. */
+  hold?: number;
 }
 
 /** A room (level): its own placed objects, and its own background if it has one. */
@@ -223,6 +286,8 @@ export interface Room {
   scene: Instance[];
   /** Its background colour (the game's when left out). */
   background?: string;
+  /** 🎬 How the game goes into this room (a fade to black when left out). */
+  transition?: Transition;
 }
 
 /** A whole game project. */
@@ -239,4 +304,6 @@ export interface Project {
   assets: Asset[];
   /** The game's own variables (game.vars) and their starting values. */
   globals?: VarDef[];
+  /** 💬 Stories (captions / dialogue) the game can play. */
+  stories?: Story[];
 }

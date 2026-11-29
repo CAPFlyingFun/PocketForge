@@ -100,6 +100,7 @@ function validate(raw: any): Project {
     ...(Array.isArray(raw.rooms) && raw.rooms.length ? { rooms: raw.rooms } : { scene: raw.scene ?? [] }),
     assets: raw.assets ?? [],
     ...(Array.isArray(raw.globals) && raw.globals.length ? { globals: raw.globals } : {}),
+    ...(Array.isArray(raw.stories) && raw.stories.length ? { stories: raw.stories } : {}),
   };
 }
 

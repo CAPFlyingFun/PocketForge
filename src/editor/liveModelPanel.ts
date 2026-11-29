@@ -13,7 +13,7 @@
 //   🌐 FROM THE WEB EACH TIME (one-time): nothing saved; needs internet.
 // An exported game always carries the models it uses inside it.
 // ------------------------------------------------------------
-import type { ModelLook, ObjectDef } from '../types';
+import type { LitePaint, LitePiece, ModelLook, ObjectDef } from '../types';
 import { LiveModels, DETAIL_LEVELS } from '../live3d';
 import { modelBytes } from '../modelBytes';
 import { MODEL_PRESETS, download, findByUrl, forgetModel, keepModel, listModels, type KeptModel } from '../modelStore';
@@ -21,10 +21,10 @@ import { uid } from '../sample';
 import { h, mount, pickFile, sheet, toast } from '../ui';
 import { changed, state } from './state';
 import { fillCcbsSection } from './ccbsPicker';
-import { outfitNames } from './inspector';
+import { idleFields, outfitNames } from './inspector';
 import { outfitThumbPath } from '@ccbs/sarahlab/sarahLabTool';
 import { assetUrl } from '@ccbs/assets/assets';
-import { beardChoices, eyeChoices, hairChoices, hairColourChoices } from '../ccbsLive/liteChoices';
+import { PIECE_LABEL, PIECE_ORDER, beardChoices, eyeChoices, hairChoices, hairColourChoices, paintedStyles } from '../ccbsLive/liteChoices';
 import type { CcbsChange } from '../ccbsLive/ccbsActors';
 import { PREVIEW_ID, setStudio } from './studioRef';
 
@@ -289,6 +289,7 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
       DETAIL_LEVELS.map((d) => h('option', { value: d, selected: look.detail === d }, `${d}% of its triangles`)))),
     shapeBox,
     hideBox,
+    h('div', { class: 'card' }, h('div', { class: 'section-title' }, '🧍 Idle motion'), idleFields(look, 'object')),
     h('p', { class: 'hint tiny' }, 'It faces the way it moves (or its angle once you set one). Animations: pick them in "Play animation" — blank = automatic (walk when moving, stand when still).'),
   );
 
@@ -363,6 +364,7 @@ function fillCharacterSettings(slot: HTMLElement, obj: ObjectDef) {
       ),
     ),
     characterOptions(obj, preview.tell),
+    h('div', { class: 'card' }, h('div', { class: 'section-title' }, '🧍 Idle motion'), idleFields(look, 'object')),
     row('Camera', h('select', { onchange: async (e: Event) => { set({ elevation: Number((e.target as HTMLSelectElement).value) }); await fitBox(obj); changed('all'); } },
       VIEWS.map(([label, v]) => h('option', { value: v, selected: look.elevation === v }, label)))),
     row('Zoom', h('input', { type: 'range', min: 0.5, max: 2, step: 0.05, value: look.zoom, oninput: (e: Event) => set({ zoom: Number((e.target as HTMLInputElement).value) }) })),
@@ -465,7 +467,8 @@ function characterOptions(obj: ObjectDef, tell: (ch: CcbsChange) => void = () =>
       oninput: (e: Event) => { const v = Number((e.target as HTMLInputElement).value); out.textContent = ` ${v}${unit}`; apply(v); },
     }));
   };
-  const outfitLabel = h('b', null, c.outfit ?? (c.male ? 'His own' : 'Her own'));
+  const outfitName = () => (c.paint && Object.keys(c.paint).length ? '🎨 Made here' : c.outfit ?? (c.male ? 'His own' : 'Her own'));
+  const outfitLabel = h('b', null, outfitName());
   const head = () => (c.head ??= {});
   const choose = (label: string, choices: [string, string][], value: string | undefined, apply: (v: string) => void) =>
     h('label', { class: 'field' }, h('span', null, label), h('select', {
@@ -484,7 +487,9 @@ function characterOptions(obj: ObjectDef, tell: (ch: CcbsChange) => void = () =>
   return h('div', { class: 'card ccbs-options' },
     h('div', { class: 'section-title' }, '👗 Character options'),
     h('div', { class: 'field' }, h('span', null, 'Outfit'), h('div', null, outfitLabel, ' ',
-      h('button', { class: 'btn small', onclick: () => pickOutfit(!!c.male, c.outfit, !c.fresh, (name) => { set({ outfit: name || undefined }); tell({ outfit: name ?? 'her own' }); outfitLabel.textContent = name ?? (c.male ? 'His own' : 'Her own'); }) }, '👕 Change…'))),
+      h('button', { class: 'btn small', onclick: () => pickOutfit(!!c.male, c.outfit, !c.fresh, (name) => { set({ outfit: name || undefined, paint: undefined }); tell({ outfit: name ?? 'her own' }); outfitLabel.textContent = outfitName(); }) }, '👕 Change…'),
+      ' ',
+      h('button', { class: 'btn small', onclick: () => paintSheet(c, (paint) => { set({ paint: paint ?? undefined, ...(paint ? { outfit: undefined } : {}) }); tell({ paint }); outfitLabel.textContent = outfitName(); }) }, '🎨 Make my own…'))),
     h('div', { class: 'section-title small' }, '💇 Head'),
     choose('Hairstyle', hairChoices(!!c.male), c.head?.hair, (v) => { head().hair = v || undefined; changed('scene'); tell({ hair: v }); }),
     swatches('Hair colour', hairColourChoices(), c.head?.hairColour, (v) => { head().hairColour = v || undefined; changed('scene'); tell({ hairColour: v }); }),
@@ -551,4 +556,37 @@ export async function setAllViews(elevation: number) {
 
 function row(label: string, input: HTMLElement) {
   return h('label', { class: 'field' }, h('span', null, label), input);
+}
+
+/**
+ * 🎨 A painted outfit made here: a piece of each kind -- any of the builder's painted styles (the catsuit and its
+ * cutout, the swimsuit, every top and bottom, legwear) -- each in a colour and fabric.
+ */
+function paintSheet(c: NonNullable<ModelLook['ccbs']>, done: (paint: LitePaint | null) => void) {
+  const paint: LitePaint = JSON.parse(JSON.stringify(c.paint ?? {}));
+  const fabrics: [NonNullable<LitePiece['fabric']>, string][] = [['athletic', 'Athletic'], ['jersey', 'Jersey (tee)'], ['ribbed', 'Ribbed'], ['sweater', 'Sweater'], ['pantyhose', 'Sheer'], ['flat', 'Flat colour']];
+  const box = h('div', null);
+  const draw = () => mount(box,
+    h('p', { class: 'hint tiny' }, 'Any of the Character Builder’s painted styles, a piece of each kind. The top is drawn over the others. Painted: no cloth to simulate.'),
+    PIECE_ORDER.slice().reverse().map((kind) => {
+      const piece = paint[kind];
+      return h('div', { class: 'card' },
+        h('div', { class: 'section-title small' }, PIECE_LABEL[kind]),
+        h('label', { class: 'field' }, h('span', null, 'Style'), h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (!v) delete paint[kind]; else paint[kind] = { colour: piece?.colour ?? '#d24b7a', fabric: piece?.fabric, id: v }; draw(); } },
+          h('option', { value: '' }, '(none)'),
+          paintedStyles(kind).map(([id, name]) => h('option', { value: id, selected: piece?.id === id }, name)))),
+        piece && h('div', { class: 'row2' },
+          h('label', { class: 'field' }, h('span', null, 'Colour'), h('input', { type: 'color', value: piece.colour, oninput: (e: Event) => { piece.colour = (e.target as HTMLInputElement).value; } })),
+          h('label', { class: 'field' }, h('span', null, 'Fabric'), h('select', { onchange: (e: Event) => { piece.fabric = (e.target as HTMLSelectElement).value as LitePiece['fabric']; } },
+            fabrics.map(([v, l]) => h('option', { value: v, selected: (piece.fabric ?? 'athletic') === v }, l)))),
+        ),
+      );
+    }),
+    h('div', { class: 'row2' },
+      h('button', { class: 'btn', onclick: () => { close(); done(Object.keys(paint).length ? paint : null); } }, '✅ Wear it'),
+      c.paint && h('button', { class: 'btn small', onclick: () => { close(); done(null); } }, '↺ Back to her outfit'),
+    ),
+  );
+  draw();
+  const close = sheet('🎨 Make my own (painted)', box, { wide: true });
 }

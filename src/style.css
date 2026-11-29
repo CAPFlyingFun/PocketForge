@@ -286,3 +286,7 @@ textarea.code { resize: vertical; border-radius: 0; }
 .scale-box input { width: 60px; background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; }
 .room-select { max-width: 150px; }
 .var-saved { font-size: 12px; white-space: nowrap; }
+.story-line { border: 1px solid var(--line); }
+.story-line textarea { width: 100%; background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 6px; font: inherit; }
+.story-line-tools { display: flex; gap: 6px; justify-content: flex-end; }
+.idle-fields { margin-top: 4px; }

@@ -26,7 +26,8 @@ export type ParamKind =
   | 'code'   // big multi-line code box
   | 'choice'  // a dropdown of fixed options (ParamDef.options)
   | 'outfit' // a dropdown of the Character Builder's outfits
-  | 'room';  // a dropdown of the game's rooms
+  | 'room'   // a dropdown of the game's rooms
+  | 'story'; // a dropdown of the game's stories
 
 export interface ParamDef {
   key: string;
@@ -73,6 +74,9 @@ const ex = (v: string | undefined, fallback = '0') => (v === undefined || String
 /** A text value becomes a proper "quoted string". */
 const str = (v: string | undefined) => JSON.stringify(v ?? '');
 /** Which character a Character block changes: blank = this object; an object's name = every one of it. */
+/** 🎬 How a room is gone into: '' = the room's own (Room menu › Transition). */
+const HOW: ParamDef = { key: 'how', label: 'Transition', kind: 'choice', default: '', options: [['', 'the room’s own'], ['fade', 'Fade'], ['wipe', 'Wipe'], ['iris', 'Circle (iris)'], ['slide', 'Slide'], ['zoom', 'Zoom'], ['crossfade', 'Crossfade'], ['cut', 'Cut (instant)']] };
+const how = (a: Record<string, string>) => (a.how ? str(a.how) : '');
 const WHO: ParamDef = { key: 'who', label: 'Which character', kind: 'object', default: '', blank: 'self' };
 const onWho = (a: Record<string, string>, call: string) => (a.who ? `for (const o of game.all(${str(a.who)})) o.${call};` : `self.${call};`);
 
@@ -504,24 +508,39 @@ export const BLOCKS: BlockDef[] = [
   },
   // ---- 🚪 rooms (levels) ----
   {
-    id: 'gotoRoom', category: 'Game', label: 'Go to room {room}',
-    params: [{ key: 'room', label: 'Room', kind: 'room', default: '' }],
-    toCode: (a) => `game.gotoRoom(${str(a.room)});`,
+    id: 'gotoRoom', category: 'Game', label: 'Go to room {room} ({how})',
+    params: [{ key: 'room', label: 'Room', kind: 'room', default: '' }, HOW],
+    toCode: (a) => `game.gotoRoom(${str(a.room)}${a.how ? ', ' + how(a) : ''});`,
   },
   {
-    id: 'nextRoom', category: 'Game', label: 'Next room',
-    params: [],
-    toCode: () => `game.nextRoom();`,
+    id: 'nextRoom', category: 'Game', label: 'Next room ({how})',
+    params: [HOW],
+    toCode: (a) => `game.nextRoom(${how(a)});`,
   },
   {
-    id: 'restartRoom', category: 'Game', label: 'Restart this room',
-    params: [],
-    toCode: () => `game.restartRoom();`,
+    id: 'restartRoom', category: 'Game', label: 'Restart this room ({how})',
+    params: [HOW],
+    toCode: (a) => `game.restartRoom(${how(a)});`,
   },
   {
     id: 'youWin', category: 'Game', label: 'You win {text}',
     params: [{ key: 'text', label: 'Message (then the next room; in the last room, the win screen)', kind: 'text', default: 'You win! 🎉' }],
     toCode: (a) => `game.win(${str(a.text)});`,
+  },
+  // ---- 💬 stories ----
+  {
+    id: 'playStory', category: 'Game', label: 'Play story {story}',
+    params: [{ key: 'story', label: 'Story (Game tab › Stories)', kind: 'story', default: '' }],
+    toCode: (a) => `game.playStory(${str(a.story)});`,
+  },
+  {
+    id: 'say', category: 'Game', label: 'Say {text}',
+    params: [
+      { key: 'text', label: 'Text', kind: 'text', default: 'Hello!' },
+      { key: 'speaker', label: 'Who says it (blank = nobody)', kind: 'text', default: '' },
+      { key: 'pause', label: 'Pause the game', kind: 'choice', default: 'yes', options: [['yes', 'Yes (tap to go on)'], ['no', 'No (goes on by itself)']] },
+    ],
+    toCode: (a) => `game.say(${str(a.text)}, ${str(a.speaker)}, ${a.pause !== 'no'});`,
   },
   {
     id: 'saveGame', category: 'Game', label: 'Save game 💾',
@@ -558,12 +577,13 @@ export interface EventTypeDef {
   label: string;
   icon: string;
   /** If the event needs a setting: what kind? */
-  param?: { kind: 'seconds' | 'object'; label: string; default: string };
+  param?: { kind: 'seconds' | 'object' | 'story'; label: string; default: string };
 }
 
 export const EVENT_TYPES: EventTypeDef[] = [
   { type: 'create', label: 'When created', icon: '✨' },
   { type: 'roomStart', label: 'When a room starts', icon: '🚪' },
+  { type: 'storyEnd', label: 'When a story ends', icon: '💬', param: { kind: 'story', label: 'Story', default: '' } },
   { type: 'step', label: 'Every frame', icon: '🔁' },
   { type: 'timer', label: 'Every … seconds', icon: '⏱️', param: { kind: 'seconds', label: 'Seconds', default: '1' } },
   { type: 'tapScreen', label: 'When screen is tapped', icon: '👆' },
@@ -580,6 +600,7 @@ export function eventTitle(ev: EventDef): string {
   if (!def) return ev.type;
   if (ev.type === 'timer') return `${def.icon} Every ${ev.param || '1'} seconds`;
   if (ev.type === 'collision') return `${def.icon} When touching ${ev.param || '(pick object)'}`;
+  if (ev.type === 'storyEnd') return `${def.icon} When story ${ev.param ? `"${ev.param}"` : '(any)'} ends`;
   return `${def.icon} ${def.label}`;
 }
 

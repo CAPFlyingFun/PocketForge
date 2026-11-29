@@ -9,6 +9,9 @@ import { HAIR_STYLES, MALE_HAIR_STYLES } from '@ccbs/sarahlab/hairStyles';
 import { HAIR_COLOURS } from '@ccbs/sarahlab/hairColours';
 import { EYE_COLOURS } from '@ccbs/sarahlab/faceLook';
 import { BEARD_STYLE_IDS } from '@ccbs/sarahlab/faceRig';
+import { COVERAGE_TEMPLATES, pieceKind, type PieceKind } from '@ccbs/sarahlab/paintTemplates';
+import { DEFAULT_LAYER_DETAIL } from '@ccbs/sarahlab/detailMaterials';
+import type { LitePaint } from '../types';
 
 /** [value, label] pairs, as a <select> or a block's choice wants them. */
 export type Choices = [string, string][];
@@ -40,3 +43,25 @@ export function freshBook(name: string, male: boolean): unknown {
 }
 /** What a new character starts in: a painted tee and leggings (hers), his boxer briefs (his). */
 export const freshOutfit = (male: boolean): string => (male ? 'his boxer briefs' : 'painted tee + leggings');
+
+/** 🎨 Every painted style the builder has, of one kind (tops, bottoms, one-pieces like the catsuit, legwear). */
+export function paintedStyles(kind: PieceKind): Choices {
+  return COVERAGE_TEMPLATES.filter((t) => pieceKind(t.id) === kind).map((t): [string, string] => [t.id, t.name]);
+}
+export const PIECE_ORDER: readonly PieceKind[] = ['legwear', 'bottom', 'onePiece', 'top'];
+export const PIECE_LABEL: Record<PieceKind, string> = { legwear: '🧦 Legwear', bottom: '👖 Bottom', onePiece: '🩱 One-piece', top: '👕 Top' };
+
+/** A painted outfit made in PocketForge as the builder keeps clothes: a paint layer a piece, legwear lowest, the top highest. */
+export function paintClothes(p: LitePaint): unknown {
+  const layers = PIECE_ORDER.map((k) => p[k]).filter((x): x is NonNullable<typeof x> => !!x).map((piece) => {
+    const t = COVERAGE_TEMPLATES.find((x) => x.id === piece.id);
+    if (!t) return null;
+    return {
+      choice: { fabric: { family: piece.fabric ?? 'athletic', colour: 0, tint: piece.colour }, match: true, trim: null, stitch: 1, opacity: null },
+      detail: DEFAULT_LAYER_DETAIL,
+      template: { id: t.id, params: t.params },
+      mask: '',
+    };
+  }).filter(Boolean);
+  return { outfit: 'none', shirtLength: 0, layers, garments: {} };
+}

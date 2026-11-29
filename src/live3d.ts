@@ -75,6 +75,8 @@ export interface LiveDraw {
   playing: boolean;
   /** Playback speed (1 = normal). */
   rate: number;
+  /** Draw ANOTHER instance's model again, with this look's camera (a story's close-up of a character in the game). */
+  of?: number;
 }
 
 /** Where an instance was drawn in the atlas (copy it with drawImage). */
@@ -266,7 +268,7 @@ export class LiveModels {
     r.clear();
     // Pack the cells into the atlas in rows (shrinking them all if they don't fit).
     const todo: { item: LiveDraw; live: Live | null; src: Source | null; w: number; h: number }[] = [];
-    this.ccbs?.beginFrame(new Set(items.filter((i) => i.look.ccbs).map((i) => i.id)));
+    this.ccbs?.beginFrame(new Set(items.filter((i) => i.look.ccbs).map((i) => i.of ?? i.id)));
     for (const item of items) {
       if (item.look.ccbs) {
         // (a Character Builder character: its own room draws it into the cell)
@@ -628,7 +630,7 @@ export class LiveModels {
     Object.assign(c, { left: -halfH, right: halfH, top: halfV, bottom: -halfV });
     const radius = Math.hypot(src.height, src.sideRadius * 2);
     const dist = radius * 10;
-    const cy = src.height / 2;
+    const cy = src.height * (look.focus ?? 0.5);
     c.position.set(0, cy + Math.sin(e) * dist, Math.cos(e) * dist);
     if (look.elevation >= 89) c.up.set(0, 0, -1); else c.up.set(0, 1, 0);
     c.lookAt(0, cy, 0);

@@ -10,7 +10,7 @@
 //   4. removes destroyed things
 //   5. draws everything + the score
 // ------------------------------------------------------------
-import type { EventDef, ObjectDef, Project, Room, VarDef } from './types';
+import type { EventDef, IdleMotion, ObjectDef, Project, Room, Story, StoryLine, Transition, TransitionKind, VarDef } from './types';
 import { findRoom, roomsOf } from './rooms';
 import type { CcbsChange } from './ccbsLive/ccbsActors';
 
@@ -119,6 +119,9 @@ export class GameInstance {
     // Live 3D models start on "automatic" (walk when moving, stand when still), playing.
     if (obj.sprite.shape === 'model') this.imageSpeed = 1;
   }
+
+  /** 🧍 How much of its idle motion shows: 1 standing still, easing to 0 as it moves. */
+  idleW = 0;
 
   /** Which layer it's drawn on (starts as its object's): higher is on top. self.layer = 5 moves it. */
   layer = 0;
@@ -296,6 +299,42 @@ export interface GameOptions {
 const ROOM_FADE = 0.35;
 const ROOM_HOLD = 0.45;
 
+/** 💬 Story text typed out at this many letters a second, and read for this long (and a little more a letter) before a line goes on by itself. GAME TUNING. */
+const STORY_CPS = 40;
+const STORY_READ = 1.6;
+
+/** 🧍 A story's close-ups are drawn under these instance ids (one an object). */
+const PORTRAIT_ID = -100000;
+
+/**
+ * 🧍 Idle motion at a moment, by its weight (0..1): ROT degrees about its feet (sway, lean), DY a share of its height
+ * up (bob, negative), SY its height's stretch (breathe), YAW degrees it turns (look around). GAME TUNING: sway 6°,
+ * lean 5°, bob 2.5 % of its height, breathe 2 %, look 25°, at a calm person's pace (speed 1).
+ */
+export function idleAt(m: IdleMotion | undefined, t: number, w: number): { rot: number; dy: number; sy: number; yaw: number } {
+  if (!m || w <= 0.001) return { rot: 0, dy: 0, sy: 1, yaw: 0 };
+  const s = m.speed ?? 1, T = 2 * Math.PI * t * s;
+  const rot = w * ((m.sway ?? 0) * 6 * Math.sin(T * 0.25) + (m.lean ?? 0) * 5 * Math.sin(T * 0.07 + 1));
+  const dy = -w * (m.bob ?? 0) * 0.025 * (0.5 + 0.5 * Math.sin(T * 0.5));
+  const sy = 1 + w * (m.breathe ?? 0) * 0.02 * (0.5 + 0.5 * Math.sin(T * 0.25 + 0.7));
+  const yaw = w * (m.look ?? 0) * 25 * (Math.sin(T * 0.06) * 0.7 + Math.sin(T * 0.17 + 2) * 0.3);
+  return { rot, dy, sy, yaw };
+}
+
+/** Lines of text no wider than `w`, broken between words. */
+function wrapText(ctx: CanvasRenderingContext2D, text: string, w: number): string[] {
+  const out: string[] = [];
+  for (const para of text.split('\n')) {
+    let row = '';
+    for (const word of para.split(' ')) {
+      const next = row ? row + ' ' + word : word;
+      if (ctx.measureText(next).width > w && row) { out.push(row); row = word; } else row = next;
+    }
+    out.push(row);
+  }
+  return out;
+}
+
 /** 💾 What a game keeps on the device between plays. */
 export interface SaveData {
   vars?: Record<string, any>;
@@ -330,6 +369,8 @@ export class Game {
   time = 0;
   /** Finger / mouse: game.pointer.x, .y, .down */
   pointer = { x: 0, y: 0, down: false };
+  /** A line of your own shown at the top of the screen (game.hud = "Wave 3"). */
+  hud = '';
   /** Joystick direction from -1 to 1 (on-screen stick, arrow keys or WASD). */
   joy = { x: 0, y: 0 };
 
@@ -349,7 +390,11 @@ export class Game {
   private roomIndex = 0;
   /** Going to another room: fading out, switching behind black, fading in. */
   private realDt = 1 / 60;
-  private going: { to: number; t: number; phase: 'out' | 'hold' | 'in' } | null = null;
+  private going: { to: number; t: number; phase: 'out' | 'hold' | 'in'; tr: Required<Transition> } | null = null;
+  /** 💬 The story playing: which line, how much of it is typed out, how long it has been done. */
+  private story: { s: Story; i: number; shown: number; done: number; pause: boolean } | null = null;
+  /** The old room's last picture (slide, zoom, crossfade). */
+  private snap: HTMLCanvasElement | null = null;
   /** 💾 What this game saved on the device last time. */
   private saved: SaveData = {};
   private reported = new Set<string>();
@@ -507,6 +552,7 @@ export class Game {
     this.messages = [];
     this.overText = null;
     this.going = null;
+    this.hud = '';
     const start = (this.project.settings.saveRoom && this.saved.room ? findRoom(this.project, this.saved.room) : null)
       ?? (this.opts.startRoom ? findRoom(this.project, this.opts.startRoom) : null) ?? this.rooms[0];
     this.placeRoom(Math.max(0, this.rooms.indexOf(start)));
@@ -522,28 +568,146 @@ export class Game {
   get roomNumber(): number { return this.roomIndex + 1; }
 
   /** Go to a room, by its name (fading out and in: what changes on the way is done behind the black). */
-  gotoRoom(name: string) {
+  gotoRoom(name: string, how?: TransitionKind | '') {
     const r = findRoom(this.project, name);
     if (!r) { this.warnOnce(`There's no room called "${name}"`); return; }
-    this.goTo(this.rooms.indexOf(r));
+    this.goTo(this.rooms.indexOf(r), 0, how);
   }
   /** The next room in the list. In the last room, the game is won. */
-  nextRoom() {
-    if (this.roomIndex + 1 < this.rooms.length) this.goTo(this.roomIndex + 1);
+  nextRoom(how?: TransitionKind | '') {
+    if (this.roomIndex + 1 < this.rooms.length) this.goTo(this.roomIndex + 1, 0, how);
     else this.win();
   }
   /** Start this room again (🔁 persistent objects keep everything). */
-  restartRoom() { this.goTo(this.roomIndex); }
+  restartRoom(how?: TransitionKind | '') { this.goTo(this.roomIndex, 0, how); }
   /** You win: on to the next room, or in the last room a "You win" screen (tap to play again). */
   win(text = 'You win! 🎉') {
     if (this.roomIndex + 1 < this.rooms.length) { this.message(text, 1.5); this.goTo(this.roomIndex + 1, 1.2); return; }
     this.saveGame();
     this.overText = text;
   }
-  private goTo(index: number, after = 0) {
+  private goTo(index: number, after = 0, how?: TransitionKind | '') {
     if (this.going) return;
-    this.going = { to: index, t: -after, phase: 'out' };
+    const own = this.rooms[index]?.transition;
+    const tr: Required<Transition> = {
+      kind: how || own?.kind || 'fade', dir: own?.dir ?? 'left', colour: own?.colour ?? '#000000',
+      seconds: Math.max(0.05, own?.seconds ?? ROOM_FADE), hold: Math.max(0, own?.hold ?? ROOM_HOLD),
+    };
+    if (tr.kind === 'cut') { tr.seconds = 0.01; }
+    this.going = { to: index, t: -after, phase: 'out', tr };
   }
+  // ============================================================
+  // 💬 Stories
+  // ============================================================
+
+  /** Play a story (Game tab › Stories) by its name. Tap to go on (or, not paused, it goes on by itself). */
+  playStory(name: string) {
+    const k = String(name ?? '').trim().toLowerCase();
+    const s = (this.project.stories ?? []).find((x) => x.name.trim().toLowerCase() === k || x.id === name);
+    if (!s || !s.lines.length) { this.warnOnce(`There's no story called "${name}"`); return; }
+    this.story = { s, i: 0, shown: 0, done: 0, pause: s.pause !== false };
+  }
+  /** One line in the story box: text, who says it, and whether the game waits for a tap. */
+  say(text: string, speaker = '', pause = true) {
+    this.story = { s: { id: '', name: '', lines: [{ text: String(text ?? ''), speaker: String(speaker ?? '') || undefined }] }, i: 0, shown: 0, done: 0, pause };
+  }
+  /** Whether a story is playing (game.storyPlaying). */
+  get storyPlaying() { return !!this.story; }
+  /** Its line now. */
+  private storyLine(): StoryLine | null { return this.story ? this.story.s.lines[this.story.i] ?? null : null; }
+  /** Typing, tapping and going on; at its end, "When a story ends". True while the game waits for it. */
+  private stepStory(tap: { x: number; y: number } | null): boolean {
+    const st = this.story;
+    if (!st) return false;
+    const line = this.storyLine();
+    const len = line?.text.length ?? 0;
+    if (st.shown < len) st.shown = Math.min(len, st.shown + this.realDt * STORY_CPS);
+    else st.done += this.realDt;
+    const next = st.pause ? !!tap : st.done >= STORY_READ + len * 0.03;
+    if (st.pause && tap && st.shown < len) { st.shown = len; return true; } // (a tap shows the whole line first)
+    if (next) {
+      st.i++; st.shown = 0; st.done = 0;
+      if (st.i >= st.s.lines.length) {
+        const name = st.s.name;
+        this.story = null;
+        if (name) for (const inst of [...this.instances]) for (const ev of this.events.get(inst.obj.id) ?? []) {
+          if (ev.def.type === 'storyEnd' && (!ev.def.param || ev.def.param.trim().toLowerCase() === name.trim().toLowerCase())) this.run(ev, inst, null);
+        }
+        return st.pause;
+      }
+    }
+    return st.pause;
+  }
+  /** The story box: a picture (or a live model, close up) at its side, the speaker's name, the text typing out. */
+  private drawStory(ctx: CanvasRenderingContext2D) {
+    const st = this.story, line = this.storyLine();
+    if (!st || !line) return;
+    const W = this.width, H = this.height;
+    const bh = Math.max(96, Math.min(180, H * 0.3)), m = 12;
+    const x = m, y = H - bh - m, w = W - m * 2;
+    ctx.save();
+    ctx.fillStyle = 'rgba(12,14,24,0.88)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, bh, 12);
+    ctx.fill();
+    ctx.stroke();
+    // the picture at its side
+    const pic = bh - 16, right = line.side === 'right';
+    const px = right ? x + w - pic - 8 : x + 8, py = y + 8;
+    let hasPic = false;
+    const img = line.image ? this.images.get(line.image) : undefined;
+    if (img && img.complete && img.naturalWidth) {
+      const k = Math.min(pic / img.naturalWidth, pic / img.naturalHeight);
+      ctx.drawImage(img, px + (pic - img.naturalWidth * k) / 2, py + (pic - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k);
+      hasPic = true;
+    } else if (line.live) hasPic = this.drawLivePortrait(ctx, line, px, py, pic);
+    const tx = hasPic && !right ? px + pic + 12 : x + 16, tw = w - 32 - (hasPic ? pic + 12 : 0);
+    let ty = y + 26;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    if (line.speaker) {
+      ctx.font = 'bold 18px system-ui, sans-serif';
+      ctx.fillStyle = line.colour ?? '#ffd166';
+      ctx.fillText(line.speaker, tx, ty);
+      ty += 26;
+    }
+    ctx.font = '17px system-ui, sans-serif';
+    ctx.fillStyle = '#fff';
+    const text = line.text.slice(0, Math.floor(st.shown));
+    for (const row of wrapText(ctx, text, tw)) { if (ty > y + bh - 8) break; ctx.fillText(row, tx, ty); ty += 22; }
+    if (st.pause && st.shown >= line.text.length && Math.floor(this.time * 3 + st.done * 3) % 2 === 0) {
+      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      ctx.font = '14px system-ui, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('▼ tap', right ? px - 10 : x + w - 12, y + bh - 10);
+    }
+    ctx.restore();
+  }
+  /** (a live portrait: 🧍, drawn in drawLivePortrait) */
+  private livePortraits = new Map<string, { sx: number; sy: number; sw: number; sh: number }>();
+  private drawLivePortrait(ctx: CanvasRenderingContext2D, line: StoryLine, x: number, y: number, size: number): boolean {
+    const obj = this.project.objects.find((o) => o.name === line.live);
+    const cell = obj?.sprite.model ? this.livePortraits.get(obj.sprite.model.name) : undefined;
+    if (!cell || !this.live) return false;
+    const m = idleAt(line.idle && Object.keys(line.idle).length ? line.idle : obj!.sprite.model!.idle, this.time, 1);
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x, y, size, size, 8);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.fill();
+    ctx.clip();
+    ctx.translate(x + size / 2, y + size);
+    ctx.rotate((m.rot * Math.PI) / 180);
+    ctx.scale(1, m.sy);
+    ctx.drawImage(this.live.canvas, cell.sx, cell.sy, cell.sw, cell.sh, -size / 2, -size + m.dy * size, size, size);
+    ctx.restore();
+    return true;
+  }
+
+  /** Transitions that show the old room's picture going away (it's taken as the switch happens). */
+  private snapKind(k: TransitionKind) { return k === 'slide' || k === 'zoom' || k === 'crossfade'; }
 
   /** Put a room's objects in (🔁 persistent ones carried in, a placed copy of one becoming where it stands) and start it. */
   private placeRoom(index: number) {
@@ -624,6 +788,7 @@ export class Game {
       if (was.bust != null) c.bust = was.bust;
       if (was.pregnant != null) c.pregnant = was.pregnant;
       if (was.outfit != null) c.outfit = was.outfit === '' || was.outfit === 'her own' ? undefined : was.outfit;
+      if (was.paint !== undefined) { c.paint = was.paint ?? undefined; if (was.paint) c.outfit = undefined; }
       const head = { ...(c.head ?? {}) };
       if (was.hair != null) head.hair = was.hair;
       if (was.hairColour != null) head.hairColour = was.hairColour;
@@ -760,14 +925,25 @@ export class Game {
       this.tapped = null;
       return;
     }
+    // 💬 A story playing: it takes the taps, and (paused) the game waits for it.
+    if (this.story && !this.going) {
+      const tap = this.tapped;
+      if (this.story.pause) this.tapped = null;
+      if (this.stepStory(tap)) return;
+    }
     // 🚪 Going to another room: out to black, the switch (and what it changes: a character's belly...) behind it, in.
     if (this.going) {
       const g = this.going;
       g.t += this.realDt;
+      // (slide, zoom and crossfade: no "out" half -- the old room's picture is taken and held while the new one settles)
+      const outFor = this.snapKind(g.tr.kind) ? 0 : g.tr.seconds;
       if (g.phase === 'out' && g.t < 0) { /* (a win message shown first) */ }
-      else if (g.phase === 'out' && g.t >= ROOM_FADE) { this.saveGame(); this.placeRoom(g.to); this.saveGame(); g.phase = 'hold'; g.t = 0; }
-      else if (g.phase === 'hold' && g.t >= ROOM_HOLD) { g.phase = 'in'; g.t = 0; }
-      else if (g.phase === 'in' && g.t >= ROOM_FADE) { this.going = null; }
+      else if (g.phase === 'out' && g.t >= outFor) {
+        if (this.snapKind(g.tr.kind)) this.takeSnap();
+        this.saveGame(); this.placeRoom(g.to); this.saveGame(); g.phase = 'hold'; g.t = 0;
+      }
+      else if (g.phase === 'hold' && g.t >= g.tr.hold) { g.phase = 'in'; g.t = 0; }
+      else if (g.phase === 'in' && g.t >= g.tr.seconds) { this.going = null; this.snap = null; }
       if (this.going && this.going.phase !== 'in' && this.going.t >= 0) { this.tapped = null; return; }
     }
 
@@ -875,14 +1051,30 @@ export class Game {
         const dx = inst.x - inst.xprevious, dy = inst.y - inst.yprevious;
         if (Math.abs(dx) + Math.abs(dy) > 0.01) inst.modelDir = (Math.atan2(-dy, dx) * 180) / Math.PI;
         if (!on) continue; // (off screen: not posed, not drawn)
-        const dir = inst.angleUsed ? inst.angle : inst.flipX ? 180 : inst.modelDir;
         const pace = this.dt > 0 ? Math.hypot(dx, dy) / this.dt / Math.max(1, inst.h) : 0;
+        // 🧍 its idle motion eases in while it stands still and out as it moves; its look around turns it a little
+        inst.idleW += ((pace < 0.05 ? 1 : 0) - inst.idleW) * Math.min(1, this.realDt * 3);
+        const idle = idleAt(inst.obj.sprite.model!.idle, this.time + inst.id * 1.7, inst.idleW);
+        const dir = (inst.angleUsed ? inst.angle : inst.flipX ? 180 : inst.modelDir) + idle.yaw;
         this.liveItems.push({ id: inst.id, look: inst.obj.sprite.model!, pxW: inst.w * k, pxH: inst.h * k, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1 });
+      }
+      // 💬 a story line's live close-up: the character in the game drawn again, close (or its own copy when not here)
+      const line = this.storyLine();
+      const portraitOf = line?.live ? this.project.objects.find((o) => o.name === line.live && o.sprite.model) : undefined;
+      if (portraitOf) {
+        const inGame = this.instances.find((i) => i.alive && i.obj === portraitOf);
+        const c = Math.max(0, Math.min(1, line!.closeUp ?? 1));
+        const look = { ...portraitOf.sprite.model!, elevation: 0, zoom: 1 + c * 2.4, focus: 0.5 + c * 0.38 };
+        const size = Math.max(64, Math.min(180, this.height * 0.3)) * k;
+        const idle = idleAt(line!.idle && Object.keys(line!.idle).length ? line!.idle : look.idle, this.time, 1);
+        this.liveItems.push({ id: PORTRAIT_ID - this.project.objects.indexOf(portraitOf), ...(inGame && look.ccbs ? { of: inGame.id } : {}), look, pxW: size, pxH: size, dir: 300 + idle.yaw, pace: 0, anim: 'stand', playing: true, rate: 1 });
       }
       try { cells = this.live.frame(this.liveItems, this.dt); } catch (err) { this.log(`3D drawing failed: ${(err as Error).message}`, 'error'); this.live = null; }
     }
     this.lastCells = cells;
     this.frameNo++;
+    this.livePortraits.clear();
+    for (const item of this.liveItems) if (item.id <= PORTRAIT_ID) { const c = cells?.get(item.id); if (c) this.livePortraits.set(item.look.name, c); }
 
     // Draw by layer, lowest first (copies on the same layer in the order they were made).
     const order = this.instances.some((i) => i.layer) ? this.instances.slice().sort((a, b) => a.layer - b.layer) : this.instances;
@@ -891,7 +1083,18 @@ export class Game {
       const flashing = inst.flashUntil > this.time && Math.floor(this.time * 20) % 2 === 0;
       if (inst.isModel) {
         const cell = cells?.get(inst.id);
-        if (cell && this.live) ctx.drawImage(this.live.canvas, cell.sx, cell.sy, cell.sw, cell.sh, inst.x, inst.y, inst.w, inst.h);
+        if (cell && this.live) {
+          // 🧍 sway and lean turn it about its feet, bob lifts it, breathe stretches it a little
+          const m = idleAt(inst.obj.sprite.model!.idle, this.time + inst.id * 1.7, inst.idleW);
+          if (m.rot || m.dy || m.sy !== 1) {
+            ctx.save();
+            ctx.translate(inst.x + inst.w / 2, inst.y + inst.h);
+            ctx.rotate((m.rot * Math.PI) / 180);
+            ctx.scale(1, m.sy);
+            ctx.drawImage(this.live.canvas, cell.sx, cell.sy, cell.sw, cell.sh, -inst.w / 2, -inst.h + m.dy * inst.h, inst.w, inst.h);
+            ctx.restore();
+          } else ctx.drawImage(this.live.canvas, cell.sx, cell.sy, cell.sw, cell.sh, inst.x, inst.y, inst.w, inst.h);
+        }
         else {
           // still loading: its picture (a Character Builder character: a soft box and how it's going — her card
           // picture has a background of its own)
@@ -952,7 +1155,23 @@ export class Game {
       ctx.font = 'bold 18px system-ui, sans-serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`Score: ${Math.floor(this.score)}`, 16, 23);
+      const label = `${this.project.settings.scoreLabel || 'Score'}: ${Math.floor(this.score)}`;
+      ctx.font = 'bold 18px system-ui, sans-serif';
+      const bw = Math.max(130, ctx.measureText(label).width + 20);
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fillRect(8, 8, bw, 30);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(label, 16, 23);
+    }
+    // game.hud: a line of your own at the top (e.g. "Wave 3 / 10 · Base ❤️ 5")
+    if (this.hud) {
+      ctx.font = 'bold 18px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      const tw = ctx.measureText(this.hud).width + 24;
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fillRect(this.width / 2 - tw / 2, 8, tw, 30);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(this.hud, this.width / 2, 23);
     }
 
     // Messages
@@ -969,13 +1188,10 @@ export class Game {
     });
 
     // 🚪 the fade between rooms
-    if (this.going && this.going.t >= 0) {
-      const g = this.going;
-      ctx.globalAlpha = g.phase === 'hold' ? 1 : g.phase === 'out' ? Math.min(1, g.t / ROOM_FADE) : Math.max(0, 1 - g.t / ROOM_FADE);
-      ctx.fillStyle = '#000';
-      ctx.fillRect(0, 0, this.width, this.height);
-      ctx.globalAlpha = 1;
-    }
+    if (this.going && this.going.t >= 0 && !this.snapKind(this.going.tr.kind)) this.drawCover(ctx);
+
+    // 💬 the story box
+    this.drawStory(ctx);
 
     // Game over overlay
     if (this.overText !== null) {
@@ -1006,6 +1222,70 @@ export class Game {
       ctx.fill();
       ctx.globalAlpha = 1;
     }
+    // 🎬 the old room going away, over everything
+    this.drawSnap(ctx);
+  }
+
+  /**
+   * 🎬 The cover between rooms, in game space: 0 = none of it, 1 = all covered. FADE: its colour over all; WIPE: a
+   * panel sweeping across (in its direction, on out across the other side); IRIS: a circle closing in on the middle and
+   * opening again; CUT: straight across.
+   */
+  private drawCover(ctx: CanvasRenderingContext2D) {
+    const g = this.going!, tr = g.tr, W = this.width, H = this.height;
+    const p = g.phase === 'hold' ? 1 : g.phase === 'out' ? Math.min(1, g.t / tr.seconds) : Math.max(0, 1 - g.t / tr.seconds);
+    const e = p * p * (3 - 2 * p); // (eased)
+    ctx.fillStyle = tr.colour;
+    if (tr.kind === 'wipe') {
+      // out: the panel comes in from the start side; in: it goes on out across the far side
+      const leaving = g.phase === 'in';
+      if (tr.dir === 'left' || tr.dir === 'right') {
+        const w = W * e, fromRight = (tr.dir === 'left') !== leaving;
+        ctx.fillRect(fromRight ? W - w : 0, 0, w, H);
+      } else {
+        const h = H * e, fromBottom = (tr.dir === 'up') !== leaving;
+        ctx.fillRect(0, fromBottom ? H - h : 0, W, h);
+      }
+    } else if (tr.kind === 'iris') {
+      const R = Math.hypot(W, H) / 2, r = R * (1 - e);
+      ctx.beginPath();
+      ctx.rect(0, 0, W, H);
+      ctx.arc(W / 2, H / 2, Math.max(0, r), 0, Math.PI * 2, true);
+      ctx.fill('evenodd');
+    } else {
+      ctx.globalAlpha = tr.kind === 'cut' ? (p > 0.5 ? 1 : 0) : e;
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
+    }
+  }
+  /** The old room's picture, as it was last drawn (slide, zoom, crossfade go away from it). */
+  private takeSnap() {
+    const c = document.createElement('canvas');
+    c.width = this.canvas.width; c.height = this.canvas.height;
+    try { c.getContext('2d')!.drawImage(this.canvas, 0, 0); this.snap = c; } catch { this.snap = null; }
+  }
+  /** SLIDE: the old room slides off the way it goes; ZOOM: it grows and fades; CROSSFADE: it fades into the new. */
+  private drawSnap(ctx: CanvasRenderingContext2D) {
+    const g = this.going, snap = this.snap;
+    if (!g || !snap || !this.snapKind(g.tr.kind)) return;
+    const p = g.phase === 'in' ? Math.min(1, g.t / g.tr.seconds) : 0;
+    const e = p * p * (3 - 2 * p);
+    const cw = this.canvas.width, ch = this.canvas.height;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (g.tr.kind === 'slide') {
+      const dx = g.tr.dir === 'left' ? -cw * e : g.tr.dir === 'right' ? cw * e : 0;
+      const dy = g.tr.dir === 'up' ? -ch * e : g.tr.dir === 'down' ? ch * e : 0;
+      ctx.drawImage(snap, dx, dy);
+    } else if (g.tr.kind === 'zoom') {
+      const k = 1 + e * 1.5;
+      ctx.globalAlpha = 1 - e;
+      ctx.drawImage(snap, (cw - cw * k) / 2, (ch - ch * k) / 2, cw * k, ch * k);
+    } else {
+      ctx.globalAlpha = 1 - e;
+      ctx.drawImage(snap, 0, 0);
+    }
+    ctx.restore();
   }
 
   /** Arrow keys / WASD also drive game.joy (handy on a laptop or iPad keyboard). */

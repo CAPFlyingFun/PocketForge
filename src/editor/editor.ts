@@ -12,12 +12,14 @@ import type { ObjectDef } from '../types';
 import { existingStudio, PREVIEW_ID } from './studioRef';
 import { Game } from '../runtime';
 import { blankProject, bugCatcher, uid } from '../sample';
+import { antBag } from '../samples/antBag';
 import { downloadEditorHtml, exportGameHtml, openProjectFile, openSpriteFile, saveProject } from '../files';
 import { h, menu, mount, pickFile, sheet, toast } from '../ui';
 import { renderInspector } from './inspector';
 import { SceneView } from './sceneView';
 import { changed, editRoom, loadAutosave, onChange, selectedObject, setProject, state } from './state';
 import { newRoomName, roomsOf } from '../rooms';
+import type { Room, Transition, TransitionKind } from '../types';
 
 export function startEditor(root: HTMLElement) {
   // Reopen what you were working on last time (if anything).
@@ -120,6 +122,7 @@ export function startEditor(root: HTMLElement) {
         { label: '＋ New room', action: () => { const r = { id: uid(), name: newRoomName(p), scene: [] }; rooms.splice(at + 1, 0, r); pick(r.id); } },
         { label: '⧉ Copy this room', action: () => { const r = { ...JSON.parse(JSON.stringify(room)), id: uid(), name: newRoomName(p, room.name.replace(/\s*\d+$/, '') || 'Room') }; for (const i of r.scene) i.id = uid(); rooms.splice(at + 1, 0, r); pick(r.id); } },
         { label: '✏️ Rename…', action: () => { const n = prompt('Room name:', room.name)?.trim(); if (n && n !== room.name) { renameRoomReferences(room.name, n); room.name = n; changed('all'); } } },
+        { label: '🎬 Transition into this room…', action: () => transitionSheet(room) },
         { label: '🎨 Background colour…', action: () => pickColour(room.background ?? p.settings.background, (c) => { room.background = c; changed('scene'); }) },
         ...(at > 0 ? [{ label: '⬆️ Move earlier', action: () => moveTo(at - 1) }] : []),
         ...(at < rooms.length - 1 ? [{ label: '⬇️ Move later', action: () => moveTo(at + 1) }] : []),
@@ -243,6 +246,7 @@ export function startEditor(root: HTMLElement) {
       { label: '📥 Download PocketForge.html (offline copy)', action: () => { if (downloadEditorHtml()) toast('Saved PocketForge.html — open it from Files anytime'); else toast('Works in the built app (not dev mode).'); } },
       '-',
       { label: '🐜 Load sample: Bug Catcher', action: () => { if (confirm('Load the Bug Catcher sample? (Save first if you want to keep this one.)')) setProject(bugCatcher()); } },
+      { label: '🐜 Load sample: Ant Bag Battle (merge & defend)', action: () => { if (confirm('Load the Ant Bag Battle sample? (Save first if you want to keep this one.)')) setProject(antBag()); } },
     ]);
   }
 
@@ -380,4 +384,23 @@ function pickColour(now: string, done: (colour: string) => void) {
   input.addEventListener('change', () => { done(input.value); input.remove(); });
   document.body.appendChild(input);
   input.click();
+}
+
+/** 🎬 How the game goes into a room: its kind, way, colour, time and hold. */
+function transitionSheet(room: Room) {
+  const tr: Transition = room.transition ?? { kind: 'fade' };
+  const save = () => { room.transition = { ...tr }; changed('scene'); };
+  const kinds: [TransitionKind, string][] = [['fade', 'Fade'], ['wipe', 'Wipe'], ['iris', 'Circle (iris)'], ['slide', 'Slide'], ['zoom', 'Zoom'], ['crossfade', 'Crossfade'], ['cut', 'Cut (instant)']];
+  const num = (label: string, key: 'seconds' | 'hold', v: number, hint: string) => h('label', { class: 'field' }, h('span', null, label),
+    h('input', { type: 'number', inputmode: 'decimal', step: 0.05, min: 0, max: 5, value: v, title: hint, onchange: (e: Event) => { tr[key] = Math.max(0, Math.min(5, Number((e.target as HTMLInputElement).value) || 0)); save(); } }));
+  sheet(`🎬 Into "${room.name}"`, h('div', null,
+    h('label', { class: 'field' }, h('span', null, 'Kind'), h('select', { onchange: (e: Event) => { tr.kind = (e.target as HTMLSelectElement).value as TransitionKind; save(); } },
+      kinds.map(([v, l]) => h('option', { value: v, selected: tr.kind === v }, l)))),
+    h('label', { class: 'field' }, h('span', null, 'Way (wipe, slide)'), h('select', { onchange: (e: Event) => { tr.dir = (e.target as HTMLSelectElement).value as Transition['dir']; save(); } },
+      (['left', 'right', 'up', 'down'] as const).map((d) => h('option', { value: d, selected: (tr.dir ?? 'left') === d }, d)))),
+    h('label', { class: 'field' }, h('span', null, 'Colour (fade, wipe, circle)'), h('input', { type: 'color', value: tr.colour ?? '#000000', oninput: (e: Event) => { tr.colour = (e.target as HTMLInputElement).value; save(); } })),
+    num('Each half (seconds)', 'seconds', tr.seconds ?? 0.35, 'How long it takes to cover, and to uncover'),
+    num('Hold (seconds)', 'hold', tr.hold ?? 0.45, 'How long it stays covered: the new room settles behind it (a character changed out of sight)'),
+    h('p', { class: 'hint tiny' }, 'A Go to room / Next room block can choose another kind for that one trip.'),
+  ));
 }

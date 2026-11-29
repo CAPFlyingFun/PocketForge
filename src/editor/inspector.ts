@@ -5,6 +5,7 @@
 //   </> Code  – the real code behind those blocks (and turn blocks into code)
 //   ⚙️ Game   – game name, size, background
 // ------------------------------------------------------------
+import type { IdleMotion, Story } from '../types';
 import type { Action, CollisionMask, EventDef, ObjectDef, VarDef } from '../types';
 import { drawSprite, saveKey } from '../runtime';
 import { OUTFITS } from '@ccbs/sarahlab/sarahLabTool';
@@ -311,6 +312,11 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
   let paramEl: HTMLElement | null = null;
   if (ev.type === 'timer') {
     paramEl = h('input', { class: 'ev-param', type: 'number', step: '0.1', inputmode: 'decimal', value: ev.param ?? '1', onchange: (e: Event) => { ev.param = (e.target as HTMLInputElement).value; changed('inspector'); } });
+  } else if (ev.type === 'storyEnd') {
+    paramEl = h('select', { class: 'ev-param', onchange: (e: Event) => { ev.param = (e.target as HTMLSelectElement).value; changed('inspector'); } },
+      h('option', { value: '' }, '(any story)'),
+      (state.project.stories ?? []).map((st) => h('option', { value: st.name, selected: ev.param === st.name }, st.name)),
+    );
   } else if (ev.type === 'collision') {
     paramEl = h('select', { class: 'ev-param', onchange: (e: Event) => { ev.param = (e.target as HTMLSelectElement).value; changed('inspector'); } },
       h('option', { value: '' }, '(pick)'),
@@ -384,6 +390,11 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
               anims.map((an) => h('option', { value: an, selected: an === val }, an)),
             )
             : h('input', { value: val, placeholder: 'animation name', oninput: (e: Event) => set((e.target as HTMLInputElement).value) });
+        } else if (p.kind === 'story') {
+          input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
+            h('option', { value: '' }, '(pick)'),
+            (state.project.stories ?? []).map((st) => h('option', { value: st.name, selected: st.name === val }, st.name)),
+          );
         } else if (p.kind === 'room') {
           input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
             h('option', { value: '' }, '(pick)'),
@@ -553,6 +564,7 @@ self.keepInside()
 self.flash(0.3)
 
 game.score, game.vars.level
+game.hud = "Wave 2"              your own line at the top
 self.vars.hp                      this one's variable
 game.varOf("Player", "hp")        another object's (its start value if none)
 game.setVarOf("Bug", "speed", 2)  set it on every Bug
@@ -603,6 +615,7 @@ function renderGameTab(body: HTMLElement) {
         h('input', { type: 'checkbox', checked: st.showScore, onchange: (e: Event) => { st.showScore = (e.target as HTMLInputElement).checked; changed('scene'); } }),
         h('span', null, 'Show score'),
       ),
+      field('Score is called', h('input', { value: st.scoreLabel ?? '', placeholder: 'Score', onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); if (v) st.scoreLabel = v; else delete st.scoreLabel; changed('scene'); } })),
       h('label', { class: 'field check' },
         h('input', { type: 'checkbox', checked: !!st.showMasks, onchange: (e: Event) => { st.showMasks = (e.target as HTMLInputElement).checked; changed('scene'); } }),
         h('span', null, 'Show collision masks while playing (red)'),
@@ -626,8 +639,95 @@ function renderGameTab(body: HTMLElement) {
       }, ([[0, 'Side (platformer)'], [30, 'Three-quarter (¾)'], [55, 'High angle'], [90, 'Top-down']] as const).map(([v, label]) =>
         h('option', { value: v, selected: (st.view3d ?? 0) === v }, label)))),
     ),
+    storiesCard(),
     varsCard('🌍 Game variables', 'Shared by everything (game.vars.name — or just its name), carried from room to room, and set back to these when the game starts or restarts. 💾 = saved on this device: the next play starts at the value it had.', () => (p.globals ??= []), () => { if (!p.globals?.length) delete p.globals; }),
     h('p', { class: 'hint' }, 'Tip: 800 × 400 fits an iPhone in landscape nicely.'),
     h('p', { class: 'hint' }, `Objects: ${p.objects.length} · Rooms: ${roomsOf(p).length} · Placed: ${allPlaced(p).length} · Images: ${p.assets.length}`),
+  );
+}
+
+// ============================================================
+// 💬 Stories (Game tab)
+// ============================================================
+function storiesCard() {
+  const p = state.project;
+  const stories = (p.stories ??= []);
+  return h('div', { class: 'card' },
+    h('div', { class: 'section-title' }, '💬 Stories'),
+    h('p', { class: 'hint tiny' }, 'Captions and dialogue in a box at the bottom: a name, the text typing out, and a picture or a live 3D character beside it. Play one with the "Play story" block; "When a story ends" can lead on (to the next room…).'),
+    stories.map((st, i) => h('div', { class: 'var-row' },
+      h('button', { class: 'btn small', style: { flex: '1', textAlign: 'left' }, onclick: () => storySheet(st) }, `💬 ${st.name} · ${st.lines.length} line${st.lines.length === 1 ? '' : 's'}`),
+      h('button', { class: 'icon-btn', 'aria-label': 'Delete', onclick: () => { if (confirm(`Delete the story "${st.name}"?`)) { stories.splice(i, 1); if (!stories.length) delete p.stories; changed('inspector'); } } }, '🗑'),
+    )),
+    h('button', { class: 'btn small', onclick: () => {
+      let n = stories.length + 1; while (stories.some((s) => s.name === `Story ${n}`)) n++;
+      const st: Story = { id: uid(), name: `Story ${n}`, lines: [{ speaker: '', text: 'Once upon a time…' }] };
+      stories.push(st); changed('inspector'); storySheet(st);
+    } }, '＋ Story'),
+  );
+}
+
+/** A story's lines, each with its speaker, text, picture (an image, or a live 3D object close up), side and colour. */
+function storySheet(st: Story) {
+  const p = state.project;
+  const box = h('div', { class: 'story-edit' });
+  const images = p.assets.filter((a) => a.mime.startsWith('image/'));
+  const models = p.objects.filter((o) => o.sprite.shape === 'model' && o.sprite.model);
+  const draw = () => mount(box,
+    field('Name', h('input', { value: st.name, onchange: (e: Event) => { const n = (e.target as HTMLInputElement).value.trim() || st.name; for (const o of p.objects) for (const ev of o.events) { if (ev.type === 'storyEnd' && ev.param === st.name) ev.param = n; for (const a of ev.actions) if (a.block === 'playStory' && a.args.story === st.name) a.args.story = n; } st.name = n; changed('inspector'); } })),
+    h('label', { class: 'field check' }, h('input', { type: 'checkbox', checked: st.pause !== false, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) delete st.pause; else st.pause = false; changed('inspector'); } }),
+      h('span', null, 'Pause the game while it plays (tap to go on). Off: captions go on by themselves while it plays.')),
+    st.lines.map((line, i) => h('div', { class: 'card story-line' },
+      h('div', { class: 'row2' },
+        field('Who', h('input', { value: line.speaker ?? '', placeholder: '(nobody)', onchange: (e: Event) => { line.speaker = (e.target as HTMLInputElement).value || undefined; changed('inspector'); } })),
+        field('Name colour', h('input', { type: 'color', value: line.colour ?? '#ffd166', oninput: (e: Event) => { line.colour = (e.target as HTMLInputElement).value; changed('inspector'); } })),
+      ),
+      h('label', { class: 'field' }, h('span', null, `Line ${i + 1}`), h('textarea', { rows: 2, value: line.text, onchange: (e: Event) => { line.text = (e.target as HTMLTextAreaElement).value; changed('inspector'); } })),
+      h('div', { class: 'row2' },
+        field('Picture', h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; delete line.image; delete line.live; if (v.startsWith('img:')) line.image = v.slice(4); else if (v.startsWith('live:')) line.live = v.slice(5); changed('inspector'); draw(); } },
+          h('option', { value: '' }, '(none)'),
+          images.map((a) => h('option', { value: 'img:' + a.id, selected: line.image === a.id }, '🖼 ' + a.name)),
+          models.map((o) => h('option', { value: 'live:' + o.name, selected: line.live === o.name }, '🧍 ' + o.name + ' (live)')),
+        )),
+        field('Side', h('select', { onchange: (e: Event) => { line.side = (e.target as HTMLSelectElement).value as 'left' | 'right'; changed('inspector'); } },
+          h('option', { value: 'left', selected: line.side !== 'right' }, 'Left'), h('option', { value: 'right', selected: line.side === 'right' }, 'Right'))),
+      ),
+      line.live && idleFields(line, 'close'),
+      h('div', { class: 'story-line-tools' },
+        i > 0 && h('button', { class: 'icon-btn', title: 'Earlier', onclick: () => { st.lines.splice(i - 1, 0, st.lines.splice(i, 1)[0]); changed('inspector'); draw(); } }, '↑'),
+        h('button', { class: 'icon-btn', title: 'Copy', onclick: () => { st.lines.splice(i + 1, 0, JSON.parse(JSON.stringify(line))); changed('inspector'); draw(); } }, '⧉'),
+        st.lines.length > 1 && h('button', { class: 'icon-btn', title: 'Delete', onclick: () => { st.lines.splice(i, 1); changed('inspector'); draw(); } }, '🗑'),
+      ),
+    )),
+    h('button', { class: 'btn small', onclick: () => { const last = st.lines[st.lines.length - 1]; st.lines.push({ speaker: last?.speaker, text: '', image: last?.image, live: last?.live, side: last?.side, colour: last?.colour }); changed('inspector'); draw(); } }, '＋ Line'),
+  );
+  draw();
+  sheet(`💬 ${st.name}`, box, { wide: true });
+}
+
+/**
+ * 🧍 Idle motion sliders (amount 0..100 %, speed): on a story line's live portrait ('close': with how close), or on a
+ * live 3D object itself.
+ */
+export function idleFields(target: { idle?: IdleMotion; closeUp?: number }, mode: 'close' | 'object') {
+  const idle = () => (target.idle ??= {});
+  const slider = (label: string, key: keyof IdleMotion, max = 1, step = 0.05, unit = '%', k = 100) => {
+    const v = (target.idle?.[key] as number | undefined) ?? (key === 'speed' ? 1 : 0);
+    const fmt = (n: number) => (unit === '×' ? n.toFixed(1) : String(Math.round(n * k)));
+    const out = h('span', { class: 'hint tiny' }, ` ${fmt(v)}${unit}`);
+    return h('label', { class: 'field' }, h('span', null, label, out), h('input', {
+      type: 'range', min: 0, max, step, value: v,
+      oninput: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); (idle() as any)[key] = n; out.textContent = ` ${fmt(n)}${unit}`; changed('scene'); },
+    }));
+  };
+  return h('div', { class: 'idle-fields' },
+    mode === 'close' && (() => {
+      const v = target.closeUp ?? 1;
+      const out = h('span', { class: 'hint tiny' }, ` ${Math.round(v * 100)}%`);
+      return h('label', { class: 'field' }, h('span', null, 'Close-up', out), h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: v, oninput: (e: Event) => { target.closeUp = Number((e.target as HTMLInputElement).value); out.textContent = ` ${Math.round(target.closeUp * 100)}%`; changed('scene'); } }));
+    })(),
+    h('div', { class: 'hint tiny' }, mode === 'close' ? '🧍 Idle motion for this line (left at 0: the object’s own):' : '🧍 Idle motion while it stands still (eases out as it moves):'),
+    slider('Sway', 'sway'), slider('Bob', 'bob'), slider('Breathe', 'breathe'), slider('Lean', 'lean'), slider('Look around', 'look'),
+    slider('Speed', 'speed', 3, 0.1, '×', 1),
   );
 }

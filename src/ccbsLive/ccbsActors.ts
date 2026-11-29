@@ -8,7 +8,8 @@
 // ------------------------------------------------------------
 import * as THREE from 'three';
 import { openCcbsRoom, ROOM_UNITS, SARAH_LAB_ACTION, type CcbsRoom } from './ccbsRoom';
-import type { ModelLook } from '../types';
+import type { LitePaint, ModelLook } from '../types';
+import { paintClothes } from './liteChoices';
 import { wearsLightSkin } from '@ccbs/sarahlab/skinChoice';
 import { pregnancyOf } from '@ccbs/sarahlab/pregnancy';
 import { SARAH_LAB_FIELD } from '@ccbs/sarahlab/sarahLabTool';
@@ -22,6 +23,8 @@ export interface CcbsChange {
   belly?: number; bust?: number; pregnant?: boolean; outfit?: string;
   /** CCBS LITE's head: a hairstyle id ('none': bald), a hair colour, an eye colour ('#rrggbb'; '' her own), his facial hair. */
   hair?: string; hairColour?: string; eyes?: string; beard?: string;
+  /** 🎨 Her own painted outfit (null: none, back to her outfit). */
+  paint?: LitePaint | null;
 }
 /** The head choices CCBS Lite lays over a character's own (kept on the look, `ModelLook.ccbs.head`). */
 export type CcbsHead = NonNullable<NonNullable<ModelLook['ccbs']>['head']>;
@@ -53,13 +56,14 @@ export function lookBook(c: NonNullable<ModelLook['ccbs']>): unknown {
       };
     }
   }
-  if (c.outfit && ch) ch.clothes = null;
+  if (ch && c.paint && Object.keys(c.paint).length) ch.clothes = paintClothes(c.paint);
+  else if (c.outfit && ch) ch.clothes = null;
   return book;
 }
 
 /** Which looks can share a room: the same character with the same options. */
 function lookKey(c: NonNullable<ModelLook['ccbs']>): string {
-  return JSON.stringify([c.name, !!c.male, c.outfit ?? '', c.belly ?? null, c.bust ?? null, c.pregnant ?? null, c.head ?? null, JSON.stringify(c.book).length]);
+  return JSON.stringify([c.name, !!c.male, c.outfit ?? '', c.belly ?? null, c.bust ?? null, c.pregnant ?? null, c.head ?? null, c.paint ?? null, JSON.stringify(c.book).length]);
 }
 function lookBookPregnant(c: NonNullable<ModelLook['ccbs']>): boolean {
   const book = lookBook(c) as { characters: { name: string; body?: { pregnancy?: { pregnant?: boolean } } }[] };
@@ -99,6 +103,7 @@ export interface CcbsDraw {
   pace: number;
   anim: string;
   playing: boolean;
+  of?: number;
 }
 
 export class CcbsActors {
@@ -141,7 +146,7 @@ export class CcbsActors {
     if (a.room && JSON.stringify(a.now) !== JSON.stringify(a.start)) {
       a.now = { ...a.start };
       a.room.relook(lookBook(a.start) as never, a.start.name);
-      if (a.start.outfit) a.room.press(OUTFIT_ACTION.builtin(a.start.outfit));
+      if (a.start.outfit && !a.start.paint) a.room.press(OUTFIT_ACTION.builtin(a.start.outfit));
       a.pregnant = lookBookPregnant(a.start);
     }
     a.stance = '';
@@ -182,7 +187,7 @@ export class CcbsActors {
       if (differs && a.room) {
         a.start = { ...c0 }; a.now = { ...c0 }; a.key = key;
         a.room.relook(lookBook(c0) as never, c0.name);
-        if (c0.outfit) a.room.press(OUTFIT_ACTION.builtin(c0.outfit));
+        if (c0.outfit && !c0.paint) a.room.press(OUTFIT_ACTION.builtin(c0.outfit));
         a.pregnant = lookBookPregnant(c0);
       }
       this.actors.set(id, a);
@@ -198,14 +203,16 @@ export class CcbsActors {
     };
     this.actors.set(id, actor);
     openCcbsRoom({
-      renderer: this.renderer, book: book as never, name: c.name, outfit: c.outfit, lightSkin: this.light,
+      renderer: this.renderer, book: book as never, name: c.name, outfit: c.paint ? undefined : c.outfit, lightSkin: this.light,
       prepareScene: (scene) => { scene.add(hemi, sun, sun.target); },
       onProgress: (stage) => {
         actor.note = stage;
         if (stage.startsWith('⚠️')) this.log(`Character "${c.name}": ${stage.slice(2).trim()}`);
       },
     }).then((room) => {
-      if (!this.actors.has(id)) { room.dispose(); return; }
+      // (still wanted: in use under any id -- a preview's handed to the game -- or put aside to be taken back)
+      const wanted = [...this.actors.values()].includes(actor) || this.spares.some((x) => x.actor === actor);
+      if (!wanted) { room.dispose(); return; }
       actor.room = room;
       for (const ch of actor.queue.splice(0)) this.apply(actor, c.name, ch);
     }).catch((err) => {
@@ -217,17 +224,21 @@ export class CcbsActors {
 
   /** Step and draw one character into the renderer's current viewport (w × h pixels). */
   draw(item: CcbsDraw, dt: number, w: number, h: number): boolean {
-    let actor = this.actors.get(item.id);
-    if (!actor) actor = this.start(item.id, item.look);
+    // (`of`: another instance's character drawn again with this camera -- a story's close-up; not stepped twice)
+    const again = item.of !== undefined;
+    let actor = this.actors.get(item.of ?? item.id);
+    if (!actor) actor = this.start(item.of ?? item.id, item.look);
     actor.seen = this.frameNo;
     const room = actor.room;
     if (!room) return false;
 
-    // Walk or stand, by the room's own buttons (pressed only when it changes).
-    const want = item.anim.toLowerCase();
-    const stance: 'walk' | 'stand' = /walk|run/.test(want) ? 'walk' : want === 'stand' || want === 'idle' ? 'stand' : item.pace > 0.02 ? 'walk' : 'stand';
-    if (stance !== actor.stance) { room.press(stance === 'walk' ? SARAH_LAB_ACTION.walk : SARAH_LAB_ACTION.stand); actor.stance = stance; }
-    room.step(item.playing ? Math.min(dt, 1 / 20) : 0);
+    if (!again) {
+      // Walk or stand, by the room's own buttons (pressed only when it changes).
+      const want = item.anim.toLowerCase();
+      const stance: 'walk' | 'stand' = /walk|run/.test(want) ? 'walk' : want === 'stand' || want === 'idle' ? 'stand' : item.pace > 0.02 ? 'walk' : 'stand';
+      if (stance !== actor.stance) { room.press(stance === 'walk' ? SARAH_LAB_ACTION.walk : SARAH_LAB_ACTION.stand); actor.stance = stance; }
+      room.step(item.playing ? Math.min(dt, 1 / 20) : 0);
+    }
 
     // The camera: orthographic, round her hips (her walk carries her along the room's strip), turned for her direction.
     const look = item.look;
@@ -240,7 +251,7 @@ export class CcbsActors {
     const cam = this.camera;
     Object.assign(cam, { left: -halfH, right: halfH, top: halfV, bottom: -halfV });
     room.hips(actor.hips);
-    const target = actor.hips.clone().setY(H / 2);
+    const target = actor.hips.clone().setY(H * (look.focus ?? 0.5));
     // (at direction 0 her front, +Z, faces screen-right: the camera on her right side, -X... see live3d's notes)
     const a = ((-90 - item.dir - look.yaw) * Math.PI) / 180;
     const d = H * 10;
@@ -280,10 +291,11 @@ export class CcbsActors {
     if (ch.belly != null) now.belly = ch.belly;
     if (ch.bust != null) now.bust = ch.bust;
     if (ch.pregnant != null) now.pregnant = ch.pregnant;
-    if (ch.outfit != null) now.outfit = ch.outfit === 'her own' ? '' : ch.outfit;
+    if (ch.outfit != null) { now.outfit = ch.outfit === 'her own' ? '' : ch.outfit; now.paint = undefined; }
     // A head change: her save is given the new head and her card pressed again (as the builder loads a character:
     // a moment, her files are kept), then her outfit put back on.
-    if (ch.hair != null || ch.hairColour != null || ch.eyes != null || ch.beard != null) {
+    if (ch.paint !== undefined) { now.paint = ch.paint ?? undefined; if (ch.paint) now.outfit = undefined; }
+    if (ch.hair != null || ch.hairColour != null || ch.eyes != null || ch.beard != null || ch.paint !== undefined) {
       const head = { ...(now.head ?? {}) };
       if (ch.hair != null) head.hair = ch.hair;
       if (ch.hairColour != null) head.hairColour = ch.hairColour;
@@ -291,7 +303,7 @@ export class CcbsActors {
       if (ch.beard != null) head.beard = ch.beard;
       now.head = head;
       room.relook(lookBook(now) as never, name);
-      if (now.outfit) room.press(OUTFIT_ACTION.builtin(now.outfit));
+      if (now.outfit && !now.paint) room.press(OUTFIT_ACTION.builtin(now.outfit));
       actor.pregnant = !!now.pregnant;
       return;
     }
@@ -300,7 +312,7 @@ export class CcbsActors {
     if (ch.pregnant != null && ch.pregnant !== actor.pregnant) { room.press(SARAH_LAB_ACTION.pregnant); actor.pregnant = ch.pregnant; }
     // (her own clothes again: her save card; a built-in outfit: its card)
     if (ch.outfit != null) {
-      if (ch.outfit === '' || ch.outfit === 'her own') room.press(CHARACTER_ACTION.load(name));
+      if (ch.outfit === '' || ch.outfit === 'her own') room.relook(lookBook(now) as never, name);
       else if (!room.press(OUTFIT_ACTION.builtin(ch.outfit))) this.log(`No Character Builder outfit called "${ch.outfit}"`);
     }
   }
