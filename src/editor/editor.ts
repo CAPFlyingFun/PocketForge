@@ -25,6 +25,8 @@ export function startEditor(root: HTMLElement) {
   // Reopen what you were working on last time (if anything).
   const saved = loadAutosave();
   if (saved) state.project = saved;
+  // (the Character Builder's bodies kept as plain models: one copy shared with its live characters)
+  void import('../modelStore').then((m) => m.shareWithBuilder()).catch(() => {});
   state.selectedObjectId = state.project.objects[0]?.id ?? null;
 
   const scene = new SceneView();

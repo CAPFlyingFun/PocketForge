@@ -25,6 +25,30 @@ export interface KeptModel {
   url?: string;
   /** When it was kept (ms since 1970). */
   added: number;
+  /**
+   * Kept ONCE with the Character Builder's own files (its bodies come from the builder's site): the same copy the
+   * live character's room uses, not a second one.
+   */
+  shared?: boolean;
+}
+
+/** The service worker's cache of the Character Builder's files (public/sw.js CCBS_CACHE). */
+const BUILDER_CACHE = 'pocketforge-ccbs-files';
+/** A file of the Character Builder's site on this same website (the service worker keeps those in its cache). */
+export function isBuilderFile(url?: string): boolean {
+  try { return !!url && new URL(url).origin === location.origin && new URL(url).pathname.startsWith('/Custom-Character-Builder-System/'); } catch { return false; }
+}
+async function builderCache(): Promise<Cache | null> {
+  try { return typeof caches === 'undefined' ? null : await caches.open(BUILDER_CACHE); } catch { return null; }
+}
+/** Put a builder file's bytes where the live character's room will find them (unless they're there already). */
+async function shareBytes(url: string, blob: Blob): Promise<boolean> {
+  const cache = await builderCache();
+  if (!cache) return false;
+  try {
+    if (!(await cache.match(url))) await cache.put(url, new Response(blob, { headers: { 'content-type': 'model/gltf-binary', 'content-length': String(blob.size) } }));
+    return true;
+  } catch { return false; }
 }
 
 /** Models anyone can add with one tap. They live on Joshua's other sites. */
@@ -88,6 +112,11 @@ export async function getModelInfo(id: string): Promise<KeptModel | undefined> {
 
 /** A kept model's bytes (or undefined if it isn't on this device). */
 export async function getModelBytes(id: string): Promise<ArrayBuffer | undefined> {
+  const info = await getModelInfo(id);
+  if (info?.shared && info.url) {
+    // (kept with the Character Builder's files: read from there)
+    try { const res = await (await builderCache())?.match(info.url); return res ? await res.arrayBuffer() : undefined; } catch { return undefined; }
+  }
   try {
     const blob = await tx<Blob>(['bytes'], 'readonly', (t) => t.objectStore('bytes').get(id));
     return blob ? await blob.arrayBuffer() : undefined;
@@ -99,6 +128,13 @@ export async function getModelBytes(id: string): Promise<ArrayBuffer | undefined
 /** Keep a model on this device. Returns its id. Asks the browser not to clear it when space is low. */
 export async function keepModel(name: string, data: Blob | ArrayBuffer, url?: string, id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)): Promise<KeptModel> {
   const blob = data instanceof Blob ? data : new Blob([data], { type: 'model/gltf-binary' });
+  // The Character Builder's own bodies: kept once, in the cache its live characters read (no second copy).
+  if (url && isBuilderFile(url) && (await shareBytes(url, blob))) {
+    const info: KeptModel = { id, name, size: blob.size, url, added: Date.now(), shared: true };
+    await tx([STORE], 'readwrite', (t) => { t.objectStore(STORE).put(info); });
+    try { await navigator.storage?.persist?.(); } catch { /* fine */ }
+    return info;
+  }
   const info: KeptModel = { id, name, size: blob.size, url, added: Date.now() };
   await tx([STORE, 'bytes'], 'readwrite', (t) => {
     t.objectStore('bytes').put(blob, id);
@@ -115,6 +151,21 @@ export async function forgetModel(id: string) {
     t.objectStore('bytes').delete(id);
     t.objectStore(STORE).delete(id);
   });
+}
+
+/**
+ * Builder bodies kept before they were shared: moved into the Character Builder's cache (if it hasn't them yet) and
+ * their own copy let go, so the plain model and the live character use one copy. Run once as the editor starts.
+ */
+export async function shareWithBuilder() {
+  for (const m of await listModels()) {
+    if (m.shared || !m.url || !isBuilderFile(m.url)) continue;
+    try {
+      const blob = await tx<Blob>(['bytes'], 'readonly', (t) => t.objectStore('bytes').get(m.id));
+      if (!blob || !(await shareBytes(m.url, blob))) continue;
+      await tx([STORE, 'bytes'], 'readwrite', (t) => { t.objectStore('bytes').delete(m.id); t.objectStore(STORE).put({ ...m, shared: true }); });
+    } catch { /* left as it is */ }
+  }
 }
 
 /** The kept model that came from this address, if there is one. */

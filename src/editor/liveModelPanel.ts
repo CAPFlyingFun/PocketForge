@@ -135,7 +135,7 @@ export async function openModelPicker(obj: ObjectDef | null) {
 function keptRow(k: KeptModel, obj: ObjectDef | null, done: () => void, refresh: () => void) {
   const used = state.project.objects.filter((o) => o.sprite.model?.keptId === k.id).map((o) => o.name);
   return h('div', { class: 'kept-row' },
-    h('span', null, k.name, h('span', { class: 'hint tiny' }, ` · ${mb(k.size)}${k.url ? ' · 🌐 can re-download' : ''}${used.length ? ` · used by ${used.join(', ')}` : ''}`)),
+    h('span', null, k.name, h('span', { class: 'hint tiny' }, ` · ${mb(k.size)}${k.shared ? ' · 🧍 one copy, shared with the live character' : k.url ? ' · 🌐 can re-download' : ''}${used.length ? ` · used by ${used.join(', ')}` : ''}`)),
     h('button', { class: 'btn small', onclick: async () => { await useLook(obj, lookFrom(k.name, { keptId: k.id, url: k.url })); done(); } }, 'Use'),
     h('button', {
       class: 'btn small danger',
