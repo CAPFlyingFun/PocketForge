@@ -132,7 +132,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 }
 .field input[type=color] { flex: 1; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
 .field.check { gap: 8px; }
-.field.check > span { width: auto; color: var(--text); }
+.field.check > span { width: auto; flex-shrink: 1; min-width: 0; color: var(--text); }
 .row2 { display: flex; gap: 8px; }
 .row2 .field { flex: 1; }
 .row2 .field > span { width: auto; }
@@ -204,15 +204,29 @@ textarea.code { resize: vertical; border-radius: 0; }
 }
 .play-errors.show { display: block; }
 
-/* ---------- portrait: ask to rotate ---------- */
-.rotate { display: none; }
-@media (orientation: portrait) and (max-width: 700px) {
-  .rotate {
-    display: flex; position: fixed; inset: 0; z-index: 90; background: var(--bg);
-    flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 30px; text-align: center;
+/* ---------- 📱 held upright: the scene on top, Objects / Inspector under it by tabs ---------- */
+.portrait-tabs { display: none; }
+@media (orientation: portrait) and (max-width: 900px) {
+  .layout, .layout.no-left, .layout.no-right, .layout.no-left.no-right {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 46%) auto minmax(0, 1fr);
   }
-  .rotate-icon { font-size: 54px; }
+  .layout > .center { grid-row: 1; grid-column: 1; }
+  .portrait-tabs { display: flex; grid-row: 2; grid-column: 1; gap: 4px; padding: 4px 6px; background: #17181c; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .pt-tab { flex: 1; background: none; border: 1px solid transparent; border-radius: var(--radius); padding: 7px 8px; color: var(--dim); font-weight: 600; }
+  .pt-tab.active { background: var(--panel-2); border-color: var(--line); color: var(--text); }
+  .layout > .left, .layout > .right { grid-row: 3; grid-column: 1; border: 0; }
+  .layout.no-left > .left, .layout.no-right > .right { display: flex; }
+  .layout.pt-left > .right, .layout.pt-right > .left { display: none; }
+  .topbar { gap: 0; overflow-x: auto; scrollbar-width: none; }
+  .topbar::-webkit-scrollbar { display: none; }
+  .logo, .net { display: none; }
+  .project-name { max-width: 22vw; font-size: 13px; }
+  .menu-btn { padding: 8px 7px; }
+  .play-bar { flex-direction: column; }
 }
+.shape-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.shape-chips .btn.active { border-color: var(--accent); color: var(--accent); }
 
 /* Smaller phones in landscape: squeeze the side panels a bit */
 @media (max-height: 440px) {
@@ -281,7 +295,6 @@ textarea.code { resize: vertical; border-radius: 0; }
 .ccbs-preview { position: relative; width: 108px; height: 180px; flex: none; border-radius: 10px; background: #1b2230; overflow: hidden; cursor: pointer; }
 .ccbs-preview-canvas { width: 108px; height: 180px; display: block; }
 .ccbs-preview-note { position: absolute; inset: auto 6px 6px 6px; font-size: 11px; color: #cbd5e1; text-align: center; background: rgba(0,0,0,.45); border-radius: 6px; padding: 3px; }
-.rotate-version { margin-top: 18px; font-size: 12px; opacity: .6; }
 .scale-box { display: inline-flex; align-items: center; gap: 3px; }
 .scale-box input { width: 60px; background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; }
 .room-select { max-width: 150px; }

@@ -666,9 +666,17 @@ return  stop running the rest of this event`;
 function renderGameTab(body: HTMLElement) {
   const p = state.project;
   const st = p.settings;
+  /** The game's screen made w × h: a room that was the old screen's size (none of its own) stays the screen's size. */
+  const setShape = (w: number, hh: number) => { st.width = w; st.height = hh; changed('all'); };
   mount(body,
     h('div', { class: 'card' },
       field('Game name', h('input', { value: p.name, onchange: (e: Event) => { p.name = (e.target as HTMLInputElement).value || 'Untitled'; changed('all'); } })),
+      // 📱 the game's shape: sideways or upright (its rooms grow with it where they were the screen's size)
+      field('Screen shape', h('div', { class: 'shape-chips' },
+        ([['🖥 Landscape', 800, 400], ['📱 Portrait', 400, 800], ['⬜ Square', 600, 600]] as const).map(([label, w, hh]) =>
+          h('button', { class: 'btn small' + (st.width === w && st.height === hh ? ' active' : ''), onclick: () => setShape(w, hh) }, label)),
+        h('button', { class: 'btn small', title: 'Turn it: width and height swapped', onclick: () => setShape(st.height, st.width) }, '⇄ Turn'),
+      )),
       h('div', { class: 'row2' },
         field('Width', h('input', { type: 'number', inputmode: 'numeric', value: st.width, onchange: (e: Event) => { st.width = Math.max(100, Number((e.target as HTMLInputElement).value) || 800); changed('scene'); } })),
         field('Height', h('input', { type: 'number', inputmode: 'numeric', value: st.height, onchange: (e: Event) => { st.height = Math.max(100, Number((e.target as HTMLInputElement).value) || 400); changed('scene'); } })),
@@ -705,7 +713,7 @@ function renderGameTab(body: HTMLElement) {
     soundsCard(),
     storiesCard(),
     varsCard('🌍 Game variables', 'Shared by everything (game.vars.name — or just its name), carried from room to room, and set back to these when the game starts or restarts. 💾 = saved on this device: the next play starts at the value it had.', () => (p.globals ??= []), () => { if (!p.globals?.length) delete p.globals; }),
-    h('p', { class: 'hint' }, 'Tip: 800 × 400 fits an iPhone in landscape nicely.'),
+    h('p', { class: 'hint' }, `Tip: 800 × 400 fits an iPhone held sideways, 400 × 800 held upright (📱 Portrait). This game is ${st.height > st.width ? 'upright' : st.height === st.width ? 'square' : 'sideways'}: played on a phone held the other way, it shows a hint to turn it.`),
     h('p', { class: 'hint' }, `Objects: ${p.objects.length} · Rooms: ${roomsOf(p).length} · Placed: ${allPlaced(p).length} · Images: ${p.assets.filter((a) => a.mime.startsWith('image/')).length} · Sounds: ${p.assets.filter((a) => a.mime.startsWith('audio/')).length}`),
   );
 }

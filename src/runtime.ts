@@ -739,6 +739,14 @@ export class Game {
   destroyAll(name: string) { this.all(name).forEach((i) => i.destroy()); }
 
   /** Show a message in the middle of the screen. */
+  /** 📱 Played on a phone held the other way from the game's own shape: a hint to turn it (a few seconds, again on each turn). */
+  private turnHint() {
+    let touch = false;
+    try { touch = matchMedia('(pointer: coarse)').matches; } catch { /* (no media queries) */ }
+    if (!touch || this.viewW === this.viewH) return;
+    const gameUpright = this.viewH > this.viewW, phoneUpright = window.innerHeight > window.innerWidth;
+    if (gameUpright !== phoneUpright) this.message(gameUpright ? '📱↻ Hold your phone upright for this game' : '📱↻ Turn your phone sideways for this game', 3.5);
+  }
   message(text: string, seconds = 1.5) { this.messages.push({ text, until: this.time + seconds }); }
 
   /** Play a simple beep (no sound files needed). */
@@ -1059,6 +1067,8 @@ export class Game {
 
   start() {
     this.lastT = performance.now();
+    this.turnHint();
+    window.addEventListener('orientationchange', () => setTimeout(() => this.turnHint(), 400));
     const loop = (t: number) => {
       this.dt = Math.min(0.05, (t - this.lastT) / 1000); // cap so a lag spike doesn't teleport things
       this.realDt = Math.min(0.25, (t - this.lastT) / 1000); // (fades go by the clock, however slow the frames)

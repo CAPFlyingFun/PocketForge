@@ -1,6 +1,7 @@
 // editor/editor.ts
 // ------------------------------------------------------------
-// Builds the whole editor screen (landscape, docked panels):
+// Builds the whole editor screen (landscape, docked panels; held upright the scene is on top
+// and Objects / Inspector take turns underneath it, chosen by two tabs):
 //
 //   ┌ File  View  Help ─────── Game name ── ● Offline ── ▶ Play ┐
 //   │ Objects │        Scene (room)          │  Inspector       │
@@ -95,9 +96,22 @@ export function startEditor(root: HTMLElement) {
   const toolbar = h('div', { class: 'scene-toolbar' });
   const sceneWrap = h('div', { class: 'scene-wrap' }, scene.canvas);
   const center = h('main', { class: 'panel center' }, toolbar, sceneWrap, consoleEl);
-  const layout = h('div', { class: 'layout' }, left, center, right);
+  // 📱 held upright: Objects or the Inspector under the scene (two tabs; landscape never shows them)
+  const tabObjects = h('button', { class: 'pt-tab', onclick: () => showTab('left') }, '📦 Objects');
+  const tabInspector = h('button', { class: 'pt-tab', onclick: () => showTab('right') }, '🔧 Inspector');
+  const tabs = h('nav', { class: 'portrait-tabs' }, tabObjects, tabInspector);
+  const layout = h('div', { class: 'layout' }, left, center, tabs, right);
+  let tab: 'left' | 'right' = 'right';
+  function showTab(t: 'left' | 'right') {
+    tab = t;
+    layout.classList.toggle('pt-left', t === 'left');
+    layout.classList.toggle('pt-right', t === 'right');
+    tabObjects.classList.toggle('active', t === 'left');
+    tabInspector.classList.toggle('active', t === 'right');
+  }
+  showTab(tab);
 
-  mount(root, topbar, layout, rotateOverlay());
+  mount(root, topbar, layout);
 
   // ---------- redraw functions ----------
   function renderTop() {
@@ -471,17 +485,6 @@ export function startEditor(root: HTMLElement) {
       h('p', null, h('b', null, 'Offline: '), 'add PocketForge to your Home Screen while online and it works with no signal. Or File › Download PocketForge.html and open it in Edge from Files.'),
     ));
   }
-}
-
-/** "Please rotate" screen for portrait — can be dismissed. */
-function rotateOverlay() {
-  const el = h('div', { class: 'rotate' },
-    h('div', { class: 'rotate-icon' }, '📱↻'),
-    h('p', null, 'PocketForge works best sideways — rotate your phone.'),
-    h('button', { class: 'btn', onclick: () => el.remove() }, 'Continue anyway'),
-    h('p', { class: 'rotate-version' }, `PocketForge ${__PF_VERSION__}`),
-  );
-  return el;
 }
 
 /** A room renamed: the Go to room blocks that name it follow. */
