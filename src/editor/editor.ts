@@ -14,6 +14,7 @@ import { existingStudio, PREVIEW_ID } from './studioRef';
 import { Game } from '../runtime';
 import { blankProject, bugCatcher, uid } from '../sample';
 import { antBag } from '../samples/antBag';
+import { featureDemos } from '../samples/features';
 import { downloadEditorHtml, exportGameHtml, openProjectFile, openSpriteFile, saveProject } from '../files';
 import { h, menu, mount, pickFile, sheet, toast } from '../ui';
 import { renderInspector } from './inspector';
@@ -348,6 +349,7 @@ export function startEditor(root: HTMLElement) {
       '-',
       { label: '🐜 Load sample: Bug Catcher', action: () => { if (confirm('Load the Bug Catcher sample? (Save first if you want to keep this one.)')) setProject(bugCatcher()); } },
       { label: '🐜 Load sample: Ant Bag Battle (merge & defend)', action: () => { if (confirm('Load the Ant Bag Battle sample? (Save first if you want to keep this one.)')) setProject(antBag()); } },
+      { label: '🧪 Load sample: Feature demos (sounds, alarms, paths, parents, tiles, camera, 3D, stories)', action: () => { if (confirm('Load the feature demos? (Save first if you want to keep this one.)')) setProject(featureDemos()); } },
     ]);
   }
 

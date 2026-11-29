@@ -124,6 +124,21 @@ export const BLOCKS: BlockDef[] = [
     toCode: (a) => `// game.joy.x / game.joy.y go from -1 to 1 (on-screen joystick or arrow keys)\nself.x += game.joy.x * ${ex(a.speed)} * dt * 60;\nself.y += game.joy.y * ${ex(a.speed)} * dt * 60;`,
   },
   {
+    id: 'joySpeed', category: 'Move', label: 'Walk with joystick  speed {speed} ({how})',
+    params: [
+      { key: 'speed', label: 'Speed', kind: 'expr', default: 3 },
+      { key: 'how', label: 'Which ways', kind: 'choice', default: 'all', options: [['all', 'all ways (top-down, 3D)'], ['side', 'left & right only (platformer)']] },
+    ],
+    // (sets its speed, so walls and solid tiles stop it -- the other joystick block moves it straight through)
+    toCode: (a) => `self.hspeed = game.joy.x * ${ex(a.speed, '3')};${a.how === 'side' ? '' : `
+self.vspeed = game.joy.y * ${ex(a.speed, '3')};`}`,
+  },
+  {
+    id: 'jump2d', category: 'Move', label: 'Jump {power} (if standing on a solid tile)',
+    params: [{ key: 'power', label: 'How hard (speed up)', kind: 'expr', default: 10 }],
+    toCode: (a) => `if (self.onGround) self.vspeed = -(${ex(a.power, '10')});`,
+  },
+  {
     id: 'followFinger', category: 'Move', label: 'Follow finger  speed {speed}',
     params: [{ key: 'speed', label: 'Speed', kind: 'expr', default: 5 }],
     toCode: (a) =>
@@ -534,6 +549,15 @@ export const BLOCKS: BlockDef[] = [
     toCode: (a) => `self.jump(${ex(a.power, '8')});`,
   },
   {
+    id: 'turnCamera3d', category: 'Camera', label: 'Turn the 3D camera by {deg}°',
+    params: [
+      { key: 'deg', label: 'Turn by (degrees; minus: the other way)', kind: 'expr', default: 45 },
+      { key: 'pitch', label: 'Tilt down to (degrees; blank: as it is)', kind: 'expr', default: '' },
+    ],
+    toCode: (a) => `game.camera.yaw += ${ex(a.deg, '45')};${String(a.pitch ?? '').trim() ? `
+game.camera.pitch = ${a.pitch};` : ''}`,
+  },
+  {
     id: 'setZ', category: 'Move', label: 'Height off the floor {z} (3D room)',
     params: [{ key: 'z', label: 'Height (room pixels)', kind: 'expr', default: 0 }],
     toCode: (a) => `self.z = ${ex(a.z, '0')};`,
@@ -635,6 +659,12 @@ export const BLOCKS: BlockDef[] = [
   },
 
   // ---------------- Game ----------------
+  {
+    id: 'setHud', category: 'Game', label: 'Text at the top: {text}',
+    params: [{ key: 'text', label: 'Text ({name} puts a variable in: {score}, {room}, {level}…)', kind: 'text', default: 'Wave {wave}' }],
+    // ({name}: a variable, the score or the room's name, as it is when the block runs)
+    toCode: (a) => `game.hud = ${'`' + String(a.text ?? '').replace(/[`\\]/g, '\\$&').replace(/\$\{/g, '\\${').replace(/\{(\w+)\}/g, (_, n) => (n === 'score' ? '${Math.floor(game.score)}' : n === 'room' ? '${game.room}' : '${typeof ' + n + " === 'undefined' ? '' : " + n + '}')) + '`'};`,
+  },
   {
     id: 'message', category: 'Game', label: 'Show message {text}',
     params: [

@@ -189,6 +189,8 @@ export interface ObjectDef {
    * becomes where the carried one stands.
    */
   persistent?: boolean;
+  /** 📌 It stays on the screen, over the room (GameMaker's Draw GUI): its x, y are on the screen, the camera doesn't move it -- buttons, a score panel. */
+  gui?: boolean;
   /** 🧱 It can't go into solid tiles: it stops at walls, and lands on floors (self.onGround). */
   solidTiles?: boolean;
   /** 🧩 Its parent object's id: it does all its parent's events too (before its own), and counts as one (touching, game.all). */

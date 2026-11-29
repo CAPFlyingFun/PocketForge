@@ -1,0 +1,162 @@
+// samples/features.ts
+// ------------------------------------------------------------
+// 🧪 FEATURE DEMOS: one short room for each of PocketForge's newer features,
+// all made of BLOCKS (open any object's events to see how; nothing hidden in
+// code). Tap ➡️ for the next room. The line at the top says what to try.
+//   1 🔊 sounds & music   2 ⏰ alarms & ✨ particles   3 🛤 paths
+//   4 🧩 parent objects   5 🧱 tiles & 🎥 camera (a platformer)
+//   6 🧊 a 3D room with ⛰ terrain   7 💬 a story
+// (➡️ and 🔄 are 📌 on the screen: the camera doesn't carry them away)
+// ------------------------------------------------------------
+import type { Action, EventDef, ObjectDef, Project, Room } from '../types';
+import { blankProject, uid } from '../sample';
+import { presetWav } from '../sound';
+
+const b = (block: string, args: Record<string, string | number> = {}): Action => ({ block, args });
+const ev = (type: string, actions: Action[], param?: string): EventDef => ({ type, actions, ...(param !== undefined ? { param } : {}) });
+const emoji = (id: string, name: string, e: string, size: number, events: EventDef[], extra: Partial<ObjectDef> = {}): ObjectDef =>
+  ({ id, name, sprite: { shape: 'emoji', emoji: e, color: '#ffffff', w: size, h: size }, events, ...extra });
+const at = (objectId: string, x: number, y: number) => ({ id: uid(), objectId, x, y });
+
+export function featureDemos(): Project {
+  const p = blankProject('PocketForge feature demos');
+  p.settings.background = '#26313a';
+  p.settings.showScore = false;
+  p.assets = [
+    { id: 'snd-coin', name: 'Coin', mime: 'audio/wav', dataUrl: presetWav('coin') },
+    { id: 'snd-pop', name: 'Pop', mime: 'audio/wav', dataUrl: presetWav('pop') },
+    { id: 'snd-win', name: 'Win', mime: 'audio/wav', dataUrl: presetWav('win') },
+    { id: 'snd-jump', name: 'Jump', mime: 'audio/wav', dataUrl: presetWav('jump') },
+    { id: 'snd-hit', name: 'Hit', mime: 'audio/wav', dataUrl: presetWav('hit') },
+  ];
+  p.tiles = [
+    { id: 't-grass', name: 'Grass', color: '#4f9a3c', solid: true },
+    { id: 't-dirt', name: 'Dirt', color: '#7a5634', solid: true },
+    { id: 't-brick', name: 'Bricks', emoji: '🧱', solid: true },
+    { id: 't-flower', name: 'Flower', emoji: '🌼' },
+    { id: 't-ramp', name: 'Ramp', color: '#c9a46b', solid: true, ramp: 'right', height: 1 },
+    { id: 't-deck', name: 'Deck', color: '#8d6e63', solid: true, height: 1 },
+    { id: 't-step', name: 'Step', color: '#bcaaa4', solid: true, height: 0.25 },
+  ];
+
+  p.objects = [
+    // ---- in every room: ➡️ next (its first event writes the room's name at the top) ----
+    emoji('next', 'Next', '➡️', 44, [
+      ev('roomStart', [b('setHud', { text: '{room}' })]),
+      ev('tapSelf', [b('playSound', { sound: 'Pop', volume: 100, pitch: 1, loop: '' }), b('nextRoom', { how: '' })]),
+    ], { gui: true }),
+    emoji('again', 'Again', '↩️', 44, [
+      ev('roomStart', [b('setHud', { text: '{room}' })]),
+      ev('tapSelf', [b('gotoRoom', { room: '1 🔊 Sounds — tap 🔔 🎵 🔇', how: 'iris' })]),
+    ], { gui: true }),
+    // ---- 1 🔊 sounds ----
+    emoji('bell', 'Bell', '🔔', 64, [ev('tapSelf', [b('playSound', { sound: 'Coin', volume: 100, pitch: 1, loop: '' }), b('burst', { kind: 'stars', emoji: '', count: '', where: '' })])]),
+    emoji('tune', 'Tune', '🎵', 64, [ev('tapSelf', [b('playMusic', { sound: 'Win', fade: 0.5, volume: 60 }), b('burst', { kind: 'emoji', emoji: '🎶', count: 6, where: '' })])]),
+    emoji('hush', 'Hush', '🔇', 64, [ev('tapSelf', [b('stopMusic', { fade: 1 })])]),
+    // ---- 2 ⏰ alarms & ✨ particles ----
+    emoji('fountain', 'Fountain', '⛲', 80, [
+      ev('create', [b('setAlarm', { n: '0', seconds: 1 })]),
+      ev('alarm', [b('burst', { kind: 'confetti', emoji: '', count: '', where: '' }), b('setAlarm', { n: '0', seconds: 1 })], '0'),
+      ev('atTime', [b('message', { text: '3 seconds in! (⏳ Once, … after it’s made)', seconds: 2 })], '3'),
+      ev('tapSelf', [b('burst', { kind: 'explosion', emoji: '', count: '', where: '' }), b('playSound', { sound: 'Hit', volume: 100, pitch: 1, loop: '' }), b('cameraShake', { strength: 10, seconds: 0.4 })]),
+    ]),
+    // ---- 3 🛤 paths ----
+    emoji('bee', 'Bee', '🐝', 44, [
+      ev('create', [b('followPath', { path: 'Flower loop', speed: 2.5, mode: 'back' })]),
+      ev('step', [b('flipToMove')]),
+      ev('pathEnd', [b('burst', { kind: 'hearts', emoji: '', count: '', where: '' }), b('playSound', { sound: 'Pop', volume: 80, pitch: 1.3, loop: '' })], ''),
+    ], { sprite: { shape: 'emoji', emoji: '🐝', color: '#fff', w: 44, h: 44, facing: 180 } }),
+    // ---- 4 🧩 parents: Enemy's events and "touching Enemy" are its children's too ----
+    emoji('enemy', 'Enemy', '👾', 40, [
+      ev('create', [b('setSpeed', { h: 'random(-2, 2)', v: 'random(-2, 2)' })]),
+      ev('step', [b('bounceEdges')]),
+    ]),
+    emoji('ladybug', 'Ladybug', '🐞', 40, [], { parent: 'enemy' }),
+    emoji('cricket', 'Cricket', '🦗', 40, [], { parent: 'enemy' }),
+    emoji('frog', 'Frog', '🐸', 52, [
+      ev('step', [b('joySpeed', { speed: 4, how: 'all' }), b('flipToMove')]),
+      ev('collision', [b('destroyOther'), b('burst', { kind: 'sparks', emoji: '', count: '', where: 'other' }), b('playSound', { sound: 'Coin', volume: 100, pitch: 1, loop: '' })], 'Enemy'),
+    ], { sprite: { shape: 'emoji', emoji: '🐸', color: '#fff', w: 52, h: 52 } }),
+    // ---- 5 🧱 tiles & 🎥 camera: a platformer ----
+    emoji('hopper', 'Hopper', '🐸', 40, [
+      ev('create', [b('gravity', { g: 0.5 })]),
+      ev('step', [b('joySpeed', { speed: 3.5, how: 'side' }), b('flipToMove')]),
+      ev('tapScreen', [b('jump2d', { power: 10 }), b('playSound', { sound: 'Jump', volume: 70, pitch: 1, loop: '' })]),
+      ev('collision', [b('destroyOther'), b('burst', { kind: 'stars', emoji: '', count: '', where: 'other' }), b('playSound', { sound: 'Coin', volume: 100, pitch: 1, loop: '' })], 'Star'),
+    ], { solidTiles: true }),
+    emoji('star', 'Star', '⭐', 32, []),
+    // ---- 6 🧊 3D with ⛰ terrain ----
+    emoji('walker', 'Walker', '🐸', 40, [
+      ev('step', [b('joySpeed', { speed: 3, how: 'all' }), b('flipToMove')]),
+      ev('tapScreen', [b('jump3d', { power: 9 }), b('playSound', { sound: 'Jump', volume: 70, pitch: 1, loop: '' })]),
+    ], { solidTiles: true }),
+    emoji('turn', 'Turn camera', '🔄', 44, [ev('tapSelf', [b('turnCamera3d', { deg: 45, pitch: '' })])], { gui: true }),
+    emoji('tree', 'Tree', '🌳', 70, []),
+    // ---- 7 💬 a story ----
+    emoji('talk', 'Talk', '💬', 64, [
+      ev('tapSelf', [b('playStory', { story: 'Hello' })]),
+      ev('storyEnd', [b('message', { text: 'The end! ↩️ starts again', seconds: 2.5 }), b('burst', { kind: 'confetti', emoji: '', count: '', where: '' })], 'Hello'),
+    ]),
+  ];
+
+  p.stories = [{
+    id: uid(), name: 'Hello',
+    lines: [
+      { speaker: 'Frog', text: 'Hi! I’m a story line: a name and the text typing out. A picture or a live 3D character can sit beside it.', colour: '#8fd16a' },
+      { speaker: 'Bee', text: 'Tap to go on. A line can show an image, or a live 3D character close up.', colour: '#ffd166', side: 'right' },
+      { speaker: 'Frog', text: 'Make your own in the Game tab › 💬 Stories, and play it with the Play story block.', colour: '#8fd16a' },
+    ],
+  }];
+
+  // ---- the rooms ----
+  const rooms: Room[] = [];
+  const room = (name: string, scene: ReturnType<typeof at>[], extra: Partial<Room> = {}): Room => ({ id: uid(), name, scene: [at('next', 744, 344), ...scene], ...extra });
+
+  rooms.push(room('1 · 🔊 Sounds: tap 🔔 for a coin, 🎵 for music, 🔇 to stop it', [at('bell', 200, 170), at('tune', 368, 170), at('hush', 536, 170)], { background: '#2b3550' }));
+  rooms.push(room('2 ⏰ Alarm + ✨ particles — tap ⛲', [at('fountain', 360, 200)], { background: '#1f3b44' }));
+  rooms.push(room('3 🛤 A bee on a path', [at('bee', 140, 300)], {
+    background: '#355e3b',
+    paths: [{ id: uid(), name: 'Flower loop', points: [{ x: 160, y: 320 }, { x: 260, y: 140 }, { x: 400, y: 260 }, { x: 540, y: 120 }, { x: 650, y: 300 }] }],
+    tiles: { size: 40, cells: { '4,3': 't-flower', '6,6': 't-flower', '10,6': 't-flower', '13,2': 't-flower', '16,7': 't-flower' } },
+  }));
+  rooms.push(room('4 🧩 Parents — 🐸 eats any Enemy', [at('frog', 380, 300), at('enemy', 120, 80), at('ladybug', 300, 120), at('ladybug', 600, 220), at('cricket', 500, 80), at('cricket', 200, 260)], { background: '#2f4a2a' }));
+
+  // 5: a wide room, a floor, platforms and stars; the camera follows
+  const cells: Record<string, string> = {};
+  for (let cx = 0; cx < 60; cx++) { cells[`${cx},8`] = 't-grass'; cells[`${cx},9`] = 't-dirt'; }
+  for (const [x0, y, n] of [[8, 5, 3], [14, 3, 3], [22, 6, 4], [30, 4, 3], [38, 5, 4], [46, 3, 3]] as const) for (let i = 0; i < n; i++) cells[`${x0 + i},${y}`] = 't-brick';
+  for (let cy = 5; cy < 8; cy++) cells[`52,${cy}`] = 't-brick';
+  rooms.push(room('5 🧱 Tiles + 🎥 camera — ⬅➡, tap: jump', [
+    at('hopper', 60, 260), ...[[9, 4], [15, 2], [23, 5], [31, 3], [39, 4], [47, 2]].map(([cx, cy]) => at('star', cx * 40 + 4, cy * 40 + 4)),
+  ], { background: '#8cc6ec', width: 2400, camera: { follow: 'Hopper', smooth: 0.8 }, tiles: { size: 40, cells } }));
+
+  // 6: a 3D room: terrain hills and a lake, a step, a ramp onto a deck, trees
+  const h: Record<string, number> = {}, g: Record<string, string> = {};
+  for (let gy = 0; gy <= 20; gy++) for (let gx = 0; gx <= 30; gx++) {
+    const hill = 70 * Math.exp(-((gx - 22) ** 2 + (gy - 5) ** 2) / 10) + 40 * Math.exp(-((gx - 5) ** 2 + (gy - 15) ** 2) / 8);
+    const lake = -30 * Math.exp(-((gx - 12) ** 2 + (gy - 14) ** 2) / 6);
+    const v = Math.round((hill + lake) * 10) / 10;
+    if (Math.abs(v) > 0.5) h[`${gx},${gy}`] = v;
+  }
+  for (let cy = 0; cy < 20; cy++) for (let cx = 0; cx < 30; cx++) {
+    const d = Math.hypot(cx - 12, cy - 14);
+    g[`${cx},${cy}`] = d < 3 ? 'water' : d < 4 ? 'sand' : (cx + cy) % 7 === 0 ? 'meadow' : Math.hypot(cx - 22, cy - 5) < 2.5 ? 'rock' : 'grass';
+  }
+  const cells3: Record<string, string> = { '4,6': 't-step', '4,7': 't-step', '6,6': 't-ramp', '6,7': 't-ramp' };
+  for (let cy = 6; cy < 8; cy++) for (let cx = 7; cx < 10; cx++) cells3[`${cx},${cy}`] = 't-deck';
+  rooms.push(room('6 🧊 3D + ⛰ terrain — walk, tap: jump, 🔄', [
+    at('walker', 80, 260), at('turn', 680, 344), at('tree', 600, 80), at('tree', 820, 300), at('tree', 200, 120), at('tree', 1000, 600),
+  ], {
+    background: '#5f9e48', width: 1200, height: 800,
+    camera: { follow: 'Walker', smooth: 0.8 },
+    view3d: { on: true, pitch: 38, distance: 520 },
+    terrain: { size: 40, h, p: g },
+    tiles: { size: 40, cells: cells3 },
+  }));
+  const last = room('7 💬 Tap 💬 for a story', [at('talk', 368, 170)], { background: '#3a2f4a' });
+  last.scene[0] = at('again', 744, 344);
+  rooms.push(last);
+  p.rooms = rooms;
+  delete p.scene;
+  return p;
+}

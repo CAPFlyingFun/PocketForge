@@ -139,6 +139,9 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
       h('input', { type: 'checkbox', checked: !!obj.persistent, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) obj.persistent = true; else delete obj.persistent; changed('scene'); } }),
       h('span', null, '🔁 Keeps going between rooms (persistent)')),
     h('label', { class: 'field check' },
+      h('input', { type: 'checkbox', checked: !!obj.gui, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) obj.gui = true; else delete obj.gui; changed('scene'); } }),
+      h('span', null, '📌 Stays on the screen (a button, a panel): placed where it is on the screen; the camera doesn’t move it')),
+    h('label', { class: 'field check' },
       h('input', { type: 'checkbox', checked: !!obj.solidTiles, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) obj.solidTiles = true; else delete obj.solidTiles; changed('scene'); } }),
       h('span', null, '🧱 Stops at solid tiles (walls, floors — with gravity it lands and can jump: "Only continue if standing on a solid tile")')),
     field('🧩 Parent', h('select', {

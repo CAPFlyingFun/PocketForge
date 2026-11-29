@@ -513,7 +513,7 @@ export class Game {
   private images = new Map<string, HTMLImageElement>();
   private raf = 0;
   private lastT = 0;
-  private tapped: { x: number; y: number } | null = null;
+  private tapped: { x: number; y: number; sx?: number; sy?: number } | null = null;
   private messages: { text: string; until: number }[] = [];
   private overText: string | null = null;
   /** 🚪 The rooms, and the one being played. */
@@ -647,7 +647,7 @@ export class Game {
 
     // Show the on-screen joystick only if the game actually uses it.
     this.usesJoystick = project.objects.some((o) =>
-      o.events.some((e) => e.actions.some((a) => a.block === 'joystick' || (a.block === 'code' && String(a.args.code).includes('game.joy')))),
+      o.events.some((e) => e.actions.some((a) => a.block === 'joystick' || a.block === 'joySpeed' || (a.block === 'code' && String(a.args.code).includes('game.joy')))),
     );
 
     this.sound = new GameSound(project.assets, (m) => this.warnOnce(m));
@@ -1270,7 +1270,8 @@ export class Game {
             if (tap) this.run(ev, inst, null);
             break;
           case 'tapSelf':
-            if (tap && this.masks.inside(inst, tap.x, tap.y)) this.run(ev, inst, null);
+            // (📌 one on the screen: tapped where it is on the screen)
+            if (tap && (inst.obj.gui ? tap.sx !== undefined && tap.sx >= inst.x && tap.sx <= inst.x + inst.w && tap.sy! >= inst.y && tap.sy! <= inst.y + inst.h : this.masks.inside(inst, tap.x, tap.y))) this.run(ev, inst, null);
             break;
           case 'collision':
             if (ev.def.param) {
@@ -1428,7 +1429,7 @@ export class Game {
       const k = this.scale * dpr * cam.zoom;
       this.liveItems.length = 0;
       for (const inst of this.instances) {
-        if (!inst.visible || !inst.isModel) continue;
+        if (!inst.visible || !inst.isModel || inst.obj.gui) continue;
         // (in the camera's view, with room for its stride)
         const on = inst.x + inst.w + inst.h * 0.3 > vx && inst.x - inst.h * 0.3 < vx + vw && inst.y + inst.h * 1.2 > vy && inst.y < vy + vh;
         // (still remembers where it moved, so it faces that way)
@@ -1463,7 +1464,7 @@ export class Game {
     // Draw by layer, lowest first (copies on the same layer in the order they were made).
     const order = this.instances.some((i) => i.layer) ? this.instances.slice().sort((a, b) => a.layer - b.layer) : this.instances;
     for (const inst of order) {
-      if (!inst.visible) continue;
+      if (!inst.visible || inst.obj.gui) continue; // (📌 on the screen: with the HUD)
       const flashing = inst.flashUntil > this.time && Math.floor(this.time * 20) % 2 === 0;
       if (inst.isModel) {
         const cell = cells?.get(inst.id);
@@ -1585,7 +1586,7 @@ export class Game {
     if (this.live) {
       this.liveItems.length = 0;
       for (const inst of this.instances) {
-        if (!inst.visible || !inst.isModel || !inst.alive) continue;
+        if (!inst.visible || !inst.isModel || !inst.alive || inst.obj.gui) continue;
         const dx = inst.x - inst.xprevious, dy = inst.y - inst.yprevious;
         if (Math.abs(dx) + Math.abs(dy) > 0.01) inst.modelDir = (Math.atan2(-dy, dx) * 180) / Math.PI;
         const pace = this.dt > 0 ? Math.hypot(dx, dy) / this.dt / Math.max(1, inst.h) : 0;
@@ -1599,7 +1600,7 @@ export class Game {
     }
     const items: Item3D[] = [];
     for (const inst of this.instances) {
-      if (!inst.visible || !inst.alive) continue;
+      if (!inst.visible || !inst.alive || inst.obj.gui) continue;
       if (inst.isModel) {
         const cell = cells?.get(inst.id);
         if (!cell || !this.live) continue;
@@ -1636,6 +1637,12 @@ export class Game {
 
   /** The HUD (score, your line, messages, the cover between rooms, a story, game over): on the screen, over the room. */
   private drawHud(ctx: CanvasRenderingContext2D) {
+    // 📌 what stays on the screen (buttons…), under the HUD's text
+    for (const inst of this.instances) {
+      if (!inst.visible || !inst.alive || !inst.obj.gui) continue;
+      const flashing = inst.flashUntil > this.time && Math.floor(this.time * 20) % 2 === 0;
+      drawSprite(ctx, inst.obj.sprite, inst.x, inst.y, inst.w, inst.h, flashing ? '#ffffff' : inst.color, inst.emoji, this.images, inst.angleUsed ? inst.angle - (inst.facing ?? inst.obj.sprite.facing ?? 0) : 0, inst.flipX, inst.flipY);
+    }
     // HUD
     if (this.project.settings.showScore) {
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
