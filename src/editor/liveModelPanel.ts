@@ -261,7 +261,7 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
   const repicture = () => {
     clearTimeout(timer);
     timer = window.setTimeout(async () => {
-      try { look.thumb = await getStudio().picture(look); pic.src = look.thumb; changed('scene'); } catch { /* shown by info */ }
+      try { look.thumb = await getStudio().picture(look); pic.src = look.thumb; changed('picture'); } catch { /* shown by info */ }
     }, 250);
   };
   const set = (patch: Partial<ModelLook>, picture = true) => { Object.assign(look, patch); changed('scene'); if (picture) repicture(); };
@@ -399,6 +399,27 @@ function fillCharacterSettings(slot: HTMLElement, obj: ObjectDef) {
 // ============================================================
 let previewRun = 0;
 let previewKey = '';
+/** Her CCBS Lite choices as the preview last had them (to tell her room what an undo changed). */
+let previewLook = '';
+
+/** What changed in her CCBS Lite choices since `before` (JSON), as the room is told it; null if nothing. */
+function lookChange(before: string, now: ModelLook['ccbs'] | undefined): CcbsChange | null {
+  if (!before || !now || JSON.stringify(now) === before) return null;
+  const was = JSON.parse(before) as NonNullable<ModelLook['ccbs']>;
+  const ch: CcbsChange = {};
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  if (!same(was.belly, now.belly) && now.belly !== undefined) ch.belly = now.belly;
+  if (!same(was.bust, now.bust)) ch.bust = now.bust ?? 0;
+  if (!same(was.pregnant, now.pregnant) && now.pregnant !== undefined) ch.pregnant = now.pregnant;
+  if (!same(was.paint, now.paint)) ch.paint = now.paint ?? null;
+  if (!same(was.outfit, now.outfit) && !now.paint) ch.outfit = now.outfit ?? 'her own';
+  const wh = was.head ?? {}, nh = now.head ?? {};
+  if (!same(wh.hair, nh.hair)) ch.hair = nh.hair ?? '';
+  if (!same(wh.hairColour, nh.hairColour)) ch.hairColour = nh.hairColour ?? '';
+  if (!same(wh.eyes, nh.eyes)) ch.eyes = nh.eyes ?? '';
+  if (!same(wh.beard, nh.beard)) ch.beard = nh.beard ?? 'none';
+  return Object.keys(ch).length ? ch : null;
+}
 
 function livePreview(obj: ObjectDef): { el: HTMLElement; tell: (ch: CcbsChange) => void; again: () => void } {
   const run = ++previewRun;
@@ -407,6 +428,9 @@ function livePreview(obj: ObjectDef): { el: HTMLElement; tell: (ch: CcbsChange) 
   const key = `${obj.id}:${obj.sprite.model?.ccbs?.name}`;
   // (another character: the last one's room, live or put aside, is let go at once -- one room at a time)
   if (previewKey !== key) { studio.ccbsDrop(PREVIEW_ID); studio.ccbsDropSpares(); previewKey = key; }
+  // (the same character drawn again after ↶ undo / ↷ redo changed her: her room is told what changed)
+  else { const ch = lookChange(previewLook, obj.sprite.model?.ccbs); if (ch) studio.ccbsChange(PREVIEW_ID, obj.sprite.model!, ch); }
+  previewLook = JSON.stringify(obj.sprite.model?.ccbs ?? null);
   const W = 108, H = 180;
   const canvas = h('canvas', { class: 'ccbs-preview-canvas', width: W * 2, height: H * 2 }) as HTMLCanvasElement;
   const note = h('div', { class: 'ccbs-preview-note' }, 'Starting the Character Builder…');
@@ -463,14 +487,14 @@ function livePreview(obj: ObjectDef): { el: HTMLElement; tell: (ch: CcbsChange) 
     out.width = w; out.height = h;
     out.getContext('2d')!.drawImage(studio.canvas, cell.sx, cell.sy, cell.sw, cell.sh, 0, 0, w, h);
     look.thumb = out.toDataURL('image/png');
-    changed('scene');
+    changed('picture');
   };
   // (a change: her picture at once, then as clothes, hair or a belly finish -- a few seconds on a phone)
   const again = () => { const t = performance.now(); snaps = [snaps[0] && snaps[0] < t + 250 ? snaps[0] : t + 250, t + 1200, t + 3000, t + 6000, t + 10000]; };
   requestAnimationFrame(tick);
   return {
     el,
-    tell: (ch) => { studio.ccbsChange(PREVIEW_ID, view(), ch); again(); },
+    tell: (ch) => { studio.ccbsChange(PREVIEW_ID, view(), ch); previewLook = JSON.stringify(look.ccbs ?? null); again(); },
     again,
   };
 }

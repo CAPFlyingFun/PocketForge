@@ -17,7 +17,8 @@ import { downloadEditorHtml, exportGameHtml, openProjectFile, openSpriteFile, sa
 import { h, menu, mount, pickFile, sheet, toast } from '../ui';
 import { renderInspector } from './inspector';
 import { SceneView } from './sceneView';
-import { changed, editRoom, loadAutosave, onChange, selectedObject, setProject, state } from './state';
+import { changed, editRoom, loadAutosave, onChange, selectedObject, setProject, state, undoRedo } from './state';
+import { canRedo, canUndo, historyCounts, historyReset, onHistory } from './history';
 import { newRoomName, roomsOf } from '../rooms';
 import type { Room, Transition, TransitionKind } from '../types';
 
@@ -28,6 +29,7 @@ export function startEditor(root: HTMLElement) {
   // (the Character Builder's bodies kept as plain models: one copy shared with its live characters)
   void import('../modelStore').then((m) => m.shareWithBuilder()).catch(() => {});
   state.selectedObjectId = state.project.objects[0]?.id ?? null;
+  historyReset(state.project);
 
   const scene = new SceneView();
   scene.refreshImages();
@@ -45,6 +47,27 @@ export function startEditor(root: HTMLElement) {
       { label: `PocketForge ${__PF_VERSION__}`, action: () => {}, disabled: true },
     ]),
   }, 'Help');
+  // ↶ ↷ undo / redo (up to 50 changes back; Ctrl/⌘+Z, Shift+Ctrl/⌘+Z or Ctrl+Y)
+  const undoBtn = h('button', { class: 'icon-btn undo-btn', 'aria-label': 'Undo', title: 'Undo', onclick: () => { if (!undoRedo(-1)) toast('Nothing to undo', 1200); } }, '↶') as HTMLButtonElement;
+  const redoBtn = h('button', { class: 'icon-btn undo-btn', 'aria-label': 'Redo', title: 'Redo', onclick: () => { if (!undoRedo(1)) toast('Nothing to redo', 1200); } }, '↷') as HTMLButtonElement;
+  const showHistory = () => {
+    const { back, ahead } = historyCounts();
+    undoBtn.disabled = !canUndo(); redoBtn.disabled = !canRedo();
+    undoBtn.title = `Undo (${back} back)`; redoBtn.title = `Redo (${ahead} ahead)`;
+  };
+  onHistory(showHistory);
+  showHistory();
+  // (a change still waiting its half second to be taken can be undone already)
+  onChange((what) => { if (what !== 'selection' && what !== 'picture') undoBtn.disabled = false; });
+  window.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || document.querySelector('.play-overlay')) return;
+    // (typing in a box: the box's own undo)
+    const t = e.target as HTMLElement;
+    if (t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !['range', 'checkbox', 'color', 'radio'].includes((t as HTMLInputElement).type)) || t.isContentEditable)) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoRedo(-1); }
+    else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); undoRedo(1); }
+  });
   const topbar = h('header', { class: 'topbar' },
     h('span', { class: 'logo' }, '⚒️ PocketForge'),
     fileBtn, viewBtn, helpBtn,
@@ -52,6 +75,7 @@ export function startEditor(root: HTMLElement) {
     nameEl,
     h('span', { class: 'spacer' }),
     netEl,
+    undoBtn, redoBtn,
     h('button', { class: 'btn play', onclick: () => play() }, '▶ Play'),
   );
 

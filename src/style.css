@@ -297,3 +297,6 @@ textarea.code { resize: vertical; border-radius: 0; }
 .part-row .field { display: block; margin: 0; }
 .part-row .field input { width: 100%; }
 .part-name { grid-column: 1 / -1; font-size: 12px; font-weight: 600; }
+
+.undo-btn { font-size: 20px; width: 38px; height: 34px; margin-right: 2px; }
+.undo-btn:disabled { opacity: 0.3; }

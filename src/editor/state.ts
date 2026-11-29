@@ -8,6 +8,7 @@ import type { Project, Room } from '../types';
 import { roomsOf } from '../rooms';
 import { bugCatcher } from '../sample';
 import { toast } from '../ui';
+import { historyMove, historyReset, historyTake } from './history';
 
 export type Tool = 'move' | 'place' | 'scale';
 export type InspectorTab = 'object' | 'code' | 'game';
@@ -39,7 +40,8 @@ const AUTOSAVE_KEY = 'pocketforge.autosave.v1';
 
 type Listener = (what: ChangeKind) => void;
 /** What changed, so only the needed panels redraw. */
-export type ChangeKind = 'all' | 'objects' | 'scene' | 'inspector' | 'selection';
+/** ('picture': a live model's picture taken again by itself -- drawn and saved, but not a change to undo.) */
+export type ChangeKind = 'all' | 'objects' | 'scene' | 'inspector' | 'selection' | 'picture';
 const listeners: Listener[] = [];
 
 export function onChange(fn: Listener) { listeners.push(fn); }
@@ -50,11 +52,16 @@ export function changed(what: ChangeKind = 'all') {
   listeners.forEach((fn) => fn(what));
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(autosave, 500);
+  // ↶ a change to undo: taken once the editing pauses half a second
+  if (what !== 'selection' && what !== 'picture') { clearTimeout(historyTimer); historyTimer = window.setTimeout(take, 500); }
 }
+let historyTimer = 0;
+function take() { historyTimer = 0; historyTake(state.project); }
 
 /** Quick backup in the browser. (Your real save is File › Save Project .zip!) */
 let warnedFull = false;
 function autosave() {
+  saveTimer = 0;
   try {
     localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(state.project));
     warnedFull = false;
@@ -81,7 +88,23 @@ export function setProject(p: Project) {
   state.selectedObjectId = p.objects[0]?.id ?? null;
   state.selectedInstanceId = null;
   state.openBlocks.clear();
+  historyReset(p);
   changed('all');
+}
+
+/** ↶ / ↷ One change back or forward (what's selected stays selected where it still is). */
+export function undoRedo(by: -1 | 1): boolean {
+  // (a change still waiting its half second is taken first, so it can be undone too)
+  if (historyTimer) { clearTimeout(historyTimer); take(); }
+  const p = historyMove(by, state.project);
+  if (!p) return false;
+  state.project = p;
+  roomsOf(p);
+  if (!p.rooms?.some((r) => r.id === state.roomId)) state.roomId = p.rooms?.[0]?.id ?? '';
+  if (!p.objects.some((o) => o.id === state.selectedObjectId)) state.selectedObjectId = p.objects[0]?.id ?? null;
+  if (!roomsOf(p).some((r) => r.scene.some((i) => i.id === state.selectedInstanceId))) state.selectedInstanceId = null;
+  changed('all');
+  return true;
 }
 
 export const selectedObject = () => state.project.objects.find((o) => o.id === state.selectedObjectId) ?? null;
