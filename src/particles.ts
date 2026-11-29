@@ -16,6 +16,8 @@ interface Bit {
   gravity: number; drag: number;
   rot: number; vr: number;
   shape: 'dot' | 'square' | 'emoji' | 'ring';
+  /** (where it started, down the room: in 3D, how far it has flown up) */
+  y0?: number;
 }
 
 /** How a kind of particle looks and moves (speeds in pixels a second; GAME TUNING by eye). */
@@ -65,7 +67,7 @@ export class Particles {
       const d = (rnd(look.dir[0], look.dir[1]) * Math.PI) / 180, v = rnd(look.speed[0], look.speed[1]);
       const life = rnd(look.life[0], look.life[1]);
       this.bits.push({
-        x, y, vx: Math.cos(d) * v, vy: -Math.sin(d) * v, life, max: life,
+        x, y, y0: y, vx: Math.cos(d) * v, vy: -Math.sin(d) * v, life, max: life,
         size: rnd(look.size[0], look.size[1]), grow: look.grow,
         color: colour || (look.colors ? pick(look.colors) : '#fff'), emoji: look.emojis ? pick(look.emojis) : '',
         gravity: look.gravity, drag: look.drag, rot: Math.random() * 6.28, vr: (look.spin ?? 0) * (Math.random() * 2 - 1), shape: look.shape,
@@ -119,6 +121,25 @@ export class Particles {
         ctx.fillStyle = b.color;
         ctx.beginPath(); ctx.arc(b.x, b.y, b.size, 0, Math.PI * 2); ctx.fill();
       }
+    }
+    ctx.restore();
+  }
+
+  /** In a 3D room: each drawn where the camera sees it (its x, y on the floor; 24 room pixels up, rising as it flies up). */
+  drawProjected(ctx: CanvasRenderingContext2D, at: (x: number, y: number, z: number) => { sx: number; sy: number; k: number } | null) {
+    if (!this.bits.length) return;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const b of this.bits) {
+      // (what flies up the screen in 2D goes up off the floor in 3D)
+      const p = at(b.x, b.y0 ?? b.y, 24 + Math.max(0, (b.y0 ?? b.y) - b.y));
+      if (!p) continue;
+      const t = b.life / b.max, r = b.size * p.k;
+      ctx.globalAlpha = Math.min(1, t * 2.5);
+      if (b.shape === 'emoji') { ctx.font = `${b.size * p.k}px system-ui, "Apple Color Emoji", sans-serif`; ctx.fillText(b.emoji, p.sx, p.sy); }
+      else if (b.shape === 'ring') { ctx.strokeStyle = b.color; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2); ctx.stroke(); }
+      else { ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(p.sx, p.sy, b.shape === 'square' ? r * 0.7 : r, 0, Math.PI * 2); ctx.fill(); }
     }
     ctx.restore();
   }

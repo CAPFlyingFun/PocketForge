@@ -333,6 +333,10 @@ export interface TileDef {
   assetId?: string;
   /** Solid: an object set to "Stops at solid tiles" can't go into it (walls, floors). */
   solid?: boolean;
+  /** 🧊 In a 3D room: how tall it stands, in cells (a solid one 1 when left out; a step 0.25, a platform 0.5…). */
+  height?: number;
+  /** 🧊 A ramp (3D rooms): it rises toward this side to its height; walked up, never stops anyone. */
+  ramp?: 'left' | 'right' | 'up' | 'down';
 }
 /** 🧱 A room's painted tiles: cell "x,y" (in cells) → a TileDef id. */
 export interface TileLayer {

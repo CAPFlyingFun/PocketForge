@@ -518,6 +518,14 @@ function tileSheet(t: TileDef, after: () => void) {
       h('option', { value: '' }, '(none)'), images.map((a) => h('option', { value: a.id, selected: t.assetId === a.id }, a.name)))),
     h('label', { class: 'field check' }, h('input', { type: 'checkbox', checked: !!t.solid, onchange: (e: Event) => { t.solid = (e.target as HTMLInputElement).checked || undefined; save(); } }),
       h('span', null, 'Solid — objects set to "Stops at solid tiles" can’t go into it (walls, floors)')),
+    h('div', { class: 'section-title small' }, '🧊 In a 3D room'),
+    h('div', { class: 'row2' },
+      h('label', { class: 'field' }, h('span', null, 'Height (tiles; blank: a wall)'), h('input', { type: 'number', inputmode: 'decimal', step: 0.25, min: 0, max: 8, value: t.height ?? '', placeholder: t.solid ? 'wall' : '0',
+        onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value; if (v === '') delete t.height; else t.height = Math.max(0, Number(v) || 0); save(); } })),
+      h('label', { class: 'field' }, h('span', null, 'Ramp rising to'), h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) t.ramp = v as TileDef['ramp']; else delete t.ramp; save(); } },
+        ([['', '(not a ramp)'], ['right', '→ right'], ['left', '← left'], ['up', '↑ up (away)'], ['down', '↓ down (near)']] as const).map(([v, l]) => h('option', { value: v, selected: (t.ramp ?? '') === v }, l)))),
+    ),
+    h('p', { class: 'hint tiny' }, 'A step of 0.25 or 0.5 is walked up; a taller one stops you unless you jump onto it ("Jump up"). A ramp is walked up to its height.'),
     h('button', { class: 'btn small danger', onclick: () => {
       if (!confirm(`Delete the tile "${t.name}" (and rub it out of every room)?`)) return;
       p.tiles = (p.tiles ?? []).filter((x) => x !== t);

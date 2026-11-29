@@ -527,6 +527,17 @@ export const BLOCKS: BlockDef[] = [
     params: [],
     toCode: () => 'self.stopPath();',
   },
+  // ---- 🧊 3D rooms ----
+  {
+    id: 'jump3d', category: 'Move', label: 'Jump up {power} (3D room)',
+    params: [{ key: 'power', label: 'How hard (speed up)', kind: 'expr', default: 8 }],
+    toCode: (a) => `self.jump(${ex(a.power, '8')});`,
+  },
+  {
+    id: 'setZ', category: 'Move', label: 'Height off the floor {z} (3D room)',
+    params: [{ key: 'z', label: 'Height (room pixels)', kind: 'expr', default: 0 }],
+    toCode: (a) => `self.z = ${ex(a.z, '0')};`,
+  },
   // ---- 🧱 tiles ----
   {
     id: 'ifOnGround', category: 'Logic', label: 'Only continue if {state}',

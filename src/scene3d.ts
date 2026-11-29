@@ -12,7 +12,7 @@
 // ------------------------------------------------------------
 import * as THREE from 'three';
 import type { Room, TileDef } from './types';
-import { TILE_SIZE } from './tiles';
+import { TILE_SIZE, tileHeight } from './tiles';
 
 /** One thing standing in the room: its box on the floor, and how its picture is drawn. */
 export interface Item3D {
@@ -116,14 +116,37 @@ export class Scene3D {
       }
       return m;
     };
-    const box = new THREE.BoxGeometry(s, s * view.wall, s), flat = new THREE.PlaneGeometry(s, s);
+    const flat = new THREE.PlaneGeometry(s, s);
+    // (a block of each height, and each ramp's wedge, made once)
+    const geos = new Map<string, THREE.BufferGeometry>();
+    const geoOf = (H: number, ramp?: string) => {
+      const k = `${H}|${ramp ?? ''}`;
+      let g = geos.get(k);
+      if (!g) {
+        g = new THREE.BoxGeometry(s, H, s);
+        if (ramp) {
+          // its top's low side brought down to the floor: a wedge rising toward `ramp`
+          const pos = g.getAttribute('position');
+          for (let i = 0; i < pos.count; i++) {
+            if (pos.getY(i) <= 0) continue;
+            const x = pos.getX(i), z = pos.getZ(i);
+            const low = ramp === 'right' ? x < 0 : ramp === 'left' ? x > 0 : ramp === 'down' ? z < 0 : z > 0;
+            if (low) pos.setY(i, -H / 2 + 0.5);
+          }
+          g.computeVertexNormals();
+        }
+        geos.set(k, g);
+      }
+      return g;
+    };
     for (const [k, id] of Object.entries(layer.cells)) {
       const t = tiles.get(id);
       if (!t) continue;
       const [cx, cy] = k.split(',').map(Number);
-      if (t.solid) {
-        const m = new THREE.Mesh(box, matOf(t));
-        m.position.set(cx * s + s / 2, (s * view.wall) / 2, cy * s + s / 2);
+      const H = tileHeight(t, view.wall) * s;
+      if (H > 0) {
+        const m = new THREE.Mesh(geoOf(H, t.ramp), matOf(t));
+        m.position.set(cx * s + s / 2, H / 2, cy * s + s / 2);
         this.tilesGroup.add(m);
       } else {
         const m = new THREE.Mesh(flat, matOf(t));
@@ -203,6 +226,15 @@ export class Scene3D {
     r.setClearColor(0x000000, 1);
     r.clear();
     r.render(this.scene, this.camera);
+  }
+
+  /** A room point (x, y on the floor, z up) on the screen: CSS pixels, and how big a room pixel is there; null behind the camera. */
+  project(x: number, y: number, z: number, cw: number, ch: number): { sx: number; sy: number; k: number } | null {
+    const v = new THREE.Vector3(x, z, y).project(this.camera);
+    if (v.z > 1 || v.z < -1) return null;
+    const d = this.camera.position.distanceTo(new THREE.Vector3(x, z, y));
+    const k = ch / (2 * d * Math.tan((this.camera.fov * Math.PI) / 360));
+    return { sx: ((v.x + 1) / 2) * cw, sy: ((1 - v.y) / 2) * ch, k };
   }
 
   /** A point of the screen (CSS pixels in the viewport) on the floor: room x, y -- null when it misses the floor. */

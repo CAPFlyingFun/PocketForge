@@ -15,7 +15,7 @@ import { findRoom, roomsOf } from './rooms';
 import { GameSound } from './sound';
 import { Particles } from './particles';
 import { Scene3D, view3dOf, type Item3D } from './scene3d';
-import { TILE_SIZE, cellKey, drawTiles, moveAgainstTiles, tileAt, tileDefs } from './tiles';
+import { TILE_SIZE, cellKey, drawTiles, groundAt, moveAgainstTiles, tileAt, tileDefs, tileHeight } from './tiles';
 import type { TileDef } from './types';
 import { movesParts } from './partMotion';
 import type { CcbsChange } from './ccbsLive/ccbsActors';
@@ -93,6 +93,12 @@ export class GameInstance {
 
   // Engine bookkeeping
   timers = new Map<CompiledEvent, number>();
+  /** 🧊 Its height off the floor (3D rooms), how fast it's going up, and how hard it's pulled down (an object that "Stops at solid tiles": 0.6 when left out). */
+  z = 0;
+  zspeed = 0;
+  zgravity: number | null = null;
+  /** 🧊 Jump (3D rooms): up at this speed, if it's standing on something. */
+  jump(power = 8) { if (this.onGround) { this.zspeed = Number(power) || 8; this.onGround = false; } }
   /** 🧱 Stopped by solid tiles this frame (its object "Stops at solid tiles"): standing on one, under one, at a wall. */
   onGround = false;
   onCeiling = false;
@@ -1301,9 +1307,25 @@ export class Game {
       // Speeds are "pixels per frame at 60fps", like GameMaker.
       const f = this.dt * 60;
       inst.vspeed += inst.gravity * f;
-      if (inst.obj.solidTiles && this.rooms[this.roomIndex]?.tiles) {
+      const tl = this.rooms[this.roomIndex]?.tiles;
+      if (this.is3d && inst.obj.solidTiles) {
+        // 🧊 a 3D room: tiles over its feet by more than a step stop it; it walks up steps and ramps, falls off edges
+        const s = tl?.size || TILE_SIZE, wall = this.wall3d, step = s * 0.35;
+        const blocks = (t: TileDef) => !t.ramp && tileHeight(t, wall) * s > inst.z + step;
+        const m = tl ? moveAgainstTiles(tl, this.tiles, inst.x, inst.y, inst.w, inst.h, inst.hspeed * f, inst.vspeed * f, blocks) : { x: inst.x + inst.hspeed * f, y: inst.y + inst.vspeed * f, hitX: false, hitY: false };
+        inst.onWall = m.hitX || m.hitY;
+        inst.x = m.x; inst.y = m.y;
+        // (the highest ground under its footprint: it stands on an edge, and is at a ramp's top as it reaches the platform)
+        const gx = [inst.x + 2, inst.cx, inst.x + inst.w - 2], gy = [inst.y + 2, inst.cy, inst.y + inst.h - 2];
+        let ground = 0;
+        for (const px of gx) for (const py of gy) ground = Math.max(ground, groundAt(tl, this.tiles, px, py, wall));
+        const zg = inst.zgravity ?? 0.6;
+        if (inst.zspeed <= 0 && inst.z <= ground + step) { inst.z = ground; inst.zspeed = 0; inst.onGround = true; }
+        else { inst.zspeed -= zg * f; inst.z += inst.zspeed * f; inst.onGround = false; if (inst.z <= ground) { inst.z = ground; inst.zspeed = 0; inst.onGround = true; } }
+        inst.onCeiling = false;
+      } else if (inst.obj.solidTiles && tl) {
         // 🧱 against solid tiles: slides along walls, lands on floors
-        const m = moveAgainstTiles(this.rooms[this.roomIndex].tiles, this.tiles, inst.x, inst.y, inst.w, inst.h, inst.hspeed * f, inst.vspeed * f);
+        const m = moveAgainstTiles(tl, this.tiles, inst.x, inst.y, inst.w, inst.h, inst.hspeed * f, inst.vspeed * f);
         inst.onGround = m.hitY && inst.vspeed > 0;
         inst.onCeiling = m.hitY && inst.vspeed < 0;
         inst.onWall = m.hitX;
@@ -1311,6 +1333,8 @@ export class Game {
         if (m.hitY) inst.vspeed = 0;
         inst.x = m.x; inst.y = m.y;
       } else {
+        // (in a 3D room, something that floats: its own height, moved by zspeed)
+        if (this.is3d && (inst.zspeed || inst.zgravity)) { inst.zspeed -= (inst.zgravity ?? 0) * f; inst.z = Math.max(0, inst.z + inst.zspeed * f); if (inst.z === 0 && inst.zspeed < 0) inst.zspeed = 0; }
         inst.x += inst.hspeed * f;
         inst.y += inst.vspeed * f;
       }
@@ -1522,6 +1546,10 @@ export class Game {
   private s3dRoom = -1;
   /** Whether this room is played in 3D. */
   get is3d() { return !!this.rooms[this.roomIndex]?.view3d?.on; }
+  /** (a 3D room's wall height: a solid tile's with none of its own, in cells) */
+  get wall3d() { return view3dOf(this.rooms[this.roomIndex]).wall; }
+  /** 🧊 The ground's height at a place in a 3D room (a tile's top, a ramp's slope), room pixels. */
+  groundAt(x: number, y: number) { return groundAt(this.rooms[this.roomIndex]?.tiles, this.tiles, x, y, this.wall3d); }
   /** 🎬 The 3D camera's turn, tilt and distance as the game has changed them (game.camera.yaw / pitch / distance). */
   cam3d: { yaw?: number; pitch?: number; distance?: number } = {};
   private draw3d(dpr: number, cw: number, ch: number) {
@@ -1569,7 +1597,7 @@ export class Game {
         const cell = cells?.get(inst.id);
         if (!cell || !this.live) continue;
         const live = this.live, px = LIVE_PAD_X * inst.h;
-        items.push({ id: inst.id, x: inst.x - px, y: inst.y, w: inst.w + 2 * px, h: inst.h * (1 + LIVE_PAD_B), z: -inst.h * LIVE_PAD_B, key: '', live: true,
+        items.push({ id: inst.id, x: inst.x - px, y: inst.y, w: inst.w + 2 * px, h: inst.h * (1 + LIVE_PAD_B), z: inst.z - inst.h * LIVE_PAD_B, key: '', live: true,
           draw: (g, w, h) => g.drawImage(live.canvas, cell.sx, cell.sy, cell.sw, cell.sh, 0, 0, w, h) });
         continue;
       }
@@ -1579,7 +1607,7 @@ export class Game {
       const flashing = inst.flashUntil > this.time && Math.floor(this.time * 20) % 2 === 0;
       const colour = flashing ? '#ffffff' : inst.color;
       items.push({
-        id: inst.id, x: inst.x, y: inst.y, w: inst.w, h: inst.h, flip: inst.flipX,
+        id: inst.id, x: inst.x, y: inst.y, w: inst.w, h: inst.h, z: inst.z, flip: inst.flipX,
         key: `${sp.shape}|${inst.emoji}|${colour}|${sp.assetId ?? ''}|${frame ? frame.row + ',' + frame.col : ''}`,
         draw: (g, w, h) => drawSprite(g, sp, 0, 0, w, h, colour, inst.emoji, this.images, 0, false, false, frame),
       });
@@ -1589,6 +1617,8 @@ export class Game {
     const ctx = this.ctx;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cw, ch);
+    // ✨ particles, where they are in the room as the 3D camera sees them (a little off the floor)
+    this.particles.drawProjected(ctx, (x, y, z) => s3.project(x, y, z, cw, ch));
     ctx.save();
     ctx.translate(this.offX, this.offY);
     ctx.scale(this.scale, this.scale);

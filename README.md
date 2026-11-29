@@ -46,7 +46,7 @@ A game maker you can use **on your phone** — drag-and-drop blocks *and* real c
 - **⏰ Alarms** (Set alarm / When alarm N rings, ten each) and **⏳ Once, … seconds after it's made**.
 - **✨ Particles**: *Burst of* sparks, smoke, confetti, hearts, stars, explosion, dust, bubbles, splash, leaves — or any emoji.
 - **🧩 Parent objects** (Object tab › Parent): a child does its parent's events too and counts as it (touching, game.all).
-- **🧊 3D rooms** (Room ⋯ › 🧊 3D…, and 🎬 3D in the scene toolbar to look round): the same room and rules seen in 3D — the room is the floor, solid tiles stand up as walls, other tiles lie on it, every object is a standing card of its picture (live 3D models move on theirs); the camera follows and orbits (`game.camera.yaw / pitch / distance`). Next: heights, stairs and ramps, terrain.
+- **🧊 3D rooms** (Room ⋯ › 🧊 3D…, and 🎬 3D in the scene toolbar to look round): the same room and rules seen in 3D — the room is the floor, solid tiles stand up as walls, other tiles lie on it, every object is a standing card of its picture (live 3D models move on theirs); the camera follows and orbits (`game.camera.yaw / pitch / distance`). Heights: tiles have a height (steps, platforms) or are ramps; an object set to *Stops at solid tiles* walks up steps and ramps, falls off edges and jumps (*Jump up*, `self.z`, `self.jump()`). Next: terrain.
 - **🐞 Debug** while playing: FPS, every copy's box, the tapped copy's numbers, alarms and variables; ⏸ pause and ⏭ one frame.
 - Starts with a sample, **Bug Catcher** 🐜
 
