@@ -338,3 +338,10 @@ textarea.code { resize: vertical; border-radius: 0; }
 .debug-btns { display: contents; }
 .icon-btn.on { background: #2f6f3f; color: #fff; }
 .debug-btns [hidden] { display: none !important; }
+
+.play-canvas.over3d { background: transparent; }
+.play-canvas3d[hidden] { display: none; }
+
+.scene3d-wrap { position: absolute; inset: 0; z-index: 2; background: #000; }
+.scene3d-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.scene3d-hint { position: absolute; left: 8px; bottom: 8px; display: flex; gap: 8px; align-items: center; font-size: 11px; color: #fff; background: rgba(0,0,0,.45); padding: 4px 8px; border-radius: 8px; }

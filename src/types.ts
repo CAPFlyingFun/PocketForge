@@ -320,6 +320,8 @@ export interface Room {
   tiles?: TileLayer;
   /** 🛤 Its paths: lines of points an object can follow. */
   paths?: PathDef[];
+  /** 🎬 Played in 3D (on), and its 3D camera: yaw, pitch, distance (room pixels), wall (a solid tile's height in cells), fov. */
+  view3d?: { on?: boolean; yaw?: number; pitch?: number; distance?: number; wall?: number; fov?: number };
 }
 /** 🧱 One kind of tile (Project.tiles): an emoji, a colour or an image, solid or not. */
 export interface TileDef {

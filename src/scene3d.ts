@@ -1,0 +1,247 @@
+// scene3d.ts
+// ------------------------------------------------------------
+// 🎬 A ROOM IN 3D: the same room, its logic still on the floor (x across,
+// y into the screen), drawn as a 3D place you can look round: a floor as big
+// as the room, its solid tiles stood up as blocks (walls), its other tiles
+// laid on the floor, and every object a standing card of its own picture
+// (an emoji, an image, a live 3D model's picture as it moves) that turns to
+// face the camera -- the "paper" look of Paper Mario and Octopath. The camera
+// orbits round what it follows (yaw, pitch, distance).
+// Used by the game (a room set to 🎬 Play in 3D) and by the editor's 🎬 3D view.
+// Later stages: heights (self.z), ramps and stairs, terrain.
+// ------------------------------------------------------------
+import * as THREE from 'three';
+import type { Room, TileDef } from './types';
+import { TILE_SIZE } from './tiles';
+
+/** One thing standing in the room: its box on the floor, and how its picture is drawn. */
+export interface Item3D {
+  id: number | string;
+  x: number; y: number; w: number; h: number;
+  /** Height off the floor (pixels). */
+  z?: number;
+  /** Its picture: a key that changes when it does, and how to draw it into a canvas of w × h. */
+  key: string;
+  draw: (g: CanvasRenderingContext2D, w: number, h: number) => void;
+  /** Mirrored left-right. */
+  flip?: boolean;
+  /** (a live model: its picture changes every frame) */
+  live?: boolean;
+  /** Lies flat on the floor (a puddle, a rug) instead of standing. */
+  flat?: boolean;
+}
+
+/** A room's 3D settings (Room.view3d), with their defaults. */
+export interface View3D {
+  /** The camera's turn round the room, degrees (0 looks along the room's y, into it). */
+  yaw: number;
+  /** How far it looks down, degrees (10 low, 80 nearly straight down). */
+  pitch: number;
+  /** How far it is from what it looks at (room pixels). */
+  distance: number;
+  /** How tall a solid tile stands (in cells). */
+  wall: number;
+  /** Field of view (degrees). */
+  fov: number;
+}
+export const VIEW3D_DEFAULT: View3D = { yaw: 0, pitch: 40, distance: 520, wall: 1, fov: 45 };
+export const view3dOf = (room: Room | undefined): View3D => ({ ...VIEW3D_DEFAULT, ...(room?.view3d ?? {}) });
+
+/** How far a card leans back, as a share of how far the camera looks down (GAME TUNING). */
+const CARD_LEAN = 0.5;
+
+interface Card { mesh: THREE.Mesh; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; key: string; seen: number }
+
+export class Scene3D {
+  readonly canvas: HTMLCanvasElement;
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(45, 1, 1, 20000);
+  private floor: THREE.Mesh | null = null;
+  private tilesGroup = new THREE.Group();
+  private tilesKey = '';
+  private cards = new Map<number | string, Card>();
+  private frameNo = 0;
+  private ray = new THREE.Raycaster();
+  /** What the camera looks at (room pixels on the floor). */
+  target = new THREE.Vector3();
+
+  constructor() {
+    this.canvas = document.createElement('canvas');
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x6b6b5a, 1.6));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+    sun.position.set(-0.6, 1, -0.4);
+    this.scene.add(sun);
+    this.scene.add(this.tilesGroup);
+  }
+
+  /** The room's floor (its size and colour) and its tiles: built again only when they change. */
+  setRoom(room: Room | undefined, w: number, h: number, colour: string, tiles: Map<string, TileDef>, images: Map<string, HTMLImageElement>, view: View3D) {
+    const key = JSON.stringify([w, h, colour, room?.tiles, view.wall, [...tiles.values()]]);
+    this.scene.background = new THREE.Color(skyOf(colour));
+    if (key === this.tilesKey) return;
+    this.tilesKey = key;
+    if (this.floor) { this.scene.remove(this.floor); this.floor.geometry.dispose(); (this.floor.material as THREE.Material).dispose(); }
+    // the floor: the room's own colour, a soft grid on it
+    const ft = gridTexture(colour);
+    ft.repeat.set(w / 80, h / 80);
+    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: ft }));
+    this.floor.rotation.x = -Math.PI / 2;
+    this.floor.position.set(w / 2, 0, h / 2);
+    this.scene.add(this.floor);
+    // its tiles: solid ones stand up as blocks, the rest lie on the floor
+    for (const c of [...this.tilesGroup.children]) { this.tilesGroup.remove(c); disposeDeep(c); }
+    const layer = room?.tiles;
+    if (!layer) return;
+    const s = layer.size || TILE_SIZE;
+    const mats = new Map<string, THREE.Material>();
+    const matOf = (t: TileDef) => {
+      let m = mats.get(t.id);
+      if (!m) {
+        const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+        const g = cv.getContext('2d')!;
+        // (a solid emoji tile with no colour: a pale block behind its emoji; a flat one: just the emoji)
+        const back = t.color ?? (t.emoji ? (t.solid ? '#d8d2c4' : '') : '#888');
+        if (back) { g.fillStyle = back; g.fillRect(0, 0, 64, 64); }
+        g.fillStyle = '#000';
+        const img = t.assetId ? images.get(t.assetId) : undefined;
+        if (img && img.complete && img.naturalWidth) g.drawImage(img, 0, 0, 64, 64);
+        else if (t.emoji) { g.font = '54px system-ui, "Apple Color Emoji", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t.emoji, 32, 35); }
+        const tex = new THREE.CanvasTexture(cv);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        m = new THREE.MeshLambertMaterial({ map: tex, transparent: !t.color && !t.solid, alphaTest: 0.1 });
+        mats.set(t.id, m);
+      }
+      return m;
+    };
+    const box = new THREE.BoxGeometry(s, s * view.wall, s), flat = new THREE.PlaneGeometry(s, s);
+    for (const [k, id] of Object.entries(layer.cells)) {
+      const t = tiles.get(id);
+      if (!t) continue;
+      const [cx, cy] = k.split(',').map(Number);
+      if (t.solid) {
+        const m = new THREE.Mesh(box, matOf(t));
+        m.position.set(cx * s + s / 2, (s * view.wall) / 2, cy * s + s / 2);
+        this.tilesGroup.add(m);
+      } else {
+        const m = new THREE.Mesh(flat, matOf(t));
+        m.rotation.x = -Math.PI / 2;
+        m.position.set(cx * s + s / 2, 0.5, cy * s + s / 2);
+        this.tilesGroup.add(m);
+      }
+    }
+  }
+
+  /** The camera round its target. */
+  aim(view: View3D, shakeX = 0, shakeY = 0) {
+    const yaw = (view.yaw * Math.PI) / 180, pitch = (Math.max(5, Math.min(89, view.pitch)) * Math.PI) / 180;
+    const d = view.distance;
+    this.camera.fov = view.fov;
+    this.camera.position.set(
+      this.target.x - Math.sin(yaw) * Math.cos(pitch) * d + shakeX,
+      this.target.y + Math.sin(pitch) * d + shakeY,
+      this.target.z + Math.cos(yaw) * Math.cos(pitch) * d,
+    );
+    this.camera.lookAt(this.target.x + shakeX, this.target.y + shakeY, this.target.z);
+  }
+
+  /** Draw the things standing in the room, in a viewport (CSS pixels of the canvas). */
+  render(items: Item3D[], cssW: number, cssH: number, vp?: { x: number; y: number; w: number; h: number }) {
+    this.frameNo++;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (this.canvas.width !== Math.round(cssW * dpr) || this.canvas.height !== Math.round(cssH * dpr)) this.renderer.setSize(cssW, cssH, false);
+    this.renderer.setPixelRatio(dpr);
+    const v = vp ?? { x: 0, y: 0, w: cssW, h: cssH };
+    this.camera.aspect = v.w / Math.max(1, v.h);
+    this.camera.updateProjectionMatrix();
+    const yawToCam = Math.atan2(this.camera.position.x - this.target.x, this.camera.position.z - this.target.z);
+    const dxz = Math.hypot(this.camera.position.x - this.target.x, this.camera.position.z - this.target.z);
+    const tilt = Math.atan2(this.camera.position.y - this.target.y, dxz) * CARD_LEAN;
+    for (const it of items) {
+      let c = this.cards.get(it.id);
+      const pw = Math.max(8, Math.min(256, Math.round(it.w * 1.5))), ph = Math.max(8, Math.min(256, Math.round(it.h * 1.5)));
+      if (!c) {
+        const canvas = document.createElement('canvas');
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.05, side: THREE.DoubleSide }));
+        c = { mesh, canvas, tex, key: '', seen: 0 };
+        this.cards.set(it.id, c);
+        this.scene.add(mesh);
+      }
+      c.seen = this.frameNo;
+      if (it.live || c.key !== it.key || c.canvas.width !== pw || c.canvas.height !== ph) {
+        if (c.canvas.width !== pw || c.canvas.height !== ph) { c.canvas.width = pw; c.canvas.height = ph; }
+        const g = c.canvas.getContext('2d')!;
+        g.clearRect(0, 0, pw, ph);
+        it.draw(g, pw, ph);
+        c.tex.needsUpdate = true;
+        c.key = it.key;
+      }
+      const m = c.mesh;
+      m.scale.set(it.w * (it.flip ? -1 : 1), it.h, 1);
+      if (it.flat) {
+        m.rotation.set(-Math.PI / 2, 0, 0);
+        m.position.set(it.x + it.w / 2, (it.z ?? 0) + 0.8, it.y + it.h / 2);
+      } else {
+        // stands on its box's middle, turned to the camera round its upright, leaning back half as far as the camera
+        // looks down (so from high up it isn't a sliver), its foot on the floor
+        m.rotation.order = 'YXZ';
+        m.rotation.set(-tilt, yawToCam, 0);
+        const back = (it.h / 2) * Math.sin(tilt);
+        m.position.set(it.x + it.w / 2 - Math.sin(yawToCam) * back, (it.z ?? 0) + (it.h / 2) * Math.cos(tilt), it.y + it.h / 2 - Math.cos(yawToCam) * back);
+      }
+    }
+    // (gone ones let go)
+    for (const [id, c] of this.cards) if (c.seen !== this.frameNo) { this.scene.remove(c.mesh); c.tex.dispose(); (c.mesh.material as THREE.Material).dispose(); c.mesh.geometry.dispose(); this.cards.delete(id); }
+    const r = this.renderer;
+    r.setScissorTest(true);
+    r.setViewport(v.x, cssH - v.y - v.h, v.w, v.h);
+    r.setScissor(v.x, cssH - v.y - v.h, v.w, v.h);
+    r.setClearColor(0x000000, 1);
+    r.clear();
+    r.render(this.scene, this.camera);
+  }
+
+  /** A point of the screen (CSS pixels in the viewport) on the floor: room x, y -- null when it misses the floor. */
+  pick(sx: number, sy: number, vw: number, vh: number): { x: number; y: number } | null {
+    this.ray.setFromCamera(new THREE.Vector2((sx / vw) * 2 - 1, -(sy / vh) * 2 + 1), this.camera);
+    const p = new THREE.Vector3();
+    const hit = this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p);
+    return hit ? { x: p.x, y: p.z } : null;
+  }
+
+  dispose() {
+    for (const c of this.cards.values()) { c.tex.dispose(); (c.mesh.material as THREE.Material).dispose(); c.mesh.geometry.dispose(); }
+    this.cards.clear();
+    for (const c of [...this.tilesGroup.children]) disposeDeep(c);
+    this.renderer.dispose();
+  }
+}
+
+/** A floor texture: its colour with a faint grid (one cell = 80 room pixels across a tile of it). */
+function gridTexture(colour: string): THREE.CanvasTexture {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const g = cv.getContext('2d')!;
+  g.fillStyle = colour; g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = 'rgba(255,255,255,0.08)'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(64, 0); g.lineTo(64, 128); g.moveTo(0, 64); g.lineTo(128, 64); g.stroke();
+  g.strokeStyle = 'rgba(0,0,0,0.12)'; g.strokeRect(1, 1, 126, 126);
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** A sky to go with the floor: light, a little blue. */
+function skyOf(_floor: string): string { return '#9fc8ec'; }
+
+function disposeDeep(o: THREE.Object3D) {
+  o.traverse((n) => {
+    const m = n as THREE.Mesh;
+    if (m.isMesh) { (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => { (x as THREE.MeshBasicMaterial).map?.dispose(); x.dispose(); }); }
+  });
+}

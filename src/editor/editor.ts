@@ -21,6 +21,7 @@ import { SceneView } from './sceneView';
 import { changed, editRoom, loadAutosave, onChange, selectedObject, setProject, state, undoRedo } from './state';
 import { openSearch } from './codeHelp';
 import { roomMusicSheet } from './soundsPanel';
+import { is3dViewOpen, toggle3dView } from './scene3dView';
 import { canRedo, canUndo, historyCounts, historyReset, onHistory } from './history';
 import { newRoomName, roomsOf } from '../rooms';
 import type { Room, Transition, TransitionKind } from '../types';
@@ -90,7 +91,8 @@ export function startEditor(root: HTMLElement) {
   const right = h('aside', { class: 'panel right' });
   const consoleEl = h('div', { class: 'console' });
   const toolbar = h('div', { class: 'scene-toolbar' });
-  const center = h('main', { class: 'panel center' }, toolbar, h('div', { class: 'scene-wrap' }, scene.canvas), consoleEl);
+  const sceneWrap = h('div', { class: 'scene-wrap' }, scene.canvas);
+  const center = h('main', { class: 'panel center' }, toolbar, sceneWrap, consoleEl);
   const layout = h('div', { class: 'layout' }, left, center, right);
 
   mount(root, topbar, layout, rotateOverlay());
@@ -162,6 +164,7 @@ export function startEditor(root: HTMLElement) {
         { label: '⧉ Copy this room', action: () => { const r = { ...JSON.parse(JSON.stringify(room)), id: uid(), name: newRoomName(p, room.name.replace(/\s*\d+$/, '') || 'Room') }; for (const i of r.scene) i.id = uid(); rooms.splice(at + 1, 0, r); pick(r.id); } },
         { label: '✏️ Rename…', action: () => { const n = prompt('Room name:', room.name)?.trim(); if (n && n !== room.name) { renameRoomReferences(room.name, n); room.name = n; changed('all'); } } },
         { label: `📐 Size & camera…${room.width || room.height ? ` (${room.width ?? state.project.settings.width}×${room.height ?? state.project.settings.height})` : ''}`, action: () => roomCameraSheet(room) },
+        { label: `🧊 3D…${room.view3d?.on ? ' (plays in 3D)' : ''}`, action: () => room3dSheet(room) },
         { label: '🎬 Transition into this room…', action: () => transitionSheet(room) },
         { label: `🎵 Music…${room.music ? ' (' + room.music + ')' : room.music === '' ? ' (silence)' : ''}`, action: () => roomMusicSheet(room.id) },
         { label: '🎨 Background colour…', action: () => pickColour(room.background ?? p.settings.background, (c) => { room.background = c; changed('scene'); }) },
@@ -220,6 +223,7 @@ export function startEditor(root: HTMLElement) {
       h('button', { class: 'tool' + (state.tool === 'scale' ? ' active' : ''), onclick: () => { state.tool = 'scale'; renderToolbar(); scene.draw(); } }, '⤢ Scale'),
       h('button', { class: 'tool' + (state.tool === 'tiles' ? ' active' : ''), title: 'Paint tiles (floors, walls)', onclick: () => { state.tool = 'tiles'; renderToolbar(); scene.draw(); } }, '🧱 Tiles'),
       h('button', { class: 'tool' + (state.tool === 'path' ? ' active' : ''), title: 'Draw paths to follow', onclick: () => { state.tool = 'path'; renderToolbar(); scene.draw(); } }, '🛤 Path'),
+      h('button', { class: 'tool' + (is3dViewOpen() ? ' active' : ''), title: 'Look round the room in 3D', onclick: () => toggle3dView(sceneWrap, scene.pictures, renderToolbar) }, '🎬 3D'),
       ...scaleControls(),
       ...(state.tool === 'tiles' ? tileControls() : []),
       ...(state.tool === 'path' ? pathControls() : []),
@@ -474,6 +478,28 @@ function pickColour(now: string, done: (colour: string) => void) {
   input.addEventListener('change', () => { done(input.value); input.remove(); });
   document.body.appendChild(input);
   input.click();
+}
+
+/** 🧊 A room played in 3D, and its 3D camera. */
+function room3dSheet(room: Room) {
+  const v = (room.view3d ??= {});
+  const save = () => { if (!Object.keys(v).length) delete room.view3d; changed('scene'); };
+  const num = (label: string, key: 'yaw' | 'pitch' | 'distance' | 'wall' | 'fov', def: number, min: number, max: number, step: number) => {
+    const out = h('span', { class: 'hint tiny' }, ` ${v[key] ?? def}`);
+    return h('label', { class: 'field' }, h('span', null, label, out), h('input', { type: 'range', min, max, step, value: v[key] ?? def,
+      oninput: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); out.textContent = ` ${n}`; if (n === def) delete v[key]; else v[key] = n; save(); } }));
+  };
+  sheet(`🧊 "${room.name}" in 3D`, h('div', null,
+    h('p', { class: 'hint tiny' }, 'The same room and its rules, seen in 3D: the floor is the room, solid tiles stand up as walls, every object is a standing card of its picture (a live 3D model moves on its card). Its camera follows what the room’s camera follows (📐 Size & camera). Look round it with 🎬 3D in the scene toolbar.'),
+    h('label', { class: 'field check' }, h('input', { type: 'checkbox', checked: !!v.on, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) v.on = true; else delete v.on; save(); } }),
+      h('span', null, '🎬 Play this room in 3D')),
+    num('Camera turn (°)', 'yaw', 0, -180, 180, 5),
+    num('Camera tilt down (°)', 'pitch', 40, 10, 88, 1),
+    num('Camera distance', 'distance', 520, 100, 3000, 10),
+    num('Wall height (tiles)', 'wall', 1, 0.25, 4, 0.25),
+    num('Lens (field of view °)', 'fov', 45, 20, 90, 1),
+    h('p', { class: 'hint tiny' }, 'Code changes it while playing: game.camera.yaw, .pitch, .distance (and .zoom brings it closer). Next: heights (stairs, ramps) and terrain.'),
+  ));
 }
 
 /** 🧱 A tile's look and whether it's solid (and deleting it, from every room). */

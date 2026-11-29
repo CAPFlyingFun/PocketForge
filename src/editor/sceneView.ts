@@ -23,6 +23,8 @@ export class SceneView {
   readonly canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private images = new Map<string, HTMLImageElement>();
+  /** Its pictures (assets by id, live models' still pictures by themselves): the 🎬 3D view draws with them. */
+  get pictures() { return this.images; }
   /** Each object's live-model picture last drawn (kept until its next one is in, then let go). */
   private shownOf = new Map<string, string>();
   private scale = 1;

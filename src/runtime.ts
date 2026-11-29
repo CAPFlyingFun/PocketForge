@@ -14,6 +14,7 @@ import type { EventDef, IdleMotion, ObjectDef, Project, Room, Story, StoryLine, 
 import { findRoom, roomsOf } from './rooms';
 import { GameSound } from './sound';
 import { Particles } from './particles';
+import { Scene3D, view3dOf, type Item3D } from './scene3d';
 import { TILE_SIZE, cellKey, drawTiles, moveAgainstTiles, tileAt, tileDefs } from './tiles';
 import type { TileDef } from './types';
 import { movesParts } from './partMotion';
@@ -471,6 +472,13 @@ export class Game {
     get y() { return game.cam.y; },
     get zoom() { return game.cam.zoom; },
     set zoom(z: number) { game.cam.zoom = Math.max(0.25, Math.min(4, Number(z) || 1)); game.clampCam(); },
+    /** 🎬 In a 3D room: its turn round, its tilt down and its distance (left alone: the room's own). */
+    get yaw() { return game.cam3d.yaw ?? view3dOf(game.rooms[game.roomIndex]).yaw; },
+    set yaw(v: number) { game.cam3d.yaw = Number(v) || 0; },
+    get pitch() { return game.cam3d.pitch ?? view3dOf(game.rooms[game.roomIndex]).pitch; },
+    set pitch(v: number) { game.cam3d.pitch = Math.max(5, Math.min(89, Number(v) || 40)); },
+    get distance() { return game.cam3d.distance ?? view3dOf(game.rooms[game.roomIndex]).distance; },
+    set distance(v: number) { game.cam3d.distance = Math.max(50, Number(v) || 500); },
     get width() { return game.viewW / game.cam.zoom; },
     get height() { return game.viewH / game.cam.zoom; },
   }))(this);
@@ -942,6 +950,7 @@ export class Game {
     this.roomIndex = index;
     const room = this.rooms[index];
     this.particles.clear();
+    this.cam3d = {};
     // 📐 its size, 🎥 its camera
     this.width = Math.max(this.viewW, room?.width ?? this.viewW);
     this.height = Math.max(this.viewH, room?.height ?? this.viewH);
@@ -1075,6 +1084,9 @@ export class Game {
     this.cleanup.forEach((fn) => fn());
     this.cleanup = [];
     this.sound.dispose();
+    this.s3d?.canvas.remove();
+    this.s3d?.dispose();
+    this.s3d = null;
   }
 
   // ============================================================
@@ -1357,6 +1369,10 @@ export class Game {
     this.offX = (cw - this.viewW * this.scale) / 2;
     this.offY = (ch - this.viewH * this.scale) / 2;
 
+    // 🎬 a room played in 3D: drawn by its 3D scene under this canvas, which keeps the HUD
+    if (this.is3d) { this.draw3d(dpr, cw, ch); return; }
+    if (this.s3d) { this.s3d.canvas.hidden = true; canvas.classList.remove('over3d'); }
+
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, cw, ch);
@@ -1496,6 +1512,93 @@ export class Game {
     if (this.project.settings.showMasks) for (const inst of this.instances) if (inst.visible) this.masks.draw(ctx, inst);
     ctx.restore(); // (🎥 back to the screen: the HUD)
 
+    this.drawHud(ctx);
+    ctx.restore();
+    this.drawScreen(ctx, dpr, ch);
+  }
+
+  // ---------- 🎬 3D ----------
+  private s3d: Scene3D | null = null;
+  private s3dRoom = -1;
+  /** Whether this room is played in 3D. */
+  get is3d() { return !!this.rooms[this.roomIndex]?.view3d?.on; }
+  /** 🎬 The 3D camera's turn, tilt and distance as the game has changed them (game.camera.yaw / pitch / distance). */
+  cam3d: { yaw?: number; pitch?: number; distance?: number } = {};
+  private draw3d(dpr: number, cw: number, ch: number) {
+    const room = this.rooms[this.roomIndex];
+    if (!this.s3d) {
+      this.s3d = new Scene3D();
+      this.s3d.canvas.className = this.canvas.className + ' play-canvas3d';
+      this.canvas.parentElement?.insertBefore(this.s3d.canvas, this.canvas);
+    }
+    const s3 = this.s3d;
+    s3.canvas.hidden = false;
+    this.canvas.classList.add('over3d');
+    const view = { ...view3dOf(room), ...this.cam3d };
+    // what it looks at: what the camera follows, or the middle of what the camera shows
+    const f = this.cam.follow && this.cam.follow.alive ? this.cam.follow : null;
+    const tx = f ? f.cx : this.cam.x + this.viewW / this.cam.zoom / 2, ty = f ? f.cy : this.cam.y + this.viewH / this.cam.zoom / 2;
+    // (smoothly after what it follows; straight there in a new room)
+    const k = this.s3dRoom !== this.roomIndex ? 1 : f ? 1 - Math.pow(this.cam.smooth, this.realDt * 60) : 1;
+    this.s3dRoom = this.roomIndex;
+    s3.target.x += (tx - s3.target.x) * k;
+    s3.target.z += (ty - s3.target.z) * k;
+    s3.setRoom(room, this.width, this.height, room?.background ?? this.project.settings.background, this.tiles, this.images, view);
+    s3.aim({ ...view, distance: view.distance / this.cam.zoom }, this.cam.sx, this.cam.sy);
+    // live 3D models: their pictures this frame, turned as the camera sees them
+    let cells: Map<number, Cell> | null = null;
+    if (this.live) {
+      this.liveItems.length = 0;
+      for (const inst of this.instances) {
+        if (!inst.visible || !inst.isModel || !inst.alive) continue;
+        const dx = inst.x - inst.xprevious, dy = inst.y - inst.yprevious;
+        if (Math.abs(dx) + Math.abs(dy) > 0.01) inst.modelDir = (Math.atan2(-dy, dx) * 180) / Math.PI;
+        const pace = this.dt > 0 ? Math.hypot(dx, dy) / this.dt / Math.max(1, inst.h) : 0;
+        inst.idleW += ((pace < 0.05 ? 1 : 0) - inst.idleW) * Math.min(1, this.realDt * 3);
+        const dir = (inst.angleUsed ? inst.angle : inst.flipX ? 180 : inst.modelDir) + view.yaw;
+        const look = inst.ownLook ?? inst.obj.sprite.model!;
+        this.liveItems.push({ id: inst.id, look: { ...look, elevation: 0 }, pxW: inst.w * 2, pxH: inst.h * 2, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B });
+      }
+      try { cells = this.live.frame(this.liveItems, this.dt); } catch (err) { this.log(`3D drawing failed: ${(err as Error).message}`, 'error'); this.live = null; }
+      this.lastCells = cells;
+    }
+    const items: Item3D[] = [];
+    for (const inst of this.instances) {
+      if (!inst.visible || !inst.alive) continue;
+      if (inst.isModel) {
+        const cell = cells?.get(inst.id);
+        if (!cell || !this.live) continue;
+        const live = this.live, px = LIVE_PAD_X * inst.h;
+        items.push({ id: inst.id, x: inst.x - px, y: inst.y, w: inst.w + 2 * px, h: inst.h * (1 + LIVE_PAD_B), z: -inst.h * LIVE_PAD_B, key: '', live: true,
+          draw: (g, w, h) => g.drawImage(live.canvas, cell.sx, cell.sy, cell.sw, cell.sh, 0, 0, w, h) });
+        continue;
+      }
+      const sp = inst.obj.sprite;
+      const sheet = sp.shape === 'sheet' ? sp.sheet : undefined;
+      const frame = sheet ? { row: (inst.currentAnim?.row ?? 0) + inst.dirIndex, col: Math.floor(inst.imageIndex) } : undefined;
+      const flashing = inst.flashUntil > this.time && Math.floor(this.time * 20) % 2 === 0;
+      const colour = flashing ? '#ffffff' : inst.color;
+      items.push({
+        id: inst.id, x: inst.x, y: inst.y, w: inst.w, h: inst.h, flip: inst.flipX,
+        key: `${sp.shape}|${inst.emoji}|${colour}|${sp.assetId ?? ''}|${frame ? frame.row + ',' + frame.col : ''}`,
+        draw: (g, w, h) => drawSprite(g, sp, 0, 0, w, h, colour, inst.emoji, this.images, 0, false, false, frame),
+      });
+    }
+    s3.render(items, cw, ch);
+    // the HUD over it, on this (see-through) canvas
+    const ctx = this.ctx;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.save();
+    ctx.translate(this.offX, this.offY);
+    ctx.scale(this.scale, this.scale);
+    this.drawHud(ctx);
+    ctx.restore();
+    this.drawScreen(ctx, dpr, ch);
+  }
+
+  /** The HUD (score, your line, messages, the cover between rooms, a story, game over): on the screen, over the room. */
+  private drawHud(ctx: CanvasRenderingContext2D) {
     // HUD
     if (this.project.settings.showScore) {
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
@@ -1553,8 +1656,10 @@ export class Game {
       ctx.font = '18px system-ui, sans-serif';
       ctx.fillText(`Score: ${Math.floor(this.score)}  ·  tap to play again`, this.viewW / 2, this.viewH / 2 + 28);
     }
-    ctx.restore();
+  }
 
+  /** On the screen's own pixels: the joystick, and the old room going away. */
+  private drawScreen(ctx: CanvasRenderingContext2D, dpr: number, ch: number) {
     // On-screen joystick (drawn in screen space, not game space)
     if (this.usesJoystick) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1652,6 +1757,11 @@ export class Game {
     const r = this.canvas.getBoundingClientRect();
     // (the screen, then the camera: a point in the room)
     const sx = (clientX - r.left - this.offX) / this.scale, sy = (clientY - r.top - this.offY) / this.scale;
+    // 🎬 in 3D: where it points on the floor
+    if (this.is3d && this.s3d) {
+      const p = this.s3d.pick(clientX - r.left, clientY - r.top, r.width, r.height);
+      if (p) return { x: p.x, y: p.y, sx, sy };
+    }
     return { x: this.cam.x + sx / this.cam.zoom, y: this.cam.y + sy / this.cam.zoom, sx, sy };
   }
 
