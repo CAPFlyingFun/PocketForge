@@ -41,7 +41,7 @@ import { walkWeight, weighWalk } from './vendor/ccbs/walkWeight';
 import type { HumanMeasure, HumanStance, MutableJointTurn } from './vendor/ccbs/humanRig';
 import type { CcbsActors } from './ccbsLive/ccbsActors';
 import { PartMover, mainSkin, movesParts } from './partMotion';
-import { BugMover, findAnatomy, type BugAnatomy, type BugSignals } from './bugMotion';
+import { BugMover, findAnatomy, bugStride, BUG_GAIT, type BugAnatomy, type BugSignals } from './bugMotion';
 import { frustum } from './liveFrame';
 
 /** The lighter copies, in % of the model's triangles. */
@@ -78,8 +78,10 @@ export interface LiveDraw {
   playing: boolean;
   /** Playback speed (1 = normal). */
   rate: number;
+  /** 👣 Walking or running ("Walk…" blocks say; left out: by its speed). */
+  gait?: 'walk' | 'run';
   /** 🐜 What a bug's jaws are told (its look's bug motion on). */
-  bug?: Omit<BugSignals, 'pace'>;
+  bug?: Omit<BugSignals, 'pace' | 'moved'>;
   /** Draw ANOTHER instance's model again, with this look's camera (a story's close-up of a character in the game). */
   of?: number;
   /** 🧍 How much of its idle motion shows (1 standing still), and the game's clock for it. */
@@ -139,6 +141,10 @@ interface Source {
   shaped: Map<string, PartLevels[]>;
   /** 🐜 Its skeleton read as a bug's, by how many legs were asked for (null: none found). */
   anatomy?: Map<number, BugAnatomy | null>;
+  /** 👣 A person's stride (one step cycle, model units) walking and running, from its legs. */
+  humanStride?: { walk: number; run: number };
+  /** 👣 How far one loop of each of its own clips carries it (model units), measured by its feet (0: they don't travel). */
+  clipStride?: Map<number, number>;
 }
 
 interface Live {
@@ -471,11 +477,26 @@ export class LiveModels {
     // Is it a person? (a skeleton the Character Builder's walk understands)
     let human = false;
     let rig: HumanRig | null = null;
+    let humanStrides: { walk: number; run: number } | undefined;
     try {
       rig = new HumanRig(root);
       const m = measureHuman(rig.bind);
       human = m.legLength > 0;
-      if (human) rig.apply(poseHuman(m, rig.bind, { stance: 'stand', phase: 0, seconds: 0, lean: 0 }, []));
+      if (human) {
+        rig.apply(poseHuman(m, rig.bind, { stance: 'stand', phase: 0, seconds: 0, lean: 0 }, []));
+        // 👣 its stride in model units: bind units over bind units a model unit (head to ankle measured both ways)
+        root.updateMatrixWorld(true);
+        const skin = findSkin(root);
+        const a = m.joints.head, b = m.joints.ankleL, ja = rig.bind[a], jb = rig.bind[b];
+        const bindD = Math.hypot(ja.x - jb.x, ja.y - jb.y, ja.z - jb.z);
+        let per = 1;
+        if (skin) {
+          const pa = new THREE.Vector3().setFromMatrixPosition(skin.skeleton.bones[a].matrixWorld);
+          const pb = new THREE.Vector3().setFromMatrixPosition(skin.skeleton.bones[b].matrixWorld);
+          if (pa.distanceTo(pb) > 1e-6) per = bindD / pa.distanceTo(pb);
+        }
+        humanStrides = { walk: humanStride(m, 'walk') / per, run: humanStride(m, 'run') / per };
+      }
     } catch { human = false; rig = null; }
 
     // Measure it standing, then center it with its feet on y = 0.
@@ -489,6 +510,7 @@ export class LiveModels {
       root,
       clips: gltf.animations ?? [],
       clipNames: niceClipNames(gltf.animations ?? []),
+      humanStride: humanStrides,
       parts,
       triangles: Math.round(triangles),
       human,
@@ -578,7 +600,11 @@ export class LiveModels {
         live.bug = a ? new BugMover(live.pivot.children[0], a) : false;
         live.bugLegs = want;
       }
-      if (live.bug) live.bug.apply(bm, { pace: item.playing ? item.pace : 0, jaws: item.bug?.jaws ?? 0, feeding: item.bug?.feeding ?? false, biteAt: item.bug?.biteAt ?? -1e9, bites: item.bug?.bites ?? 0, now: item.bug?.now ?? live.clock }, item.playing ? dt * item.rate : 0);
+      // (how far it moved this frame in model units: box-heights × the box's height in model units)
+      const moved = item.playing ? dt * item.rate * item.pace * 2 * this.halfView(src, item.look, item.pxW / Math.max(1, item.pxH)) : 0;
+      // (its swing: its slider × its stride × running's longer swing; standing, its steps at its animation speed)
+      const swing = (bm.stride ?? 1) * (item.look.strideScale ?? 1) * (item.gait === 'run' ? BUG_GAIT.runSwing : 1);
+      if (live.bug) live.bug.apply({ ...bm, stride: swing, cadence: (bm.cadence ?? 1) * (item.look.stepSpeed ?? 1) }, { pace: item.playing ? item.pace : 0, moved, jaws: item.bug?.jaws ?? 0, feeding: item.bug?.feeding ?? false, biteAt: item.bug?.biteAt ?? -1e9, bites: item.bug?.bites ?? 0, now: item.bug?.now ?? live.clock }, item.playing ? dt * item.rate : 0);
     }
     if (movesParts(item.look.idle)) {
       if (live.mover === undefined) {
@@ -597,6 +623,9 @@ export class LiveModels {
     live.clock += step;
     const want = item.anim.toLowerCase();
     const moving = item.pace > 0.02;
+    // 👣 how far it moved this frame, in model units (box-heights × the box's height in model units); its stride ×
+    const moved = item.playing ? dt * item.rate * item.pace * 2 * this.halfView(src, item.look, item.pxW / Math.max(1, item.pxH)) : 0;
+    const strideX = Math.max(0.1, item.look.strideScale ?? 1), animX = Math.max(0.05, item.look.stepSpeed ?? 1);
 
     // 1) The model's own animations, if one matches.
     if (live.mixer) {
@@ -618,7 +647,12 @@ export class LiveModels {
           live.action = next;
           live.actionName = names[i];
         }
-        live.mixer.update(step);
+        // 👣 a walk / run clip: moving, it steps by the ground covered (one loop a measured stride: its feet stay put);
+        // on the spot, at its animation speed
+        if (/walk|run|move/i.test(names[i])) {
+          const cs = this.clipStrideOf(src, i);
+          live.mixer.update(moving && cs > 0 ? (moved / (cs * strideX)) * clip.duration : step * animX);
+        } else live.mixer.update(step);
         return;
       }
       if (live.action) { live.action.stop(); live.action = null; live.actionName = ''; }
@@ -626,15 +660,16 @@ export class LiveModels {
 
     // 2) A person with no matching clip: the Character Builder's own stand / walk / run.
     if (live.rig && live.measure) {
-      const stance: HumanStance = want === 'run' ? 'run' : want === 'walk' ? 'walk' : want === 'stand' || want === 'idle' ? 'stand' : moving ? (item.pace > 1.6 ? 'run' : 'walk') : 'stand';
+      const stance: HumanStance = want === 'run' ? 'run' : want === 'walk' ? 'walk' : want === 'stand' || want === 'idle' ? 'stand' : moving ? (item.gait ?? (item.pace > 1.6 ? 'run' : 'walk')) : 'stand';
       // How far it walked, in the skeleton's own units: box-heights a second × model height × bind units per unit.
       const stride = humanStride(live.measure, stance === 'stand' ? 'walk' : stance);
       if (stance !== 'stand') {
         // (box-heights a second × the box's height in model units = model units a second)
-        const pace = Math.max(item.pace, 0.25); // (an animation asked for while standing still walks on the spot)
-        live.walked += step * pace * 2 * this.halfView(src, item.look, 1) * live.perUnit;
+        // (moving: the ground it covered; an animation asked for while standing still walks on the spot at its own pace)
+        live.walked += (moving ? moved : step * animX * (stance === 'run' ? 1.4 : 0.9) * stride / live.perUnit * strideX) * live.perUnit;
       }
-      const phase = ((live.walked / Math.max(1e-6, stride)) % 1 + 1) % 1;
+      // 👣 steps by the ground covered: its stride is its legs' (× its stride slider)
+      const phase = ((live.walked / Math.max(1e-6, stride * strideX)) % 1 + 1) % 1;
       let turns = poseHuman(live.measure, live.rig.bind, { stance, phase, seconds: live.clock, lean: 0 }, live.out);
       if (stance !== 'stand') turns = weighWalk(live.measure, turns, walkWeight(phase, stance), live.out2);
       live.rig.apply(turns);
@@ -642,6 +677,94 @@ export class LiveModels {
     }
     // 3) Neither: it stays as it was made (still models, props).
     live.mixer?.update(0);
+  }
+
+  /** 👣 How far one loop of a clip carries it, by its feet (model units; once a clip). An in-place walk's feet slide back
+   *  under it by its stride each loop: the longest any of its lowest bones travels across the ground, from the body's own
+   *  middle (a clip that moves the whole body along has that taken off). */
+  private clipStrideOf(src: Source, i: number): number {
+    src.clipStride ??= new Map();
+    const had = src.clipStride.get(i);
+    if (had !== undefined) return had;
+    let stride = 0;
+    try {
+      const copy = cloneSkinned(src.root);
+      const bones: THREE.Bone[] = [];
+      copy.traverse((n) => { if ((n as THREE.Bone).isBone) bones.push(n as THREE.Bone); });
+      if (bones.length) {
+        copy.updateMatrixWorld(true);
+        const inv = new THREE.Matrix4().copy(copy.matrixWorld).invert();
+        const scale = copy.getWorldScale(new THREE.Vector3()).x;
+        const at = (b: THREE.Object3D) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).applyMatrix4(inv);
+        // its feet: the lowest bones with nothing under them, standing
+        const tips = bones.filter((b) => !b.children.some((c) => (c as THREE.Bone).isBone)).sort((a, b) => at(a).y - at(b).y).slice(0, 8);
+        const top = bones.find((b) => !(b.parent as THREE.Bone)?.isBone) ?? bones[0];
+        const mixer = new THREE.AnimationMixer(copy);
+        const clip = src.clips[i];
+        mixer.clipAction(clip).play();
+        const N = 32, lo = tips.map(() => [Infinity, Infinity]), hi = tips.map(() => [-Infinity, -Infinity]);
+        for (let k = 0; k < N; k++) {
+          mixer.setTime((clip.duration * k) / N);
+          copy.updateMatrixWorld(true);
+          const mid = at(top);
+          tips.forEach((t, j) => {
+            const p = at(t).sub(mid);
+            lo[j][0] = Math.min(lo[j][0], p.x); lo[j][1] = Math.min(lo[j][1], p.z);
+            hi[j][0] = Math.max(hi[j][0], p.x); hi[j][1] = Math.max(hi[j][1], p.z);
+          });
+        }
+        mixer.stopAllAction();
+        for (let j = 0; j < tips.length; j++) stride = Math.max(stride, Math.hypot(hi[j][0] - lo[j][0], hi[j][1] - lo[j][1]));
+        stride *= scale;
+      }
+    } catch { stride = 0; }
+    src.clipStride.set(i, stride);
+    return stride;
+  }
+
+  /** 👣 Its gait by its own legs: one step cycle's length (model units, before its Stride ×) and its natural cycles a
+   *  second (before its Animation speed ×), walking or running; null when it has no legs we can read. */
+  private gaitOf(src: Source, look: ModelLook, run: boolean): { stride: number; hz: number; kind: 'bug' | 'clip' | 'person' } | null {
+    if (look.bug?.on) {
+      const a = this.anatomyOf(src, look.bug.legs ?? 0);
+      if (a) {
+        const stride = bugStride(a.legs, (look.bug.stride ?? 1) * (run ? BUG_GAIT.runSwing : 1));
+        if (stride > 0) return { stride, hz: run ? BUG_GAIT.runHz : BUG_GAIT.walkHz, kind: 'bug' };
+      }
+    }
+    const lower = src.clipNames.map((n) => n.toLowerCase());
+    let i = run ? lower.findIndex((n) => /run/.test(n)) : -1;
+    const ranClip = i >= 0;
+    if (i < 0) i = lower.findIndex((n) => /walk|move/.test(n));
+    if (i < 0 && run) i = lower.findIndex((n) => /run/.test(n));
+    if (i >= 0) {
+      const stride = this.clipStrideOf(src, i);
+      // (running on a walk clip: the same steps 60% quicker -- GAME TUNING)
+      if (stride > 0) return { stride, hz: (1 / Math.max(0.05, src.clips[i].duration)) * (run && !ranClip ? 1.6 : 1), kind: 'clip' };
+    }
+    if (src.humanStride) return { stride: run ? src.humanStride.run : src.humanStride.walk, hz: run ? 1.4 : 0.9, kind: 'person' };
+    return null;
+  }
+
+  /** 👣 How fast it walks (or runs) by its own legs, in pixels a second, in a box w × h: its stride × its steps a second,
+   *  both × their sliders. Null until its model is read, or when it has no legs to go by. */
+  walkSpeed(look: ModelLook, boxW: number, boxH: number, run = false): number | null {
+    const g = this.gaitInfo(look, boxW, boxH);
+    return g ? (run ? g.run.speed : g.walk.speed) : null;
+  }
+  /** 👣 Its gait in pixels for a box w × h (for the editor's card and the game): stride, steps a second, speed. */
+  gaitInfo(look: ModelLook, boxW: number, boxH: number): { kind: 'bug' | 'clip' | 'person'; walk: { stride: number; hz: number; speed: number }; run: { stride: number; hz: number; speed: number } } | null {
+    const src = this.ready.get(modelKey(look));
+    if (!src) return null;
+    const pxPerUnit = boxH / (2 * this.halfView(src, look, boxW / Math.max(1, boxH)));
+    const one = (run: boolean) => {
+      const g = this.gaitOf(src, look, run);
+      if (!g) return null;
+      const stride = g.stride * Math.max(0.1, look.strideScale ?? 1) * pxPerUnit, hz = g.hz * Math.max(0.05, look.stepSpeed ?? 1);
+      return { kind: g.kind, stride, hz, speed: stride * hz };
+    };
+    const w = one(false), r = one(true);
+    return w && r ? { kind: w.kind, walk: w, run: r } : null;
   }
 
   /** 🐜 A model's skeleton read as a bug's (once a model and leg count). */

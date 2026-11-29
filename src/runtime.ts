@@ -224,6 +224,38 @@ export class GameInstance {
     this.glides = this.glides.filter((g) => g.t < g.dur);
   }
 
+  // 👣 WALKING BY ITS OWN LEGS: a live 3D model's stride (its legs and its size) × its steps a second -- its feet never slide.
+  /** Walking or running this frame (the "Walk…" blocks set it; '' : its animation goes by its speed). */
+  gait: '' | 'walk' | 'run' = '';
+  /** How fast it walks by its own legs, pixels a frame (at 60 a second) -- 2 for anything without legs to go by. */
+  get walkSpeed() { return this.game.walkSpeedOf(this, false); }
+  /** How fast it runs by its own legs, pixels a frame. */
+  get runSpeed() { return this.game.walkSpeedOf(this, true); }
+  /** Walk (or run) toward the nearest of an object, at its own pace. */
+  walkToward(name: string, how: 'walk' | 'run' = 'walk') {
+    this.gait = how;
+    const t = this.game.nearest(name, this);
+    if (t) this.moveToward(t.cx, t.cy, this.game.walkSpeedOf(this, how === 'run') * this.game.dt * 60);
+  }
+  /** Walk (or run) toward a point, at its own pace. */
+  walkTo(x: number, y: number, how: 'walk' | 'run' = 'walk') {
+    this.gait = how;
+    this.moveToward(x, y, this.game.walkSpeedOf(this, how === 'run') * this.game.dt * 60);
+  }
+  /** Walk (or run) a way: degrees, 0 right, 90 up (GameMaker's), at its own pace. */
+  walkDir(deg: number, how: 'walk' | 'run' = 'walk') {
+    this.gait = how;
+    const s = this.game.walkSpeedOf(this, how === 'run') * this.game.dt * 60, r = (deg * Math.PI) / 180;
+    this.x += Math.cos(r) * s; this.y -= Math.sin(r) * s;
+  }
+  /** Walk (or run) by the joystick or arrow keys, at its own pace (sets its speed: walls and solid tiles stop it). */
+  walkJoystick(how: 'walk' | 'run' = 'walk', sideOnly = false) {
+    this.gait = how;
+    const s = this.game.walkSpeedOf(this, how === 'run');
+    this.hspeed = this.game.joy.x * s;
+    if (!sideOnly) this.vspeed = this.game.joy.y * s;
+  }
+
   // 🐜 A BUG'S MOUTH (a live 3D insect or spider: its jaws, by its rig): self.jaws = 0..1 holds them open,
   // self.bite() snaps them once, self.feeding = true works them in small strokes.
   jaws = 0;
@@ -379,6 +411,7 @@ export class GameInstance {
 
   /** Called by the engine at the start of each frame. */
   beginFrame() {
+    this.gait = '';
     this.lastDx = this.x - this.xprevious;
     this.lastDy = this.y - this.yprevious;
     this.xprevious = this.x;
@@ -693,7 +726,7 @@ export class Game {
 
     // Show the on-screen joystick only if the game actually uses it.
     this.usesJoystick = project.objects.some((o) =>
-      o.events.some((e) => e.actions.some((a) => a.block === 'joystick' || a.block === 'joySpeed' || (a.block === 'code' && String(a.args.code).includes('game.joy')))),
+      o.events.some((e) => e.actions.some((a) => a.block === 'joystick' || a.block === 'joySpeed' || a.block === 'walkJoystick' || (a.block === 'code' && (String(a.args.code).includes('game.joy') || String(a.args.code).includes('walkJoystick'))))),
     );
 
     this.sound = new GameSound(project.assets, (m) => this.warnOnce(m));
@@ -813,6 +846,14 @@ export class Game {
   /** Health, 0..healthMax (a bar at the top with Game tab › Show health). Reaching 0 rings "When health runs out". */
   get health() { return this._health; }
   set health(n: number) { const was = this._health; this._health = Math.max(0, Math.min(this.healthMax, Number(n) || 0)); if (was > 0 && this._health === 0) this.outNext.health = true; }
+
+  /** 👣 How fast a copy walks (or runs) by its own legs, pixels a frame: a live 3D model's stride × its steps a second
+   *  (its sliders on top); 2 (3 running) for anything else, or while its model is still loading. */
+  walkSpeedOf(inst: GameInstance, run = false): number {
+    const look = inst.ownLook ?? inst.obj.sprite.model;
+    const v = look && this.live ? this.live.walkSpeed(look, inst.w, inst.h, run) : null;
+    return v && Number.isFinite(v) ? v / 60 : run ? 3 : 2;
+  }
 
   /** How many copies of an object there are, compared: game.countIs("Ant", "<", 20). */
   countIs(name: string, cmp: string, n: number) { const c = this.count(name); return cmp === '<' ? c < n : cmp === '<=' ? c <= n : cmp === '>' ? c > n : cmp === '>=' ? c >= n : c === n; }
@@ -1636,7 +1677,7 @@ export class Game {
         inst.idleW += ((pace < 0.05 ? 1 : 0) - inst.idleW) * Math.min(1, this.realDt * 3);
         const idle = idleAt(inst.obj.sprite.model!.idle, this.time + inst.id * 1.7, inst.idleW);
         const dir = (inst.angleUsed ? inst.angle : inst.flipX ? 180 : inst.modelDir) + idle.yaw;
-        this.liveItems.push({ id: inst.id, look: inst.ownLook ?? inst.obj.sprite.model!, pxW: inst.w * k, pxH: inst.h * k, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B , bug: this.bugSignals(inst) });
+        this.liveItems.push({ id: inst.id, look: inst.ownLook ?? inst.obj.sprite.model!, pxW: inst.w * k, pxH: inst.h * k, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B , bug: this.bugSignals(inst), ...(inst.gait ? { gait: inst.gait } : {}) });
       }
       // 💬 a story line's live close-up: the character in the game drawn again, close (or its own copy when not here)
       const line = this.storyLine();
@@ -1792,7 +1833,7 @@ export class Game {
         inst.idleW += ((pace < 0.05 ? 1 : 0) - inst.idleW) * Math.min(1, this.realDt * 3);
         const dir = (inst.angleUsed ? inst.angle : inst.flipX ? 180 : inst.modelDir) + view.yaw;
         const look = inst.ownLook ?? inst.obj.sprite.model!;
-        this.liveItems.push({ id: inst.id, look: { ...look, elevation: 0 }, pxW: inst.w * 2, pxH: inst.h * 2, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B , bug: this.bugSignals(inst) });
+        this.liveItems.push({ id: inst.id, look: { ...look, elevation: 0 }, pxW: inst.w * 2, pxH: inst.h * 2, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B , bug: this.bugSignals(inst), ...(inst.gait ? { gait: inst.gait } : {}) });
       }
       try { cells = this.live.frame(this.liveItems, this.dt); } catch (err) { this.log(`3D drawing failed: ${(err as Error).message}`, 'error'); this.live = null; }
       this.lastCells = cells;

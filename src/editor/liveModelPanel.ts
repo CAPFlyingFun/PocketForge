@@ -308,6 +308,7 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
     shapeBox,
     hideBox,
     h('div', { class: 'card' }, h('div', { class: 'section-title' }, '🧍 Idle motion'), idleFields(look, 'object', {})),
+    stepCard(obj, look, () => { changed('scene'); }),
     bugCard(look, () => { changed('scene'); }),
     h('p', { class: 'hint tiny' }, 'It faces the way it moves (or its angle once you set one). Animations: pick them in "Play animation" — blank = automatic (walk when moving, stand when still).'),
   );
@@ -743,7 +744,7 @@ function bugCard(look: ModelLook, saved: () => void): HTMLElement {
         found,
         h('label', { class: 'field' }, h('span', null, 'Legs'), h('select', { onchange: (e: Event) => { const n = Number((e.target as HTMLSelectElement).value) as 0 | 6 | 8; set({ legs: n || undefined }); draw(); } },
           ([[0, 'Work it out'], [6, '6 (insect)'], [8, '8 (spider)']] as const).map(([v, l]) => h('option', { value: v, selected: (b.legs ?? 0) === v }, l)))),
-        amount('Leg swing', 'stride', 1), amount('Foot lift', 'lift', 1), amount('Step speed', 'cadence', 1),
+        amount('Leg swing', 'stride', 1), amount('Foot lift', 'lift', 1),
         amount('Antennae', 'antennae', 1), amount('Antennae speed', 'antennaSpeed', 1),
         amount('Jaws', 'jaws', 1), amount('Head', 'head', 1), amount('Gaster (abdomen)', 'gaster', 1),
         amount('Wings folded', 'fold', 1, 1), amount('Wings beat (spread)', 'wings', 0, 1.5), amount('Wing speed', 'wingSpeed', 1),
@@ -761,4 +762,40 @@ function bugCard(look: ModelLook, saved: () => void): HTMLElement {
   };
   draw();
   return h('div', { class: 'card' }, h('div', { class: 'section-title' }, '🐜 Bug motion'), body);
+}
+
+/** 👣 Walking by its own legs: its stride (its legs × its size × Stride) and its steps a second (its natural pace ×
+ *  Animation speed) -- and the speed they make, which the "Walk…" blocks move it at. */
+function stepCard(obj: ObjectDef, look: ModelLook, saved: () => void): HTMLElement {
+  const numbers = h('div', { class: 'hint' }, 'Reading its legs…');
+  const tell = () => {
+    void getStudio().info(look).then(() => {
+      const g = getStudio().gaitInfo(look, obj.sprite.w, obj.sprite.h);
+      if (!g) { numbers.textContent = 'No legs to go by (no skeleton, or no walk) — the Walk blocks move it at 2 px a frame.'; return; }
+      const kind = g.kind === 'bug' ? '🐜 its legs’ reach' : g.kind === 'clip' ? '🎞 its own walk, measured by its feet' : '🧍 its leg length';
+      const line = (label: string, x: { stride: number; hz: number; speed: number }) => `${label}: stride ${Math.round(x.stride)} px · ${x.hz.toFixed(1)} steps/s → ${Math.round(x.speed)} px/s (${(x.speed / 60).toFixed(2)} a frame)`;
+      numbers.textContent = '';
+      numbers.append(h('div', null, `From ${kind}, at its box size (${Math.round(obj.sprite.w)}×${Math.round(obj.sprite.h)}):`), h('div', null, line('🚶 Walk', g.walk)), h('div', null, line('🏃 Run', g.run)));
+    }).catch(() => { numbers.textContent = ''; });
+  };
+  const slider = (label: string, key: 'stepSpeed' | 'strideScale') => {
+    const v = look[key] ?? 1;
+    const out = h('b', null, `×${v}`);
+    const range = h('input', { type: 'range', min: 0.25, max: 3, step: 0.05, value: v, oninput: (e: Event) => {
+      const n = Number((e.target as HTMLInputElement).value);
+      if (Math.abs(n - 1) < 0.001) delete look[key]; else look[key] = n;
+      out.textContent = `×${n}`; saved(); tell();
+    } }) as HTMLInputElement;
+    return h('label', { class: 'field' }, h('span', null, label, ' ', out), range);
+  };
+  const card = h('div', { class: 'card' },
+    h('div', { class: 'section-title' }, '👣 Walking by its legs'),
+    slider('Animation speed', 'stepSpeed'),
+    slider('Stride', 'strideScale'),
+    numbers,
+    h('div', { class: 'row-btns' }, h('button', { class: 'btn small', onclick: () => { delete look.stepSpeed; delete look.strideScale; saved(); card.replaceWith(stepCard(obj, look, saved)); } }, '↺ Its own')),
+    h('p', { class: 'hint tiny' }, 'Its legs set its stride — bigger models take bigger steps. The 👣 Walk blocks (Walk toward…, Walk …°, Walk with joystick, walk or run) move it at stride × steps a second, so Animation speed makes it step and move faster together and its feet never slide. Blocks with a speed number still work: its steps keep up with whatever speed they give.'),
+  );
+  tell();
+  return card;
 }

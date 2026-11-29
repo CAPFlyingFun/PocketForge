@@ -63,7 +63,7 @@ const MEDIAN_BAND = 0.12;
 
 /** What was found in a model's skeleton (bone names; the rests are read on each copy). */
 export interface BugAnatomy {
-  legs: { coxa: string; femur: string | null; side: number; rank: number; set: number; axis: THREE.Vector3; liftAxis: THREE.Vector3 }[];
+  legs: { coxa: string; femur: string | null; side: number; rank: number; set: number; axis: THREE.Vector3; liftAxis: THREE.Vector3; reach: number }[];
   antennae: { bone: string; side: number; up: THREE.Vector3 }[];
   jaws: { bone: string; side: number; hinge: THREE.Vector3 }[];
   head: { bone: string; up: THREE.Vector3; x: THREE.Vector3 } | null;
@@ -145,7 +145,9 @@ export function findAnatomy(root: THREE.Object3D, legs: 0 | 6 | 8 = 0): BugAnato
       const d = at(foot).clone().sub(at(femur)); d.y = 0;
       liftAxis = d.lengthSq() > 1e-12 ? inParent(femur, d.normalize().cross(new THREE.Vector3(0, 1, 0))) : inParent(femur, liftAxis);
     }
-    legList.push({ coxa: coxa.name, femur: femur?.name ?? null, side, rank, set: ((side === 1 ? 1 : 0) + rank) % 2, axis: inParent(coxa, new THREE.Vector3(0, 1, 0)), liftAxis });
+    // how far its foot is from where it turns, seen from above (world units: the camera's)
+    const hip = at(coxa), reach = Math.hypot(p.x - hip.x, p.z - hip.z) * root.getWorldScale(new THREE.Vector3()).x;
+    legList.push({ coxa: coxa.name, femur: femur?.name ?? null, side, rank, set: ((side === 1 ? 1 : 0) + rank) % 2, axis: inParent(coxa, new THREE.Vector3(0, 1, 0)), liftAxis, reach });
   }
   const legTips = new Set(feet), coxae = new Set(legList.map((l) => l.coxa));
 
@@ -211,10 +213,24 @@ export function findAnatomy(root: THREE.Object3D, legs: 0 | 6 | 8 = 0): BugAnato
   return { legs: legList, antennae, jaws, head, gaster, wings };
 }
 
+/** 👣 How far a bug's body moves in one step cycle (model units): the mean foot's sweep on the ground -- its reach turned
+ *  through twice its swing. (`legAmt`: its Leg swing slider, × its stride, × running's longer swing.) */
+export function bugStride(legs: { reach: number }[], legAmt: number): number {
+  if (!legs.length || legAmt <= 0) return 0;
+  let sum = 0;
+  for (const L of legs) sum += 2 * L.reach * Math.sin(Math.min(1.2, LEG_SWING * legAmt));
+  return sum / legs.length;
+}
+/** 👣 A bug's natural step cycles a second walking and running (GAME TUNING: a worker ant's quick patter), and how much
+ *  longer its swing is running. */
+export const BUG_GAIT = { walkHz: 5, runHz: 8, runSwing: 1.3 };
+
 /** What the game tells a bug each frame. */
 export interface BugSignals {
   /** How fast it's moving, box-heights a second. */
   pace: number;
+  /** How far it moved this frame, in the model's own units (what its feet must cover). */
+  moved: number;
   /** Jaws held open 0..1; feeding; when it last bit (seconds, its own clock) and how many bites. */
   jaws: number;
   feeding: boolean;
@@ -259,6 +275,9 @@ export class BugMover {
     if (a.gaster) { const bone = get(a.gaster.bone); if (bone) this.gaster = { bone, rest: bone.quaternion.clone(), spec: a.gaster }; }
   }
 
+  /** How far the body moves in one step cycle at this leg swing (model units). */
+  private stepLength(legAmt: number) { return bugStride(this.legs.map((L) => L.spec), legAmt); }
+
   /** Pose it for this frame. */
   apply(m: BugMotion, s: BugSignals, dt: number) {
     const v = (x: number | undefined) => (x === undefined ? 1 : Math.max(0, x));
@@ -267,7 +286,10 @@ export class BugMover {
     this.alive += dt;
     const walking = s.pace > 0.03 ? 1 : 0;
     this.moving += (walking - this.moving) * Math.min(1, dt * 8);
-    this.strides += s.pace * STEPS_PER_PACE * cadence * dt;
+    // 👣 steps by the GROUND covered: a foot on the ground sweeps its reach through twice its swing, and the body moves
+    // that far each step -- so the feet stay planted (no skating) at any speed. (Step speed ×1 is that; more or less on top.)
+    const sweep = this.stepLength(legAmt);
+    this.strides += sweep > 1e-9 && s.moved > 0 ? s.moved / sweep : s.pace * STEPS_PER_PACE * cadence * dt;
     const mv = this.moving, ph = this.phase;
     // ---- legs ----
     const cycle = fract(this.strides + ph);

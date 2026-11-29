@@ -8,6 +8,8 @@
 //
 // The ants are TRADDOMIUM's 3D models, walked by 🐜 Bug motion: their six
 // legs in an insect's tripod, antennae swaying, jaws biting at the food.
+// They move at their own legs' pace (👣 Walk toward: stride × steps a second, so
+// their feet never slide) -- running to food, walking home with it.
 // It shows off, too: ⏱ the FPS in the corner, ⏬ automatic quality, a cap on
 // how many workers (and no new one while the game is slow), and 🖌 a Draw
 // event (the crumb a worker carries).
@@ -71,9 +73,9 @@ export function antFarm(): Project {
     model('worker', 'Worker', bugLook('Worker ant', 'worker.glb', 'trad-worker'), 56, 56, [
       ev('step', [
         b('ifThen', { what: 'carrying', op: '==', value: 0 }),
-        b('moveTowardObject', { object: 'Food', speed: 1.6 }),
+        b('walkToward', { object: 'Food', how: 'run' }),
         b('elseThen', {}),
-        b('moveTowardObject', { object: 'Nest', speed: 1.3 }),
+        b('walkToward', { object: 'Nest', how: 'walk' }),
         b('endIf', {}),
       ]),
       ev('collision', [

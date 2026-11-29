@@ -739,6 +739,25 @@ game.camera.pitch = ${a.pitch};` : ''}`,
     toCode: (a) => String(a.code ?? ''),
   },
 
+  // ---------- 👣 Walk by its own legs (a live 3D model: its stride × its steps a second) ----------
+  {
+    id: 'walkToward', category: 'Move', label: 'Walk toward {object} ({how})',
+    params: [{ key: 'object', label: 'Object', kind: 'object', default: '' }, { key: 'how', label: 'Pace', kind: 'choice', default: 'walk', options: [['walk', '🚶 walk'], ['run', '🏃 run']] }],
+    toCode: (a) => `self.walkToward(${str(a.object)}, ${str(a.how || 'walk')});`,
+  },
+  {
+    id: 'walkDir', category: 'Move', label: 'Walk {dir}° ({how})',
+    params: [{ key: 'dir', label: 'Direction (0 right, 90 up)', kind: 'expr', default: 0 }, { key: 'how', label: 'Pace', kind: 'choice', default: 'walk', options: [['walk', '🚶 walk'], ['run', '🏃 run']] }],
+    toCode: (a) => `self.walkDir(${ex(a.dir, '0')}, ${str(a.how || 'walk')});`,
+  },
+  {
+    id: 'walkJoystick', category: 'Move', label: 'Walk with joystick, its own pace ({how})',
+    params: [
+      { key: 'how', label: 'Pace', kind: 'choice', default: 'walk', options: [['walk', '🚶 walk'], ['run', '🏃 run']] },
+      { key: 'ways', label: 'Which ways', kind: 'choice', default: 'all', options: [['all', 'all ways (top-down, 3D)'], ['side', 'left & right only (platformer)']] },
+    ],
+    toCode: (a) => `self.walkJoystick(${str(a.how || 'walk')}, ${a.ways === 'side'});`,
+  },
   // ---------- ⏱ FPS & how many ----------
   {
     id: 'ifFps', category: 'Logic', label: 'Only continue if FPS is {cmp} {n}',

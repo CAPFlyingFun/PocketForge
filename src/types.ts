@@ -97,6 +97,11 @@ export interface ModelLook {
    */
   /** 🧍 Its idle motion while it stands still (sway, bob, breathe, lean, look around). */
   idle?: IdleMotion;
+  /** 👣 Animation speed ×: how quick its steps are (left out: its own natural pace). Its walking speed follows -- the
+   *  "Walk…" blocks move it at its stride × its steps a second, so its feet never slide. */
+  stepSpeed?: number;
+  /** 👣 Stride ×: how long its steps are, on top of what its legs and its size give (left out: ×1). */
+  strideScale?: number;
   /** 🐜 Bug motion: an insect's or spider's legs, antennae, jaws, head, gaster and wings moved by its own skeleton (bugMotion.ts). */
   bug?: BugMotion;
   /**
