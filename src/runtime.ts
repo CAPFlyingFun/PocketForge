@@ -396,8 +396,33 @@ function writeSave(name: string, data: SaveData | null) {
 /** The running game. In your block code this is `game`. */
 export class Game {
   // ---- things your code can use ----
+  /** The room's size (bigger than the screen when the room is: the camera shows a part of it). */
   width: number;
   height: number;
+  /** The screen's size in game pixels (Game tab › Width × Height). */
+  readonly viewW: number;
+  readonly viewH: number;
+  /**
+   * 🎥 The camera: x, y its top-left in the room, zoom (1 the screen's size), what it follows. Read it, or use
+   * game.camera.follow('Player'), .moveTo(x, y), .shake(strength, seconds), .zoom = 2.
+   */
+  readonly camera = ((game: Game) => ({
+    follow: (who: string | GameInstance | null, smooth?: number) => {
+      game.cam.follow = who === null ? null : typeof who === 'string' ? (game.instances.find((i) => i.alive && i.name === who) ?? null) : who;
+      game.cam.followName = typeof who === 'string' ? who : who?.name ?? '';
+      if (smooth !== undefined) game.cam.smooth = Math.max(0, Math.min(0.98, smooth));
+    },
+    moveTo: (x: number, y: number) => { game.cam.follow = null; game.cam.followName = ''; game.cam.x = x; game.cam.y = y; game.clampCam(); },
+    shake: (strength = 8, seconds = 0.4) => { game.cam.shakeS = strength; game.cam.shakeT = seconds; game.cam.shakeAll = seconds; },
+    get x() { return game.cam.x; },
+    get y() { return game.cam.y; },
+    get zoom() { return game.cam.zoom; },
+    set zoom(z: number) { game.cam.zoom = Math.max(0.25, Math.min(4, Number(z) || 1)); game.clampCam(); },
+    get width() { return game.viewW / game.cam.zoom; },
+    get height() { return game.viewH / game.cam.zoom; },
+  }))(this);
+  /** (the camera as it is: game.camera reads and sets it) */
+  cam = { x: 0, y: 0, zoom: 1, follow: null as GameInstance | null, followName: '', smooth: 0.85, shakeS: 0, shakeT: 0, shakeAll: 0, sx: 0, sy: 0 };
   score = 0;
   /** Global variables shared by everything: game.vars.level ... */
   vars: Record<string, any> = {};
@@ -466,8 +491,8 @@ export class Game {
     this.rooms = roomsOf(project);
     this.saved = readSave(project.name);
     this.rememberCharacters();
-    this.width = project.settings.width;
-    this.height = project.settings.height;
+    this.width = this.viewW = project.settings.width;
+    this.height = this.viewH = project.settings.height;
     this.ctx = canvas.getContext('2d')!;
 
     // Show the on-screen joystick only if the game actually uses it.
@@ -705,7 +730,7 @@ export class Game {
   private drawStory(ctx: CanvasRenderingContext2D) {
     const st = this.story, line = this.storyLine();
     if (!st || !line) return;
-    const W = this.width, H = this.height;
+    const W = this.viewW, H = this.viewH;
     const bh = Math.max(96, Math.min(180, H * 0.3)), m = 12;
     const x = m, y = H - bh - m, w = W - m * 2;
     ctx.save();
@@ -776,6 +801,9 @@ export class Game {
   private placeRoom(index: number) {
     this.roomIndex = index;
     const room = this.rooms[index];
+    // 📐 its size, 🎥 its camera
+    this.width = Math.max(this.viewW, room?.width ?? this.viewW);
+    this.height = Math.max(this.viewH, room?.height ?? this.viewH);
     const carried = this.instances.filter((i) => i.alive && i.obj.persistent);
     this.instances = carried;
     this.messages = [];
@@ -790,6 +818,11 @@ export class Game {
       const sx = placed.sx ?? 1, sy = placed.sy ?? 1;
       made.push(sx === 1 && sy === 1 ? this.addInstance(obj, placed.x, placed.y) : this.addInstanceSized(obj, placed.x, placed.y, sx, sy));
     }
+    // 🎥 its camera, straight onto what it follows (no drift in from the last room)
+    const rc = room?.camera ?? {};
+    Object.assign(this.cam, { zoom: Math.max(0.25, Math.min(4, rc.zoom ?? 1)), smooth: Math.max(0, Math.min(0.98, rc.smooth ?? 0.85)), shakeT: 0, sx: 0, sy: 0, x: rc.x ?? 0, y: rc.y ?? 0 });
+    this.camera.follow(rc.follow ? rc.follow : null);
+    this.stepCamera(0, true);
     // 🎵 its music (left out: what was playing goes on)
     if (room?.music !== undefined) { if (room.music) this.sound.playMusic(room.music, 1); else this.sound.stopMusic(1); }
     // "When a room starts": every object in it, carried ones too
@@ -1076,8 +1109,34 @@ export class Game {
     this.messages = this.messages.filter((m) => m.until > this.time);
   }
 
+  /** 🎥 The camera after what it follows (smoothly), kept in the room, and its shake. */
+  private stepCamera(dt: number, snap = false) {
+    const c = this.cam;
+    // (what it followed is gone, or a new copy of it came: the first copy of that object)
+    if (c.followName && (!c.follow || !c.follow.alive)) c.follow = this.instances.find((i) => i.alive && i.name === c.followName) ?? null;
+    if (c.follow) {
+      const tx = c.follow.cx - this.viewW / c.zoom / 2, ty = c.follow.cy - this.viewH / c.zoom / 2;
+      const k = snap ? 1 : 1 - Math.pow(c.smooth, dt * 60);
+      c.x += (tx - c.x) * k;
+      c.y += (ty - c.y) * k;
+    }
+    this.clampCam();
+    if (c.shakeT > 0) {
+      c.shakeT = Math.max(0, c.shakeT - dt);
+      const s = c.shakeS * (c.shakeT / Math.max(0.001, c.shakeAll));
+      c.sx = (Math.random() * 2 - 1) * s; c.sy = (Math.random() * 2 - 1) * s;
+    } else { c.sx = 0; c.sy = 0; }
+  }
+  /** The camera kept inside the room (a room smaller than its view: in its middle). */
+  clampCam() {
+    const c = this.cam, vw = this.viewW / c.zoom, vh = this.viewH / c.zoom;
+    c.x = this.width <= vw ? (this.width - vw) / 2 : Math.max(0, Math.min(this.width - vw, c.x));
+    c.y = this.height <= vh ? (this.height - vh) / 2 : Math.max(0, Math.min(this.height - vh, c.y));
+  }
+
   private draw() {
     const { ctx, canvas } = this;
+    this.stepCamera(this.realDt);
     // Fit the game into the canvas, keeping its shape (letterbox).
     const dpr = window.devicePixelRatio || 1;
     const cw = canvas.clientWidth;
@@ -1086,9 +1145,9 @@ export class Game {
       canvas.width = Math.round(cw * dpr);
       canvas.height = Math.round(ch * dpr);
     }
-    this.scale = Math.min(cw / this.width, ch / this.height);
-    this.offX = (cw - this.width * this.scale) / 2;
-    this.offY = (ch - this.height * this.scale) / 2;
+    this.scale = Math.min(cw / this.viewW, ch / this.viewH);
+    this.offX = (cw - this.viewW * this.scale) / 2;
+    this.offY = (ch - this.viewH * this.scale) / 2;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#000';
@@ -1099,19 +1158,26 @@ export class Game {
     // Background
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 0, this.width, this.height);
+    ctx.rect(0, 0, this.viewW, this.viewH);
     ctx.clip();
     ctx.fillStyle = this.rooms[this.roomIndex]?.background ?? this.project.settings.background;
-    ctx.fillRect(0, 0, this.width, this.height);
+    ctx.fillRect(0, 0, this.viewW, this.viewH);
+    // 🎥 the room as the camera sees it (what's drawn from here to the masks is in the room; the HUD after is on the screen)
+    const cam = this.cam;
+    ctx.save();
+    ctx.scale(cam.zoom, cam.zoom);
+    ctx.translate(-(cam.x + cam.sx), -(cam.y + cam.sy));
+    const vx = cam.x, vy = cam.y, vw = this.viewW / cam.zoom, vh = this.viewH / cam.zoom;
 
     // Live 3D models: every one on screen is drawn into the 3D canvas first, then copied in draw order below.
     let cells: Map<number, Cell> | null = null;
     if (this.live) {
-      const k = this.scale * dpr;
+      const k = this.scale * dpr * cam.zoom;
       this.liveItems.length = 0;
       for (const inst of this.instances) {
         if (!inst.visible || !inst.isModel) continue;
-        const on = inst.x + inst.w > 0 && inst.x < this.width && inst.y + inst.h > 0 && inst.y < this.height;
+        // (in the camera's view, with room for its stride)
+        const on = inst.x + inst.w + inst.h * 0.3 > vx && inst.x - inst.h * 0.3 < vx + vw && inst.y + inst.h * 1.2 > vy && inst.y < vy + vh;
         // (still remembers where it moved, so it faces that way)
         const dx = inst.x - inst.xprevious, dy = inst.y - inst.yprevious;
         if (Math.abs(dx) + Math.abs(dy) > 0.01) inst.modelDir = (Math.atan2(-dy, dx) * 180) / Math.PI;
@@ -1130,7 +1196,7 @@ export class Game {
         const inGame = this.instances.find((i) => i.alive && i.obj === portraitOf);
         const c = Math.max(0, Math.min(1, line!.closeUp ?? 1));
         const look = { ...portraitOf.sprite.model!, elevation: 0, zoom: 1 + c * 2.4, focus: 0.5 + c * 0.38 };
-        const size = Math.max(64, Math.min(180, this.height * 0.3)) * k;
+        const size = Math.max(64, Math.min(180, this.viewH * 0.3)) * this.scale * dpr;
         const idle = idleAt(line!.idle && Object.keys(line!.idle).length ? line!.idle : look.idle, this.time, 1);
         this.liveItems.push({ id: PORTRAIT_ID - this.project.objects.indexOf(portraitOf), ...(inGame && look.ccbs ? { of: inGame.id } : {}), look, pxW: size, pxH: size, dir: 300 + idle.yaw, pace: 0, anim: 'stand', playing: true, rate: 1 });
       }
@@ -1215,6 +1281,7 @@ export class Game {
 
     // Game › Show collision masks: every mask, in red, over the art.
     if (this.project.settings.showMasks) for (const inst of this.instances) if (inst.visible) this.masks.draw(ctx, inst);
+    ctx.restore(); // (🎥 back to the screen: the HUD)
 
     // HUD
     if (this.project.settings.showScore) {
@@ -1238,9 +1305,9 @@ export class Game {
       ctx.textAlign = 'center';
       const tw = ctx.measureText(this.hud).width + 24;
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.fillRect(this.width / 2 - tw / 2, 8, tw, 30);
+      ctx.fillRect(this.viewW / 2 - tw / 2, 8, tw, 30);
       ctx.fillStyle = '#fff';
-      ctx.fillText(this.hud, this.width / 2, 23);
+      ctx.fillText(this.hud, this.viewW / 2, 23);
     }
 
     // Messages
@@ -1250,10 +1317,10 @@ export class Game {
       ctx.font = 'bold 28px system-ui, sans-serif';
       ctx.lineWidth = 5;
       ctx.strokeStyle = 'rgba(0,0,0,0.6)';
-      const y = this.height / 2 - 40 + i * 36;
-      ctx.strokeText(m.text, this.width / 2, y);
+      const y = this.viewH / 2 - 40 + i * 36;
+      ctx.strokeText(m.text, this.viewW / 2, y);
       ctx.fillStyle = '#fff';
-      ctx.fillText(m.text, this.width / 2, y);
+      ctx.fillText(m.text, this.viewW / 2, y);
     });
 
     // 🚪 the fade between rooms
@@ -1265,12 +1332,12 @@ export class Game {
     // Game over overlay
     if (this.overText !== null) {
       ctx.fillStyle = 'rgba(0,0,0,0.6)';
-      ctx.fillRect(0, 0, this.width, this.height);
+      ctx.fillRect(0, 0, this.viewW, this.viewH);
       ctx.fillStyle = '#fff';
       ctx.font = 'bold 40px system-ui, sans-serif';
-      ctx.fillText(this.overText, this.width / 2, this.height / 2 - 16);
+      ctx.fillText(this.overText, this.viewW / 2, this.viewH / 2 - 16);
       ctx.font = '18px system-ui, sans-serif';
-      ctx.fillText(`Score: ${Math.floor(this.score)}  ·  tap to play again`, this.width / 2, this.height / 2 + 28);
+      ctx.fillText(`Score: ${Math.floor(this.score)}  ·  tap to play again`, this.viewW / 2, this.viewH / 2 + 28);
     }
     ctx.restore();
 
@@ -1301,7 +1368,7 @@ export class Game {
    * opening again; CUT: straight across.
    */
   private drawCover(ctx: CanvasRenderingContext2D) {
-    const g = this.going!, tr = g.tr, W = this.width, H = this.height;
+    const g = this.going!, tr = g.tr, W = this.viewW, H = this.viewH;
     const p = g.phase === 'hold' ? 1 : g.phase === 'out' ? Math.min(1, g.t / tr.seconds) : Math.max(0, 1 - g.t / tr.seconds);
     const e = p * p * (3 - 2 * p); // (eased)
     ctx.fillStyle = tr.colour;
@@ -1369,7 +1436,9 @@ export class Game {
 
   private toGame(clientX: number, clientY: number) {
     const r = this.canvas.getBoundingClientRect();
-    return { x: (clientX - r.left - this.offX) / this.scale, y: (clientY - r.top - this.offY) / this.scale };
+    // (the screen, then the camera: a point in the room)
+    const sx = (clientX - r.left - this.offX) / this.scale, sy = (clientY - r.top - this.offY) / this.scale;
+    return { x: this.cam.x + sx / this.cam.zoom, y: this.cam.y + sy / this.cam.zoom, sx, sy };
   }
 
   private bindInput() {

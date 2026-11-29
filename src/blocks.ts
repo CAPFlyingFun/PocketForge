@@ -51,7 +51,7 @@ export interface BlockDef {
   toCode: (a: Record<string, string>) => string;
 }
 
-export type Category = 'Move' | 'Objects' | 'Score' | 'Variables' | 'Looks' | 'Character' | 'Animate' | 'Logic' | 'Sound' | 'Game' | 'Code';
+export type Category = 'Move' | 'Objects' | 'Score' | 'Variables' | 'Looks' | 'Character' | 'Animate' | 'Logic' | 'Sound' | 'Camera' | 'Game' | 'Code';
 
 /** Colors for each category, so blocks are easy to tell apart at a glance. */
 export const CATEGORY_COLORS: Record<Category, string> = {
@@ -64,6 +64,7 @@ export const CATEGORY_COLORS: Record<Category, string> = {
   Animate: '#c0569e',
   Logic: '#c9a227',
   Sound: '#e0567a',
+  Camera: '#3aa6a0',
   Game: '#5b6577',
   Code: '#20a4b8',
 };
@@ -491,6 +492,36 @@ export const BLOCKS: BlockDef[] = [
       { key: 'length', label: 'Length (s)', kind: 'expr', default: 0.1 },
     ],
     toCode: (a) => `game.beep(${ex(a.pitch, '660')}, ${ex(a.length, '0.1')});`,
+  },
+  // ---- 🎥 the camera (a room bigger than the screen: Room ⋯ › 📐 Size & camera) ----
+  {
+    id: 'cameraFollow', category: 'Camera', label: 'Camera follows {who}',
+    params: [
+      { key: 'who', label: 'Follow', kind: 'object', default: '', blank: 'self' },
+      { key: 'smooth', label: 'Smooth (0 snaps, 0.9 drifts)', kind: 'expr', default: 0.85 },
+    ],
+    toCode: (a) => `game.camera.follow(${a.who ? str(a.who) : 'self'}, ${ex(a.smooth, '0.85')});`,
+  },
+  {
+    id: 'cameraTo', category: 'Camera', label: 'Camera to  x{x}  y{y}',
+    params: [
+      { key: 'x', label: 'x (its left edge in the room)', kind: 'expr', default: 0 },
+      { key: 'y', label: 'y (its top edge)', kind: 'expr', default: 0 },
+    ],
+    toCode: (a) => `game.camera.moveTo(${ex(a.x, '0')}, ${ex(a.y, '0')});`,
+  },
+  {
+    id: 'cameraShake', category: 'Camera', label: 'Shake the screen {strength}',
+    params: [
+      { key: 'strength', label: 'Strength (pixels)', kind: 'expr', default: 8 },
+      { key: 'seconds', label: 'For (s)', kind: 'expr', default: 0.4 },
+    ],
+    toCode: (a) => `game.camera.shake(${ex(a.strength, '8')}, ${ex(a.seconds, '0.4')});`,
+  },
+  {
+    id: 'cameraZoom', category: 'Camera', label: 'Camera zoom {zoom}×',
+    params: [{ key: 'zoom', label: 'Zoom (1 the screen; 2 twice as close)', kind: 'expr', default: 1 }],
+    toCode: (a) => `game.camera.zoom = ${ex(a.zoom, '1')};`,
   },
   // ---- 🔊 sounds and music (Game tab › 🔊 Sounds) ----
   {

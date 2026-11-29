@@ -598,6 +598,8 @@ game.beep(660, 0.1)
 game.playSound("Coin"), game.stopSound()   🔊 your sounds
 game.playMusic("Theme", 1), game.stopMusic(1)
 game.volume = 0.5
+game.camera.follow("Player")       🎥 a room bigger than the screen
+game.camera.shake(8, 0.3), game.camera.zoom = 2
 game.gameOver("Text")
 game.restart()
 game.gotoRoom("Room 2"), game.nextRoom()

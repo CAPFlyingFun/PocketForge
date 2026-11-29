@@ -160,6 +160,7 @@ export function startEditor(root: HTMLElement) {
         { label: '＋ New room', action: () => { const r = { id: uid(), name: newRoomName(p), scene: [] }; rooms.splice(at + 1, 0, r); pick(r.id); } },
         { label: '⧉ Copy this room', action: () => { const r = { ...JSON.parse(JSON.stringify(room)), id: uid(), name: newRoomName(p, room.name.replace(/\s*\d+$/, '') || 'Room') }; for (const i of r.scene) i.id = uid(); rooms.splice(at + 1, 0, r); pick(r.id); } },
         { label: '✏️ Rename…', action: () => { const n = prompt('Room name:', room.name)?.trim(); if (n && n !== room.name) { renameRoomReferences(room.name, n); room.name = n; changed('all'); } } },
+        { label: `📐 Size & camera…${room.width || room.height ? ` (${room.width ?? state.project.settings.width}×${room.height ?? state.project.settings.height})` : ''}`, action: () => roomCameraSheet(room) },
         { label: '🎬 Transition into this room…', action: () => transitionSheet(room) },
         { label: `🎵 Music…${room.music ? ' (' + room.music + ')' : room.music === '' ? ' (silence)' : ''}`, action: () => roomMusicSheet(room.id) },
         { label: '🎨 Background colour…', action: () => pickColour(room.background ?? p.settings.background, (c) => { room.background = c; changed('scene'); }) },
@@ -424,6 +425,36 @@ function pickColour(now: string, done: (colour: string) => void) {
   input.addEventListener('change', () => { done(input.value); input.remove(); });
   document.body.appendChild(input);
   input.click();
+}
+
+/** 📐 A room's size (bigger than the screen: the camera shows a part of it) and 🎥 its camera as it starts. */
+function roomCameraSheet(room: Room) {
+  const st = state.project.settings;
+  const cam = (room.camera ??= {});
+  const save = () => { if (!Object.keys(cam).length) delete room.camera; changed('scene'); };
+  const num = (label: string, v: number, set: (n: number) => void, opts: { min?: number; max?: number; step?: number } = {}) => h('label', { class: 'field' }, h('span', null, label),
+    h('input', { type: 'number', inputmode: 'decimal', step: opts.step ?? 1, min: opts.min ?? 0, max: opts.max, value: v, onchange: (e: Event) => { set(Number((e.target as HTMLInputElement).value)); save(); } }));
+  const preset = (k: number) => h('button', { class: 'btn small', onclick: () => { room.width = st.width * k; room.height = st.height * (k > 2 ? 2 : 1); save(); close(); roomCameraSheet(room); } }, `${k}× wide`);
+  const close = sheet(`📐 "${room.name}": size & camera`, h('div', null,
+    h('p', { class: 'hint tiny' }, `The screen is ${st.width} × ${st.height} (Game tab). A room bigger than it scrolls: the camera shows a part of it, following what you pick. In the scene, the yellow dashed box is what the screen shows as the room starts.`),
+    h('div', { class: 'row2' },
+      num('Room width', room.width ?? st.width, (n) => { if (n > st.width) room.width = Math.round(n); else delete room.width; }, { min: st.width, step: 10 }),
+      num('Room height', room.height ?? st.height, (n) => { if (n > st.height) room.height = Math.round(n); else delete room.height; }, { min: st.height, step: 10 }),
+    ),
+    h('div', { class: 'row-btns' }, preset(2), preset(3), preset(4), h('button', { class: 'btn small', onclick: () => { delete room.width; delete room.height; save(); close(); roomCameraSheet(room); } }, 'Screen size')),
+    h('label', { class: 'field' }, h('span', null, '🎥 Camera follows'), h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) cam.follow = v; else delete cam.follow; save(); } },
+      h('option', { value: '' }, '(nothing: it stays put)'),
+      state.project.objects.map((o) => h('option', { value: o.name, selected: cam.follow === o.name }, o.name)))),
+    h('div', { class: 'row2' },
+      num('Zoom (1 = screen)', cam.zoom ?? 1, (n) => { if (n && n !== 1) cam.zoom = Math.max(0.25, Math.min(4, n)); else delete cam.zoom; }, { min: 0.25, max: 4, step: 0.25 }),
+      num('Smooth (0 snaps – 0.95)', cam.smooth ?? 0.85, (n) => { if (n !== 0.85) cam.smooth = Math.max(0, Math.min(0.98, n)); else delete cam.smooth; }, { min: 0, max: 0.98, step: 0.05 }),
+    ),
+    h('div', { class: 'row2' },
+      num('Starts at x (not following)', cam.x ?? 0, (n) => { if (n) cam.x = n; else delete cam.x; }, { step: 10 }),
+      num('y', cam.y ?? 0, (n) => { if (n) cam.y = n; else delete cam.y; }, { step: 10 }),
+    ),
+    h('p', { class: 'hint tiny' }, 'Blocks change it while playing: Camera follows, Camera to, Shake the screen, Camera zoom (the Camera blocks). Code: game.camera.follow("Player").'),
+  ));
 }
 
 /** 🎬 How the game goes into a room: its kind, way, colour, time and hold. */

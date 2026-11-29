@@ -307,6 +307,23 @@ export interface Room {
   transition?: Transition;
   /** 🎵 Its music as it starts: a sound's name; '' silence; left out, what was playing goes on. */
   music?: string;
+  /** 📐 Its size (bigger than the screen: the camera shows a part of it). Left out: the game's width and height. */
+  width?: number;
+  height?: number;
+  /** 🎥 Its camera as it starts: an object to follow, how close (1 the screen's own size), how smoothly. */
+  camera?: RoomCamera;
+}
+/** 🎥 A room's camera. */
+export interface RoomCamera {
+  /** An object's name: the camera keeps its first copy in the middle (left out: the camera stays put at x, y). */
+  follow?: string;
+  /** Where it starts (its top-left in the room), when it follows nothing. */
+  x?: number;
+  y?: number;
+  /** 1 the screen's size; 2 twice as close. */
+  zoom?: number;
+  /** 0 snaps to it, 0.9 drifts after it slowly. */
+  smooth?: number;
 }
 
 /** A whole game project. */

@@ -28,6 +28,14 @@ export class SceneView {
   private offX = 0;
   private offY = 0;
   private drag: { id: string; dx: number; dy: number } | null = null;
+  /** 🔍 The view's own zoom (1: the whole room fits) and pan (screen pixels): pinch or two fingers, drag empty space, the mouse wheel. */
+  private vz = 1;
+  private panX = 0;
+  private panY = 0;
+  private panning: { x: number; y: number; px: number; py: number; moved: boolean } | null = null;
+  private fingers = new Map<number, { x: number; y: number }>();
+  private pinch: { d: number; mx: number; my: number; vz: number; px: number; py: number } | null = null;
+  private lastTap = 0;
   /** A resize in progress: where it started and the size it started at. */
   private sizing: { id: string; x: number; y: number; sx: number; sy: number; w: number; h: number } | null = null;
 
@@ -36,10 +44,13 @@ export class SceneView {
     this.canvas.className = 'scene-canvas';
     this.ctx = this.canvas.getContext('2d')!;
     this.canvas.style.touchAction = 'none';
-    this.canvas.addEventListener('pointerdown', (e) => this.down(e));
-    this.canvas.addEventListener('pointermove', (e) => this.move(e));
-    this.canvas.addEventListener('pointerup', () => this.up());
-    this.canvas.addEventListener('pointercancel', () => this.up());
+    this.canvas.addEventListener('pointerdown', (e) => { this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (this.fingers.size === 2) this.startPinch(); else this.down(e); });
+    this.canvas.addEventListener('pointermove', (e) => { if (this.fingers.has(e.pointerId)) this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (this.pinch) this.pinchMove(); else this.move(e); });
+    const lift = (e: PointerEvent) => { this.fingers.delete(e.pointerId); if (this.pinch) { if (this.fingers.size < 2) this.pinch = null; return; } this.up(); };
+    this.canvas.addEventListener('pointerup', lift);
+    this.canvas.addEventListener('pointercancel', lift);
+    // (the mouse wheel zooms round the pointer)
+    this.canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
     // Redraw whenever the panel changes size (rotating the phone, hiding panels).
     new ResizeObserver(() => this.draw()).observe(this.canvas);
   }
@@ -63,6 +74,34 @@ export class SceneView {
       img.src = thumb;
       this.images.set(thumb, img);
     }
+  }
+
+  /** 🔍 Zoom the view by k round a screen point (it stays under the finger). */
+  private zoomAt(cx: number, cy: number, k: number) {
+    const r = this.canvas.getBoundingClientRect();
+    const before = { x: (cx - r.left - this.offX) / this.scale, y: (cy - r.top - this.offY) / this.scale };
+    this.vz = Math.max(1, Math.min(12, this.vz * k));
+    this.draw();
+    // (moved so the same scene point is under the finger again)
+    this.panX += cx - r.left - (this.offX + before.x * this.scale);
+    this.panY += cy - r.top - (this.offY + before.y * this.scale);
+    this.draw();
+  }
+  private startPinch() {
+    const [a, b] = [...this.fingers.values()];
+    this.drag = null; this.sizing = null; this.panning = null;
+    this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, vz: this.vz, px: this.panX, py: this.panY };
+  }
+  private pinchMove() {
+    const [a, b] = [...this.fingers.values()];
+    if (!a || !b || !this.pinch) return;
+    const p = this.pinch, d = Math.hypot(a.x - b.x, a.y - b.y) || 1, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    // (back to where it started, then zoomed round the fingers' middle and moved with it)
+    this.vz = p.vz; this.panX = p.px; this.panY = p.py;
+    this.draw();
+    this.zoomAt(p.mx, p.my, d / p.d);
+    this.panX += mx - p.mx; this.panY += my - p.my;
+    this.draw();
   }
 
   /** Screen point -> scene point. */
@@ -123,9 +162,12 @@ export class SceneView {
       changed('scene');
       return;
     }
-    // Tapped empty space with the move tool: deselect.
-    state.selectedInstanceId = null;
-    changed('selection');
+    // Empty space: drag it to move round the room (zoomed in); a tap deselects; a double tap fits the whole room again.
+    const now = performance.now();
+    if (now - this.lastTap < 300) { this.vz = 1; this.panX = this.panY = 0; this.draw(); }
+    this.lastTap = now;
+    this.panning = { x: e.clientX, y: e.clientY, px: this.panX, py: this.panY, moved: false };
+    this.canvas.setPointerCapture(e.pointerId);
   }
 
   private startSizing(e: PointerEvent, inst: Instance, obj: ObjectDef, pt: { x: number; y: number }) {
@@ -159,6 +201,12 @@ export class SceneView {
   onSized: (() => void) | null = null;
 
   private move(e: PointerEvent) {
+    if (this.panning) {
+      const p = this.panning, dx = e.clientX - p.x, dy = e.clientY - p.y;
+      if (Math.abs(dx) + Math.abs(dy) > 6) p.moved = true;
+      if (p.moved && this.vz > 1) { this.panX = p.px + dx; this.panY = p.py + dy; this.draw(); }
+      return;
+    }
     if (this.sizing) { this.resize(this.toScene(e)); return; }
     if (!this.drag) return;
     const pt = this.toScene(e);
@@ -170,6 +218,12 @@ export class SceneView {
   }
 
   private up() {
+    if (this.panning) {
+      // (a tap, not a drag: deselect)
+      if (!this.panning.moved) { state.selectedInstanceId = null; changed('selection'); }
+      this.panning = null;
+      return;
+    }
     if (this.sizing) { this.sizing = null; changed('scene'); }
     if (this.drag) { this.drag = null; changed('scene'); }
   }
@@ -186,9 +240,15 @@ export class SceneView {
       canvas.height = Math.round(ch * dpr);
     }
     const pad = 12;
-    this.scale = Math.min((cw - pad * 2) / p.settings.width, (ch - pad * 2) / p.settings.height);
-    this.offX = (cw - p.settings.width * this.scale) / 2;
-    this.offY = (ch - p.settings.height * this.scale) / 2;
+    // 📐 the room's own size (bigger than the screen when it's set so)
+    const room = editRoom(), RW = Math.max(p.settings.width, room.width ?? 0), RH = Math.max(p.settings.height, room.height ?? 0);
+    this.scale = Math.min((cw - pad * 2) / RW, (ch - pad * 2) / RH) * this.vz;
+    // (zoomed in: kept from scrolling past the room's edges by more than a little)
+    if (this.vz <= 1) { this.panX = 0; this.panY = 0; }
+    const lim = (pan: number, size: number, view: number) => { const spare = Math.max(0, (size * this.scale - view) / 2 + 40); return Math.max(-spare, Math.min(spare, pan)); };
+    this.panX = lim(this.panX, RW, cw); this.panY = lim(this.panY, RH, ch);
+    this.offX = (cw - RW * this.scale) / 2 + this.panX;
+    this.offY = (ch - RH * this.scale) / 2 + this.panY;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#16171b';
@@ -197,13 +257,13 @@ export class SceneView {
     ctx.scale(this.scale, this.scale);
 
     // Scene background + grid
-    ctx.fillStyle = p.settings.background;
-    ctx.fillRect(0, 0, p.settings.width, p.settings.height);
+    ctx.fillStyle = room.background ?? p.settings.background;
+    ctx.fillRect(0, 0, RW, RH);
     ctx.strokeStyle = 'rgba(255,255,255,0.06)';
     ctx.lineWidth = 1 / this.scale;
     ctx.beginPath();
-    for (let x = 0; x <= p.settings.width; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, p.settings.height); }
-    for (let y = 0; y <= p.settings.height; y += 40) { ctx.moveTo(0, y); ctx.lineTo(p.settings.width, y); }
+    for (let x = 0; x <= RW; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, RH); }
+    for (let y = 0; y <= RH; y += 40) { ctx.moveTo(0, y); ctx.lineTo(RW, y); }
     ctx.stroke();
 
     // Instances
@@ -257,6 +317,27 @@ export class SceneView {
     // Scene border
     ctx.strokeStyle = 'rgba(255,255,255,0.25)';
     ctx.lineWidth = 1 / this.scale;
-    ctx.strokeRect(0, 0, p.settings.width, p.settings.height);
+    ctx.strokeRect(0, 0, RW, RH);
+
+    // 🎥 a room bigger than the screen: what the camera shows as it starts (round what it follows)
+    if (RW > p.settings.width || RH > p.settings.height || (room.camera?.zoom ?? 1) !== 1) {
+      const cam = room.camera ?? {}, z = Math.max(0.25, Math.min(4, cam.zoom ?? 1));
+      const vw = p.settings.width / z, vh = p.settings.height / z;
+      let x = cam.x ?? 0, y = cam.y ?? 0;
+      const obj = cam.follow ? p.objects.find((o) => o.name === cam.follow) : undefined;
+      const at = obj ? room.scene.find((i) => i.objectId === obj.id) : undefined;
+      if (obj && at) { const { w, h } = sizeOf(at, obj); x = at.x + w / 2 - vw / 2; y = at.y + h / 2 - vh / 2; }
+      x = RW <= vw ? (RW - vw) / 2 : Math.max(0, Math.min(RW - vw, x));
+      y = RH <= vh ? (RH - vh) / 2 : Math.max(0, Math.min(RH - vh, y));
+      ctx.setLineDash([10 / this.scale, 6 / this.scale]);
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 2 / this.scale;
+      ctx.strokeRect(x, y, vw, vh);
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#ffd166';
+      ctx.font = `${12 / this.scale}px system-ui, sans-serif`;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText(obj ? `🎥 screen · follows ${obj.name}` : '🎥 screen', x + 6 / this.scale, y + 6 / this.scale);
+    }
   }
 }
