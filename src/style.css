@@ -317,3 +317,11 @@ textarea.code { resize: vertical; border-radius: 0; }
 .search-desc { font-size: 12px; margin-top: 2px; }
 .search-example { display: block; font-size: 11px; color: var(--dim); margin-top: 3px; white-space: pre-wrap; }
 .search-acts { display: flex; gap: 6px; margin-top: 6px; }
+
+.mute-btn { position: fixed; top: calc(8px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); z-index: 10; background: rgba(0,0,0,.45); border: 0; border-radius: 50%; width: 40px; height: 40px; font-size: 18px; }
+.sound-pick { display: flex; gap: 4px; align-items: center; width: 100%; }
+.sound-pick select { flex: 1; min-width: 7em; }
+.sound-row input { flex: 1; min-width: 0; }
+.sfx-pick { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.sfx-acts { display: flex; gap: 4px; }
+.row-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }

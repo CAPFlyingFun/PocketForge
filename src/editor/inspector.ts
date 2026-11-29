@@ -7,6 +7,7 @@
 // ------------------------------------------------------------
 import { PART_NAMES } from '../partMotion';
 import { openSearch, withAutocomplete } from './codeHelp';
+import { soundPicker, soundsCard } from './soundsPanel';
 import type { PartName } from '../types';
 import type { IdleMotion, Story } from '../types';
 import type { Action, CollisionMask, EventDef, ObjectDef, VarDef } from '../types';
@@ -398,6 +399,8 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
             h('option', { value: '' }, '(pick)'),
             (state.project.stories ?? []).map((st) => h('option', { value: st.name, selected: st.name === val }, st.name)),
           );
+        } else if (p.kind === 'sound') {
+          input = soundPicker(val, set, p.blank ? `(${p.blank})` : '(pick)');
         } else if (p.kind === 'room') {
           input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
             h('option', { value: '' }, '(pick)'),
@@ -592,6 +595,9 @@ game.count("Bug"), game.all("Bug")
 game.nearest("Ant", self)
 game.message("Hi!", 1.5)
 game.beep(660, 0.1)
+game.playSound("Coin"), game.stopSound()   🔊 your sounds
+game.playMusic("Theme", 1), game.stopMusic(1)
+game.volume = 0.5
 game.gameOver("Text")
 game.restart()
 game.gotoRoom("Room 2"), game.nextRoom()
@@ -653,10 +659,11 @@ function renderGameTab(body: HTMLElement) {
       }, ([[0, 'Side (platformer)'], [30, 'Three-quarter (¾)'], [55, 'High angle'], [90, 'Top-down']] as const).map(([v, label]) =>
         h('option', { value: v, selected: (st.view3d ?? 0) === v }, label)))),
     ),
+    soundsCard(),
     storiesCard(),
     varsCard('🌍 Game variables', 'Shared by everything (game.vars.name — or just its name), carried from room to room, and set back to these when the game starts or restarts. 💾 = saved on this device: the next play starts at the value it had.', () => (p.globals ??= []), () => { if (!p.globals?.length) delete p.globals; }),
     h('p', { class: 'hint' }, 'Tip: 800 × 400 fits an iPhone in landscape nicely.'),
-    h('p', { class: 'hint' }, `Objects: ${p.objects.length} · Rooms: ${roomsOf(p).length} · Placed: ${allPlaced(p).length} · Images: ${p.assets.length}`),
+    h('p', { class: 'hint' }, `Objects: ${p.objects.length} · Rooms: ${roomsOf(p).length} · Placed: ${allPlaced(p).length} · Images: ${p.assets.filter((a) => a.mime.startsWith('image/')).length} · Sounds: ${p.assets.filter((a) => a.mime.startsWith('audio/')).length}`),
   );
 }
 

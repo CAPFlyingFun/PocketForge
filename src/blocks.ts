@@ -27,7 +27,8 @@ export type ParamKind =
   | 'choice'  // a dropdown of fixed options (ParamDef.options)
   | 'outfit' // a dropdown of the Character Builder's outfits
   | 'room'   // a dropdown of the game's rooms
-  | 'story'; // a dropdown of the game's stories
+  | 'story'  // a dropdown of the game's stories
+  | 'sound'; // a dropdown of the game's sounds (Game tab › 🔊 Sounds)
 
 export interface ParamDef {
   key: string;
@@ -490,6 +491,41 @@ export const BLOCKS: BlockDef[] = [
       { key: 'length', label: 'Length (s)', kind: 'expr', default: 0.1 },
     ],
     toCode: (a) => `game.beep(${ex(a.pitch, '660')}, ${ex(a.length, '0.1')});`,
+  },
+  // ---- 🔊 sounds and music (Game tab › 🔊 Sounds) ----
+  {
+    id: 'playSound', category: 'Sound', label: 'Play sound {sound}',
+    params: [
+      { key: 'sound', label: 'Sound', kind: 'sound', default: '' },
+      { key: 'volume', label: 'Volume (%)', kind: 'expr', default: 100 },
+      { key: 'pitch', label: 'Pitch (1 = its own, 2 higher)', kind: 'expr', default: 1 },
+      { key: 'loop', label: 'Play', kind: 'choice', default: '', options: [['', 'once'], ['loop', 'over and over (until Stop sound)']] },
+    ],
+    toCode: (a) => `game.${a.loop ? 'loopSound' : 'playSound'}(${str(a.sound)}, ${ex(a.volume, '100')} / 100, ${ex(a.pitch, '1')});`,
+  },
+  {
+    id: 'stopSound', category: 'Sound', label: 'Stop sound {sound}',
+    params: [{ key: 'sound', label: 'Sound', kind: 'sound', default: '', blank: 'every sound' }],
+    toCode: (a) => (a.sound ? `game.stopSound(${str(a.sound)});` : 'game.stopSound();'),
+  },
+  {
+    id: 'playMusic', category: 'Sound', label: 'Play music {sound}',
+    params: [
+      { key: 'sound', label: 'Music', kind: 'sound', default: '' },
+      { key: 'fade', label: 'Fade in (s)', kind: 'expr', default: 1 },
+      { key: 'volume', label: 'Volume (%)', kind: 'expr', default: 100 },
+    ],
+    toCode: (a) => `game.playMusic(${str(a.sound)}, ${ex(a.fade, '1')}, ${ex(a.volume, '100')} / 100);`,
+  },
+  {
+    id: 'stopMusic', category: 'Sound', label: 'Stop music (fade {fade} s)',
+    params: [{ key: 'fade', label: 'Fade out (s)', kind: 'expr', default: 1 }],
+    toCode: (a) => `game.stopMusic(${ex(a.fade, '1')});`,
+  },
+  {
+    id: 'setVolume', category: 'Sound', label: 'Set volume {volume}%',
+    params: [{ key: 'volume', label: 'Volume (%) of everything', kind: 'expr', default: 100 }],
+    toCode: (a) => `game.volume = (${ex(a.volume, '100')}) / 100;`,
   },
 
   // ---------------- Game ----------------

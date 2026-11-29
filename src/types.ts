@@ -297,6 +297,8 @@ export interface Room {
   background?: string;
   /** 🎬 How the game goes into this room (a fade to black when left out). */
   transition?: Transition;
+  /** 🎵 Its music as it starts: a sound's name; '' silence; left out, what was playing goes on. */
+  music?: string;
 }
 
 /** A whole game project. */

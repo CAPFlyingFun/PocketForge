@@ -14,7 +14,7 @@ import { roomsOf } from '../rooms';
 import { h, sheet, toast } from '../ui';
 import { state } from './state';
 
-export type HelpKind = 'self' | 'game' | 'global' | 'object' | 'variable' | 'room' | 'story' | 'block' | 'event' | 'keyword';
+export type HelpKind = 'self' | 'game' | 'global' | 'object' | 'variable' | 'room' | 'story' | 'sound' | 'block' | 'event' | 'keyword';
 
 export interface HelpItem {
   /** What is put in the code (a function's "(" included). */
@@ -104,6 +104,14 @@ export const BUILT_IN: HelpItem[] = [
   G('game.setVarOf(', 'game.setVarOf(object, name, value)', 'Set a variable on every copy of an object', "game.setVarOf('Bug', 'speed', 2)"),
   G('game.message(', 'game.message(text, seconds?)', 'Show a message for a moment', "game.message('Level up!', 2)"),
   G('game.beep(', 'game.beep(pitch?, length?)', 'A beep (pitch in Hz, length in seconds)', 'game.beep(880, 0.08)'),
+  G('game.playSound(', 'game.playSound(name, volume?, pitch?)', '🔊 Play one of your sounds (audio_play_sound); volume 0–1, pitch 1 its own', "game.playSound('Coin')"),
+  G('game.loopSound(', 'game.loopSound(name, volume?, pitch?)', '🔊 Play a sound over and over (loop)', "game.loopSound('Engine', 0.5)"),
+  G('game.stopSound(', 'game.stopSound(name?)', '🔊 Stop a sound, or every sound with no name (audio_stop_sound)', "game.stopSound('Engine')"),
+  G('game.soundPlaying(', 'game.soundPlaying(name)', '🔊 Whether a sound is playing (audio_is_playing)', "if (!game.soundPlaying('Engine')) …"),
+  G('game.playMusic(', 'game.playMusic(name, fade?, volume?)', '🎵 Music: one track, looping; a new one crossfades in', "game.playMusic('Theme', 2)"),
+  G('game.stopMusic(', 'game.stopMusic(fade?)', '🎵 Stop the music, fading out (seconds)', 'game.stopMusic(1)'),
+  G('game.music', 'game.music', '🎵 The music playing now (\'\' none)'),
+  G('game.volume', 'game.volume', '🔊 Everything\'s volume, 0–1 (audio_master_gain)', 'game.volume = 0.5'),
   G('game.say(', 'game.say(text, speaker?)', 'A story line now', "game.say('Hello!', 'Kim')"),
   G('game.playStory(', 'game.playStory(name)', 'Play one of your stories'),
   G('game.gotoRoom(', 'game.gotoRoom(name, how?)', 'Go to a room (how: fade, wipe, iris, slide, zoom, crossfade, cut)', "game.gotoRoom('Room 2', 'fade')"),
@@ -160,6 +168,7 @@ function projectItems(): HelpItem[] {
     out.push({ insert: v.name, label: v.name, desc: `${o.name}'s variable${o === sel ? ' (self.vars.' + v.name + ')' : ''}, starts ${JSON.stringify(v.value)}`, kind: 'variable' });
   }
   for (const r of roomsOf(p)) out.push({ insert: r.name, label: r.name, desc: 'Your room', kind: 'room', example: `game.gotoRoom('${r.name}')` });
+  for (const a of p.assets) if (a.mime.startsWith('audio/')) out.push({ insert: a.name, label: a.name, desc: 'Your sound 🔊', kind: 'sound', example: `game.playSound('${a.name}')` });
   for (const s of p.stories ?? []) out.push({ insert: s.name, label: s.name, desc: 'Your story', kind: 'story', example: `game.playStory('${s.name}')` });
   return out;
 }
@@ -199,7 +208,7 @@ function matchesFor(word: string, quoted: boolean, before: string): HelpItem[] {
   if (quoted) {
     // which kind of name the function before the quote wants
     const fn = /(\w+)\(\s*['"][^'"]*$/.exec(before)?.[1] ?? '';
-    const kinds: HelpKind[] = /room/i.test(fn) ? ['room'] : /story/i.test(fn) ? ['story'] : fn ? ['object'] : ['object', 'room', 'story'];
+    const kinds: HelpKind[] = /room/i.test(fn) ? ['room'] : /story/i.test(fn) ? ['story'] : /sound|music/i.test(fn) ? ['sound'] : fn ? ['object'] : ['object', 'room', 'story', 'sound'];
     return projectItems().filter((i) => kinds.includes(i.kind) && i.insert.toLowerCase().startsWith(q)).slice(0, 6);
   }
   if (q.length < 1) return [];
@@ -286,7 +295,7 @@ export function withAutocomplete<T extends HTMLTextAreaElement | HTMLInputElemen
 // ============================================================
 const KIND_LABEL: Record<HelpKind, string> = {
   self: 'this object', game: 'game', global: 'code', keyword: 'code', object: 'your object', variable: 'your variable',
-  room: 'your room', story: 'your story', block: 'block', event: 'event',
+  room: 'your room', story: 'your story', sound: 'your sound', block: 'block', event: 'event',
 };
 
 /** Blocks and events as search items (tapping one says where it is). */

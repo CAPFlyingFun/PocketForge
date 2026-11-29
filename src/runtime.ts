@@ -12,6 +12,7 @@
 // ------------------------------------------------------------
 import type { EventDef, IdleMotion, ObjectDef, Project, Room, Story, StoryLine, Transition, TransitionKind, VarDef } from './types';
 import { findRoom, roomsOf } from './rooms';
+import { GameSound } from './sound';
 import { movesParts } from './partMotion';
 import type { CcbsChange } from './ccbsLive/ccbsActors';
 
@@ -408,7 +409,8 @@ export class Game {
   /** 💾 What this game saved on the device last time. */
   private saved: SaveData = {};
   private reported = new Set<string>();
-  private audio: AudioContext | null = null;
+  /** 🔊 Sounds and music (sound.ts). */
+  readonly sound: GameSound;
   private keys = new Set<string>();
   private usesJoystick: boolean;
   private stick: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
@@ -446,6 +448,7 @@ export class Game {
       o.events.some((e) => e.actions.some((a) => a.block === 'joystick' || (a.block === 'code' && String(a.args.code).includes('game.joy')))),
     );
 
+    this.sound = new GameSound(project.assets, (m) => this.warnOnce(m));
     this.loadImages();
     this.compile();
     this.startModels();
@@ -534,25 +537,48 @@ export class Game {
   /** Play a simple beep (no sound files needed). */
   beep(pitch = 660, length = 0.1) {
     try {
-      const ac = this.audio;
-      if (!ac) return;
+      const ac = this.sound.ac, out = this.sound.out;
+      if (!ac || !out) return;
+      this.sound.wake();
       const osc = ac.createOscillator();
       const gain = ac.createGain();
       osc.type = 'square';
       osc.frequency.value = pitch;
       gain.gain.setValueAtTime(0.08, ac.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + length);
-      osc.connect(gain).connect(ac.destination);
+      osc.connect(gain).connect(out);
       osc.start();
       osc.stop(ac.currentTime + length);
     } catch { /* sound is optional */ }
   }
+
+  // ---------- 🔊 sounds and music ----------
+  /** Play a sound (volume 0..1, pitch 1 its own). */
+  playSound(name: string, volume = 1, pitch = 1) { this.sound.play(name, volume, pitch); }
+  /** Play a sound over and over (until stopSound). */
+  loopSound(name: string, volume = 1, pitch = 1) { this.sound.play(name, volume, pitch, true); }
+  /** Stop a sound, or every sound when no name (not the music). */
+  stopSound(name?: string) { this.sound.stop(name); }
+  /** Whether a sound (or the music) is playing. */
+  soundPlaying(name: string) { return this.sound.isPlaying(name); }
+  /** 🎵 Play music: one track, looping; a new one crossfades in (the same one goes on). */
+  playMusic(name: string, fade = 1, volume = 1) { this.sound.playMusic(name, fade, volume); }
+  /** Stop the music, fading out. */
+  stopMusic(fade = 1) { this.sound.stopMusic(fade); }
+  /** The music playing now ('' none). */
+  get music() { return this.sound.musicName; }
+  /** Everything's volume, 0..1. */
+  get volume() { return this.sound.volume; }
+  set volume(v: number) { this.sound.volume = v; }
 
   /** Freeze the game and show a Game Over screen. Tap to restart. */
   gameOver(text = 'Game Over') { this.saveGame(); this.overText = text; }
 
   /** Start over: the game's start room (or 💾 the last room reached), its variables at their start (or 💾 saved) values. */
   restart() {
+    // (its sounds stop; the first room's music starts again)
+    this.sound.stop();
+    this.sound.stopMusic(0.3);
     this.instances = [];
     // the game's own variables, at their starting values (a 💾 saved one at its saved value)
     this.vars = startVars(this.project.globals);
@@ -737,6 +763,8 @@ export class Game {
       const sx = placed.sx ?? 1, sy = placed.sy ?? 1;
       made.push(sx === 1 && sy === 1 ? this.addInstance(obj, placed.x, placed.y) : this.addInstanceSized(obj, placed.x, placed.y, sx, sy));
     }
+    // 🎵 its music (left out: what was playing goes on)
+    if (room?.music !== undefined) { if (room.music) this.sound.playMusic(room.music, 1); else this.sound.stopMusic(1); }
     // "When a room starts": every object in it, carried ones too
     for (const inst of [...this.instances]) {
       for (const ev of this.events.get(inst.obj.id) ?? []) if (ev.def.type === 'roomStart') this.run(ev, inst, null);
@@ -834,7 +862,7 @@ export class Game {
     this.live = null;
     this.cleanup.forEach((fn) => fn());
     this.cleanup = [];
-    this.audio?.close().catch(() => {});
+    this.sound.dispose();
   }
 
   // ============================================================
@@ -1322,9 +1350,7 @@ export class Game {
     const down = (e: PointerEvent) => {
       e.preventDefault();
       // iOS only allows sound after a tap, so create the audio here.
-      if (!this.audio) {
-        try { this.audio = new (window.AudioContext || (window as any).webkitAudioContext)(); } catch { /* no sound */ }
-      }
+      this.sound.wake();
       const r = c.getBoundingClientRect();
       const localX = e.clientX - r.left;
       // Left 40% of the screen = joystick (if the game uses one)
@@ -1362,7 +1388,7 @@ export class Game {
       }
       this.pointer.down = false;
     };
-    const kd = (e: KeyboardEvent) => this.keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+    const kd = (e: KeyboardEvent) => { this.sound.wake(); this.keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key); };
     const ku = (e: KeyboardEvent) => this.keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key);
 
     c.addEventListener('pointerdown', down);

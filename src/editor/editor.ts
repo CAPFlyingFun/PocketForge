@@ -19,6 +19,7 @@ import { renderInspector } from './inspector';
 import { SceneView } from './sceneView';
 import { changed, editRoom, loadAutosave, onChange, selectedObject, setProject, state, undoRedo } from './state';
 import { openSearch } from './codeHelp';
+import { roomMusicSheet } from './soundsPanel';
 import { canRedo, canUndo, historyCounts, historyReset, onHistory } from './history';
 import { newRoomName, roomsOf } from '../rooms';
 import type { Room, Transition, TransitionKind } from '../types';
@@ -160,6 +161,7 @@ export function startEditor(root: HTMLElement) {
         { label: '⧉ Copy this room', action: () => { const r = { ...JSON.parse(JSON.stringify(room)), id: uid(), name: newRoomName(p, room.name.replace(/\s*\d+$/, '') || 'Room') }; for (const i of r.scene) i.id = uid(); rooms.splice(at + 1, 0, r); pick(r.id); } },
         { label: '✏️ Rename…', action: () => { const n = prompt('Room name:', room.name)?.trim(); if (n && n !== room.name) { renameRoomReferences(room.name, n); room.name = n; changed('all'); } } },
         { label: '🎬 Transition into this room…', action: () => transitionSheet(room) },
+        { label: `🎵 Music…${room.music ? ' (' + room.music + ')' : room.music === '' ? ' (silence)' : ''}`, action: () => roomMusicSheet(room.id) },
         { label: '🎨 Background colour…', action: () => pickColour(room.background ?? p.settings.background, (c) => { room.background = c; changed('scene'); }) },
         ...(at > 0 ? [{ label: '⬆️ Move earlier', action: () => moveTo(at - 1) }] : []),
         ...(at < rooms.length - 1 ? [{ label: '⬇️ Move later', action: () => moveTo(at + 1) }] : []),
@@ -374,6 +376,7 @@ export function startEditor(root: HTMLElement) {
       errors,
       h('div', { class: 'play-bar' },
         h('button', { class: 'icon-btn big', onclick: () => game.restart(), 'aria-label': 'Restart' }, '↻'),
+        (() => { const b = h('button', { class: 'icon-btn big', 'aria-label': 'Mute', onclick: () => { game.sound.muted = !game.sound.muted; b.textContent = game.sound.muted ? '🔇' : '🔊'; } }, game.sound.muted ? '🔇' : '🔊'); return b; })(),
         h('button', { class: 'icon-btn big', onclick: stop, 'aria-label': 'Stop' }, '■'),
       ),
     );

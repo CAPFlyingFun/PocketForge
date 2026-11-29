@@ -21,7 +21,17 @@ if (window.__POCKETFORGE_PLAY__) {
   const canvas = document.createElement('canvas');
   canvas.className = 'play-canvas standalone';
   app.appendChild(canvas);
-  new Game(window.__POCKETFORGE_PLAY__, canvas).start();
+  const game = new Game(window.__POCKETFORGE_PLAY__, canvas);
+  game.start();
+  // 🔊 / 🔇 (kept on the device); a game with sounds only
+  if (window.__POCKETFORGE_PLAY__.assets.some((a: { mime: string }) => a.mime.startsWith('audio/'))) {
+    const b = document.createElement('button');
+    b.className = 'mute-btn';
+    const show = () => { b.textContent = game.sound.muted ? '🔇' : '🔊'; };
+    b.onclick = () => { game.sound.muted = !game.sound.muted; show(); };
+    show();
+    app.appendChild(b);
+  }
 } else {
   // ---------- Editor ----------
   startEditor(app);
