@@ -97,7 +97,7 @@ function validate(raw: any): Project {
     name: raw.name || 'Untitled',
     settings: { width: 800, height: 400, background: '#2d3a2e', showScore: true, ...raw.settings },
     objects: raw.objects ?? [],
-    scene: raw.scene ?? [],
+    ...(Array.isArray(raw.rooms) && raw.rooms.length ? { rooms: raw.rooms } : { scene: raw.scene ?? [] }),
     assets: raw.assets ?? [],
     ...(Array.isArray(raw.globals) && raw.globals.length ? { globals: raw.globals } : {}),
   };

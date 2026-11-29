@@ -8,7 +8,7 @@
 // ------------------------------------------------------------
 import { drawSprite } from '../runtime';
 import { uid } from '../sample';
-import { changed, selectedObject, state } from './state';
+import { changed, editRoom, selectedObject, state } from './state';
 import type { Instance, ObjectDef } from '../types';
 
 /** A placed copy's size in the scene (its object's size times its own scale). */
@@ -73,7 +73,7 @@ export class SceneView {
     const p = state.project;
     // Check from the top-most (last drawn: highest layer) down.
     const layerOf = (i: { objectId: string }) => p.objects.find((o) => o.id === i.objectId)?.layer ?? 0;
-    const order = p.scene.slice().sort((a, b) => layerOf(a) - layerOf(b));
+    const order = editRoom().scene.slice().sort((a, b) => layerOf(a) - layerOf(b));
     for (let i = order.length - 1; i >= 0; i--) {
       const inst = order[i];
       const obj = p.objects.find((o) => o.id === inst.objectId);
@@ -89,7 +89,7 @@ export class SceneView {
   private down(e: PointerEvent) {
     const pt = this.toScene(e);
     // The selected copy's corner handle resizes it (with ✋ Move or ⤢ Scale).
-    const sel = state.project.scene.find((i) => i.id === state.selectedInstanceId);
+    const sel = editRoom().scene.find((i) => i.id === state.selectedInstanceId);
     const selObj = sel && state.project.objects.find((o) => o.id === sel.objectId);
     if (sel && selObj && state.tool !== 'place') {
       const { w, h } = sizeOf(sel, selObj);
@@ -116,7 +116,7 @@ export class SceneView {
       const obj = selectedObject();
       if (!obj) return;
       const inst = { id: uid(), objectId: obj.id, x: this.snap(pt.x - obj.sprite.w / 2), y: this.snap(pt.y - obj.sprite.h / 2) };
-      state.project.scene.push(inst);
+      editRoom().scene.push(inst);
       state.selectedInstanceId = inst.id;
       changed('scene');
       return;
@@ -135,7 +135,7 @@ export class SceneView {
   /** Dragging grows it to the right and down, its top-left corner staying put (like dragging its corner). */
   private resize(pt: { x: number; y: number }) {
     const s = this.sizing!;
-    const inst = state.project.scene.find((i) => i.id === s.id);
+    const inst = editRoom().scene.find((i) => i.id === s.id);
     const obj = inst && state.project.objects.find((o) => o.id === inst.objectId);
     if (!inst || !obj) return;
     const clamp = (v: number) => Math.max(SCALE_MIN, Math.min(SCALE_MAX, v));
@@ -160,7 +160,7 @@ export class SceneView {
     if (this.sizing) { this.resize(this.toScene(e)); return; }
     if (!this.drag) return;
     const pt = this.toScene(e);
-    const inst = state.project.scene.find((i) => i.id === this.drag!.id);
+    const inst = editRoom().scene.find((i) => i.id === this.drag!.id);
     if (!inst) return;
     inst.x = this.snap(pt.x - this.drag.dx);
     inst.y = this.snap(pt.y - this.drag.dy);
@@ -207,7 +207,7 @@ export class SceneView {
     // Instances
     // (by layer, as the game draws them)
     const layerOf = (i: { objectId: string }) => p.objects.find((o) => o.id === i.objectId)?.layer ?? 0;
-    for (const inst of p.scene.slice().sort((a, b) => layerOf(a) - layerOf(b))) {
+    for (const inst of editRoom().scene.slice().sort((a, b) => layerOf(a) - layerOf(b))) {
       const obj = p.objects.find((o) => o.id === inst.objectId);
       if (!obj) continue;
       // (a live model's picture that changed since the images were loaded)

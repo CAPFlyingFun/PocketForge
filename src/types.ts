@@ -107,6 +107,8 @@ export interface ModelLook {
     head?: { hair?: string; hairColour?: string; eyes?: string; beard?: string };
     /** Made in PocketForge (CCBS Lite's ＋ New), not imported from the builder. */
     fresh?: boolean;
+    /** 💾 What the game changes on her (belly, outfit, hair...) is saved on this device: the next play starts her that way. */
+    remember?: boolean;
   };
   /** A small still picture, for the editor and while loading (data: URL). */
   thumb?: string;
@@ -158,6 +160,8 @@ export interface VarDef {
   name: string;
   value: number | string | boolean;
   random?: { min: number; max: number; whole: boolean };
+  /** 💾 Saved on this device: the next play starts it at the value it had (instead of its starting value). */
+  saved?: boolean;
 }
 
 export interface ObjectDef {
@@ -169,6 +173,12 @@ export interface ObjectDef {
   vars?: VarDef[];
   /** Which layer it's drawn on: a higher number is drawn on top (default 0). */
   layer?: number;
+  /**
+   * 🔁 Keeps going between rooms (GameMaker's "persistent"): its copies are carried into the next room with
+   * everything they have — place, variables, size, a character's belly and outfit. A copy placed in the next room
+   * becomes where the carried one stands.
+   */
+  persistent?: boolean;
 }
 
 /** A placed copy of an object in the scene (room). */
@@ -200,6 +210,19 @@ export interface ProjectSettings {
   showMasks?: boolean;
   /** The 3D camera live models start with: 0 side (platformer), 30 ¾, 55 high, 90 top-down. */
   view3d?: number;
+  /** 💾 The score is saved on this device (it always carries from room to room). */
+  saveScore?: boolean;
+  /** 💾 The game starts again at the last room reached (saved on this device). */
+  saveRoom?: boolean;
+}
+
+/** A room (level): its own placed objects, and its own background if it has one. */
+export interface Room {
+  id: string;
+  name: string;
+  scene: Instance[];
+  /** Its background colour (the game's when left out). */
+  background?: string;
 }
 
 /** A whole game project. */
@@ -209,7 +232,10 @@ export interface Project {
   name: string;
   settings: ProjectSettings;
   objects: ObjectDef[];
-  scene: Instance[];
+  /** The rooms (levels), in order: the game starts in the first. */
+  rooms?: Room[];
+  /** (an older project's one scene: moved into its first room, rooms.ts `roomsOf`) */
+  scene?: Instance[];
   assets: Asset[];
   /** The game's own variables (game.vars) and their starting values. */
   globals?: VarDef[];

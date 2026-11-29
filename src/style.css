@@ -284,3 +284,5 @@ textarea.code { resize: vertical; border-radius: 0; }
 .rotate-version { margin-top: 18px; font-size: 12px; opacity: .6; }
 .scale-box { display: inline-flex; align-items: center; gap: 3px; }
 .scale-box input { width: 60px; background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; }
+.room-select { max-width: 150px; }
+.var-saved { font-size: 12px; white-space: nowrap; }

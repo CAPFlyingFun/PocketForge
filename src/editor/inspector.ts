@@ -6,7 +6,7 @@
 //   ⚙️ Game   – game name, size, background
 // ------------------------------------------------------------
 import type { Action, CollisionMask, EventDef, ObjectDef, VarDef } from '../types';
-import { drawSprite } from '../runtime';
+import { drawSprite, saveKey } from '../runtime';
 import { OUTFITS } from '@ccbs/sarahlab/sarahLabTool';
 
 /** The Character Builder's built-in outfits, hers or his. */
@@ -24,7 +24,8 @@ import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, blockSumm
 import { imageFileToAsset } from '../files';
 import { uid } from '../sample';
 import { h, mount, pickFile, sheet, toast } from '../ui';
-import { changed, selectedObject, state } from './state';
+import { changed, editRoom, selectedObject, state } from './state';
+import { allPlaced, roomsOf } from '../rooms';
 
 export function renderInspector(root: HTMLElement) {
   const tabs = h('div', { class: 'tabs' },
@@ -122,6 +123,9 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
       type: 'number', inputmode: 'numeric', value: obj.layer ?? 0, title: 'Higher numbers are drawn on top',
       onchange: (e: Event) => { const v = Math.round(Number((e.target as HTMLInputElement).value) || 0); if (v) obj.layer = v; else delete obj.layer; changed('scene'); },
     })),
+    h('label', { class: 'field check' },
+      h('input', { type: 'checkbox', checked: !!obj.persistent, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) obj.persistent = true; else delete obj.persistent; changed('scene'); } }),
+      h('span', null, '🔁 Keeps going between rooms (persistent)')),
     h('div', { class: 'row2' },
       field('Width', h('input', { type: 'number', inputmode: 'numeric', value: s.w, onchange: (e: Event) => { s.w = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); changed('scene'); } })),
       field('Height', h('input', { type: 'number', inputmode: 'numeric', value: s.h, onchange: (e: Event) => { s.h = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); changed('scene'); } })),
@@ -133,7 +137,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
 
   mount(body,
     look,
-    varsCard('📦 Variables', `Each ${obj.name} starts with these (self.vars.name). Other objects read them with game.varOf("${obj.name}", "name") — the starting value if there's no ${obj.name} yet.`, () => (obj.vars ??= []), () => { if (!obj.vars?.length) delete obj.vars; }),
+    varsCard('📦 Variables', `Each ${obj.name} starts with these (self.vars.name, or just its name). 💾 = saved on this device. Other objects read them with game.varOf("${obj.name}", "name") — the starting value if there's no ${obj.name} yet.`, () => (obj.vars ??= []), () => { if (!obj.vars?.length) delete obj.vars; }),
     collisionCard(obj),
     h('div', { class: 'section-title' }, 'Events'),
     events.length ? events : h('p', { class: 'hint' }, 'No events yet. Events say WHEN blocks run.'),
@@ -182,6 +186,8 @@ export function varsCard(title: string, hint: string, list: () => VarDef[], tidy
         class: 'icon-btn dice' + (v.random ? ' on' : ''), title: 'Random between a min and a max', 'aria-label': 'Random',
         onclick: () => { if (v.random) delete v.random; else v.random = { min: 1, max: typeof v.value === 'number' && v.value > 1 ? v.value : 6, whole: true }; changed('inspector'); },
       }, '🎲'),
+      h('label', { class: 'check var-saved', title: '💾 Saved on this device: the next play starts at the value it had' },
+        h('input', { type: 'checkbox', checked: !!v.saved, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) v.saved = true; else delete v.saved; changed('scene'); } }), '💾'),
       h('button', { class: 'icon-btn', 'aria-label': 'Delete', onclick: () => { rows.splice(i, 1); tidy(); changed('inspector'); } }, '🗑'),
     )),
     h('button', { class: 'btn small', onclick: () => { let n = rows.length + 1; while (rows.some((r) => r.name === `var${n}`)) n++; rows.push({ name: `var${n}`, value: 0 }); changed('inspector'); } }, '＋ Variable'),
@@ -378,6 +384,11 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
               anims.map((an) => h('option', { value: an, selected: an === val }, an)),
             )
             : h('input', { value: val, placeholder: 'animation name', oninput: (e: Event) => set((e.target as HTMLInputElement).value) });
+        } else if (p.kind === 'room') {
+          input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
+            h('option', { value: '' }, '(pick)'),
+            roomsOf(state.project).map((r) => h('option', { value: r.name, selected: r.name === val }, r.name)),
+          );
         } else if (p.kind === 'object') {
           input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
             h('option', { value: '' }, p.blank ? `(${p.blank})` : '(pick)'),
@@ -557,6 +568,11 @@ game.message("Hi!", 1.5)
 game.beep(660, 0.1)
 game.gameOver("Text")
 game.restart()
+game.gotoRoom("Room 2"), game.nextRoom()
+game.restartRoom(), game.win("Text")
+game.room, game.roomNumber           this room
+game.saveGame(), game.eraseSave()   💾 on this device
+self.belly, self.addBelly(1)        a Character Builder character
 game.pointDirection(x1, y1, x2, y2)
 game.pointDistance(x1, y1, x2, y2)
 game.lengthdirX(len, dir), game.lengthdirY(len, dir)
@@ -591,6 +607,15 @@ function renderGameTab(body: HTMLElement) {
         h('input', { type: 'checkbox', checked: !!st.showMasks, onchange: (e: Event) => { st.showMasks = (e.target as HTMLInputElement).checked; changed('scene'); } }),
         h('span', null, 'Show collision masks while playing (red)'),
       ),
+      h('label', { class: 'field check' },
+        h('input', { type: 'checkbox', checked: !!st.saveScore, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) st.saveScore = true; else delete st.saveScore; changed('scene'); } }),
+        h('span', null, '💾 Save the score on this device (it always carries from room to room)'),
+      ),
+      h('label', { class: 'field check' },
+        h('input', { type: 'checkbox', checked: !!st.saveRoom, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) st.saveRoom = true; else delete st.saveRoom; changed('scene'); } }),
+        h('span', null, '💾 Start again at the last room reached'),
+      ),
+      h('button', { class: 'btn small', onclick: () => { if (confirm(`Erase what "${p.name}" saved on this device? The next play starts fresh.`)) { try { localStorage.removeItem(saveKey(p.name)); } catch { /* fine */ } toast('Saved game erased'); } } }, '🗑 Erase saved game (this device)'),
       field('3D view', h('select', {
         onchange: (e: Event) => {
           // every live model's camera at once, its box reshaped to fit (its longer side kept)
@@ -601,8 +626,8 @@ function renderGameTab(body: HTMLElement) {
       }, ([[0, 'Side (platformer)'], [30, 'Three-quarter (¾)'], [55, 'High angle'], [90, 'Top-down']] as const).map(([v, label]) =>
         h('option', { value: v, selected: (st.view3d ?? 0) === v }, label)))),
     ),
-    varsCard('🌍 Game variables', 'Shared by everything (game.vars.name), set back to these when the game starts or restarts.', () => (p.globals ??= []), () => { if (!p.globals?.length) delete p.globals; }),
+    varsCard('🌍 Game variables', 'Shared by everything (game.vars.name — or just its name), carried from room to room, and set back to these when the game starts or restarts. 💾 = saved on this device: the next play starts at the value it had.', () => (p.globals ??= []), () => { if (!p.globals?.length) delete p.globals; }),
     h('p', { class: 'hint' }, 'Tip: 800 × 400 fits an iPhone in landscape nicely.'),
-    h('p', { class: 'hint' }, `Objects: ${p.objects.length} · In scene: ${p.scene.length} · Images: ${p.assets.length}`),
+    h('p', { class: 'hint' }, `Objects: ${p.objects.length} · Rooms: ${roomsOf(p).length} · Placed: ${allPlaced(p).length} · Images: ${p.assets.length}`),
   );
 }

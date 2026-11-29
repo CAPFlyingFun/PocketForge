@@ -25,7 +25,8 @@ export type ParamKind =
   | 'anim'   // dropdown of this object's sheet animations
   | 'code'   // big multi-line code box
   | 'choice'  // a dropdown of fixed options (ParamDef.options)
-  | 'outfit'; // a dropdown of the Character Builder's outfits
+  | 'outfit' // a dropdown of the Character Builder's outfits
+  | 'room';  // a dropdown of the game's rooms
 
 export interface ParamDef {
   key: string;
@@ -501,6 +502,37 @@ export const BLOCKS: BlockDef[] = [
     params: [{ key: 'text', label: 'Text', kind: 'text', default: 'Game Over' }],
     toCode: (a) => `game.gameOver(${str(a.text)});`,
   },
+  // ---- 🚪 rooms (levels) ----
+  {
+    id: 'gotoRoom', category: 'Game', label: 'Go to room {room}',
+    params: [{ key: 'room', label: 'Room', kind: 'room', default: '' }],
+    toCode: (a) => `game.gotoRoom(${str(a.room)});`,
+  },
+  {
+    id: 'nextRoom', category: 'Game', label: 'Next room',
+    params: [],
+    toCode: () => `game.nextRoom();`,
+  },
+  {
+    id: 'restartRoom', category: 'Game', label: 'Restart this room',
+    params: [],
+    toCode: () => `game.restartRoom();`,
+  },
+  {
+    id: 'youWin', category: 'Game', label: 'You win {text}',
+    params: [{ key: 'text', label: 'Message (then the next room; in the last room, the win screen)', kind: 'text', default: 'You win! 🎉' }],
+    toCode: (a) => `game.win(${str(a.text)});`,
+  },
+  {
+    id: 'saveGame', category: 'Game', label: 'Save game 💾',
+    params: [],
+    toCode: () => `game.saveGame();`,
+  },
+  {
+    id: 'eraseSave', category: 'Game', label: 'Erase saved game',
+    params: [],
+    toCode: () => `game.eraseSave();`,
+  },
   {
     id: 'restart', category: 'Game', label: 'Restart game',
     params: [],
@@ -531,6 +563,7 @@ export interface EventTypeDef {
 
 export const EVENT_TYPES: EventTypeDef[] = [
   { type: 'create', label: 'When created', icon: '✨' },
+  { type: 'roomStart', label: 'When a room starts', icon: '🚪' },
   { type: 'step', label: 'Every frame', icon: '🔁' },
   { type: 'timer', label: 'Every … seconds', icon: '⏱️', param: { kind: 'seconds', label: 'Seconds', default: '1' } },
   { type: 'tapScreen', label: 'When screen is tapped', icon: '👆' },
@@ -553,7 +586,7 @@ export function eventTitle(ev: EventDef): string {
 /** Fills in a block's default values (used when you add a new block). */
 export function defaultArgs(block: BlockDef, firstObjectName = ''): Action['args'] {
   const args: Action['args'] = {};
-  for (const p of block.params) args[p.key] = p.kind === 'object' ? firstObjectName : p.default;
+  for (const p of block.params) args[p.key] = p.kind === 'object' && p.blank === undefined ? firstObjectName : p.default;
   // Animation boxes start on the object's first animation (filled in by the editor).
   return args;
 }

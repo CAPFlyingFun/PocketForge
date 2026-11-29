@@ -10,7 +10,9 @@
 //   4. removes destroyed things
 //   5. draws everything + the score
 // ------------------------------------------------------------
-import type { EventDef, ObjectDef, Project, VarDef } from './types';
+import type { EventDef, ObjectDef, Project, Room, VarDef } from './types';
+import { findRoom, roomsOf } from './rooms';
+import type { CcbsChange } from './ccbsLive/ccbsActors';
 
 /** A variable's starting value: its value, or a new random number between its min and max. */
 export function startValue(v: VarDef): number | string | boolean {
@@ -111,6 +113,8 @@ export class GameInstance {
     }
     // Its own variables, at their starting values (a random one rolled for this copy).
     this.vars = startVars(obj.vars);
+    // (a 💾 saved variable starts at the value it had last play)
+    Object.assign(this.vars, game.savedVarsOf(obj));
     this.layer = obj.layer ?? 0;
     // Live 3D models start on "automatic" (walk when moving, stand when still), playing.
     if (obj.sprite.shape === 'model') this.imageSpeed = 1;
@@ -123,6 +127,7 @@ export class GameInstance {
   setBelly(percent: number) {
     const v = Math.max(0, Math.min(200, Math.round(Number(percent) || 0)));
     this.bellyNow = v;
+    this.bellyChanged = true;
     this.ccbs({ belly: v });
   }
   /** ...her bust size, -100..100. */
@@ -141,6 +146,9 @@ export class GameInstance {
     return this.bellyNow;
   }
   private bellyNow: number | null = null;
+  bellyChanged = false;
+  /** Every change the game has made on her (for 💾 Remember her changes). */
+  readonly ccbsNow: CcbsChange = {};
   /** ...grow (or shrink, with a minus) her belly by this many %. */
   addBelly(amount: number) { this.setBelly(this.belly + Number(amount || 0)); }
   /** ...CCBS Lite's head: her hairstyle (an id, 'none' bald), hair colour and eye colour ('#rrggbb'), his facial hair. */
@@ -150,6 +158,7 @@ export class GameInstance {
   setBeard(style: string) { this.ccbs({ beard: String(style ?? 'none') }); }
   private ccbs(ch: import('./ccbsLive/ccbsActors').CcbsChange) {
     const look = this.obj.sprite.model;
+    if (look?.ccbs) Object.assign(this.ccbsNow, ch);
     if (!look?.ccbs) { this.game.warnOnce(`${this.name} isn't a Character Builder character — in the Character block, pick which character it changes`); return; }
     this.game.ccbsChange(this.id, look, ch);
   }
@@ -279,6 +288,32 @@ export interface GameOptions {
   onLog?: (msg: string, kind: 'error' | 'info') => void;
   /** The editor's 3D drawer, borrowed: the game draws with it and hands its characters back when it stops. */
   live?: LiveModels | null;
+  /** The room to start in (the editor plays the room you're looking at); the first room when left out. */
+  startRoom?: string;
+}
+
+/** 🚪 Fading out / in between rooms, and the black held between them while the new room settles (seconds; GAME TUNING). */
+const ROOM_FADE = 0.35;
+const ROOM_HOLD = 0.45;
+
+/** 💾 What a game keeps on the device between plays. */
+export interface SaveData {
+  vars?: Record<string, any>;
+  objects?: Record<string, Record<string, any>>;
+  characters?: Record<string, CcbsChange>;
+  score?: number;
+  room?: string;
+}
+/** Where a game's save is kept on this device (by the game's name). */
+export const saveKey = (name: string) => `pocketforge-save:${name || 'Untitled'}`;
+function readSave(name: string): SaveData {
+  try { const t = localStorage.getItem(saveKey(name)); return t ? (JSON.parse(t) as SaveData) : {}; } catch { return {}; }
+}
+function writeSave(name: string, data: SaveData | null) {
+  try {
+    if (!data || !Object.keys(data).length) localStorage.removeItem(saveKey(name));
+    else localStorage.setItem(saveKey(name), JSON.stringify(data));
+  } catch { /* (a full or private store: nothing kept) */ }
 }
 
 /** The running game. In your block code this is `game`. */
@@ -309,6 +344,14 @@ export class Game {
   private tapped: { x: number; y: number } | null = null;
   private messages: { text: string; until: number }[] = [];
   private overText: string | null = null;
+  /** 🚪 The rooms, and the one being played. */
+  private rooms: Room[] = [];
+  private roomIndex = 0;
+  /** Going to another room: fading out, switching behind black, fading in. */
+  private realDt = 1 / 60;
+  private going: { to: number; t: number; phase: 'out' | 'hold' | 'in' } | null = null;
+  /** 💾 What this game saved on the device last time. */
+  private saved: SaveData = {};
   private reported = new Set<string>();
   private audio: AudioContext | null = null;
   private keys = new Set<string>();
@@ -336,6 +379,9 @@ export class Game {
     private canvas: HTMLCanvasElement,
     private opts: GameOptions = {},
   ) {
+    this.rooms = roomsOf(project);
+    this.saved = readSave(project.name);
+    this.rememberCharacters();
     this.width = project.settings.width;
     this.height = project.settings.height;
     this.ctx = canvas.getContext('2d')!;
@@ -448,25 +494,142 @@ export class Game {
   }
 
   /** Freeze the game and show a Game Over screen. Tap to restart. */
-  gameOver(text = 'Game Over') { this.overText = text; }
+  gameOver(text = 'Game Over') { this.saveGame(); this.overText = text; }
 
-  /** Start over from the scene layout. */
+  /** Start over: the game's start room (or 💾 the last room reached), its variables at their start (or 💾 saved) values. */
   restart() {
     this.instances = [];
-    // the game's own variables, at their starting values
+    // the game's own variables, at their starting values (a 💾 saved one at its saved value)
     this.vars = startVars(this.project.globals);
-    this.score = 0;
+    for (const v of this.project.globals ?? []) if (v.saved && this.saved.vars && v.name in this.saved.vars) this.vars[v.name] = this.saved.vars[v.name];
+    this.score = this.project.settings.saveScore ? Number(this.saved.score ?? 0) : 0;
     this.time = 0;
     this.messages = [];
     this.overText = null;
-    for (const inst of this.project.scene) {
-      const obj = this.project.objects.find((o) => o.id === inst.objectId);
+    this.going = null;
+    const start = (this.project.settings.saveRoom && this.saved.room ? findRoom(this.project, this.saved.room) : null)
+      ?? (this.opts.startRoom ? findRoom(this.project, this.opts.startRoom) : null) ?? this.rooms[0];
+    this.placeRoom(Math.max(0, this.rooms.indexOf(start)));
+  }
+
+  // ============================================================
+  // 🚪 Rooms
+  // ============================================================
+
+  /** The room being played (its name). */
+  get room(): string { return this.rooms[this.roomIndex]?.name ?? ''; }
+  /** Which room it is, counting from 1. */
+  get roomNumber(): number { return this.roomIndex + 1; }
+
+  /** Go to a room, by its name (fading out and in: what changes on the way is done behind the black). */
+  gotoRoom(name: string) {
+    const r = findRoom(this.project, name);
+    if (!r) { this.warnOnce(`There's no room called "${name}"`); return; }
+    this.goTo(this.rooms.indexOf(r));
+  }
+  /** The next room in the list. In the last room, the game is won. */
+  nextRoom() {
+    if (this.roomIndex + 1 < this.rooms.length) this.goTo(this.roomIndex + 1);
+    else this.win();
+  }
+  /** Start this room again (🔁 persistent objects keep everything). */
+  restartRoom() { this.goTo(this.roomIndex); }
+  /** You win: on to the next room, or in the last room a "You win" screen (tap to play again). */
+  win(text = 'You win! 🎉') {
+    if (this.roomIndex + 1 < this.rooms.length) { this.message(text, 1.5); this.goTo(this.roomIndex + 1, 1.2); return; }
+    this.saveGame();
+    this.overText = text;
+  }
+  private goTo(index: number, after = 0) {
+    if (this.going) return;
+    this.going = { to: index, t: -after, phase: 'out' };
+  }
+
+  /** Put a room's objects in (🔁 persistent ones carried in, a placed copy of one becoming where it stands) and start it. */
+  private placeRoom(index: number) {
+    this.roomIndex = index;
+    const room = this.rooms[index];
+    const carried = this.instances.filter((i) => i.alive && i.obj.persistent);
+    this.instances = carried;
+    this.messages = [];
+    const used = new Set<GameInstance>();
+    const made: GameInstance[] = [];
+    for (const placed of room?.scene ?? []) {
+      const obj = this.project.objects.find((o) => o.id === placed.objectId);
       if (!obj) continue;
+      const mine = obj.persistent ? carried.find((c) => c.obj === obj && !used.has(c)) : undefined;
+      if (mine) { used.add(mine); mine.x = mine.xprevious = placed.x; mine.y = mine.yprevious = placed.y; continue; }
       // (its size in the scene: ⤢ Scale in the editor)
-      const sx = inst.sx ?? 1, sy = inst.sy ?? 1;
-      if (sx === 1 && sy === 1) { this.addInstance(obj, inst.x, inst.y); continue; }
-      const made = this.addInstanceSized(obj, inst.x, inst.y, sx, sy);
-      void made;
+      const sx = placed.sx ?? 1, sy = placed.sy ?? 1;
+      made.push(sx === 1 && sy === 1 ? this.addInstance(obj, placed.x, placed.y) : this.addInstanceSized(obj, placed.x, placed.y, sx, sy));
+    }
+    // "When a room starts": every object in it, carried ones too
+    for (const inst of [...this.instances]) {
+      for (const ev of this.events.get(inst.obj.id) ?? []) if (ev.def.type === 'roomStart') this.run(ev, inst, null);
+    }
+    void made;
+  }
+
+  // ============================================================
+  // 💾 Saved on this device
+  // ============================================================
+
+  /** A 💾 saved object variable's value from last play (the first copy's), to start a copy with. */
+  savedVarsOf(obj: ObjectDef): Record<string, any> {
+    const kept = this.saved.objects?.[obj.name];
+    if (!kept) return {};
+    const out: Record<string, any> = {};
+    for (const v of obj.vars ?? []) if (v.saved && v.name in kept) out[v.name] = kept[v.name];
+    return out;
+  }
+  /** Save what's 💾 marked now (it's also saved at every room change, a win, game over and when the game stops). */
+  saveGame() {
+    const data: SaveData = {};
+    const gv: Record<string, any> = {};
+    for (const v of this.project.globals ?? []) if (v.saved) gv[v.name] = this.vars[v.name];
+    if (Object.keys(gv).length) data.vars = gv;
+    const objects: Record<string, Record<string, any>> = {}, chars: Record<string, CcbsChange> = {};
+    for (const obj of this.project.objects) {
+      const first = this.instances.find((i) => i.alive && i.obj === obj);
+      const savedVars = (obj.vars ?? []).filter((v) => v.saved);
+      if (savedVars.length) {
+        const keep: Record<string, any> = { ...(this.saved.objects?.[obj.name] ?? {}) };
+        if (first) for (const v of savedVars) keep[v.name] = first.vars[v.name];
+        objects[obj.name] = keep;
+      }
+      if (obj.sprite.model?.ccbs?.remember) {
+        const was = this.saved.characters?.[obj.name] ?? {};
+        chars[obj.name] = first ? { ...was, ...first.ccbsNow, ...(first.ccbsNow.belly === undefined && first.bellyChanged ? { belly: first.belly } : {}) } : was;
+      }
+    }
+    if (Object.keys(objects).length) data.objects = objects;
+    if (Object.keys(chars).length) data.characters = chars;
+    if (this.project.settings.saveScore) data.score = Math.floor(this.score);
+    if (this.project.settings.saveRoom) data.room = this.rooms[this.going?.to ?? this.roomIndex]?.name ?? this.saved.room;
+    this.saved = data;
+    writeSave(this.project.name, data);
+  }
+  /** Forget everything this game saved on the device (the next play starts fresh). */
+  eraseSave() {
+    this.saved = {};
+    writeSave(this.project.name, null);
+  }
+  /** 💾 A character who remembers her changes starts the game as she was left (laid on her look before she loads). */
+  private rememberCharacters() {
+    for (const obj of this.project.objects) {
+      const c = obj.sprite.model?.ccbs;
+      const was = c?.remember ? this.saved.characters?.[obj.name] : undefined;
+      if (!c || !was) continue;
+      if (was.belly != null) c.belly = was.belly;
+      if (was.bust != null) c.bust = was.bust;
+      if (was.pregnant != null) c.pregnant = was.pregnant;
+      if (was.outfit != null) c.outfit = was.outfit === '' || was.outfit === 'her own' ? undefined : was.outfit;
+      const head = { ...(c.head ?? {}) };
+      if (was.hair != null) head.hair = was.hair;
+      if (was.hairColour != null) head.hairColour = was.hairColour;
+      if (was.eyes != null) head.eyes = was.eyes;
+      if (was.beard != null) head.beard = was.beard;
+      if (Object.keys(head).length) c.head = head;
     }
   }
 
@@ -478,6 +641,7 @@ export class Game {
     this.lastT = performance.now();
     const loop = (t: number) => {
       this.dt = Math.min(0.05, (t - this.lastT) / 1000); // cap so a lag spike doesn't teleport things
+      this.realDt = Math.min(0.25, (t - this.lastT) / 1000); // (fades go by the clock, however slow the frames)
       this.lastT = t;
       this.update();
       this.draw();
@@ -488,6 +652,7 @@ export class Game {
 
   stop() {
     cancelAnimationFrame(this.raf);
+    if (!this.stopped) this.saveGame();
     this.stopped = true;
     if (this.live && this.live === this.opts.live) this.live.releaseGame(); // (borrowed: given back, not thrown away)
     else this.live?.dispose();
@@ -595,6 +760,16 @@ export class Game {
       this.tapped = null;
       return;
     }
+    // 🚪 Going to another room: out to black, the switch (and what it changes: a character's belly...) behind it, in.
+    if (this.going) {
+      const g = this.going;
+      g.t += this.realDt;
+      if (g.phase === 'out' && g.t < 0) { /* (a win message shown first) */ }
+      else if (g.phase === 'out' && g.t >= ROOM_FADE) { this.saveGame(); this.placeRoom(g.to); this.saveGame(); g.phase = 'hold'; g.t = 0; }
+      else if (g.phase === 'hold' && g.t >= ROOM_HOLD) { g.phase = 'in'; g.t = 0; }
+      else if (g.phase === 'in' && g.t >= ROOM_FADE) { this.going = null; }
+      if (this.going && this.going.phase !== 'in' && this.going.t >= 0) { this.tapped = null; return; }
+    }
 
     this.time += this.dt;
     this.readKeys();
@@ -685,7 +860,7 @@ export class Game {
     ctx.beginPath();
     ctx.rect(0, 0, this.width, this.height);
     ctx.clip();
-    ctx.fillStyle = this.project.settings.background;
+    ctx.fillStyle = this.rooms[this.roomIndex]?.background ?? this.project.settings.background;
     ctx.fillRect(0, 0, this.width, this.height);
 
     // Live 3D models: every one on screen is drawn into the 3D canvas first, then copied in draw order below.
@@ -792,6 +967,15 @@ export class Game {
       ctx.fillStyle = '#fff';
       ctx.fillText(m.text, this.width / 2, y);
     });
+
+    // 🚪 the fade between rooms
+    if (this.going && this.going.t >= 0) {
+      const g = this.going;
+      ctx.globalAlpha = g.phase === 'hold' ? 1 : g.phase === 'out' ? Math.min(1, g.t / ROOM_FADE) : Math.max(0, 1 - g.t / ROOM_FADE);
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, this.width, this.height);
+      ctx.globalAlpha = 1;
+    }
 
     // Game over overlay
     if (this.overText !== null) {

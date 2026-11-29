@@ -4,7 +4,8 @@
 // Any part of the editor can read `state` and call `changed()` after
 // editing, which autosaves and redraws whatever needs it.
 // ------------------------------------------------------------
-import type { Project } from '../types';
+import type { Project, Room } from '../types';
+import { roomsOf } from '../rooms';
 import { bugCatcher } from '../sample';
 import { toast } from '../ui';
 
@@ -22,9 +23,17 @@ export const state = {
   tab: 'object' as InspectorTab,
   showLeft: true,
   showRight: true,
+  /** 🚪 The room shown in the scene (its id; the first room when not found). */
+  roomId: '' as string,
   /** Which blocks are opened up for editing (by "objectId:eventIndex:actionIndex"). */
   openBlocks: new Set<string>(),
 };
+
+/** The room being edited (the first, if the one chosen is gone). */
+export function editRoom(): Room {
+  const rooms = roomsOf(state.project);
+  return rooms.find((r) => r.id === state.roomId) ?? rooms[0];
+}
 
 const AUTOSAVE_KEY = 'pocketforge.autosave.v1';
 
@@ -67,6 +76,8 @@ export function loadAutosave(): Project | null {
 /** Swap in a different project (New / Open / Sample). */
 export function setProject(p: Project) {
   state.project = p;
+  roomsOf(p);
+  state.roomId = p.rooms?.[0]?.id ?? '';
   state.selectedObjectId = p.objects[0]?.id ?? null;
   state.selectedInstanceId = null;
   state.openBlocks.clear();

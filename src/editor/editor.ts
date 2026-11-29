@@ -16,7 +16,8 @@ import { downloadEditorHtml, exportGameHtml, openProjectFile, openSpriteFile, sa
 import { h, menu, mount, pickFile, sheet, toast } from '../ui';
 import { renderInspector } from './inspector';
 import { SceneView } from './sceneView';
-import { changed, loadAutosave, onChange, selectedObject, setProject, state } from './state';
+import { changed, editRoom, loadAutosave, onChange, selectedObject, setProject, state } from './state';
+import { newRoomName, roomsOf } from '../rooms';
 
 export function startEditor(root: HTMLElement) {
   // Reopen what you were working on last time (if anything).
@@ -73,7 +74,7 @@ export function startEditor(root: HTMLElement) {
             ? h('img', { class: 'obj-icon', src: o.sprite.model.thumb, alt: '', style: { objectFit: 'contain', background: 'transparent' } })
             : h('span', { class: 'obj-icon', style: { background: o.sprite.shape === 'emoji' || o.sprite.shape === 'model' ? 'transparent' : o.sprite.color } }, o.sprite.shape === 'emoji' ? (o.sprite.emoji || '❓') : o.sprite.shape === 'image' ? '🖼️' : o.sprite.shape === 'sheet' ? '🧊' : o.sprite.shape === 'model' ? '🧍' : ''),
           h('span', { class: 'obj-name' }, o.name),
-          h('span', { class: 'obj-count' }, String(p.scene.filter((i) => i.objectId === o.id).length)),
+          h('span', { class: 'obj-count' }, String(editRoom().scene.filter((i) => i.objectId === o.id).length)),
         )),
         p.objects.length === 0 && h('p', { class: 'hint' }, 'Tap ＋ to make your first object.'),
       ),
@@ -86,7 +87,7 @@ export function startEditor(root: HTMLElement) {
 
   /** ⤢ Scale's controls for the selected copy: width and height in %, linked or not, and back to 100%. */
   function scaleControls(): HTMLElement[] {
-    const inst = state.project.scene.find((i) => i.id === state.selectedInstanceId);
+    const inst = editRoom().scene.find((i) => i.id === state.selectedInstanceId);
     if (state.tool !== 'scale' || !inst) return [];
     const set = (which: 'sx' | 'sy', pct: number) => {
       const v = Math.max(0.1, Math.min(10, (Number(pct) || 100) / 100));
@@ -104,9 +105,34 @@ export function startEditor(root: HTMLElement) {
     ];
   }
 
+  /** 🚪 The room being edited, and the room menu: new, rename, copy, move, background, delete. */
+  function roomPicker(): HTMLElement[] {
+    const p = state.project;
+    const rooms = roomsOf(p);
+    const room = editRoom();
+    const pick = (id: string) => { state.roomId = id; state.selectedInstanceId = null; changed('all'); };
+    const select = h('select', { class: 'tool room-select', title: 'The room you’re editing (▶ Play starts here)', onchange: (e: Event) => pick((e.target as HTMLSelectElement).value) },
+      rooms.map((r, i) => h('option', { value: r.id, selected: r.id === room.id }, `🚪 ${i + 1}. ${r.name}`)));
+    const at = rooms.indexOf(room);
+    const moveTo = (k: number) => { rooms.splice(at, 1); rooms.splice(k, 0, room); changed('all'); };
+    const more = h('button', {
+      class: 'tool', title: 'Rooms', onclick: () => menu(more, [
+        { label: '＋ New room', action: () => { const r = { id: uid(), name: newRoomName(p), scene: [] }; rooms.splice(at + 1, 0, r); pick(r.id); } },
+        { label: '⧉ Copy this room', action: () => { const r = { ...JSON.parse(JSON.stringify(room)), id: uid(), name: newRoomName(p, room.name.replace(/\s*\d+$/, '') || 'Room') }; for (const i of r.scene) i.id = uid(); rooms.splice(at + 1, 0, r); pick(r.id); } },
+        { label: '✏️ Rename…', action: () => { const n = prompt('Room name:', room.name)?.trim(); if (n && n !== room.name) { renameRoomReferences(room.name, n); room.name = n; changed('all'); } } },
+        { label: '🎨 Background colour…', action: () => pickColour(room.background ?? p.settings.background, (c) => { room.background = c; changed('scene'); }) },
+        ...(at > 0 ? [{ label: '⬆️ Move earlier', action: () => moveTo(at - 1) }] : []),
+        ...(at < rooms.length - 1 ? [{ label: '⬇️ Move later', action: () => moveTo(at + 1) }] : []),
+        ...(rooms.length > 1 ? [{ label: '🗑 Delete this room', action: () => { if (confirm(`Delete "${room.name}" and everything placed in it?`)) { rooms.splice(at, 1); pick(rooms[Math.max(0, at - 1)].id); } } }] : []),
+      ]),
+    }, '⋯');
+    return [select, more];
+  }
+
   function renderToolbar() {
     const obj = selectedObject();
     mount(toolbar,
+      roomPicker(),
       h('button', { class: 'tool' + (state.tool === 'move' ? ' active' : ''), onclick: () => { state.tool = 'move'; renderToolbar(); } }, '✋ Move'),
       h('button', {
         class: 'tool' + (state.tool === 'place' ? ' active' : ''),
@@ -119,7 +145,7 @@ export function startEditor(root: HTMLElement) {
         class: 'tool',
         disabled: !state.selectedInstanceId,
         onclick: () => {
-          state.project.scene = state.project.scene.filter((i) => i.id !== state.selectedInstanceId);
+          const room = editRoom(); room.scene = room.scene.filter((i) => i.id !== state.selectedInstanceId);
           state.selectedInstanceId = null;
           changed('scene');
         },
@@ -186,7 +212,7 @@ export function startEditor(root: HTMLElement) {
     if (!confirm(`Delete ${obj.name}? This also removes it from the scene.`)) return;
     const p = state.project;
     p.objects = p.objects.filter((o) => o.id !== obj.id);
-    p.scene = p.scene.filter((i) => i.objectId !== obj.id);
+    for (const r of roomsOf(p)) r.scene = r.scene.filter((i) => i.objectId !== obj.id);
     state.selectedObjectId = p.objects[0]?.id ?? null;
     state.selectedInstanceId = null;
     changed('all');
@@ -295,6 +321,7 @@ export function startEditor(root: HTMLElement) {
     studio?.ccbsLend(PREVIEW_ID);
     const game = new Game(structuredClone(state.project), canvas, {
       live: studio,
+      startRoom: editRoom().id,
       onLog: (msg, kind) => {
         log(msg, kind);
         if (kind === 'error') { errors.textContent = '⚠️ ' + msg; errors.classList.add('show'); }
@@ -337,4 +364,20 @@ function rotateOverlay() {
     h('p', { class: 'rotate-version' }, `PocketForge ${__PF_VERSION__}`),
   );
   return el;
+}
+
+/** A room renamed: the Go to room blocks that name it follow. */
+function renameRoomReferences(oldName: string, newName: string) {
+  for (const o of state.project.objects) for (const ev of o.events) for (const a of ev.actions) {
+    if (a.block === 'gotoRoom' && a.args.room === oldName) a.args.room = newName;
+  }
+}
+
+/** The phone's colour picker, for a colour that has no box of its own. */
+function pickColour(now: string, done: (colour: string) => void) {
+  const input = h('input', { type: 'color', value: now, style: { position: 'fixed', left: '-100px', opacity: '0' } }) as HTMLInputElement;
+  input.addEventListener('input', () => done(input.value));
+  input.addEventListener('change', () => { done(input.value); input.remove(); });
+  document.body.appendChild(input);
+  input.click();
 }

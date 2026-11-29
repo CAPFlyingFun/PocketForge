@@ -65,6 +65,10 @@ function lookBookPregnant(c: NonNullable<ModelLook['ccbs']>): boolean {
   const book = lookBook(c) as { characters: { name: string; body?: { pregnancy?: { pregnant?: boolean } } }[] };
   return !!book.characters.find((x) => x.name === c.name)?.body?.pregnancy?.pregnant;
 }
+/** The same saved character (whatever options are laid over her). */
+function sameCharacter(a: NonNullable<ModelLook['ccbs']>, b: NonNullable<ModelLook['ccbs']>): boolean {
+  return a.name === b.name && !!a.male === !!b.male && JSON.stringify(a.book).length === JSON.stringify(b.book).length;
+}
 /** Rooms put aside are let go after this many frames unclaimed (GAME TUNING: a few seconds). */
 const SPARE_FRAMES = 150;
 
@@ -127,25 +131,27 @@ export class CcbsActors {
   lend(id: number) {
     const a = this.actors.get(id);
     if (!a) return;
+    // (a game's copy gone -- a new room, a restart: put back as its object has her, for the next copy of her)
+    if (id >= 0) this.putBack(a);
     this.actors.delete(id);
     this.spares.push({ actor: a, since: this.frameNo });
+  }
+  /** Her room put back to her look as she was started (her save and options again, as the builder loads a character). */
+  private putBack(a: Actor) {
+    if (a.room && JSON.stringify(a.now) !== JSON.stringify(a.start)) {
+      a.now = { ...a.start };
+      a.room.relook(lookBook(a.start) as never, a.start.name);
+      if (a.start.outfit) a.room.press(OUTFIT_ACTION.builtin(a.start.outfit));
+      a.pregnant = lookBookPregnant(a.start);
+    }
+    a.stance = '';
   }
   /**
    * Put every game character's room aside (the game stopped): each is put back as its object has her (her save and
    * options again, as the builder loads a character), for the editor's preview to take back.
    */
   lendAll() {
-    for (const [id, a] of [...this.actors]) {
-      if (id < 0) continue;
-      if (a.room && JSON.stringify(a.now) !== JSON.stringify(a.start)) {
-        a.now = { ...a.start };
-        a.room.relook(lookBook(a.start) as never, a.start.name);
-        if (a.start.outfit) a.room.press(OUTFIT_ACTION.builtin(a.start.outfit));
-        a.pregnant = lookBookPregnant(a.start);
-      }
-      a.stance = '';
-      this.lend(id);
-    }
+    for (const id of [...this.actors.keys()]) if (id >= 0) this.lend(id);
   }
   /**
    * A game frame begins with these characters on screen: a game character's room whose instance isn't among them
@@ -163,11 +169,22 @@ export class CcbsActors {
 
   /** Start a character's room (once per instance): a room put aside for a look like hers is taken back first. */
   private start(id: number, look: ModelLook): Actor {
-    const key = lookKey(look.ccbs!);
-    const spare = this.spares.findIndex((s) => s.actor.key === key && !s.actor.error);
+    const c0 = look.ccbs!;
+    const key = lookKey(c0);
+    let spare = this.spares.findIndex((s) => s.actor.key === key && !s.actor.error);
+    // (the same character with other options -- set in the editor, or 💾 remembered from last play: her room is
+    // taken and given them, a moment's work, rather than a second room loaded beside it)
+    let differs = false;
+    if (spare < 0) { spare = this.spares.findIndex((s) => !s.actor.error && !!s.actor.room && sameCharacter(s.actor.start, c0)); differs = spare >= 0; }
     if (spare >= 0) {
       const a = this.spares.splice(spare, 1)[0].actor;
       a.seen = this.frameNo;
+      if (differs && a.room) {
+        a.start = { ...c0 }; a.now = { ...c0 }; a.key = key;
+        a.room.relook(lookBook(c0) as never, c0.name);
+        if (c0.outfit) a.room.press(OUTFIT_ACTION.builtin(c0.outfit));
+        a.pregnant = lookBookPregnant(c0);
+      }
       this.actors.set(id, a);
       return a;
     }
