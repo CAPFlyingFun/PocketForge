@@ -290,3 +290,4 @@ textarea.code { resize: vertical; border-radius: 0; }
 .story-line textarea { width: 100%; background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 6px; font: inherit; }
 .story-line-tools { display: flex; gap: 6px; justify-content: flex-end; }
 .idle-fields { margin-top: 4px; }
+.live-hint { border: 1px solid #4da3ff; }

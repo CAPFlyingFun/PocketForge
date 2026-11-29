@@ -99,7 +99,7 @@ export async function openModelPicker(obj: ObjectDef | null) {
             await useLook(obj, await place(p.name, blob, where, p.url));
             done();
           },
-        }, h('b', null, `⬇️ ${p.name}`), h('span', { class: 'hint tiny' }, `${keptUrls.has(p.url) ? '✓ on this device · ' : `about ${p.aboutMb} MB · `}${p.note}`))),
+        }, h('b', null, `⬇️ ${p.name} — plain model`), h('span', { class: 'hint tiny' }, `${keptUrls.has(p.url) ? '✓ on this device · ' : `about ${p.aboutMb} MB · `}${p.note} No clothes: for outfits, hair and belly use ＋ New female / male above.`))),
         h('button', {
           class: 'pick',
           onclick: async () => {
@@ -268,7 +268,14 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
 
   const hideBox = h('div', { class: 'hide-parts' });
   const shapeBox = h('div', { class: 'shape-box' });
+  // (the Character Builder's body used as a plain model: no clothes -- offered as a live character instead)
+  const builderBody = MODEL_PRESETS.find((pr) => pr.url === look.url || pr.name === look.name);
   mount(slot,
+    builderBody && h('div', { class: 'card live-hint' },
+      h('b', null, '👗 This is the Character Builder’s body as a plain 3D model'),
+      h('p', { class: 'hint tiny' }, 'A plain model has no clothes, hair or face options — just its body shapes. Make it a live character to get CCBS Lite: outfits (and 🎨 your own painted ones), hair, eyes, belly, pregnant… Camera, zoom and idle motion are kept.'),
+      h('button', { class: 'btn', onclick: async () => { const m = await import('./ccbsPicker'); m.makeLive(obj, builderBody.key === 'ccbs-male'); } }, `🧍 Make it a live ${builderBody.key === 'ccbs-male' ? 'male' : 'female'} character`),
+    ),
     h('div', { class: 'sheet-info' },
       pic,
       h('div', null,

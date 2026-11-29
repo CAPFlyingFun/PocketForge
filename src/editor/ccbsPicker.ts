@@ -81,6 +81,19 @@ function characterButton(c: CharacterSave, onclick: () => void) {
     h('span', { class: 'hint tiny' }, `${c.body?.model === 'male-base' ? 'male' : 'female'}${c.body ? ` · belly ${Math.round(c.body.bump)}%` : ''}`));
 }
 
+/**
+ * A plain Character Builder body (its .glb used as an ordinary model: no clothes) made a LIVE character instead: CCBS
+ * Lite's new character on that body, keeping the object's camera, zoom, light and idle motion.
+ */
+export function makeLive(obj: ObjectDef, male: boolean) {
+  const old = obj.sprite.model;
+  const book = sanitizeBook(freshBook(obj.name.slice(0, 40) || (male ? 'Hero' : 'Heroine'), male));
+  const c = book.characters[0];
+  if (!c) return;
+  useCharacter(obj, book, c, freshOutfit(male));
+  if (old?.idle && obj.sprite.model) obj.sprite.model.idle = old.idle;
+}
+
 /** Put the character on the object (or a new object). */
 function useCharacter(obj: ObjectDef | null, book: CharacterBook, c: CharacterSave, outfit?: string) {
   const p = state.project;
