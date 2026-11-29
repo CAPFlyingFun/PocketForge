@@ -134,6 +134,7 @@ export const BUILT_IN: HelpItem[] = [
   G('game.debug', 'game.debug', '🐞 The debug view on or off (the 🐞 button while playing)'),
   G('game.groundAt(', 'game.groundAt(x, y)', '🧊 The ground\'s height at a place in a 3D room (a tile\'s top, a ramp)'),
   G('game.camera.yaw', 'game.camera.yaw', '🧊 A 3D room\'s camera turn round (degrees); .pitch its tilt down, .distance how far', 'game.camera.yaw += 1'),
+  G('game.groundKind(', 'game.groundKind(x, y)', '⛰ The ground painted there: \'grass\', \'sand\', \'water\', \'lava\'… (\'\' the floor)', "if (game.groundKind(self.cx, self.cy) === 'water') self.hspeed *= 0.9"),
   G('game.is3d', 'game.is3d', '🧊 Whether this room is played in 3D'),
   G('game.camera.follow(', 'game.camera.follow(who, smooth?)', '🎥 The camera follows an object (its name, or self); smooth 0 snaps, 0.9 drifts', "game.camera.follow('Player')"),
   G('game.camera.moveTo(', 'game.camera.moveTo(x, y)', '🎥 The camera to a place (its top-left in the room), following nothing', 'game.camera.moveTo(0, 0)'),

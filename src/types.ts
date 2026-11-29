@@ -320,8 +320,19 @@ export interface Room {
   tiles?: TileLayer;
   /** 🛤 Its paths: lines of points an object can follow. */
   paths?: PathDef[];
+  /** ⛰ Its terrain: grid points' heights ("x,y" → room pixels) and cells' grounds ("x,y" → 'grass', 'sand'…). */
+  terrain?: Terrain;
   /** 🎬 Played in 3D (on), and its 3D camera: yaw, pitch, distance (room pixels), wall (a solid tile's height in cells), fov. */
   view3d?: { on?: boolean; yaw?: number; pitch?: number; distance?: number; wall?: number; fov?: number };
+}
+/** ⛰ A room's painted ground (terrain.ts). */
+export interface Terrain {
+  /** A cell's size (room pixels). */
+  size: number;
+  /** Grid point "x,y" → its height. */
+  h: Record<string, number>;
+  /** Cell "x,y" → its ground. */
+  p: Record<string, string>;
 }
 /** 🧱 One kind of tile (Project.tiles): an emoji, a colour or an image, solid or not. */
 export interface TileDef {

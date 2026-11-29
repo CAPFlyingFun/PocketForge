@@ -15,6 +15,7 @@ import { findRoom, roomsOf } from './rooms';
 import { GameSound } from './sound';
 import { Particles } from './particles';
 import { Scene3D, view3dOf, type Item3D } from './scene3d';
+import { drawTerrain2D, groundKind, terrainHeight } from './terrain';
 import { TILE_SIZE, cellKey, drawTiles, groundAt, moveAgainstTiles, tileAt, tileDefs, tileHeight } from './tiles';
 import type { TileDef } from './types';
 import { movesParts } from './partMotion';
@@ -1318,7 +1319,8 @@ export class Game {
         // (the highest ground under its footprint: it stands on an edge, and is at a ramp's top as it reaches the platform)
         const gx = [inst.x + 2, inst.cx, inst.x + inst.w - 2], gy = [inst.y + 2, inst.cy, inst.y + inst.h - 2];
         let ground = 0;
-        for (const px of gx) for (const py of gy) ground = Math.max(ground, groundAt(tl, this.tiles, px, py, wall));
+        const tr = this.rooms[this.roomIndex]?.terrain;
+        for (const px of gx) for (const py of gy) ground = Math.max(ground, groundAt(tl, this.tiles, px, py, wall), terrainHeight(tr, px, py));
         const zg = inst.zgravity ?? 0.6;
         if (inst.zspeed <= 0 && inst.z <= ground + step) { inst.z = ground; inst.zspeed = 0; inst.onGround = true; }
         else { inst.zspeed -= zg * f; inst.z += inst.zspeed * f; inst.onGround = false; if (inst.z <= ground) { inst.z = ground; inst.zspeed = 0; inst.onGround = true; } }
@@ -1416,7 +1418,8 @@ export class Game {
     ctx.scale(cam.zoom, cam.zoom);
     ctx.translate(-(cam.x + cam.sx), -(cam.y + cam.sy));
     const vx = cam.x, vy = cam.y, vw = this.viewW / cam.zoom, vh = this.viewH / cam.zoom;
-    // 🧱 its tiles, under the objects
+    // ⛰ its terrain's grounds, then 🧱 its tiles, under the objects
+    drawTerrain2D(ctx, this.rooms[this.roomIndex]?.terrain, vx, vy, vw, vh);
     drawTiles(ctx, this.rooms[this.roomIndex]?.tiles, this.tiles, this.images, vx, vy, vw, vh, !!this.project.settings.showMasks);
 
     // Live 3D models: every one on screen is drawn into the 3D canvas first, then copied in draw order below.
@@ -1549,9 +1552,13 @@ export class Game {
   /** (a 3D room's wall height: a solid tile's with none of its own, in cells) */
   get wall3d() { return view3dOf(this.rooms[this.roomIndex]).wall; }
   /** 🧊 The ground's height at a place in a 3D room (a tile's top, a ramp's slope), room pixels. */
-  groundAt(x: number, y: number) { return groundAt(this.rooms[this.roomIndex]?.tiles, this.tiles, x, y, this.wall3d); }
+  groundAt(x: number, y: number) { const r = this.rooms[this.roomIndex]; return Math.max(groundAt(r?.tiles, this.tiles, x, y, this.wall3d), terrainHeight(r?.terrain, x, y)); }
+  /** ⛰ The ground painted at a place: 'grass', 'sand', 'water'… ('' the room's own floor). */
+  groundKind(x: number, y: number) { return groundKind(this.rooms[this.roomIndex]?.terrain, x, y); }
   /** 🎬 The 3D camera's turn, tilt and distance as the game has changed them (game.camera.yaw / pitch / distance). */
   cam3d: { yaw?: number; pitch?: number; distance?: number } = {};
+  /** (in a 3D room: how high it's drawn -- one that walks its own heights where it is; the rest on the ground under them, and their own z above it) */
+  private zDrawn(inst: GameInstance) { return inst.obj.solidTiles ? inst.z : inst.z + this.groundAt(inst.cx, inst.cy); }
   private draw3d(dpr: number, cw: number, ch: number) {
     const room = this.rooms[this.roomIndex];
     if (!this.s3d) {
@@ -1597,7 +1604,7 @@ export class Game {
         const cell = cells?.get(inst.id);
         if (!cell || !this.live) continue;
         const live = this.live, px = LIVE_PAD_X * inst.h;
-        items.push({ id: inst.id, x: inst.x - px, y: inst.y, w: inst.w + 2 * px, h: inst.h * (1 + LIVE_PAD_B), z: inst.z - inst.h * LIVE_PAD_B, key: '', live: true,
+        items.push({ id: inst.id, x: inst.x - px, y: inst.y, w: inst.w + 2 * px, h: inst.h * (1 + LIVE_PAD_B), z: this.zDrawn(inst) - inst.h * LIVE_PAD_B, key: '', live: true,
           draw: (g, w, h) => g.drawImage(live.canvas, cell.sx, cell.sy, cell.sw, cell.sh, 0, 0, w, h) });
         continue;
       }
@@ -1607,7 +1614,7 @@ export class Game {
       const flashing = inst.flashUntil > this.time && Math.floor(this.time * 20) % 2 === 0;
       const colour = flashing ? '#ffffff' : inst.color;
       items.push({
-        id: inst.id, x: inst.x, y: inst.y, w: inst.w, h: inst.h, z: inst.z, flip: inst.flipX,
+        id: inst.id, x: inst.x, y: inst.y, w: inst.w, h: inst.h, z: this.zDrawn(inst), flip: inst.flipX,
         key: `${sp.shape}|${inst.emoji}|${colour}|${sp.assetId ?? ''}|${frame ? frame.row + ',' + frame.col : ''}`,
         draw: (g, w, h) => drawSprite(g, sp, 0, 0, w, h, colour, inst.emoji, this.images, 0, false, false, frame),
       });

@@ -10,7 +10,7 @@ import { bugCatcher } from '../sample';
 import { toast } from '../ui';
 import { historyMove, historyReset, historyTake } from './history';
 
-export type Tool = 'move' | 'place' | 'scale' | 'tiles' | 'path';
+export type Tool = 'move' | 'place' | 'scale' | 'tiles' | 'path' | 'terrain';
 export type InspectorTab = 'object' | 'code' | 'game';
 
 export const state = {
@@ -22,6 +22,11 @@ export const state = {
   scaleLinked: true,
   /** 🧱 The tile painted with the Tiles tool ('' rubs out). */
   tileBrush: '' as string,
+  /** ⛰ The Terrain tool's brush: what it does, the ground it paints, how big and how strong. */
+  terrainBrush: 'raise' as 'raise' | 'lower' | 'flatten' | 'smooth' | 'paint',
+  terrainGround: 'grass' as string,
+  terrainSize: 60,
+  terrainStrength: 4,
   /** 🛤 The path being drawn with the Path tool (its id). */
   pathId: '' as string,
   snap: true,

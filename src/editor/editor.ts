@@ -22,6 +22,7 @@ import { changed, editRoom, loadAutosave, onChange, selectedObject, setProject, 
 import { openSearch } from './codeHelp';
 import { roomMusicSheet } from './soundsPanel';
 import { is3dViewOpen, toggle3dView } from './scene3dView';
+import { GROUNDS } from '../terrain';
 import { canRedo, canUndo, historyCounts, historyReset, onHistory } from './history';
 import { newRoomName, roomsOf } from '../rooms';
 import type { Room, Transition, TransitionKind } from '../types';
@@ -194,6 +195,21 @@ export function startEditor(root: HTMLElement) {
     ];
   }
 
+  /** ⛰ The Terrain tool's controls: raise, lower, flatten, smooth or paint a ground; the brush's size and strength. */
+  function terrainControls(): HTMLElement[] {
+    const mode = (m: typeof state.terrainBrush, label: string, title: string) => h('button', { class: 'tool' + (state.terrainBrush === m ? ' active' : ''), title, onclick: () => { state.terrainBrush = m; renderToolbar(); } }, label);
+    return [
+      mode('raise', '⬆', 'Raise: hills'), mode('lower', '⬇', 'Lower: dips, a lake bed'), mode('flatten', '▬', 'Flatten to the height where you start'), mode('smooth', '〰', 'Smooth'),
+      mode('paint', '🖌', 'Paint a ground'),
+      state.terrainBrush === 'paint' && h('select', { class: 'tool', onchange: (e: Event) => { state.terrainGround = (e.target as HTMLSelectElement).value; } },
+        Object.entries(GROUNDS).map(([k, g]) => h('option', { value: k, selected: state.terrainGround === k }, g.label)),
+        h('option', { value: '', selected: state.terrainGround === '' }, '🧽 Rub out (the floor)')),
+      h('label', { class: 'tool brush-size', title: 'Brush size' }, '◯', h('input', { type: 'range', min: 20, max: 240, step: 10, value: state.terrainSize, oninput: (e: Event) => { state.terrainSize = Number((e.target as HTMLInputElement).value); } })),
+      state.terrainBrush !== 'paint' && h('label', { class: 'tool brush-size', title: 'Strength' }, '💪', h('input', { type: 'range', min: 1, max: 20, step: 1, value: state.terrainStrength, oninput: (e: Event) => { state.terrainStrength = Number((e.target as HTMLInputElement).value); } })),
+      h('button', { class: 'tool', title: 'Clear this room’s terrain', onclick: () => { const r = editRoom(); if (r.terrain && confirm('Clear this room’s terrain (heights and grounds)?')) { delete r.terrain; changed('scene'); } } }, '🗑'),
+    ].filter(Boolean) as HTMLElement[];
+  }
+
   /** 🛤 The Path tool's controls: which path, a new one, its last point off, loop, delete. */
   function pathControls(): HTMLElement[] {
     const room = editRoom();
@@ -223,10 +239,12 @@ export function startEditor(root: HTMLElement) {
       h('button', { class: 'tool' + (state.tool === 'scale' ? ' active' : ''), onclick: () => { state.tool = 'scale'; renderToolbar(); scene.draw(); } }, '⤢ Scale'),
       h('button', { class: 'tool' + (state.tool === 'tiles' ? ' active' : ''), title: 'Paint tiles (floors, walls)', onclick: () => { state.tool = 'tiles'; renderToolbar(); scene.draw(); } }, '🧱 Tiles'),
       h('button', { class: 'tool' + (state.tool === 'path' ? ' active' : ''), title: 'Draw paths to follow', onclick: () => { state.tool = 'path'; renderToolbar(); scene.draw(); } }, '🛤 Path'),
+      h('button', { class: 'tool' + (state.tool === 'terrain' ? ' active' : ''), title: 'Shape and paint the ground', onclick: () => { state.tool = 'terrain'; renderToolbar(); scene.draw(); } }, '⛰ Terrain'),
       h('button', { class: 'tool' + (is3dViewOpen() ? ' active' : ''), title: 'Look round the room in 3D', onclick: () => toggle3dView(sceneWrap, scene.pictures, renderToolbar) }, '🎬 3D'),
       ...scaleControls(),
       ...(state.tool === 'tiles' ? tileControls() : []),
       ...(state.tool === 'path' ? pathControls() : []),
+      ...(state.tool === 'terrain' ? terrainControls() : []),
       h('button', {
         class: 'tool',
         disabled: !state.selectedInstanceId,

@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import type { Room, TileDef } from './types';
 import { TILE_SIZE, tileHeight } from './tiles';
+import { GROUNDS, TERRAIN_CELL, heightOfPoint } from './terrain';
 
 /** One thing standing in the room: its box on the floor, and how its picture is drawn. */
 export interface Item3D {
@@ -79,20 +80,65 @@ export class Scene3D {
 
   /** The room's floor (its size and colour) and its tiles: built again only when they change. */
   setRoom(room: Room | undefined, w: number, h: number, colour: string, tiles: Map<string, TileDef>, images: Map<string, HTMLImageElement>, view: View3D) {
-    const key = JSON.stringify([w, h, colour, room?.tiles, view.wall, [...tiles.values()]]);
+    const key = JSON.stringify([w, h, colour, room?.tiles, room?.terrain, view.wall, [...tiles.values()]]);
     this.scene.background = new THREE.Color(skyOf(colour));
     if (key === this.tilesKey) return;
     this.tilesKey = key;
+    for (const c of [...this.tilesGroup.children]) { this.tilesGroup.remove(c); disposeDeep(c); }
     if (this.floor) { this.scene.remove(this.floor); this.floor.geometry.dispose(); (this.floor.material as THREE.Material).dispose(); }
     // the floor: the room's own colour, a soft grid on it
     const ft = gridTexture(colour);
     ft.repeat.set(w / 80, h / 80);
-    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: ft }));
-    this.floor.rotation.x = -Math.PI / 2;
-    this.floor.position.set(w / 2, 0, h / 2);
-    this.scene.add(this.floor);
+    const tr = room?.terrain;
+    if (tr && (Object.keys(tr.h).length || Object.keys(tr.p).length)) {
+      // ⛰ its terrain: a grid of points at their heights, each cell's ground its colour (on the soft grid)
+      const s = tr.size || TERRAIN_CELL, nx = Math.ceil(w / s), ny = Math.ceil(h / s);
+      const geo = new THREE.PlaneGeometry(nx * s, ny * s, nx, ny);
+      geo.rotateX(-Math.PI / 2);
+      geo.translate((nx * s) / 2, 0, (ny * s) / 2);
+      const pos = geo.getAttribute('position'), cols = new Float32Array(pos.count * 3), c = new THREE.Color();
+      const base = new THREE.Color(colour);
+      for (let i = 0; i < pos.count; i++) {
+        const gx = Math.round(pos.getX(i) / s), gy = Math.round(pos.getZ(i) / s);
+        pos.setY(i, heightOfPoint(tr, gx, gy));
+        // (a point's colour: the ground of the cells round it, mixed)
+        let r = 0, g = 0, b = 0, n = 0;
+        for (const [dx, dy] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) {
+          const k = tr.p[`${gx + dx},${gy + dy}`];
+          c.set(k ? GROUNDS[k]?.colour ?? colour : base.getStyle()); r += c.r; g += c.g; b += c.b; n++;
+        }
+        c.setRGB(r / n, g / n, b / n);
+        cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      geo.computeVertexNormals();
+      ft.repeat.set((nx * s) / 80, (ny * s) / 80);
+      const white = gridTexture('#ffffff');
+      white.repeat.copy(ft.repeat);
+      ft.dispose();
+      // (the grid's uvs over the whole plane: repeated)
+      this.floor = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: white, vertexColors: true }));
+      this.scene.add(this.floor);
+      // 💧 a water surface over water cells that dip under the floor (at the floor's level)
+      const water = new THREE.MeshLambertMaterial({ color: GROUNDS.water.colour, transparent: true, opacity: 0.72 });
+      const quad = new THREE.PlaneGeometry(s, s);
+      for (const [k, g] of Object.entries(tr.p)) {
+        if (g !== 'water') continue;
+        const [cx, cy] = k.split(',').map(Number);
+        const low = Math.min(heightOfPoint(tr, cx, cy), heightOfPoint(tr, cx + 1, cy), heightOfPoint(tr, cx, cy + 1), heightOfPoint(tr, cx + 1, cy + 1));
+        if (low >= 0) continue;
+        const m = new THREE.Mesh(quad, water);
+        m.rotation.x = -Math.PI / 2;
+        m.position.set(cx * s + s / 2, -1, cy * s + s / 2);
+        this.tilesGroup.add(m);
+      }
+    } else {
+      this.floor = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: ft }));
+      this.floor.rotation.x = -Math.PI / 2;
+      this.floor.position.set(w / 2, 0, h / 2);
+      this.scene.add(this.floor);
+    }
     // its tiles: solid ones stand up as blocks, the rest lie on the floor
-    for (const c of [...this.tilesGroup.children]) { this.tilesGroup.remove(c); disposeDeep(c); }
     const layer = room?.tiles;
     if (!layer) return;
     const s = layer.size || TILE_SIZE;

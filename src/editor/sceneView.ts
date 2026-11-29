@@ -8,6 +8,7 @@
 // ------------------------------------------------------------
 import { drawSprite } from '../runtime';
 import { TILE_SIZE, cellKey, drawTiles, tileDefs } from '../tiles';
+import { TERRAIN_CELL, dab, drawTerrain2D, terrainHeight } from '../terrain';
 import { uid } from '../sample';
 import { changed, editRoom, selectedObject, state } from './state';
 import type { Instance, ObjectDef } from '../types';
@@ -42,6 +43,16 @@ export class SceneView {
   /** 🧱 Painting tiles (a finger down with the Tiles tool), 🛤 a path's point being dragged. */
   private painting = false;
   private pointDrag: { path: string; i: number } | null = null;
+  /** ⛰ Shaping the terrain (a finger down with the Terrain tool), the height under its first dab (Flatten), the brush's place. */
+  private shaping = false;
+  private level = 0;
+  private brushAt: { x: number; y: number } | null = null;
+  private shape(pt: { x: number; y: number }) {
+    const room = editRoom();
+    const t = (room.terrain ??= { size: TERRAIN_CELL, h: {}, p: {} });
+    this.brushAt = pt;
+    if (dab(t, state.terrainBrush, pt.x, pt.y, state.terrainSize, state.terrainStrength, state.terrainGround, this.level)) this.draw();
+  }
   /** A resize in progress: where it started and the size it started at. */
   private sizing: { id: string; x: number; y: number; sx: number; sy: number; w: number; h: number } | null = null;
 
@@ -167,6 +178,11 @@ export class SceneView {
   private down(e: PointerEvent) {
     const pt = this.toScene(e);
     if (state.tool === 'tiles') { this.painting = true; this.paint(pt); this.canvas.setPointerCapture(e.pointerId); return; }
+    if (state.tool === 'terrain') {
+      const t = editRoom().terrain;
+      this.level = terrainHeight(t, pt.x, pt.y);
+      this.shaping = true; this.shape(pt); this.canvas.setPointerCapture(e.pointerId); return;
+    }
     if (state.tool === 'path') { this.pathDown(pt); this.canvas.setPointerCapture(e.pointerId); return; }
     // The selected copy's corner handle resizes it (with ✋ Move or ⤢ Scale).
     const sel = editRoom().scene.find((i) => i.id === state.selectedInstanceId);
@@ -241,6 +257,8 @@ export class SceneView {
 
   private move(e: PointerEvent) {
     if (this.painting) { this.paint(this.toScene(e)); return; }
+    if (this.shaping) { this.shape(this.toScene(e)); return; }
+    if (state.tool === 'terrain') { this.brushAt = this.toScene(e); this.draw(); }
     if (this.pointDrag) {
       const pt = this.toScene(e), path = editRoom().paths?.find((p) => p.id === this.pointDrag!.path);
       if (path) { path.points[this.pointDrag.i] = { x: this.snap(pt.x), y: this.snap(pt.y) }; this.draw(); }
@@ -264,6 +282,7 @@ export class SceneView {
 
   private up() {
     if (this.painting) { this.painting = false; changed('scene'); return; }
+    if (this.shaping) { this.shaping = false; changed('scene'); return; }
     if (this.pointDrag) { this.pointDrag = null; changed('scene'); return; }
     if (this.panning) {
       // (a tap, not a drag: deselect)
@@ -313,7 +332,8 @@ export class SceneView {
     for (let y = 0; y <= RH; y += 40) { ctx.moveTo(0, y); ctx.lineTo(RW, y); }
     ctx.stroke();
 
-    // 🧱 its tiles (solid ones outlined while painting)
+    // ⛰ its terrain's grounds (shaded by height), then 🧱 its tiles (solid ones outlined while painting)
+    drawTerrain2D(ctx, room.terrain, 0, 0, RW, RH);
     drawTiles(ctx, room.tiles, tileDefs(p.tiles), this.images, 0, 0, RW, RH, state.tool === 'tiles');
 
     // Instances
@@ -384,6 +404,13 @@ export class SceneView {
       ctx.font = `${11 / this.scale}px system-ui, sans-serif`;
       ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
       ctx.fillText(`🛤 ${path.name}`, path.points[0].x + 8 / this.scale, path.points[0].y - 6 / this.scale);
+    }
+
+    // ⛰ the brush
+    if (state.tool === 'terrain' && this.brushAt) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.lineWidth = 1.5 / this.scale;
+      ctx.beginPath(); ctx.arc(this.brushAt.x, this.brushAt.y, state.terrainSize, 0, Math.PI * 2); ctx.stroke();
     }
 
     // Scene border

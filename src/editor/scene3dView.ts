@@ -8,7 +8,8 @@
 // ------------------------------------------------------------
 import { drawSprite } from '../runtime';
 import { Scene3D, view3dOf, type Item3D, type View3D } from '../scene3d';
-import { tileDefs } from '../tiles';
+import { groundAt, tileDefs } from '../tiles';
+import { terrainHeight } from '../terrain';
 import { h, toast } from '../ui';
 import { changed, editRoom, state } from './state';
 
@@ -80,7 +81,8 @@ export function toggle3dView(wrap: HTMLElement, images: Map<string, HTMLImageEle
       const sw = obj.sprite.w * (inst.sx ?? 1), sh = obj.sprite.h * (inst.sy ?? 1);
       const sp = obj.sprite;
       const thumb = sp.shape === 'model' ? sp.model?.thumb ?? '' : '';
-      items.push({ id: inst.id, x: inst.x, y: inst.y, w: sw, h: sh, key: `${sp.shape}|${sp.emoji}|${sp.color}|${sp.assetId ?? ''}|${thumb.length}`,
+      const gx = inst.x + sw / 2, gy = inst.y + sh / 2, z = Math.max(terrainHeight(r.terrain, gx, gy), groundAt(r.tiles, tileDefs(proj.tiles), gx, gy, v.wall));
+      items.push({ id: inst.id, x: inst.x, y: inst.y, w: sw, h: sh, z, key: `${sp.shape}|${sp.emoji}|${sp.color}|${sp.assetId ?? ''}|${thumb.length}`,
         draw: (g, cw, ch) => drawSprite(g, sp, 0, 0, cw, ch, sp.color, sp.emoji ?? '', images) });
     }
     const box = el.getBoundingClientRect();
