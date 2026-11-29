@@ -8,6 +8,7 @@
 //   │         │   console (errors)            │                  │
 //   └─────────┴──────────────────────────────┴──────────────────┘
 // ------------------------------------------------------------
+import type { TileDef } from '../types';
 import type { ObjectDef } from '../types';
 import { existingStudio, PREVIEW_ID } from './studioRef';
 import { Game } from '../runtime';
@@ -172,6 +173,40 @@ export function startEditor(root: HTMLElement) {
     return [select, more];
   }
 
+  /** 🧱 The Tiles tool's palette: each tile (tap to paint with it, again to change it), the rubber, ＋ a new tile. */
+  function tileControls(): HTMLElement[] {
+    const tiles = state.project.tiles ?? [];
+    const chip = (t: TileDef) => h('button', {
+      class: 'tool tile-chip' + (state.tileBrush === t.id ? ' active' : ''), title: `${t.name}${t.solid ? ' (solid)' : ''} — tap again to change it`,
+      style: t.color ? { background: t.color } : {},
+      onclick: () => { if (state.tileBrush === t.id) tileSheet(t, renderToolbar); else { state.tileBrush = t.id; renderToolbar(); } },
+    }, t.emoji || (t.assetId ? '🖼' : ''), t.solid ? h('span', { class: 'tile-solid' }, '■') : null);
+    return [
+      ...tiles.map(chip),
+      h('button', { class: 'tool' + (!state.tileBrush ? ' active' : ''), title: 'Rub out', onclick: () => { state.tileBrush = ''; renderToolbar(); } }, '🧽'),
+      h('button', { class: 'tool', title: 'New tile', onclick: () => {
+        const t: TileDef = { id: uid(), name: `Tile ${tiles.length + 1}`, emoji: '🟫', solid: true };
+        (state.project.tiles ??= []).push(t); state.tileBrush = t.id; changed('scene'); tileSheet(t, renderToolbar);
+      } }, '＋'),
+    ];
+  }
+
+  /** 🛤 The Path tool's controls: which path, a new one, its last point off, loop, delete. */
+  function pathControls(): HTMLElement[] {
+    const room = editRoom();
+    const paths = room.paths ?? [];
+    const path = paths.find((p) => p.id === state.pathId);
+    return [
+      h('select', { class: 'tool', title: 'The path you’re drawing (tap the scene to add points, drag them to move)', onchange: (e: Event) => { state.pathId = (e.target as HTMLSelectElement).value; renderToolbar(); scene.draw(); } },
+        h('option', { value: '' }, '＋ new path'),
+        paths.map((p) => h('option', { value: p.id, selected: p.id === state.pathId }, `${p.name} (${p.points.length})`))),
+      path && h('button', { class: 'tool', title: 'Take its last point off', onclick: () => { path.points.pop(); changed('scene'); } }, '↩︎'),
+      path && h('button', { class: 'tool' + (path.closed ? ' active' : ''), title: 'Closed: it joins back to its first point', onclick: () => { path.closed = !path.closed || undefined; changed('scene'); } }, '🔁'),
+      path && h('button', { class: 'tool', title: 'Rename', onclick: () => { const n = prompt('Path name:', path.name)?.trim(); if (n) { renamePathReferences(path.name, n); path.name = n; changed('all'); } } }, '✏️'),
+      path && h('button', { class: 'tool', title: 'Delete this path', onclick: () => { if (confirm(`Delete "${path.name}"?`)) { room.paths = paths.filter((p) => p !== path); if (!room.paths.length) delete room.paths; state.pathId = ''; changed('scene'); } } }, '🗑'),
+    ].filter(Boolean) as HTMLElement[];
+  }
+
   function renderToolbar() {
     const obj = selectedObject();
     mount(toolbar,
@@ -183,7 +218,11 @@ export function startEditor(root: HTMLElement) {
         onclick: () => { state.tool = 'place'; renderToolbar(); },
       }, `➕ Place ${obj ? obj.name : ''}`),
       h('button', { class: 'tool' + (state.tool === 'scale' ? ' active' : ''), onclick: () => { state.tool = 'scale'; renderToolbar(); scene.draw(); } }, '⤢ Scale'),
+      h('button', { class: 'tool' + (state.tool === 'tiles' ? ' active' : ''), title: 'Paint tiles (floors, walls)', onclick: () => { state.tool = 'tiles'; renderToolbar(); scene.draw(); } }, '🧱 Tiles'),
+      h('button', { class: 'tool' + (state.tool === 'path' ? ' active' : ''), title: 'Draw paths to follow', onclick: () => { state.tool = 'path'; renderToolbar(); scene.draw(); } }, '🛤 Path'),
       ...scaleControls(),
+      ...(state.tool === 'tiles' ? tileControls() : []),
+      ...(state.tool === 'path' ? pathControls() : []),
       h('button', {
         class: 'tool',
         disabled: !state.selectedInstanceId,
@@ -377,6 +416,16 @@ export function startEditor(root: HTMLElement) {
       errors,
       h('div', { class: 'play-bar' },
         h('button', { class: 'icon-btn big', onclick: () => game.restart(), 'aria-label': 'Restart' }, '↻'),
+        // 🐞 debug: the numbers and boxes; ⏸ pause / ⏭ one frame while it's on
+        (() => {
+          const step = h('button', { class: 'icon-btn big', 'aria-label': 'One frame', hidden: true, onclick: () => game.step() }, '⏭');
+          const pause = h('button', { class: 'icon-btn big', 'aria-label': 'Pause', hidden: true, onclick: () => { game.paused = !game.paused; pause.textContent = game.paused ? '▶' : '⏸'; } }, '⏸');
+          const bug = h('button', { class: 'icon-btn big', 'aria-label': 'Debug', onclick: () => {
+            game.debug = !game.debug; bug.classList.toggle('on', game.debug); pause.hidden = step.hidden = !game.debug;
+            if (!game.debug && game.paused) { game.paused = false; pause.textContent = '⏸'; }
+          } }, '🐞');
+          return h('span', { class: 'debug-btns' }, step, pause, bug);
+        })(),
         (() => { const b = h('button', { class: 'icon-btn big', 'aria-label': 'Mute', onclick: () => { game.sound.muted = !game.sound.muted; b.textContent = game.sound.muted ? '🔇' : '🔊'; } }, game.sound.muted ? '🔇' : '🔊'); return b; })(),
         h('button', { class: 'icon-btn big', onclick: stop, 'aria-label': 'Stop' }, '■'),
       ),
@@ -425,6 +474,43 @@ function pickColour(now: string, done: (colour: string) => void) {
   input.addEventListener('change', () => { done(input.value); input.remove(); });
   document.body.appendChild(input);
   input.click();
+}
+
+/** 🧱 A tile's look and whether it's solid (and deleting it, from every room). */
+function tileSheet(t: TileDef, after: () => void) {
+  const p = state.project;
+  const images = p.assets.filter((a) => a.mime.startsWith('image/'));
+  const save = () => { changed('scene'); after(); };
+  const close = sheet(`🧱 ${t.name}`, h('div', null,
+    h('label', { class: 'field' }, h('span', null, 'Name (for code: game.tileAt)'), h('input', { value: t.name, onchange: (e: Event) => { t.name = (e.target as HTMLInputElement).value.trim() || t.name; save(); } })),
+    h('label', { class: 'field' }, h('span', null, 'Emoji'), h('input', { value: t.emoji ?? '', placeholder: '(none)', onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); if (v) t.emoji = v; else delete t.emoji; save(); } })),
+    h('div', { class: 'row2' },
+      h('label', { class: 'field' }, h('span', null, 'Colour'), h('input', { type: 'color', value: t.color ?? '#6b4f3a', oninput: (e: Event) => { t.color = (e.target as HTMLInputElement).value; save(); } })),
+      h('button', { class: 'btn small', onclick: () => { delete t.color; save(); } }, 'No colour'),
+    ),
+    h('label', { class: 'field' }, h('span', null, 'Image (fills the cell)'), h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) t.assetId = v; else delete t.assetId; save(); } },
+      h('option', { value: '' }, '(none)'), images.map((a) => h('option', { value: a.id, selected: t.assetId === a.id }, a.name)))),
+    h('label', { class: 'field check' }, h('input', { type: 'checkbox', checked: !!t.solid, onchange: (e: Event) => { t.solid = (e.target as HTMLInputElement).checked || undefined; save(); } }),
+      h('span', null, 'Solid — objects set to "Stops at solid tiles" can’t go into it (walls, floors)')),
+    h('button', { class: 'btn small danger', onclick: () => {
+      if (!confirm(`Delete the tile "${t.name}" (and rub it out of every room)?`)) return;
+      p.tiles = (p.tiles ?? []).filter((x) => x !== t);
+      for (const r of roomsOf(p)) if (r.tiles) for (const [k, v] of Object.entries(r.tiles.cells)) if (v === t.id) delete r.tiles.cells[k];
+      if (state.tileBrush === t.id) state.tileBrush = '';
+      close(); save();
+    } }, '🗑 Delete tile'),
+  ));
+}
+
+/** A path renamed: its name in blocks and code that follow it. */
+function renamePathReferences(from: string, to: string) {
+  for (const o of state.project.objects) for (const ev of o.events) {
+    if (ev.type === 'pathEnd' && ev.param === from) ev.param = to;
+    for (const a of ev.actions) {
+      if (a.block === 'followPath' && a.args.path === from) a.args.path = to;
+      if (a.block === 'code' && typeof a.args.code === 'string') a.args.code = a.args.code.split(`'${from}'`).join(`'${to}'`).split(`"${from}"`).join(`"${to}"`);
+    }
+  }
 }
 
 /** 📐 A room's size (bigger than the screen: the camera shows a part of it) and 🎥 its camera as it starts. */

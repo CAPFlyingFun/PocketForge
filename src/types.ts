@@ -189,6 +189,10 @@ export interface ObjectDef {
    * becomes where the carried one stands.
    */
   persistent?: boolean;
+  /** 🧱 It can't go into solid tiles: it stops at walls, and lands on floors (self.onGround). */
+  solidTiles?: boolean;
+  /** 🧩 Its parent object's id: it does all its parent's events too (before its own), and counts as one (touching, game.all). */
+  parent?: string;
 }
 
 /** A placed copy of an object in the scene (room). */
@@ -312,6 +316,34 @@ export interface Room {
   height?: number;
   /** 🎥 Its camera as it starts: an object to follow, how close (1 the screen's own size), how smoothly. */
   camera?: RoomCamera;
+  /** 🧱 Its tiles: a grid of the project's tiles painted on it (under the objects). */
+  tiles?: TileLayer;
+  /** 🛤 Its paths: lines of points an object can follow. */
+  paths?: PathDef[];
+}
+/** 🧱 One kind of tile (Project.tiles): an emoji, a colour or an image, solid or not. */
+export interface TileDef {
+  id: string;
+  name: string;
+  emoji?: string;
+  color?: string;
+  /** An image asset's id (drawn to fill the cell). */
+  assetId?: string;
+  /** Solid: an object set to "Stops at solid tiles" can't go into it (walls, floors). */
+  solid?: boolean;
+}
+/** 🧱 A room's painted tiles: cell "x,y" (in cells) → a TileDef id. */
+export interface TileLayer {
+  /** A cell's size in pixels. */
+  size: number;
+  cells: Record<string, string>;
+}
+/** 🛤 A path in a room: points in order (closed: it loops back to the first). */
+export interface PathDef {
+  id: string;
+  name: string;
+  points: { x: number; y: number }[];
+  closed?: boolean;
 }
 /** 🎥 A room's camera. */
 export interface RoomCamera {
@@ -342,4 +374,6 @@ export interface Project {
   globals?: VarDef[];
   /** 💬 Stories (captions / dialogue) the game can play. */
   stories?: Story[];
+  /** 🧱 The kinds of tile the rooms paint with. */
+  tiles?: TileDef[];
 }

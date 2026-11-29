@@ -32,6 +32,13 @@ import { h, mount, pickFile, sheet, toast } from '../ui';
 import { changed, editRoom, selectedObject, state } from './state';
 import { allPlaced, roomsOf } from '../rooms';
 
+/** Whether an object's parent chain reaches this object id (a parent can't be its own child). */
+function descendsFrom(o: ObjectDef, id: string): boolean {
+  const seen = new Set<string>();
+  for (let p = o.parent; p && !seen.has(p); p = state.project.objects.find((x) => x.id === p)?.parent) { if (p === id) return true; seen.add(p); }
+  return false;
+}
+
 export function renderInspector(root: HTMLElement) {
   const tabs = h('div', { class: 'tabs' },
     tabBtn('object', '🧩 Object'),
@@ -131,6 +138,15 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
     h('label', { class: 'field check' },
       h('input', { type: 'checkbox', checked: !!obj.persistent, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) obj.persistent = true; else delete obj.persistent; changed('scene'); } }),
       h('span', null, '🔁 Keeps going between rooms (persistent)')),
+    h('label', { class: 'field check' },
+      h('input', { type: 'checkbox', checked: !!obj.solidTiles, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) obj.solidTiles = true; else delete obj.solidTiles; changed('scene'); } }),
+      h('span', null, '🧱 Stops at solid tiles (walls, floors — with gravity it lands and can jump: "Only continue if standing on a solid tile")')),
+    field('🧩 Parent', h('select', {
+      title: 'It does all of its parent’s events too, and counts as its parent (touching, game.all, game.count)',
+      onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) obj.parent = v; else delete obj.parent; changed('all'); },
+    }, h('option', { value: '' }, '(none)'),
+      // (not itself, nor one whose parent chain leads back to it)
+      state.project.objects.filter((o) => o.id !== obj.id && !descendsFrom(o, obj.id)).map((o) => h('option', { value: o.id, selected: obj.parent === o.id }, o.name)))),
     h('div', { class: 'row2' },
       field('Width', h('input', { type: 'number', inputmode: 'numeric', value: s.w, onchange: (e: Event) => { s.w = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); changed('scene'); } })),
       field('Height', h('input', { type: 'number', inputmode: 'numeric', value: s.h, onchange: (e: Event) => { s.h = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); changed('scene'); } })),
@@ -316,6 +332,15 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
   let paramEl: HTMLElement | null = null;
   if (ev.type === 'timer') {
     paramEl = h('input', { class: 'ev-param', type: 'number', step: '0.1', inputmode: 'decimal', value: ev.param ?? '1', onchange: (e: Event) => { ev.param = (e.target as HTMLInputElement).value; changed('inspector'); } });
+  } else if (ev.type === 'atTime') {
+    paramEl = h('input', { class: 'ev-param', type: 'number', step: '0.1', inputmode: 'decimal', value: ev.param ?? '2', onchange: (e: Event) => { ev.param = (e.target as HTMLInputElement).value; changed('inspector'); } });
+  } else if (ev.type === 'alarm') {
+    paramEl = h('select', { class: 'ev-param', onchange: (e: Event) => { ev.param = (e.target as HTMLSelectElement).value; changed('inspector'); } },
+      Array.from({ length: 10 }, (_, i) => h('option', { value: String(i), selected: (ev.param ?? '0') === String(i) }, `Alarm ${i}`)));
+  } else if (ev.type === 'pathEnd') {
+    paramEl = h('select', { class: 'ev-param', onchange: (e: Event) => { ev.param = (e.target as HTMLSelectElement).value; changed('inspector'); } },
+      h('option', { value: '' }, '(any path)'),
+      [...new Set(roomsOf(state.project).flatMap((r) => (r.paths ?? []).map((x) => x.name)))].map((n) => h('option', { value: n, selected: ev.param === n }, n)));
   } else if (ev.type === 'storyEnd') {
     paramEl = h('select', { class: 'ev-param', onchange: (e: Event) => { ev.param = (e.target as HTMLSelectElement).value; changed('inspector'); } },
       h('option', { value: '' }, '(any story)'),
@@ -399,6 +424,15 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
             h('option', { value: '' }, '(pick)'),
             (state.project.stories ?? []).map((st) => h('option', { value: st.name, selected: st.name === val }, st.name)),
           );
+        } else if (p.kind === 'path') {
+          const names = [...new Set(roomsOf(state.project).flatMap((r) => (r.paths ?? []).map((x) => x.name)))];
+          input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
+            h('option', { value: '' }, names.length ? '(pick)' : '(draw one: 🛤 Path tool)'),
+            names.map((n) => h('option', { value: n, selected: n === val }, n)));
+        } else if (p.kind === 'tile') {
+          input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
+            h('option', { value: '' }, '(rub out)'),
+            (state.project.tiles ?? []).map((t) => h('option', { value: t.name, selected: t.name === val }, `${t.emoji ?? ''} ${t.name}`)));
         } else if (p.kind === 'sound') {
           input = soundPicker(val, set, p.blank ? `(${p.blank})` : '(pick)');
         } else if (p.kind === 'room') {
@@ -600,6 +634,10 @@ game.playMusic("Theme", 1), game.stopMusic(1)
 game.volume = 0.5
 game.camera.follow("Player")       🎥 a room bigger than the screen
 game.camera.shake(8, 0.3), game.camera.zoom = 2
+self.setAlarm(0, 2)               ⏰ "When alarm 0 rings"
+self.burst("confetti")            ✨ sparks smoke hearts stars…
+self.followPath("Path 1", 2, "loop")  🛤
+self.onGround, game.tileAt(x, y)  🧱 tiles
 game.gameOver("Text")
 game.restart()
 game.gotoRoom("Room 2"), game.nextRoom()

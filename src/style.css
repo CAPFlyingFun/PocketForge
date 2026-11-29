@@ -331,3 +331,10 @@ textarea.code { resize: vertical; border-radius: 0; }
 .preview-turn { display: flex; flex-direction: column; gap: 4px; width: 108px; flex: none; }
 .preview-turn-row { display: flex; align-items: center; gap: 4px; }
 .preview-turn-row input { flex: 1; min-width: 0; width: 60px; }
+
+.tile-chip { min-width: 34px; position: relative; font-size: 18px; padding: 2px 6px; }
+.tile-solid { position: absolute; right: 2px; bottom: 0; font-size: 9px; color: #ff6b6b; }
+
+.debug-btns { display: contents; }
+.icon-btn.on { background: #2f6f3f; color: #fff; }
+.debug-btns [hidden] { display: none !important; }

@@ -38,6 +38,15 @@ A game maker you can use **on your phone** — drag-and-drop blocks *and* real c
 - **Samples**: File › Load sample › Ant Bag Battle — buy ants, drag one onto another to merge them (🐜 → 🐞 → 🪲 → 🦗 → 🦂), and the commander throws them at waves of spiders. All blocks and Custom code to change.
 - **⤢ Scale** (scene toolbar): drag a placed copy to make it bigger or smaller — width and height linked 🔗 or separate — or type W / H in %; the selected copy's corner handle resizes it with ✋ Move too. Each copy keeps its own size in the game (like GameMaker's image_xscale / image_yscale in the room).
 - **File › Import sprite sheet (.zip)**: a `.pfsprite.zip` (`sprite.json` + `sheet.png`) — e.g. from the Custom Character Builder's *Sprites for PocketForge* — becomes an object with its directions and animations.
+- **🔍 Code help**: autocomplete in every code box (self./game. functions, your variables, objects, rooms, sounds, paths and tiles in quotes) and a search over every function, block, event and your own things (🔍, Ctrl/⌘+K); GameMaker names find their PocketForge versions. **↶ / ↷** undo and redo, 50 changes back.
+- **🔊 Sounds & music** (Game tab): import MP3/M4A/WAV/OGG or ✨ make a sound effect; Play sound (volume, pitch, loop), Play music (crossfade), a room's own music, 🔇 mute; plays through the iPhone's silent switch.
+- **🎥 Camera** (Room ⋯ › 📐 Size & camera): rooms bigger than the screen, a camera that follows, zooms and shakes; the scene zooms (pinch, wheel) and pans.
+- **🧱 Tiles** (scene toolbar): paint floors and walls with emoji, colour or image tiles; an object that *Stops at solid tiles* slides along walls and lands on floors (`self.onGround`) — platformers.
+- **🛤 Paths** (scene toolbar): draw a path, *Follow path* once, round again or back and forth; *When a path ends*.
+- **⏰ Alarms** (Set alarm / When alarm N rings, ten each) and **⏳ Once, … seconds after it's made**.
+- **✨ Particles**: *Burst of* sparks, smoke, confetti, hearts, stars, explosion, dust, bubbles, splash, leaves — or any emoji.
+- **🧩 Parent objects** (Object tab › Parent): a child does its parent's events too and counts as it (touching, game.all).
+- **🐞 Debug** while playing: FPS, every copy's box, the tapped copy's numbers, alarms and variables; ⏸ pause and ⏭ one frame.
 - Starts with a sample, **Bug Catcher** 🐜
 
 ## Developing

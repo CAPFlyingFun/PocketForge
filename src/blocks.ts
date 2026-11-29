@@ -13,6 +13,7 @@
 //   other  – the thing you touched (only in "When touching" events)
 //   random(min, max), dt (seconds since last frame)
 // ------------------------------------------------------------
+import { PARTICLE_CHOICES } from './particles';
 import type { Action, EventDef } from './types';
 import { allHairChoices, beardChoices, eyeChoices, hairColourChoices } from './ccbsLive/liteChoices';
 
@@ -28,7 +29,9 @@ export type ParamKind =
   | 'outfit' // a dropdown of the Character Builder's outfits
   | 'room'   // a dropdown of the game's rooms
   | 'story'  // a dropdown of the game's stories
-  | 'sound'; // a dropdown of the game's sounds (Game tab › 🔊 Sounds)
+  | 'sound'  // a dropdown of the game's sounds (Game tab › 🔊 Sounds)
+  | 'path'   // a dropdown of the room's paths
+  | 'tile';  // a dropdown of the game's tiles
 
 export interface ParamDef {
   key: string;
@@ -77,6 +80,8 @@ const ex = (v: string | undefined, fallback = '0') => (v === undefined || String
 const str = (v: string | undefined) => JSON.stringify(v ?? '');
 /** Which character a Character block changes: blank = this object; an object's name = every one of it. */
 /** 🎬 How a room is gone into: '' = the room's own (Room menu › Transition). */
+/** Alarms 0 to 9 (GameMaker's ten). */
+const ALARMS: [string, string][] = Array.from({ length: 10 }, (_, i) => [String(i), `Alarm ${i}`]);
 const HOW: ParamDef = { key: 'how', label: 'Transition', kind: 'choice', default: '', options: [['', 'the room’s own'], ['fade', 'Fade'], ['wipe', 'Wipe'], ['iris', 'Circle (iris)'], ['slide', 'Slide'], ['zoom', 'Zoom'], ['crossfade', 'Crossfade'], ['cut', 'Cut (instant)']] };
 const how = (a: Record<string, string>) => (a.how ? str(a.how) : '');
 const WHO: ParamDef = { key: 'who', label: 'Which character', kind: 'object', default: '', blank: 'self' };
@@ -460,6 +465,20 @@ export const BLOCKS: BlockDef[] = [
     params: [],
     toCode: () => '}',
   },
+  // ---- ⏰ alarms (GameMaker's alarm[0..9]): "When alarm N rings" runs once when it's up ----
+  {
+    id: 'setAlarm', category: 'Logic', label: 'Set alarm {n} to {seconds} s',
+    params: [
+      { key: 'n', label: 'Alarm', kind: 'choice', default: '0', options: ALARMS },
+      { key: 'seconds', label: 'Rings in (s)', kind: 'expr', default: 1 },
+    ],
+    toCode: (a) => `self.setAlarm(${Number(a.n) || 0}, ${ex(a.seconds, '1')});`,
+  },
+  {
+    id: 'cancelAlarm', category: 'Logic', label: 'Cancel alarm {n}',
+    params: [{ key: 'n', label: 'Alarm', kind: 'choice', default: '0', options: ALARMS }],
+    toCode: (a) => `self.cancelAlarm(${Number(a.n) || 0});`,
+  },
   {
     id: 'ifChance', category: 'Logic', label: 'Only continue {percent}% of the time',
     params: [{ key: 'percent', label: 'Percent', kind: 'expr', default: 50 }],
@@ -492,6 +511,51 @@ export const BLOCKS: BlockDef[] = [
       { key: 'length', label: 'Length (s)', kind: 'expr', default: 0.1 },
     ],
     toCode: (a) => `game.beep(${ex(a.pitch, '660')}, ${ex(a.length, '0.1')});`,
+  },
+  // ---- 🛤 paths (the 🛤 Path tool draws them in a room) ----
+  {
+    id: 'followPath', category: 'Move', label: 'Follow path {path} ({mode})',
+    params: [
+      { key: 'path', label: 'Path', kind: 'path', default: '' },
+      { key: 'speed', label: 'Speed (pixels a frame)', kind: 'expr', default: 2 },
+      { key: 'mode', label: 'At its end', kind: 'choice', default: 'once', options: [['once', 'stop'], ['loop', 'go round again'], ['back', 'go back and forth']] },
+    ],
+    toCode: (a) => `self.followPath(${str(a.path)}, ${ex(a.speed, '2')}, ${str(a.mode || 'once')});`,
+  },
+  {
+    id: 'stopPath', category: 'Move', label: 'Stop following its path',
+    params: [],
+    toCode: () => 'self.stopPath();',
+  },
+  // ---- 🧱 tiles ----
+  {
+    id: 'ifOnGround', category: 'Logic', label: 'Only continue if {state}',
+    params: [{ key: 'state', label: 'It’s', kind: 'choice', default: 'ground', options: [['ground', 'standing on a solid tile'], ['air', 'in the air'], ['wall', 'against a wall'], ['ceiling', 'under a ceiling']] }],
+    toCode: (a) => `if (!(${a.state === 'air' ? '!self.onGround' : a.state === 'wall' ? 'self.onWall' : a.state === 'ceiling' ? 'self.onCeiling' : 'self.onGround'})) return;`,
+  },
+  {
+    id: 'setTile', category: 'Objects', label: 'Set tile {tile} here',
+    params: [
+      { key: 'tile', label: 'Tile (blank: rub out)', kind: 'tile', default: '' },
+      { key: 'where', label: 'Where', kind: 'choice', default: '', options: [['', 'under its middle'], ['finger', 'under the finger'], ['below', 'just under its feet']] },
+    ],
+    toCode: (a) => `game.setTile(${a.where === 'finger' ? 'game.pointer.x, game.pointer.y' : a.where === 'below' ? 'self.cx, self.y + self.h + 1' : 'self.cx, self.cy'}, ${str(a.tile)});`,
+  },
+  // ---- ✨ particles ----
+  {
+    id: 'burst', category: 'Looks', label: 'Burst of {kind}',
+    params: [
+      { key: 'kind', label: 'Particles', kind: 'choice', default: 'sparks', options: [...PARTICLE_CHOICES, ['emoji', '😀 An emoji (below)']] },
+      { key: 'emoji', label: 'Emoji (for "An emoji")', kind: 'text', default: '🌸' },
+      { key: 'count', label: 'How many (blank: its own)', kind: 'expr', default: '' },
+      { key: 'where', label: 'From', kind: 'choice', default: '', options: [['', 'its middle'], ['other', 'what it touched (in "When touching")'], ['finger', 'the finger']] },
+    ],
+    toCode: (a) => {
+      const kind = a.kind === 'emoji' ? str(a.emoji || '🌸') : str(a.kind || 'sparks');
+      const n = a.count === '' || a.count === undefined ? 'undefined' : ex(a.count, 'undefined');
+      const at = a.where === 'other' ? '(other ?? self).cx, (other ?? self).cy' : a.where === 'finger' ? 'game.pointer.x, game.pointer.y' : 'self.cx, self.cy';
+      return `game.burst(${kind}, ${at}, ${n});`;
+    },
   },
   // ---- 🎥 the camera (a room bigger than the screen: Room ⋯ › 📐 Size & camera) ----
   {
@@ -644,7 +708,7 @@ export interface EventTypeDef {
   label: string;
   icon: string;
   /** If the event needs a setting: what kind? */
-  param?: { kind: 'seconds' | 'object' | 'story'; label: string; default: string };
+  param?: { kind: 'seconds' | 'object' | 'story' | 'alarm' | 'path'; label: string; default: string };
 }
 
 export const EVENT_TYPES: EventTypeDef[] = [
@@ -653,6 +717,9 @@ export const EVENT_TYPES: EventTypeDef[] = [
   { type: 'storyEnd', label: 'When a story ends', icon: '💬', param: { kind: 'story', label: 'Story', default: '' } },
   { type: 'step', label: 'Every frame', icon: '🔁' },
   { type: 'timer', label: 'Every … seconds', icon: '⏱️', param: { kind: 'seconds', label: 'Seconds', default: '1' } },
+  { type: 'atTime', label: 'Once, … seconds after it’s made', icon: '⏳', param: { kind: 'seconds', label: 'Seconds', default: '2' } },
+  { type: 'alarm', label: 'When alarm … rings', icon: '⏰', param: { kind: 'alarm', label: 'Alarm', default: '0' } },
+  { type: 'pathEnd', label: 'When a path ends', icon: '🛤', param: { kind: 'path', label: 'Path', default: '' } },
   { type: 'tapScreen', label: 'When screen is tapped', icon: '👆' },
   { type: 'tapSelf', label: 'When this is tapped', icon: '🎯' },
   { type: 'collision', label: 'When touching …', icon: '💥', param: { kind: 'object', label: 'Object', default: '' } },
@@ -666,6 +733,9 @@ export function eventTitle(ev: EventDef): string {
   const def = EVENT_MAP[ev.type];
   if (!def) return ev.type;
   if (ev.type === 'timer') return `${def.icon} Every ${ev.param || '1'} seconds`;
+  if (ev.type === 'atTime') return `${def.icon} Once, ${ev.param || '2'} s after it’s made`;
+  if (ev.type === 'alarm') return `${def.icon} When alarm ${ev.param || '0'} rings`;
+  if (ev.type === 'pathEnd') return `${def.icon} When path ${ev.param ? `"${ev.param}"` : '(any)'} ends`;
   if (ev.type === 'collision') return `${def.icon} When touching ${ev.param || '(pick object)'}`;
   if (ev.type === 'storyEnd') return `${def.icon} When story ${ev.param ? `"${ev.param}"` : '(any)'} ends`;
   return `${def.icon} ${def.label}`;

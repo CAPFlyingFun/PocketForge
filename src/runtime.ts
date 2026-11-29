@@ -13,6 +13,9 @@
 import type { EventDef, IdleMotion, ObjectDef, Project, Room, Story, StoryLine, Transition, TransitionKind, VarDef } from './types';
 import { findRoom, roomsOf } from './rooms';
 import { GameSound } from './sound';
+import { Particles } from './particles';
+import { TILE_SIZE, cellKey, drawTiles, moveAgainstTiles, tileAt, tileDefs } from './tiles';
+import type { TileDef } from './types';
 import { movesParts } from './partMotion';
 import type { CcbsChange } from './ccbsLive/ccbsActors';
 
@@ -89,6 +92,49 @@ export class GameInstance {
 
   // Engine bookkeeping
   timers = new Map<CompiledEvent, number>();
+  /** 🧱 Stopped by solid tiles this frame (its object "Stops at solid tiles"): standing on one, under one, at a wall. */
+  onGround = false;
+  onCeiling = false;
+  onWall = false;
+  /** ⏰ Its ten alarms: seconds left (-1 off). "When alarm N rings" runs once as one reaches 0. */
+  alarms: number[] = new Array(10).fill(-1);
+  /** Seconds since it was made (for "Once, … seconds after it's made"). */
+  age = 0;
+  /** ⏰ Set alarm n (0-9) to ring in this many seconds. */
+  setAlarm(n: number, seconds: number) { const i = Math.max(0, Math.min(9, Math.floor(n) || 0)); this.alarms[i] = Math.max(0, Number(seconds) || 0); }
+  /** ⏰ Stop alarm n from ringing. */
+  cancelAlarm(n: number) { const i = Math.max(0, Math.min(9, Math.floor(n) || 0)); this.alarms[i] = -1; }
+  /** 🛤 The path it's following (followPath), and how far along it is. */
+  path: { name: string; pts: { x: number; y: number }[]; len: number[]; total: number; d: number; speed: number; mode: 'once' | 'loop' | 'back'; dir: 1 | -1 } | null = null;
+  /**
+   * 🛤 Follow one of this room's paths (its middle on the line): speed in pixels a frame (as hspeed), mode 'once'
+   * (stops at its end), 'loop' (round again) or 'back' (back and forth). "When a path ends" runs at each end.
+   */
+  followPath(name: string, speed = 2, mode: 'once' | 'loop' | 'back' = 'once') {
+    const def = this.game.pathNamed(name);
+    if (!def || def.points.length < 2) { this.game.warnOnce(`No path called "${name}" with two points or more in this room (🛤 Path tool).`); return; }
+    const pts = def.closed ? [...def.points, def.points[0]] : def.points.slice();
+    const len = [0];
+    for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+    this.path = { name: def.name, pts, len, total: len[len.length - 1], d: 0, speed: Number(speed) || 0, mode: def.closed && mode === 'once' ? 'loop' : mode, dir: 1 };
+    this.hspeed = this.vspeed = 0;
+    this.pathPlace();
+  }
+  /** 🛤 Stop following its path (it stays where it is). */
+  stopPath() { this.path = null; }
+  /** (its middle at its distance along its path) */
+  pathPlace() {
+    const p = this.path!;
+    let i = 1;
+    while (i < p.len.length - 1 && p.len[i] < p.d) i++;
+    const a = p.pts[i - 1], b = p.pts[i], seg = p.len[i] - p.len[i - 1] || 1, t = Math.max(0, Math.min(1, (p.d - p.len[i - 1]) / seg));
+    this.x = a.x + (b.x - a.x) * t - this.w / 2;
+    this.y = a.y + (b.y - a.y) * t - this.h / 2;
+  }
+  /** ✨ A burst of particles from its middle ('sparks', 'smoke', 'confetti', 'hearts'… or any emoji). */
+  burst(kind = 'sparks', count?: number, colour?: string) { this.game.burst(kind, this.cx, this.cy, count, colour); }
+  /** ⏰ Seconds left on alarm n (-1 off). */
+  alarmLeft(n: number) { return this.alarms[Math.max(0, Math.min(9, Math.floor(n) || 0))]; }
   wasOnScreen = true;
   flashUntil = 0;
 
@@ -338,6 +384,13 @@ const STORY_READ = 1.6;
 /** Room drawn round a live model's box, as shares of its height: each side, and under it (GAME TUNING). */
 const LIVE_PAD_X = 0.22, LIVE_PAD_B = 0.12;
 
+/** A variable's value, short, for the 🐞 debug view. */
+function fmtVal(v: unknown): string {
+  if (typeof v === 'number') return Number.isInteger(v) ? String(v) : v.toFixed(2);
+  const s = typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v) ?? String(v);
+  return s.length > 28 ? s.slice(0, 27) + '…' : s;
+}
+
 /** No whole-picture motion. */
 const IDLE_NONE = { rot: 0, dy: 0, sy: 1, yaw: 0 };
 
@@ -461,6 +514,88 @@ export class Game {
   /** 💾 What this game saved on the device last time. */
   private saved: SaveData = {};
   private reported = new Set<string>();
+  /** 🛤 A path of this room by its name. */
+  pathNamed(name: string) { return this.rooms[this.roomIndex]?.paths?.find((p) => p.name === name); }
+  /** 🧱 The project's tiles by id. */
+  private tiles: Map<string, TileDef>;
+  /** 🧱 The tile at a place in the room: its name ('' none). */
+  tileAt(x: number, y: number): string { return tileAt(this.rooms[this.roomIndex]?.tiles, this.tiles, x, y)?.name ?? ''; }
+  /** 🧱 Whether the tile at a place is solid. */
+  solidAt(x: number, y: number): boolean { return !!tileAt(this.rooms[this.roomIndex]?.tiles, this.tiles, x, y)?.solid; }
+  /** 🧱 Paint a tile at a place by its name ('' takes it away) -- this play only. */
+  setTile(x: number, y: number, name: string) {
+    const room = this.rooms[this.roomIndex];
+    if (!room) return;
+    const layer = (room.tiles ??= { size: TILE_SIZE, cells: {} }), s = layer.size || TILE_SIZE;
+    const key = cellKey(Math.floor(x / s), Math.floor(y / s));
+    const def = [...this.tiles.values()].find((t) => t.name === name);
+    if (def) layer.cells[key] = def.id; else delete layer.cells[key];
+  }
+  // ---------- 🐞 debug ----------
+  /** 🐞 Shows FPS, every copy's box and the one tapped's numbers and variables. */
+  debug = false;
+  /** ⏸ Not stepped (still drawn). */
+  paused = false;
+  private stepOnce = false;
+  private fps = 60;
+  private picked: GameInstance | null = null;
+  /** ⏭ One frame while paused. */
+  step() { this.stepOnce = true; }
+  private debugPick(x: number, y: number) {
+    const hit = [...this.instances].reverse().find((i) => i.alive && x >= i.x && x <= i.x + i.w && y >= i.y && y <= i.y + i.h);
+    if (hit) this.picked = hit;
+  }
+  /** 🐞 The boxes (in the room) -- drawn with the camera. */
+  private drawDebugBoxes(ctx: CanvasRenderingContext2D) {
+    ctx.save();
+    ctx.lineWidth = 1 / this.cam.zoom;
+    for (const i of this.instances) {
+      if (!i.alive) continue;
+      ctx.strokeStyle = i === this.picked ? '#ffd166' : 'rgba(80,255,140,0.7)';
+      ctx.strokeRect(i.x, i.y, i.w, i.h);
+    }
+    for (const p of this.rooms[this.roomIndex]?.paths ?? []) {
+      ctx.strokeStyle = 'rgba(77,208,225,0.6)';
+      ctx.beginPath(); p.points.forEach((q, k) => (k ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); if (p.closed) ctx.closePath(); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  /** 🐞 The numbers (on the screen). */
+  private drawDebugText(ctx: CanvasRenderingContext2D) {
+    const lines = [
+      `FPS ${Math.round(this.fps)} · ${this.instances.filter((i) => i.alive).length} copies · ✨ ${this.particles.count}${this.paused ? ' · ⏸ paused' : ''}`,
+      `🚪 ${this.room} (${this.width}×${this.height}) · 🎥 ${Math.round(this.cam.x)}, ${Math.round(this.cam.y)} ×${this.cam.zoom}`,
+      `👆 ${Math.round(this.pointer.x)}, ${Math.round(this.pointer.y)} · score ${Math.floor(this.score)}`,
+      ...Object.entries(this.vars).slice(0, 8).map(([k, v]) => `🌍 ${k} = ${fmtVal(v)}`),
+    ];
+    const p = this.picked && this.picked.alive ? this.picked : null;
+    const right = p ? [
+      `🎯 ${p.name} #${p.id}`,
+      `x ${p.x.toFixed(1)}  y ${p.y.toFixed(1)}  ${Math.round(p.w)}×${Math.round(p.h)}`,
+      `speed ${p.speed.toFixed(2)}  dir ${Math.round(p.direction)}°  angle ${Math.round(p.angle)}°`,
+      `h ${p.hspeed.toFixed(2)} v ${p.vspeed.toFixed(2)} grav ${p.gravity}${p.obj.solidTiles ? ` · ground ${p.onGround ? '✔' : '✘'}` : ''}`,
+      ...(p.path ? [`🛤 ${p.path.name} ${Math.round((p.path.d / p.path.total) * 100)}%`] : []),
+      ...p.alarms.map((a, k) => (a >= 0 ? `⏰ ${k}: ${a.toFixed(2)} s` : '')).filter(Boolean),
+      ...Object.entries(p.vars).slice(0, 12).map(([k, v]) => `${k} = ${fmtVal(v)}`),
+    ] : ['🎯 tap a copy to see it'];
+    ctx.save();
+    ctx.font = '12px ui-monospace, Menlo, monospace';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    const box = (list: string[], x: number, y: number, alignRight = false) => {
+      const w = Math.max(...list.map((l) => ctx.measureText(l).width)) + 12, h = list.length * 15 + 8;
+      const bx = alignRight ? x - w : x;
+      ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(bx, y, w, h);
+      ctx.fillStyle = '#9dffb0';
+      list.forEach((l, i) => ctx.fillText(l, bx + 6, y + 4 + i * 15));
+    };
+    box(lines, 8, this.project.settings.showScore ? 44 : 8);
+    box(right, this.viewW - 8, 52, true);
+    ctx.restore();
+  }
+  /** ✨ Particles flying in the room (particles.ts). */
+  readonly particles = new Particles();
+  /** ✨ A burst of particles at a place: 'sparks', 'smoke', 'confetti', 'hearts', 'stars', 'explosion', 'dust', 'bubbles', 'splash', 'leaves' -- or any emoji. */
+  burst(kind = 'sparks', x = 0, y = 0, count?: number, colour?: string) { this.particles.burst(String(kind), x, y, count, colour); }
   /** 🔊 Sounds and music (sound.ts). */
   readonly sound: GameSound;
   private keys = new Set<string>();
@@ -501,6 +636,7 @@ export class Game {
     );
 
     this.sound = new GameSound(project.assets, (m) => this.warnOnce(m));
+    this.tiles = tileDefs(project.tiles);
     this.loadImages();
     this.compile();
     this.startModels();
@@ -563,7 +699,11 @@ export class Game {
   }
 
   /** All live instances of an object. */
-  all(name: string) { return this.instances.filter((i) => i.alive && i.name === name); }
+  all(name: string) { return this.instances.filter((i) => i.alive && this.isA(i, name)); }
+  /** 🧩 Whether a copy is of this object, or of an object whose parent (or its parent…) is it. */
+  isA(i: GameInstance, name: string): boolean { return i.name === name || (this.kinds.get(i.obj.id)?.has(name) ?? false); }
+  /** (each object's parents' names, for isA) */
+  private kinds = new Map<string, Set<string>>();
 
   /** How many of an object are alive. */
   count(name: string) { return this.all(name).length; }
@@ -801,6 +941,7 @@ export class Game {
   private placeRoom(index: number) {
     this.roomIndex = index;
     const room = this.rooms[index];
+    this.particles.clear();
     // 📐 its size, 🎥 its camera
     this.width = Math.max(this.viewW, room?.width ?? this.viewW);
     this.height = Math.max(this.viewH, room?.height ?? this.viewH);
@@ -906,7 +1047,18 @@ export class Game {
       this.dt = Math.min(0.05, (t - this.lastT) / 1000); // cap so a lag spike doesn't teleport things
       this.realDt = Math.min(0.25, (t - this.lastT) / 1000); // (fades go by the clock, however slow the frames)
       this.lastT = t;
-      this.update();
+      this.fps += ((this.realDt > 0 ? 1 / this.realDt : 60) - this.fps) * 0.05;
+      // 🐞 paused: drawn, not stepped (⏭ steps one frame); a tap picks a copy to look at
+      if (this.paused && !this.stepOnce) {
+        this.dt = 0;
+        if (this.tapped && this.debug) this.debugPick(this.tapped.x, this.tapped.y);
+        this.tapped = null;
+      } else {
+        if (this.stepOnce) this.dt = 1 / 60;
+        this.stepOnce = false;
+        if (this.debug && this.tapped) this.debugPick(this.tapped.x, this.tapped.y);
+        this.update();
+      }
       this.draw();
       this.raf = requestAnimationFrame(loop);
     };
@@ -1001,6 +1153,18 @@ export class Game {
       });
       this.events.set(obj.id, list);
     }
+    // 🧩 a child does its parents' events first (the oldest parent's first), then its own; and counts as each of them
+    const own = new Map(this.events);
+    for (const obj of this.project.objects) {
+      const chain: string[] = [], names = new Set<string>();
+      for (let p = obj.parent; p && !chain.includes(p) && p !== obj.id; p = this.project.objects.find((o) => o.id === p)?.parent) {
+        chain.unshift(p);
+        const n = this.project.objects.find((o) => o.id === p)?.name;
+        if (n) names.add(n);
+      }
+      this.kinds.set(obj.id, names);
+      if (chain.length) this.events.set(obj.id, [...chain.flatMap((id) => own.get(id) ?? []), ...(own.get(obj.id) ?? [])]);
+    }
   }
 
   /** Run one event safely — a bug in your code shows an error instead of crashing. */
@@ -1046,6 +1210,7 @@ export class Game {
     }
 
     this.time += this.dt;
+    this.particles.step(this.dt);
     this.readKeys();
     const tap = this.tapped;
     this.tapped = null;
@@ -1057,8 +1222,21 @@ export class Game {
 
     for (const inst of list) {
       if (!inst.alive) continue;
+      // ⏰ its alarms run down; one reaching 0 rings this frame
+      const was = inst.age;
+      inst.age += this.dt;
+      let rang = 0;
+      for (let a = 0; a < 10; a++) if (inst.alarms[a] >= 0) { inst.alarms[a] -= this.dt; if (inst.alarms[a] <= 0) { inst.alarms[a] = -1; rang |= 1 << a; } }
       for (const ev of this.events.get(inst.obj.id) ?? []) {
         switch (ev.def.type) {
+          case 'alarm':
+            if (rang & (1 << (Number(ev.def.param) || 0))) this.run(ev, inst, null);
+            break;
+          case 'atTime': {
+            const at = Math.max(0, parseFloat(ev.def.param || '2') || 0);
+            if (was < at && inst.age >= at) this.run(ev, inst, null);
+            break;
+          }
           case 'step':
             this.run(ev, inst, null);
             break;
@@ -1077,7 +1255,7 @@ export class Game {
             break;
           case 'collision':
             if (ev.def.param) {
-              for (const o of list) if (o !== inst && o.alive && o.name === ev.def.param && inst.touches(o)) this.run(ev, inst, o);
+              for (const o of list) if (o !== inst && o.alive && this.isA(o, ev.def.param) && inst.touches(o)) this.run(ev, inst, o);
             }
             break;
           case 'offscreen': {
@@ -1089,17 +1267,47 @@ export class Game {
         }
       }
 
+      // 🛤 along its path (instead of its speeds)
+      if (inst.path) {
+        const p = inst.path, f = this.dt * 60;
+        p.d += p.speed * f * p.dir;
+        let ended = false;
+        if (p.d >= p.total || p.d <= 0) {
+          ended = true;
+          if (p.mode === 'loop') p.d = ((p.d % p.total) + p.total) % p.total;
+          else if (p.mode === 'back') { p.d = Math.max(0, Math.min(p.total, p.d)); p.dir = p.dir === 1 ? -1 : 1; }
+          else p.d = Math.max(0, Math.min(p.total, p.d));
+        }
+        inst.pathPlace();
+        if (ended) {
+          const name = p.name;
+          if (p.mode === 'once') inst.path = null;
+          for (const ev of this.events.get(inst.obj.id) ?? []) if (ev.def.type === 'pathEnd' && (!ev.def.param || ev.def.param === name)) this.run(ev, inst, null);
+        }
+      } else {
       // Physics: gravity changes vertical speed; speed moves the instance.
       // Speeds are "pixels per frame at 60fps", like GameMaker.
       const f = this.dt * 60;
       inst.vspeed += inst.gravity * f;
-      inst.x += inst.hspeed * f;
-      inst.y += inst.vspeed * f;
+      if (inst.obj.solidTiles && this.rooms[this.roomIndex]?.tiles) {
+        // 🧱 against solid tiles: slides along walls, lands on floors
+        const m = moveAgainstTiles(this.rooms[this.roomIndex].tiles, this.tiles, inst.x, inst.y, inst.w, inst.h, inst.hspeed * f, inst.vspeed * f);
+        inst.onGround = m.hitY && inst.vspeed > 0;
+        inst.onCeiling = m.hitY && inst.vspeed < 0;
+        inst.onWall = m.hitX;
+        if (m.hitX) inst.hspeed = 0;
+        if (m.hitY) inst.vspeed = 0;
+        inst.x = m.x; inst.y = m.y;
+      } else {
+        inst.x += inst.hspeed * f;
+        inst.y += inst.vspeed * f;
+      }
+      }
 
       // Sheet animation: move to the next frame(s), looping around.
       const anim = inst.currentAnim;
       if (anim && anim.frames > 0) {
-        inst.imageIndex += inst.imageSpeed * f;
+        inst.imageIndex += inst.imageSpeed * this.dt * 60;
         inst.imageIndex = ((inst.imageIndex % anim.frames) + anim.frames) % anim.frames;
       }
     }
@@ -1168,6 +1376,8 @@ export class Game {
     ctx.scale(cam.zoom, cam.zoom);
     ctx.translate(-(cam.x + cam.sx), -(cam.y + cam.sy));
     const vx = cam.x, vy = cam.y, vw = this.viewW / cam.zoom, vh = this.viewH / cam.zoom;
+    // 🧱 its tiles, under the objects
+    drawTiles(ctx, this.rooms[this.roomIndex]?.tiles, this.tiles, this.images, vx, vy, vw, vh, !!this.project.settings.showMasks);
 
     // Live 3D models: every one on screen is drawn into the 3D canvas first, then copied in draw order below.
     let cells: Map<number, Cell> | null = null;
@@ -1280,6 +1490,9 @@ export class Game {
     }
 
     // Game › Show collision masks: every mask, in red, over the art.
+    // ✨ particles, over the objects
+    this.particles.draw(ctx);
+    if (this.debug) this.drawDebugBoxes(ctx);
     if (this.project.settings.showMasks) for (const inst of this.instances) if (inst.visible) this.masks.draw(ctx, inst);
     ctx.restore(); // (🎥 back to the screen: the HUD)
 
@@ -1328,6 +1541,7 @@ export class Game {
 
     // 💬 the story box
     this.drawStory(ctx);
+    if (this.debug) this.drawDebugText(ctx);
 
     // Game over overlay
     if (this.overText !== null) {

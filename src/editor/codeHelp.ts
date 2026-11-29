@@ -11,10 +11,11 @@
 // ------------------------------------------------------------
 import { BLOCKS, CATEGORY_COLORS, EVENT_TYPES } from '../blocks';
 import { roomsOf } from '../rooms';
+import { PARTICLE_LOOKS } from '../particles';
 import { h, sheet, toast } from '../ui';
 import { state } from './state';
 
-export type HelpKind = 'self' | 'game' | 'global' | 'object' | 'variable' | 'room' | 'story' | 'sound' | 'block' | 'event' | 'keyword';
+export type HelpKind = 'self' | 'game' | 'global' | 'object' | 'variable' | 'room' | 'story' | 'sound' | 'path' | 'tile' | 'particle' | 'block' | 'event' | 'keyword';
 
 export interface HelpItem {
   /** What is put in the code (a function's "(" included). */
@@ -73,6 +74,16 @@ export const BUILT_IN: HelpItem[] = [
   S('self.movingDirection()', 'self.movingDirection()', 'The way it is really moving (null when still)'),
   S('self.keepInside()', 'self.keepInside()', 'Keep it inside the room'),
   S('self.touches(', 'self.touches(other)', 'Whether it touches another copy', "if (self.touches(game.nearest('Wall', self))) …"),
+  S('self.setAlarm(', 'self.setAlarm(n, seconds)', '⏰ Alarm n (0–9) rings in this many seconds: "When alarm n rings" runs (alarm[n])', 'self.setAlarm(0, 2)'),
+  S('self.cancelAlarm(', 'self.cancelAlarm(n)', '⏰ Stop alarm n ringing'),
+  S('self.alarmLeft(', 'self.alarmLeft(n)', '⏰ Seconds left on alarm n (-1 off)'),
+  S('self.age', 'self.age', 'Seconds since it was made'),
+  S('self.burst(', 'self.burst(kind, count?, colour?)', '✨ Particles from its middle: sparks, smoke, confetti, hearts, stars, explosion, dust, bubbles, splash, leaves — or any emoji', "self.burst('confetti')"),
+  S('self.followPath(', 'self.followPath(name, speed?, mode?)', '🛤 Follow a path of this room (path_start); mode \'once\', \'loop\' or \'back\'', "self.followPath('Path 1', 2, 'loop')"),
+  S('self.stopPath()', 'self.stopPath()', '🛤 Stop following its path (path_end)'),
+  S('self.onGround', 'self.onGround', '🧱 Standing on a solid tile this frame (its object: "Stops at solid tiles")', 'if (self.onGround && game.pointer.down) self.vspeed = -9'),
+  S('self.onWall', 'self.onWall', '🧱 Against a solid tile\'s side this frame'),
+  S('self.onCeiling', 'self.onCeiling', '🧱 Its head hit a solid tile this frame'),
   S('self.belly', 'self.belly', '🧍 A Character Builder character\'s belly, 0–200 %'),
   S('self.addBelly(', 'self.addBelly(amount)', '🧍 Grow (or shrink) her belly by some %', 'self.addBelly(1)'),
   S('self.setBelly(', 'self.setBelly(percent)', '🧍 Set her belly, 0–200 %', 'self.setBelly(50)'),
@@ -111,6 +122,12 @@ export const BUILT_IN: HelpItem[] = [
   G('game.playMusic(', 'game.playMusic(name, fade?, volume?)', '🎵 Music: one track, looping; a new one crossfades in', "game.playMusic('Theme', 2)"),
   G('game.stopMusic(', 'game.stopMusic(fade?)', '🎵 Stop the music, fading out (seconds)', 'game.stopMusic(1)'),
   G('game.music', 'game.music', '🎵 The music playing now (\'\' none)'),
+  G('game.burst(', 'game.burst(kind, x, y, count?, colour?)', '✨ Particles at a place (effect_create)', "game.burst('explosion', other.cx, other.cy)"),
+  G('game.tileAt(', 'game.tileAt(x, y)', '🧱 The tile at a place: its name (\'\' none) (tilemap_get_at_pixel)', "if (game.tileAt(self.cx, self.y + self.h + 1) === 'Lava') …"),
+  G('game.solidAt(', 'game.solidAt(x, y)', '🧱 Whether the tile at a place is solid'),
+  G('game.setTile(', 'game.setTile(x, y, name)', '🧱 Paint a tile there (\'\' rubs it out) — this play only', "game.setTile(self.cx, self.cy, '')"),
+  G('game.isA(', 'game.isA(copy, name)', '🧩 Whether a copy is that object or its child (object_is_ancestor)', "if (game.isA(other, 'Enemy')) …"),
+  G('game.debug', 'game.debug', '🐞 The debug view on or off (the 🐞 button while playing)'),
   G('game.camera.follow(', 'game.camera.follow(who, smooth?)', '🎥 The camera follows an object (its name, or self); smooth 0 snaps, 0.9 drifts', "game.camera.follow('Player')"),
   G('game.camera.moveTo(', 'game.camera.moveTo(x, y)', '🎥 The camera to a place (its top-left in the room), following nothing', 'game.camera.moveTo(0, 0)'),
   G('game.camera.shake(', 'game.camera.shake(strength?, seconds?)', '🎥 Shake the screen', 'game.camera.shake(10, 0.3)'),
@@ -176,6 +193,9 @@ function projectItems(): HelpItem[] {
   }
   for (const r of roomsOf(p)) out.push({ insert: r.name, label: r.name, desc: 'Your room', kind: 'room', example: `game.gotoRoom('${r.name}')` });
   for (const a of p.assets) if (a.mime.startsWith('audio/')) out.push({ insert: a.name, label: a.name, desc: 'Your sound 🔊', kind: 'sound', example: `game.playSound('${a.name}')` });
+  for (const n of new Set(roomsOf(p).flatMap((r) => (r.paths ?? []).map((x) => x.name)))) out.push({ insert: n, label: n, desc: 'Your path 🛤', kind: 'path', example: `self.followPath('${n}', 2)` });
+  for (const t of p.tiles ?? []) out.push({ insert: t.name, label: t.name, desc: `Your tile ${t.emoji ?? ''}${t.solid ? ' (solid)' : ''}`, kind: 'tile', example: `game.tileAt(self.cx, self.cy) === '${t.name}'` });
+  for (const id of Object.keys(PARTICLE_LOOKS)) out.push({ insert: id, label: id, desc: `Particles: ${PARTICLE_LOOKS[id].label}`, kind: 'particle', example: `self.burst('${id}')` });
   for (const s of p.stories ?? []) out.push({ insert: s.name, label: s.name, desc: 'Your story', kind: 'story', example: `game.playStory('${s.name}')` });
   return out;
 }
@@ -215,7 +235,7 @@ function matchesFor(word: string, quoted: boolean, before: string): HelpItem[] {
   if (quoted) {
     // which kind of name the function before the quote wants
     const fn = /(\w+)\(\s*['"][^'"]*$/.exec(before)?.[1] ?? '';
-    const kinds: HelpKind[] = /room/i.test(fn) ? ['room'] : /story/i.test(fn) ? ['story'] : /sound|music/i.test(fn) ? ['sound'] : fn ? ['object'] : ['object', 'room', 'story', 'sound'];
+    const kinds: HelpKind[] = /room/i.test(fn) ? ['room'] : /story/i.test(fn) ? ['story'] : /sound|music/i.test(fn) ? ['sound'] : /path/i.test(fn) ? ['path'] : /tile/i.test(fn) ? ['tile'] : /burst/i.test(fn) ? ['particle'] : fn ? ['object'] : ['object', 'room', 'story', 'sound', 'path', 'tile'];
     return projectItems().filter((i) => kinds.includes(i.kind) && i.insert.toLowerCase().startsWith(q)).slice(0, 6);
   }
   if (q.length < 1) return [];
@@ -302,7 +322,7 @@ export function withAutocomplete<T extends HTMLTextAreaElement | HTMLInputElemen
 // ============================================================
 const KIND_LABEL: Record<HelpKind, string> = {
   self: 'this object', game: 'game', global: 'code', keyword: 'code', object: 'your object', variable: 'your variable',
-  room: 'your room', story: 'your story', sound: 'your sound', block: 'block', event: 'event',
+  room: 'your room', story: 'your story', sound: 'your sound', path: 'your path', tile: 'your tile', particle: 'particles', block: 'block', event: 'event',
 };
 
 /** Blocks and events as search items (tapping one says where it is). */

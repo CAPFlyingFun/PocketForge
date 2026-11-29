@@ -7,6 +7,7 @@
 //                  handle works with ✋ Move too)
 // ------------------------------------------------------------
 import { drawSprite } from '../runtime';
+import { TILE_SIZE, cellKey, drawTiles, tileDefs } from '../tiles';
 import { uid } from '../sample';
 import { changed, editRoom, selectedObject, state } from './state';
 import type { Instance, ObjectDef } from '../types';
@@ -36,6 +37,9 @@ export class SceneView {
   private fingers = new Map<number, { x: number; y: number }>();
   private pinch: { d: number; mx: number; my: number; vz: number; px: number; py: number } | null = null;
   private lastTap = 0;
+  /** 🧱 Painting tiles (a finger down with the Tiles tool), 🛤 a path's point being dragged. */
+  private painting = false;
+  private pointDrag: { path: string; i: number } | null = null;
   /** A resize in progress: where it started and the size it started at. */
   private sizing: { id: string; x: number; y: number; sx: number; sy: number; w: number; h: number } | null = null;
 
@@ -104,6 +108,37 @@ export class SceneView {
     this.draw();
   }
 
+  /** 🧱 Paint (or rub out) the cell under a point. */
+  private paint(pt: { x: number; y: number }) {
+    const room = editRoom();
+    const layer = (room.tiles ??= { size: TILE_SIZE, cells: {} }), s = layer.size || TILE_SIZE;
+    if (pt.x < 0 || pt.y < 0) return;
+    const key = cellKey(Math.floor(pt.x / s), Math.floor(pt.y / s));
+    if (state.tileBrush) { if (layer.cells[key] === state.tileBrush) return; layer.cells[key] = state.tileBrush; }
+    else { if (!(key in layer.cells)) return; delete layer.cells[key]; }
+    this.draw();
+  }
+  /** 🛤 A finger down with the Path tool: a point of the path picked up to drag, or a new point at its end. */
+  private pathDown(pt: { x: number; y: number }) {
+    const room = editRoom();
+    const paths = (room.paths ??= []);
+    let path = paths.find((p) => p.id === state.pathId);
+    const reach = 18 / this.scale;
+    if (path) {
+      const i = path.points.findIndex((q) => Math.hypot(q.x - pt.x, q.y - pt.y) < reach);
+      if (i >= 0) { this.pointDrag = { path: path.id, i }; return; }
+    }
+    if (!path) {
+      let n = paths.length + 1; while (paths.some((p) => p.name === `Path ${n}`)) n++;
+      path = { id: uid(), name: `Path ${n}`, points: [] };
+      paths.push(path);
+      state.pathId = path.id;
+    }
+    path.points.push({ x: this.snap(pt.x), y: this.snap(pt.y) });
+    this.pointDrag = { path: path.id, i: path.points.length - 1 };
+    this.draw();
+  }
+
   /** Screen point -> scene point. */
   private toScene(e: PointerEvent) {
     const r = this.canvas.getBoundingClientRect();
@@ -129,6 +164,8 @@ export class SceneView {
 
   private down(e: PointerEvent) {
     const pt = this.toScene(e);
+    if (state.tool === 'tiles') { this.painting = true; this.paint(pt); this.canvas.setPointerCapture(e.pointerId); return; }
+    if (state.tool === 'path') { this.pathDown(pt); this.canvas.setPointerCapture(e.pointerId); return; }
     // The selected copy's corner handle resizes it (with ✋ Move or ⤢ Scale).
     const sel = editRoom().scene.find((i) => i.id === state.selectedInstanceId);
     const selObj = sel && state.project.objects.find((o) => o.id === sel.objectId);
@@ -201,6 +238,12 @@ export class SceneView {
   onSized: (() => void) | null = null;
 
   private move(e: PointerEvent) {
+    if (this.painting) { this.paint(this.toScene(e)); return; }
+    if (this.pointDrag) {
+      const pt = this.toScene(e), path = editRoom().paths?.find((p) => p.id === this.pointDrag!.path);
+      if (path) { path.points[this.pointDrag.i] = { x: this.snap(pt.x), y: this.snap(pt.y) }; this.draw(); }
+      return;
+    }
     if (this.panning) {
       const p = this.panning, dx = e.clientX - p.x, dy = e.clientY - p.y;
       if (Math.abs(dx) + Math.abs(dy) > 6) p.moved = true;
@@ -218,6 +261,8 @@ export class SceneView {
   }
 
   private up() {
+    if (this.painting) { this.painting = false; changed('scene'); return; }
+    if (this.pointDrag) { this.pointDrag = null; changed('scene'); return; }
     if (this.panning) {
       // (a tap, not a drag: deselect)
       if (!this.panning.moved) { state.selectedInstanceId = null; changed('selection'); }
@@ -266,6 +311,9 @@ export class SceneView {
     for (let y = 0; y <= RH; y += 40) { ctx.moveTo(0, y); ctx.lineTo(RW, y); }
     ctx.stroke();
 
+    // 🧱 its tiles (solid ones outlined while painting)
+    drawTiles(ctx, room.tiles, tileDefs(p.tiles), this.images, 0, 0, RW, RH, state.tool === 'tiles');
+
     // Instances
     // (by layer, as the game draws them)
     const layerOf = (i: { objectId: string }) => p.objects.find((o) => o.id === i.objectId)?.layer ?? 0;
@@ -312,6 +360,28 @@ export class SceneView {
           ctx.stroke();
         }
       }
+    }
+
+    // 🛤 its paths (the one being drawn brighter, with its points)
+    for (const path of room.paths ?? []) {
+      if (!path.points.length) continue;
+      const on = state.tool === 'path' && path.id === state.pathId;
+      ctx.strokeStyle = on ? '#4dd0e1' : 'rgba(77,208,225,0.45)';
+      ctx.lineWidth = (on ? 3 : 2) / this.scale;
+      ctx.setLineDash(on ? [] : [8 / this.scale, 5 / this.scale]);
+      ctx.beginPath();
+      path.points.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
+      if (path.closed) ctx.closePath();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (state.tool === 'path') path.points.forEach((q, i) => {
+        ctx.fillStyle = i === 0 ? '#2fae66' : on ? '#4dd0e1' : 'rgba(77,208,225,0.6)';
+        ctx.beginPath(); ctx.arc(q.x, q.y, (on ? 7 : 5) / this.scale, 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.fillStyle = '#4dd0e1';
+      ctx.font = `${11 / this.scale}px system-ui, sans-serif`;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+      ctx.fillText(`🛤 ${path.name}`, path.points[0].x + 8 / this.scale, path.points[0].y - 6 / this.scale);
     }
 
     // Scene border
