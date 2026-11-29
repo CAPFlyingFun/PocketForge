@@ -325,3 +325,5 @@ textarea.code { resize: vertical; border-radius: 0; }
 .sfx-pick { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .sfx-acts { display: flex; gap: 4px; }
 .row-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.plain-preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.plain-preview [hidden] { display: none !important; }

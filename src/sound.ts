@@ -9,6 +9,10 @@
 // 🔇 mute is kept on the device.
 // iOS lets a page make sound only after a tap: the game's audio is made as
 // ▶ Play is pressed (or resumed on the first tap in an exported game).
+// THE SILENT SWITCH: Safari mutes web audio when the phone is on silent; the
+// game says it is MEDIA PLAYBACK (navigator.audioSession, iOS 17+; before
+// that a looping silent <audio> does the same), so only the volume buttons
+// change it, as in a video -- as Anthill Airways does (its core/audio.ts).
 // ------------------------------------------------------------
 import type { Asset } from './types';
 
@@ -28,18 +32,25 @@ export class GameSound {
   private _muted = false;
 
   constructor(private assets: Asset[], private warn: (msg: string) => void = () => {}) {
+    playThroughSilentSwitch();
     let ac: AudioContext | null = null;
     try { ac = new (window.AudioContext || (window as any).webkitAudioContext)(); } catch { /* no sound here */ }
     this.ac = ac;
     if (ac) { this.master = ac.createGain(); this.master.connect(ac.destination); }
     try { this._muted = localStorage.getItem(MUTE_KEY) === '1'; } catch { /* fine */ }
     this.applyVolume();
+    // (quiet while the app is in the background)
+    document.addEventListener('visibilitychange', this.onHidden);
     // decode every sound now, so the first play isn't late
     for (const a of assets) if (a.mime.startsWith('audio/')) void this.buffer(a);
   }
 
   /** (a tap: iOS lets sound start now if it was made before one) */
-  wake() { if (this.ac?.state === 'suspended') void this.ac.resume().catch(() => {}); }
+  wake() {
+    if (this.closed) return;
+    playThroughSilentSwitch();
+    if (this.ac?.state === 'suspended') void this.ac.resume().catch(() => {});
+  }
 
   /** The project's sound by its name (any case, file ending or not). */
   find(name: string): Asset | undefined {
@@ -91,7 +102,7 @@ export class GameSound {
     if (!a) { this.warn(`No sound called "${name}" (Game tab › 🔊 Sounds).`); return; }
     if (!this.ac || !this.master) return;
     void this.buffer(a).then((buf) => {
-      if (!buf) return;
+      if (!buf || this.closed) return;
       const { src, gain } = this.start(buf, volume, pitch, loop, this.master!);
       const it: Playing = { name: a.name, src, gain, loop };
       this.playing.push(it);
@@ -122,7 +133,7 @@ export class GameSound {
     this.musicWanted = a.name;
     if (!this.ac || !this.master) return;
     void this.buffer(a).then((buf) => {
-      if (!buf || this.musicWanted !== a.name) return;
+      if (!buf || this.closed || this.musicWanted !== a.name) return;
       this.stopMusic(fade);
       const { src, gain } = this.start(buf, 0, 1, true, this.master!);
       const t = this.ac!.currentTime;
@@ -166,11 +177,55 @@ export class GameSound {
   /** Where the beep goes (through the volume and mute). */
   get out(): AudioNode | null { return this.master; }
 
+  private onHidden = () => {
+    if (!this.ac || this.closed) return;
+    if (document.hidden) void this.ac.suspend().catch(() => {}); else void this.ac.resume().catch(() => {});
+  };
+
+  private closed = false;
+
   dispose() {
+    if (this.closed) return;
+    document.removeEventListener('visibilitychange', this.onHidden);
     this.stop();
     this.stopMusic(0);
+    this.closed = true;
     void this.ac?.close().catch(() => {});
   }
+}
+
+/** 🔇 Sound even with the iPhone's silent switch on (media playback, not a ringer sound). Once a page; again after a tap if it was refused. */
+let silentEl: HTMLAudioElement | null = null;
+let throughSwitch = false;
+function playThroughSilentSwitch() {
+  if (throughSwitch) return;
+  const nav = navigator as Navigator & { audioSession?: { type: string } };
+  if (nav.audioSession) {
+    try { nav.audioSession.type = 'playback'; throughSwitch = true; } catch { /* not allowed: fine */ }
+    return;
+  }
+  // (older iPhones: a looping silent <audio> puts the page in media playback)
+  if (!silentEl) {
+    silentEl = document.createElement('audio');
+    silentEl.src = silentWav();
+    silentEl.loop = true;
+    silentEl.setAttribute('playsinline', '');
+    silentEl.setAttribute('x-webkit-airplay', 'deny');
+  }
+  void silentEl.play().then(() => { throughSwitch = true; }, () => { /* before a tap: tried again on the next */ });
+}
+
+/** Half a second of silence as a WAV. */
+function silentWav(): string {
+  const n = 11025, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const str = (o: number, t: string) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 22050, true);
+  v.setUint32(28, 44100, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+  let bin = '';
+  const bytes = new Uint8Array(buf);
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return 'data:audio/wav;base64,' + btoa(bin);
 }
 
 // ============================================================

@@ -311,6 +311,9 @@ const ROOM_HOLD = 0.45;
 const STORY_CPS = 40;
 const STORY_READ = 1.6;
 
+/** Room drawn round a live model's box, as shares of its height: each side, and under it (GAME TUNING). */
+const LIVE_PAD_X = 0.22, LIVE_PAD_B = 0.12;
+
 /** No whole-picture motion. */
 const IDLE_NONE = { rot: 0, dy: 0, sy: 1, yaw: 0 };
 
@@ -1094,7 +1097,7 @@ export class Game {
         inst.idleW += ((pace < 0.05 ? 1 : 0) - inst.idleW) * Math.min(1, this.realDt * 3);
         const idle = idleAt(inst.obj.sprite.model!.idle, this.time + inst.id * 1.7, inst.idleW);
         const dir = (inst.angleUsed ? inst.angle : inst.flipX ? 180 : inst.modelDir) + idle.yaw;
-        this.liveItems.push({ id: inst.id, look: inst.obj.sprite.model!, pxW: inst.w * k, pxH: inst.h * k, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7 });
+        this.liveItems.push({ id: inst.id, look: inst.obj.sprite.model!, pxW: inst.w * k, pxH: inst.h * k, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B });
       }
       // 💬 a story line's live close-up: the character in the game drawn again, close (or its own copy when not here)
       const line = this.storyLine();
@@ -1126,14 +1129,16 @@ export class Game {
           // (its parts moving on its skeleton instead: the picture stays put)
           const own = inst.obj.sprite.model!.idle;
           const m = movesParts(own) ? IDLE_NONE : idleAt(own, this.time + inst.id * 1.7, inst.idleW);
+          // (its cell has room round its box: a stride, a foot toward a high camera, drawn past the box, not cut off)
+          const px = LIVE_PAD_X * inst.h, pb = LIVE_PAD_B * inst.h;
           if (m.rot || m.dy || m.sy !== 1) {
             ctx.save();
             ctx.translate(inst.x + inst.w / 2, inst.y + inst.h);
             ctx.rotate((m.rot * Math.PI) / 180);
             ctx.scale(1, m.sy);
-            ctx.drawImage(this.live.canvas, cell.sx, cell.sy, cell.sw, cell.sh, -inst.w / 2, -inst.h + m.dy * inst.h, inst.w, inst.h);
+            ctx.drawImage(this.live.canvas, cell.sx, cell.sy, cell.sw, cell.sh, -inst.w / 2 - px, -inst.h + m.dy * inst.h, inst.w + 2 * px, inst.h + pb);
             ctx.restore();
-          } else ctx.drawImage(this.live.canvas, cell.sx, cell.sy, cell.sw, cell.sh, inst.x, inst.y, inst.w, inst.h);
+          } else ctx.drawImage(this.live.canvas, cell.sx, cell.sy, cell.sw, cell.sh, inst.x - px, inst.y, inst.w + 2 * px, inst.h + pb);
         }
         else {
           // still loading: its picture (a Character Builder character: a soft box and how it's going — her card

@@ -11,6 +11,7 @@ import { openCcbsRoom, ROOM_UNITS, SARAH_LAB_ACTION, type CcbsRoom } from './ccb
 import type { LitePaint, ModelLook } from '../types';
 import { paintClothes } from './liteChoices';
 import { PartMover, mainSkin, movesParts } from '../partMotion';
+import { frustum } from '../liveFrame';
 import { wearsLightSkin } from '@ccbs/sarahlab/skinChoice';
 import { pregnancyOf } from '@ccbs/sarahlab/pregnancy';
 import { SARAH_LAB_FIELD } from '@ccbs/sarahlab/sarahLabTool';
@@ -110,6 +111,9 @@ export interface CcbsDraw {
   of?: number;
   idleW?: number;
   time?: number;
+  pxW?: number;
+  pxH?: number;
+  padB?: number;
 }
 
 export class CcbsActors {
@@ -266,11 +270,11 @@ export class CcbsActors {
     const H = room.height, side = H * 0.22;
     const e = (look.elevation * Math.PI) / 180;
     const tall = H * Math.cos(e) + 2 * side * Math.sin(e);
-    const aspect = w / h;
+    // (fitted to her BOX; the cell may have room round it -- live3d's padX / padB -- which she is drawn into, not cut at)
+    const aspect = item.pxW && item.pxH ? item.pxW / item.pxH : w / h;
     const halfV = (Math.max(tall / 2, side / aspect) * 1.08) / Math.max(0.1, look.zoom);
-    const halfH = halfV * aspect;
     const cam = this.camera;
-    Object.assign(cam, { left: -halfH, right: halfH, top: halfV, bottom: -halfV });
+    Object.assign(cam, frustum(halfV, item, w, h));
     room.hips(actor.hips);
     const target = actor.hips.clone().setY(H * (look.focus ?? 0.5));
     // (at direction 0 her front, +Z, faces screen-right: the camera on her right side, -X... see live3d's notes)

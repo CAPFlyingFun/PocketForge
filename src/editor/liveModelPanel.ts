@@ -277,9 +277,10 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
       h('button', { class: 'btn', onclick: async () => { const m = await import('./ccbsPicker'); m.makeLive(obj, builderBody.key === 'ccbs-male'); } }, `🧍 Make it a live ${builderBody.key === 'ccbs-male' ? 'male' : 'female'} character`),
     ),
     h('div', { class: 'sheet-info' },
-      pic,
+      plainPreview(obj, pic),
       h('div', null,
         h('div', null, h('b', null, look.name), h('span', { class: 'hint tiny' }, ` · ${where}`)),
+        h('div', { class: 'hint tiny' }, 'Live, as it will look (tap it to turn it).'),
         info,
         h('button', { class: 'btn small', onclick: () => openModelPicker(obj) }, '🔄 Change model…'),
       ),
@@ -389,6 +390,38 @@ function fillCharacterSettings(slot: HTMLElement, obj: ObjectDef) {
     row('Light', h('input', { type: 'range', min: 0.3, max: 2, step: 0.05, value: look.light, oninput: (e: Event) => set({ light: Number((e.target as HTMLInputElement).value) }) })),
     h('p', { class: 'hint tiny' }, 'She walks when she moves and stands when she stops (or "Play animation" walk / stand). Each copy of her in a game runs her whole room, like Galaxy Defenders’ heroine: best for main characters.'),
   );
+}
+
+/** A plain model, live: its own camera, idle motion and animation, turned 45° a tap (its still picture until it's in). */
+const PLAIN_PREVIEW_ID = -7002;
+function plainPreview(obj: ObjectDef, still: HTMLElement): HTMLElement {
+  const studio = getStudio();
+  const W = 108, H = 180;
+  const canvas = h('canvas', { class: 'ccbs-preview-canvas', width: W * 2, height: H * 2 }) as HTMLCanvasElement;
+  let dir = 0, last = performance.now(), shown = false;
+  const el = h('div', { class: 'ccbs-preview plain-preview', onclick: () => { dir = (dir + 45) % 360; } }, still, canvas);
+  canvas.hidden = true;
+  const g = canvas.getContext('2d')!;
+  const tick = () => {
+    if (!el.isConnected && shown) return;
+    const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    // (while the game plays it has the 3D drawer)
+    if (!document.querySelector('.play-overlay') && obj.sprite.model && !obj.sprite.model.ccbs) {
+      const look = obj.sprite.model;
+      const cell = studio.frame([{ id: PLAIN_PREVIEW_ID, look, pxW: W * 2, pxH: H * 2, dir, pace: 0, anim: '', playing: true, rate: 1, idleW: 1 }], dt).get(PLAIN_PREVIEW_ID);
+      if (cell) {
+        g.clearRect(0, 0, canvas.width, canvas.height);
+        g.drawImage(studio.canvas, cell.sx, cell.sy, cell.sw, cell.sh, 0, 0, canvas.width, canvas.height);
+        if (!shown) { shown = true; canvas.hidden = false; still.hidden = true; }
+      }
+    }
+    if (el.isConnected || !shown) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  // (its tab redrawn before it's on screen: stop when it never shows up)
+  setTimeout(() => { if (!el.isConnected) shown = true; }, 3000);
+  return el;
 }
 
 // ============================================================

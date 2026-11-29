@@ -41,6 +41,7 @@ import { walkWeight, weighWalk } from './vendor/ccbs/walkWeight';
 import type { HumanMeasure, HumanStance, MutableJointTurn } from './vendor/ccbs/humanRig';
 import type { CcbsActors } from './ccbsLive/ccbsActors';
 import { PartMover, mainSkin, movesParts } from './partMotion';
+import { frustum } from './liveFrame';
 
 /** The lighter copies, in % of the model's triangles. */
 export const DETAIL_LEVELS = [100, 50, 25, 10, 5, 3, 2, 1];
@@ -80,6 +81,12 @@ export interface LiveDraw {
   of?: number;
   /** 🧍 How much of its idle motion shows (1 standing still), and the game's clock for it. */
   idleW?: number;
+  /**
+   * Room drawn round its box, as shares of its height: each side (padX) and under it (padB). Its size is the box's;
+   * a stride, a foot reaching toward a high camera, are drawn past the box instead of cut off at its edge.
+   */
+  padX?: number;
+  padB?: number;
   time?: number;
 }
 
@@ -279,8 +286,9 @@ export class LiveModels {
       if (item.look.ccbs) {
         // (a Character Builder character: its own room draws it into the cell)
         if (!this.ccbs) { this.startCcbs(); continue; }
-        const k = Math.min(1, CELL_MOST / Math.max(item.pxW, item.pxH, 1));
-        todo.push({ item, live: null, src: null, w: Math.max(2, Math.round(item.pxW * k)), h: Math.max(2, Math.round(item.pxH * k)) });
+        const [cw, ch] = cellSize(item);
+        const k = Math.min(1, CELL_MOST / Math.max(cw, ch, 1));
+        todo.push({ item, live: null, src: null, w: Math.max(2, Math.round(cw * k)), h: Math.max(2, Math.round(ch * k)) });
         continue;
       }
       const key = modelKey(item.look);
@@ -290,8 +298,9 @@ export class LiveModels {
       if (live && live.key !== key) { this.drop(live); live = undefined; }
       if (!live) live = this.make(item.id, key, src, item.look);
       live.seen = this.frameNo;
-      const k = Math.min(1, CELL_MOST / Math.max(item.pxW, item.pxH, 1));
-      todo.push({ item, live, src, w: Math.max(2, Math.round(item.pxW * k)), h: Math.max(2, Math.round(item.pxH * k)) });
+      const [cw, ch] = cellSize(item);
+      const k = Math.min(1, CELL_MOST / Math.max(cw, ch, 1));
+      todo.push({ item, live, src, w: Math.max(2, Math.round(cw * k)), h: Math.max(2, Math.round(ch * k)) });
     }
     // Let go of instances that are gone.
     for (const live of [...this.lives.values()]) if (live.seen < this.frameNo - 30) this.drop(live);
@@ -320,7 +329,7 @@ export class LiveModels {
       }
       this.pose(t.live, t.src, t.item, dt);
       tris += this.setDetail(t.live, t.src, t.item.look, h);
-      this.aim(t.src, t.item.look, w, h);
+      this.aim(t.src, t.item, w, h);
       t.live.pivot.visible = true;
       r.setViewport(spot.x, ATLAS - spot.y - h, w, h);
       r.setScissor(spot.x, ATLAS - spot.y - h, w, h);
@@ -642,13 +651,12 @@ export class LiveModels {
   }
 
   /** Point the camera so the model fits a w × h cell (like the sprite importer's studio). */
-  private aim(src: Source, look: ModelLook, w: number, h: number) {
+  private aim(src: Source, item: LiveDraw, w: number, h: number) {
+    const look = item.look;
     const e = (look.elevation * Math.PI) / 180;
-    const aspect = w / h;
-    const halfV = this.halfView(src, look, aspect);
-    const halfH = halfV * aspect;
+    const halfV = this.halfView(src, look, item.pxW / Math.max(1, item.pxH));
     const c = this.camera;
-    Object.assign(c, { left: -halfH, right: halfH, top: halfV, bottom: -halfV });
+    Object.assign(c, frustum(halfV, item, w, h));
     const radius = Math.hypot(src.height, src.sideRadius * 2);
     const dist = radius * 10;
     const cy = src.height * (look.focus ?? 0.5);
@@ -668,6 +676,11 @@ export class LiveModels {
 // ============================================================
 // Helpers
 // ============================================================
+
+/** Its cell's size in pixels: its box, and the room round it (padX each side, padB under it). */
+export function cellSize(item: LiveDraw): [number, number] {
+  return [item.pxW + 2 * (item.padX ?? 0) * item.pxH, item.pxH * (1 + (item.padB ?? 0))];
+}
 
 /** Shelf packing: rows of cells, tallest first. Returns spots in the input's order (shorter if it didn't fit). */
 function pack(cells: { w: number; h: number }[], size: number): { x: number; y: number }[] {
