@@ -139,10 +139,28 @@ export class GameInstance {
     const v = Math.max(0, Math.min(200, Math.round(Number(percent) || 0)));
     this.bellyNow = v;
     this.bellyChanged = true;
+    // (the builder's body as a PLAIN model: the same belly, by its own shape keys -- this copy's look)
+    if (this.plainShapes({ belly: v })) return;
     this.ccbs({ belly: v });
   }
   /** ...her bust size, -100..100. */
-  setBust(size: number) { this.ccbs({ bust: Math.max(-100, Math.min(100, Math.round(size))) }); }
+  setBust(size: number) {
+    const v = Math.max(-100, Math.min(100, Math.round(size)));
+    if (this.plainShapes({ bust: v })) return;
+    this.ccbs({ bust: v });
+  }
+  /**
+   * A plain live model's own look for THIS copy (its belly, bust): what's drawn. The builder's body as a plain model
+   * has the belly's and bust's shape keys; another model without them just stays as it is. false: not a plain model.
+   */
+  private plainShapes(ch: { belly?: number; bust?: number }): boolean {
+    const look = this.obj.sprite.model;
+    if (!look || look.ccbs || this.obj.sprite.shape !== 'model') return false;
+    this.ownLook = { ...(this.ownLook ?? look), ...ch };
+    return true;
+  }
+  /** This copy's own look, once a block has changed it (a plain model's belly...). */
+  ownLook: import('./types').ModelLook | null = null;
   /** ...pregnant or not. */
   setPregnant(on: boolean) { this.ccbs({ pregnant: !!on }); }
   /** ...wear a Character Builder outfit by its name ('her own': her saved clothes again). */
@@ -152,7 +170,8 @@ export class GameInstance {
     if (this.bellyNow === null) {
       const c = this.obj.sprite.model?.ccbs;
       const saved = (c?.book as { characters?: { name: string; body?: { bump?: number } }[] } | undefined)?.characters?.find((x) => x.name === c?.name)?.body;
-      this.bellyNow = c?.belly ?? saved?.bump ?? 0;
+      // (a plain model: its own Belly slider's, 100 % its file as made)
+      this.bellyNow = c ? (c.belly ?? saved?.bump ?? 0) : (this.obj.sprite.model?.belly ?? 100);
     }
     return this.bellyNow;
   }
@@ -170,7 +189,12 @@ export class GameInstance {
   private ccbs(ch: import('./ccbsLive/ccbsActors').CcbsChange) {
     const look = this.obj.sprite.model;
     if (look?.ccbs) Object.assign(this.ccbsNow, ch);
-    if (!look?.ccbs) { this.game.warnOnce(`${this.name} isn't a Character Builder character — in the Character block, pick which character it changes`); return; }
+    if (!look?.ccbs) {
+      this.game.warnOnce(look && this.obj.sprite.shape === 'model'
+        ? `${this.name} is a plain 3D model: only its belly and bust change (make it a live character for outfits, hair, eyes…)`
+        : `${this.name} isn't a Character Builder character — in the Character block, pick which character it changes`);
+      return;
+    }
     this.game.ccbsChange(this.id, look, ch);
   }
 
@@ -1097,7 +1121,7 @@ export class Game {
         inst.idleW += ((pace < 0.05 ? 1 : 0) - inst.idleW) * Math.min(1, this.realDt * 3);
         const idle = idleAt(inst.obj.sprite.model!.idle, this.time + inst.id * 1.7, inst.idleW);
         const dir = (inst.angleUsed ? inst.angle : inst.flipX ? 180 : inst.modelDir) + idle.yaw;
-        this.liveItems.push({ id: inst.id, look: inst.obj.sprite.model!, pxW: inst.w * k, pxH: inst.h * k, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B });
+        this.liveItems.push({ id: inst.id, look: inst.ownLook ?? inst.obj.sprite.model!, pxW: inst.w * k, pxH: inst.h * k, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B });
       }
       // 💬 a story line's live close-up: the character in the game drawn again, close (or its own copy when not here)
       const line = this.storyLine();

@@ -229,7 +229,15 @@ export interface ProjectSettings {
 }
 
 /** 🎨 One painted piece: one of the builder's painted styles (its template id), its colour and fabric. */
-export interface LitePiece { id: string; colour: string; fabric?: 'jersey' | 'athletic' | 'sweater' | 'ribbed' | 'pantyhose' | 'flat' }
+export interface LitePiece {
+  id: string; colour: string; fabric?: 'jersey' | 'athletic' | 'sweater' | 'ribbed' | 'pantyhose' | 'flat';
+  /** Its style's sliders as the builder has them (NECKLINE, NECK WIDTH, LEG LENGTH, CUTOUT WIDTH…), by the builder's dial ids. */
+  dials?: Record<string, number>;
+  /** A one-piece's or the catsuit's NECK SHAPE ('crew' 'u' 'v' 'scoop' 'square', or 'turtle'). */
+  neck?: string;
+  /** Its CHEST CUTOUT's shape ('none' for none; left out: its style's own). */
+  cutout?: 'none' | 'oval' | 'diamond' | 'keyhole';
+}
 /** 🎨 A painted outfit made in PocketForge: a piece of each kind, any left out. */
 export interface LitePaint { legwear?: LitePiece; bottom?: LitePiece; onePiece?: LitePiece; top?: LitePiece }
 

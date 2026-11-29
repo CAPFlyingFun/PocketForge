@@ -158,6 +158,8 @@ interface Live {
   seen: number;
   /** Its parts, with its look's shapes baked in (or the model's own). */
   parts: PartLevels[];
+  /** Which shapes they have (its belly, bust, shape keys): baked again when they change. */
+  shapeKey: string;
 }
 
 /** Model files are given to us as bytes by the game (from the project, the device, or the web). */
@@ -298,6 +300,9 @@ export class LiveModels {
       if (live && live.key !== key) { this.drop(live); live = undefined; }
       if (!live) live = this.make(item.id, key, src, item.look);
       live.seen = this.frameNo;
+      // (its shapes changed -- a block grew its belly: baked again, and worn from this frame)
+      const weights = shapeWeights(item.look), sk = JSON.stringify(weights);
+      if (sk !== live.shapeKey) { live.parts = shapeLevels(src, weights); live.shapeKey = sk; live.level = -1; }
       const [cw, ch] = cellSize(item);
       const k = Math.min(1, CELL_MOST / Math.max(cw, ch, 1));
       todo.push({ item, live, src, w: Math.max(2, Math.round(cw * k)), h: Math.max(2, Math.round(ch * k)) });
@@ -536,6 +541,7 @@ export class LiveModels {
       action: null, actionName: '',
       rig, measure, perUnit, out: [], out2: [], walked: 0, clock: Math.random() * 10, level: -1, seen: this.frameNo,
       parts: shapeLevels(src, shapeWeights(look)),
+      shapeKey: JSON.stringify(shapeWeights(look)),
     };
     this.lives.set(id, live);
     return live;
@@ -839,6 +845,9 @@ export function shapeWeights(look: ModelLook): Record<string, number> {
 }
 
 /** The parts with these shapes baked in (worked out once per set of weights; the lighter copies too). */
+/** How many baked sets of shapes a model keeps (GAME TUNING). */
+const SHAPED_KEPT = 6;
+
 function shapeLevels(src: Source, weights: Record<string, number>): PartLevels[] {
   const used = Object.entries(weights).filter(([n, w]) => Math.abs(w) > 1e-4 && src.shapeNames.includes(n)).sort();
   if (!used.length) return src.parts;
@@ -891,5 +900,14 @@ function shapeLevels(src: Source, weights: Record<string, number>): PartLevels[]
     return { ...part, levels: part.levels.map(bake) };
   });
   src.shaped.set(key, parts);
+  // (a belly grown a step at a time makes many: the oldest ones go, but for the model's own)
+  if (src.shaped.size > SHAPED_KEPT) {
+    const oldest = src.shaped.keys().next().value as string;
+    const gone = src.shaped.get(oldest);
+    src.shaped.delete(oldest);
+    // (its baked copies' graphics memory let go -- one still worn is simply sent again)
+    const own = new Set(src.parts.flatMap((p) => p.levels));
+    for (const p of gone ?? []) for (const g of new Set(p.levels)) if (g && !own.has(g)) g.dispose();
+  }
   return parts;
 }
