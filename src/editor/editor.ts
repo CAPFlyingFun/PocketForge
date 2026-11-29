@@ -37,7 +37,14 @@ export function startEditor(root: HTMLElement) {
   const netEl = h('span', { class: 'net' });
   const fileBtn: HTMLButtonElement = h('button', { class: 'menu-btn', onclick: () => fileMenu(fileBtn) }, 'File');
   const viewBtn: HTMLButtonElement = h('button', { class: 'menu-btn', onclick: () => viewMenu(viewBtn) }, 'View');
-  const helpBtn: HTMLButtonElement = h('button', { class: 'menu-btn', onclick: () => showHelp() }, 'Help');
+  const helpBtn: HTMLButtonElement = h('button', {
+    class: 'menu-btn', onclick: () => menu(helpBtn, [
+      { label: '❓ How PocketForge works', action: () => showHelp() },
+      { label: '🔄 Check for updates', action: () => void checkForUpdates() },
+      '-',
+      { label: `PocketForge ${__PF_VERSION__}`, action: () => {}, disabled: true },
+    ]),
+  }, 'Help');
   const topbar = h('header', { class: 'topbar' },
     h('span', { class: 'logo' }, '⚒️ PocketForge'),
     fileBtn, viewBtn, helpBtn,
@@ -405,4 +412,27 @@ function transitionSheet(room: Room) {
     num('Hold (seconds)', 'hold', tr.hold ?? 0.45, 'How long it stays covered: the new room settles behind it (a character changed out of sight)'),
     h('p', { class: 'hint tiny' }, 'A Go to room / Next room block can choose another kind for that one trip.'),
   ));
+}
+
+/**
+ * 🔄 Help › Check for updates: the site's page asked for afresh (past the browser's copy) and the version inside it
+ * set beside this one's. Newer: loaded again (the service worker takes the network first). Offline: says so.
+ */
+async function checkForUpdates() {
+  toast('Checking for updates…', 1500);
+  let page = '';
+  try {
+    const res = await fetch(`./index.html?check=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(String(res.status));
+    page = await res.text();
+  } catch {
+    alert('Couldn’t check: no connection. Try again with signal.');
+    return;
+  }
+  const found = page.match(/v\d+\.\d+\.\d+ · \d{4}-\d{2}-\d{2}(?: · [0-9a-f]{6,})?/)?.[0];
+  if (!found) { alert('Couldn’t read the newest version from the site.'); return; }
+  if (found === __PF_VERSION__) { alert(`You have the newest version ✅\nPocketForge ${__PF_VERSION__}`); return; }
+  if (!confirm(`A newer PocketForge is out:\n${found}\n(you have ${__PF_VERSION__})\n\nYour project is backed up. Load the new one now?`)) return;
+  try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch { /* fine */ }
+  location.reload();
 }

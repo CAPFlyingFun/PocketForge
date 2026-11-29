@@ -79,7 +79,8 @@ export function sheet(title: string, body: Node, opts: { wide?: boolean; onClose
 export function menu(anchor: HTMLElement, items: ({ label: string; action: () => void; disabled?: boolean } | '-')[]) {
   const close = () => { backdrop.remove(); };
   const r = anchor.getBoundingClientRect();
-  const list = h('div', { class: 'menu', style: { left: `${Math.max(4, r.left)}px`, top: `${r.bottom + 2}px` } },
+  // (it scrolls when the screen is shorter than it: a phone held sideways)
+  const list = h('div', { class: 'menu', style: { left: `${Math.max(4, r.left)}px`, top: `${r.bottom + 2}px`, maxHeight: `${Math.max(120, window.innerHeight - r.bottom - 10)}px` } },
     items.map((it) =>
       it === '-'
         ? h('div', { class: 'menu-sep' })
