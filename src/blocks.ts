@@ -294,6 +294,15 @@ export const BLOCKS: BlockDef[] = [
     toCode: (a) => `game.vars[${str(a.name)}] = (game.vars[${str(a.name)}] ?? 0) + ${ex(a.amount, '1')};`,
   },
   {
+    id: 'clampVar', category: 'Variables', label: 'Keep {name} between {min} and {max}',
+    params: [
+      { key: 'name', label: 'Variable', kind: 'text', default: 'Belly' },
+      { key: 'min', label: 'Lowest', kind: 'expr', default: 0 },
+      { key: 'max', label: 'Highest', kind: 'expr', default: 200 },
+    ],
+    toCode: (a) => `self.vars[${str(a.name)}] = Math.min(${ex(a.max, '0')}, Math.max(${ex(a.min, '0')}, Number(self.vars[${str(a.name)}] ?? 0)));`,
+  },
+  {
     id: 'setVarOf', category: 'Variables', label: 'Set {name} of every {object} to {value}',
     params: [
       { key: 'object', label: 'Object', kind: 'object', default: '' },
@@ -424,6 +433,26 @@ export const BLOCKS: BlockDef[] = [
 
   // ---------------- Logic ----------------
   // These are "gate" blocks: if the check fails, the blocks BELOW them in this event are skipped.
+  // IF ... (ELSE ...) END IF: the blocks between them run only when it's true (indented under it).
+  {
+    id: 'ifThen', category: 'Logic', label: 'If {what} {op} {value}',
+    params: [
+      { key: 'what', label: 'This (a variable, or code)', kind: 'expr', default: 'Belly' },
+      { key: 'op', label: 'Is', kind: 'choice', default: '>', options: [['<=', '≤'], ['<', '<'], ['==', '='], ['!=', '≠'], ['>=', '≥'], ['>', '>']] },
+      { key: 'value', label: 'Value', kind: 'expr', default: 200 },
+    ],
+    toCode: (a) => `if ((${ex(a.what)}) ${['<=', '<', '==', '!=', '>=', '>'].includes(a.op) ? a.op : '>'} (${ex(a.value)})) {`,
+  },
+  {
+    id: 'elseThen', category: 'Logic', label: 'Else (otherwise)',
+    params: [],
+    toCode: () => '} else {',
+  },
+  {
+    id: 'endIf', category: 'Logic', label: 'End if',
+    params: [],
+    toCode: () => '}',
+  },
   {
     id: 'ifChance', category: 'Logic', label: 'Only continue {percent}% of the time',
     params: [{ key: 'percent', label: 'Percent', kind: 'expr', default: 50 }],
@@ -544,14 +573,34 @@ export function eventToCode(ev: EventDef): string {
   // Built-in blocks are wrapped in { } so their temporary variables (like "target")
   // can't clash when the same block is used twice in one event.
   // Custom code is NOT wrapped, so variables you make there can be used further down.
-  return ev.actions
+  // If / Else / End if open and close a { } of their own: an Else with no If is left out, and an If with no End if
+  // is closed at the end of the event.
+  let depth = 0;
+  const lines = ev.actions
     .map((act) => {
       if (act.block === 'code') return actionToCode(act);
+      if (act.block === 'ifThen') { depth++; return `// ${blockSummary(act)}\n${actionToCode(act)}`; }
+      if (act.block === 'elseThen') return depth > 0 ? `// Else\n${actionToCode(act)}` : '';
+      if (act.block === 'endIf') { if (depth === 0) return ''; depth--; return `${actionToCode(act)} // end if`; }
       const code = actionToCode(act);
       const wrapped = /\b(const|let)\b/.test(code) ? `{\n${code.replace(/^/gm, '  ')}\n}` : code;
       return `// ${blockSummary(act)}\n${wrapped}`;
     })
-    .join('\n\n');
+    .filter((s) => s !== '');
+  for (; depth > 0; depth--) lines.push('} // end if');
+  return lines.join('\n\n');
+}
+
+/** How deep each block sits inside If blocks (the editor indents them). */
+export function blockDepths(ev: EventDef): number[] {
+  let depth = 0;
+  return ev.actions.map((act) => {
+    if (act.block === 'endIf') { depth = Math.max(0, depth - 1); return depth; }
+    if (act.block === 'elseThen') return Math.max(0, depth - 1);
+    const d = depth;
+    if (act.block === 'ifThen') depth++;
+    return d;
+  });
 }
 
 /** Block summary text with the typed values filled in, e.g. "Add 1 to score". */

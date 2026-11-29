@@ -20,7 +20,7 @@ export function outfitNames(male: boolean, paintedOnly = true): string[] {
 function isPainted(o: (typeof OUTFITS)[number]): boolean {
   return (o.paint?.length ?? 0) > 0 && !o.procedural && !o.skirt && o.garments.every((g) => g === 'bikini');
 }
-import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, EVENT_TYPES, blockSummary, defaultArgs, eventTitle, eventToCode, type Category } from '../blocks';
+import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, blockSummary, defaultArgs, eventTitle, eventToCode, type Category } from '../blocks';
 import { imageFileToAsset } from '../files';
 import { uid } from '../sample';
 import { h, mount, pickFile, sheet, toast } from '../ui';
@@ -334,13 +334,13 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
       }, '🗑'),
     ),
     h('div', { class: 'blocks' },
-      ev.actions.map((a, ai) => renderBlock(obj, ev, ei, a, ai)),
+      (() => { const depth = blockDepths(ev); return ev.actions.map((a, ai) => renderBlock(obj, ev, ei, a, ai, depth[ai])); })(),
       h('button', { class: 'add-block', onclick: () => openPalette(obj, ev) }, '＋ Add block'),
     ),
   );
 }
 
-function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, ai: number) {
+function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, ai: number, depth = 0) {
   const def = BLOCK_MAP[action.block];
   const key = `${obj.id}:${ei}:${ai}`;
   const open = state.openBlocks.has(key);
@@ -427,7 +427,7 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
     )
     : null;
 
-  return h('div', { class: 'block' + (open ? ' open' : ''), style: { '--cat': color } as any },
+  return h('div', { class: 'block' + (open ? ' open' : ''), style: { '--cat': color, marginLeft: depth ? `${Math.min(depth, 4) * 14}px` : '' } as any },
     h('button', { class: 'block-head', onclick: toggle }, summary, h('span', { class: 'chev' }, open ? '▾' : '▸')),
     fields,
   );
