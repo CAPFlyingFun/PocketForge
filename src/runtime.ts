@@ -12,6 +12,7 @@
 // ------------------------------------------------------------
 import type { EventDef, IdleMotion, ObjectDef, Project, Room, Story, StoryLine, Transition, TransitionKind, VarDef } from './types';
 import { findRoom, roomsOf } from './rooms';
+import { movesParts } from './partMotion';
 import type { CcbsChange } from './ccbsLive/ccbsActors';
 
 /** A variable's starting value: its value, or a new random number between its min and max. */
@@ -308,6 +309,9 @@ const ROOM_HOLD = 0.45;
 /** 💬 Story text typed out at this many letters a second, and read for this long (and a little more a letter) before a line goes on by itself. GAME TUNING. */
 const STORY_CPS = 40;
 const STORY_READ = 1.6;
+
+/** No whole-picture motion. */
+const IDLE_NONE = { rot: 0, dy: 0, sy: 1, yaw: 0 };
 
 /** 🧍 A story's close-ups are drawn under these instance ids (one an object). */
 const PORTRAIT_ID = -100000;
@@ -1062,7 +1066,7 @@ export class Game {
         inst.idleW += ((pace < 0.05 ? 1 : 0) - inst.idleW) * Math.min(1, this.realDt * 3);
         const idle = idleAt(inst.obj.sprite.model!.idle, this.time + inst.id * 1.7, inst.idleW);
         const dir = (inst.angleUsed ? inst.angle : inst.flipX ? 180 : inst.modelDir) + idle.yaw;
-        this.liveItems.push({ id: inst.id, look: inst.obj.sprite.model!, pxW: inst.w * k, pxH: inst.h * k, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1 });
+        this.liveItems.push({ id: inst.id, look: inst.obj.sprite.model!, pxW: inst.w * k, pxH: inst.h * k, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7 });
       }
       // 💬 a story line's live close-up: the character in the game drawn again, close (or its own copy when not here)
       const line = this.storyLine();
@@ -1091,7 +1095,9 @@ export class Game {
         const cell = cells?.get(inst.id);
         if (cell && this.live) {
           // 🧍 sway and lean turn it about its feet, bob lifts it, breathe stretches it a little
-          const m = idleAt(inst.obj.sprite.model!.idle, this.time + inst.id * 1.7, inst.idleW);
+          // (its parts moving on its skeleton instead: the picture stays put)
+          const own = inst.obj.sprite.model!.idle;
+          const m = movesParts(own) ? IDLE_NONE : idleAt(own, this.time + inst.id * 1.7, inst.idleW);
           if (m.rot || m.dy || m.sy !== 1) {
             ctx.save();
             ctx.translate(inst.x + inst.w / 2, inst.y + inst.h);

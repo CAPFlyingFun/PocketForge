@@ -301,7 +301,7 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
       DETAIL_LEVELS.map((d) => h('option', { value: d, selected: look.detail === d }, `${d}% of its triangles`)))),
     shapeBox,
     hideBox,
-    h('div', { class: 'card' }, h('div', { class: 'section-title' }, '🧍 Idle motion'), idleFields(look, 'object')),
+    h('div', { class: 'card' }, h('div', { class: 'section-title' }, '🧍 Idle motion'), idleFields(look, 'object', {})),
     h('p', { class: 'hint tiny' }, 'It faces the way it moves (or its angle once you set one). Animations: pick them in "Play animation" — blank = automatic (walk when moving, stand when still).'),
   );
 
@@ -376,7 +376,7 @@ function fillCharacterSettings(slot: HTMLElement, obj: ObjectDef) {
       ),
     ),
     characterOptions(obj, preview.tell),
-    h('div', { class: 'card' }, h('div', { class: 'section-title' }, '🧍 Idle motion'), idleFields(look, 'object')),
+    h('div', { class: 'card' }, h('div', { class: 'section-title' }, '🧍 Idle motion'), idleFields(look, 'object', { ccbs: true })),
     row('Camera', h('select', { onchange: async (e: Event) => { set({ elevation: Number((e.target as HTMLSelectElement).value) }); await fitBox(obj); changed('all'); } },
       VIEWS.map(([label, v]) => h('option', { value: v, selected: look.elevation === v }, label)))),
     (() => {

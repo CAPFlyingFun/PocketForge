@@ -291,3 +291,9 @@ textarea.code { resize: vertical; border-radius: 0; }
 .story-line-tools { display: flex; gap: 6px; justify-content: flex-end; }
 .idle-fields { margin-top: 4px; }
 .live-hint { border: 1px solid #4da3ff; }
+
+.chip-on { background: var(--accent, #3b82f6); color: #fff; border-color: transparent; }
+.part-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; padding: 4px 0; border-top: 1px solid var(--line); }
+.part-row .field { display: block; margin: 0; }
+.part-row .field input { width: 100%; }
+.part-name { grid-column: 1 / -1; font-size: 12px; font-weight: 600; }

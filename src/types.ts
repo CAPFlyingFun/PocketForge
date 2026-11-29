@@ -242,7 +242,12 @@ export interface IdleMotion {
   look?: number;
   /** How fast it all goes (1 = a calm person; 2 twice as fast). */
   speed?: number;
+  /** A live 3D model: 'parts' moves its body parts on its skeleton (the default once any part is set); 'picture' moves its whole picture. */
+  mode?: 'parts' | 'picture';
+  /** Each body part's own amount (0..1) and speed (1 its own pace). */
+  parts?: Partial<Record<PartName, { amount?: number; speed?: number }>>;
 }
+export type PartName = 'head' | 'torso' | 'hips' | 'arms' | 'legs' | 'bounce';
 
 /** 💬 One line of a story. */
 export interface StoryLine {

@@ -40,6 +40,7 @@ import { poseHuman, humanStride } from './vendor/ccbs/humanPose';
 import { walkWeight, weighWalk } from './vendor/ccbs/walkWeight';
 import type { HumanMeasure, HumanStance, MutableJointTurn } from './vendor/ccbs/humanRig';
 import type { CcbsActors } from './ccbsLive/ccbsActors';
+import { PartMover, mainSkin, movesParts } from './partMotion';
 
 /** The lighter copies, in % of the model's triangles. */
 export const DETAIL_LEVELS = [100, 50, 25, 10, 5, 3, 2, 1];
@@ -77,6 +78,9 @@ export interface LiveDraw {
   rate: number;
   /** Draw ANOTHER instance's model again, with this look's camera (a story's close-up of a character in the game). */
   of?: number;
+  /** 🧍 How much of its idle motion shows (1 standing still), and the game's clock for it. */
+  idleW?: number;
+  time?: number;
 }
 
 /** Where an instance was drawn in the atlas (copy it with drawImage). */
@@ -135,6 +139,8 @@ interface Live {
   actionName: string;
   rig: HumanRig | null;
   measure: HumanMeasure | null;
+  /** 🧍 Its parts' idle motion on its skeleton (made the first time a look asks for it; false: not a human). */
+  mover?: PartMover | false;
   /** Bind units per model unit (for the walk's stride). */
   perUnit: number;
   out: MutableJointTurn[];
@@ -534,7 +540,20 @@ export class LiveModels {
   }
 
   /** Face its direction and play its animation (a clip, or the people walk). */
+  /** Pose it, then its parts' idle motion over that pose (taken off again before the next). */
   private pose(live: Live, src: Source, item: LiveDraw, dt: number) {
+    if (live.mover) live.mover.undo();
+    this.poseOnly(live, src, item, dt);
+    if (movesParts(item.look.idle)) {
+      if (live.mover === undefined) {
+        const skin = mainSkin(live.pivot);
+        try { live.mover = skin ? new PartMover(skin) : false; } catch { live.mover = false; }
+      }
+      if (live.mover) live.mover.apply(item.look.idle, item.time ?? performance.now() / 1000, item.idleW ?? 1);
+    }
+  }
+
+  private poseOnly(live: Live, src: Source, item: LiveDraw, dt: number) {
     // (turned toward the camera, whichever way it faces: its front swung toward the viewer)
     const toCam = (item.look.toCamera ?? 0) * (Math.cos((item.dir * Math.PI) / 180) >= 0 ? -1 : 1);
     live.pivot.rotation.y = ((90 + item.dir + item.look.yaw + toCam) * Math.PI) / 180;

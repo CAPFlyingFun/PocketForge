@@ -5,6 +5,8 @@
 //   </> Code  – the real code behind those blocks (and turn blocks into code)
 //   ⚙️ Game   – game name, size, background
 // ------------------------------------------------------------
+import { PART_NAMES } from '../partMotion';
+import type { PartName } from '../types';
 import type { IdleMotion, Story } from '../types';
 import type { Action, CollisionMask, EventDef, ObjectDef, VarDef } from '../types';
 import { drawSprite, saveKey } from '../runtime';
@@ -709,7 +711,7 @@ function storySheet(st: Story) {
  * 🧍 Idle motion sliders (amount 0..100 %, speed): on a story line's live portrait ('close': with how close), or on a
  * live 3D object itself.
  */
-export function idleFields(target: { idle?: IdleMotion; closeUp?: number }, mode: 'close' | 'object') {
+export function idleFields(target: { idle?: IdleMotion; closeUp?: number }, mode: 'close' | 'object', live?: { ccbs?: boolean }) {
   const idle = () => (target.idle ??= {});
   const slider = (label: string, key: keyof IdleMotion, max = 1, step = 0.05, unit = '%', k = 100) => {
     const v = (target.idle?.[key] as number | undefined) ?? (key === 'speed' ? 1 : 0);
@@ -720,6 +722,43 @@ export function idleFields(target: { idle?: IdleMotion; closeUp?: number }, mode
       oninput: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); (idle() as any)[key] = n; out.textContent = ` ${fmt(n)}${unit}`; changed('scene'); },
     }));
   };
+  // 🦴 a live 3D model: its body parts on its skeleton, each its own amount and speed — or its whole picture, as an image
+  if (live && mode === 'object') {
+    const box = h('div', { class: 'idle-fields' });
+    const draw = () => {
+      const m = target.idle;
+      const parts = m?.mode !== 'picture' && (m?.mode === 'parts' || !!m?.parts);
+      const pick = (label: string, on: boolean, go: () => void) => h('button', { class: 'chip' + (on ? ' chip-on' : ''), onclick: () => { go(); changed('scene'); draw(); } }, label);
+      const partRow = (id: PartName, label: string) => {
+        const p = target.idle?.parts?.[id] ?? {};
+        const amt = p.amount ?? 0, spd = p.speed ?? 1;
+        const set = (k: 'amount' | 'speed', n: number) => { const all = (idle().parts ??= {}); all[id] = { ...all[id], [k]: n }; idle().mode = 'parts'; changed('scene'); };
+        const ao = h('span', { class: 'hint tiny' }, ` ${Math.round(amt * 100)}%`), so = h('span', { class: 'hint tiny' }, ` ${spd.toFixed(1)}×`);
+        return h('div', { class: 'part-row' },
+          h('span', { class: 'part-name' }, label),
+          h('label', { class: 'field' }, h('span', null, 'Amount', ao), h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: amt, oninput: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); ao.textContent = ` ${Math.round(n * 100)}%`; set('amount', n); } })),
+          h('label', { class: 'field' }, h('span', null, 'Speed', so), h('input', { type: 'range', min: 0.2, max: 3, step: 0.1, value: spd, oninput: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); so.textContent = ` ${n.toFixed(1)}×`; set('speed', n); } })),
+        );
+      };
+      box.replaceChildren(
+        h('div', { class: 'chips' },
+          pick('🦴 Body parts', parts, () => { idle().mode = 'parts'; if (!idle().parts) idle().parts = { head: { amount: 0.5 }, torso: { amount: 0.4 }, arms: { amount: 0.3 } }; }),
+          pick('🖼 Whole picture', !parts, () => { idle().mode = 'picture'; })),
+        parts
+          ? h('div', null,
+              h('div', { class: 'hint tiny' }, 'Each part moves on the model’s own skeleton, at its own pace, while it stands still (eases out as it walks). Needs a rigged human.'),
+              PART_NAMES.filter((p) => !p.ccbsOnly || live.ccbs).map((p) => partRow(p.id, p.label)),
+              live.ccbs && h('div', { class: 'hint tiny' }, 'Belly & breasts: her own springs, given a little bounce now and then (more amount: more often).'),
+              slider('All speed', 'speed', 3, 0.1, '×', 1))
+          : h('div', null,
+              h('div', { class: 'hint tiny' }, '🧍 The whole picture moves, as an image does:'),
+              slider('Sway', 'sway'), slider('Bob', 'bob'), slider('Breathe', 'breathe'), slider('Lean', 'lean'), slider('Look around', 'look'),
+              slider('Speed', 'speed', 3, 0.1, '×', 1)),
+      );
+    };
+    draw();
+    return box;
+  }
   return h('div', { class: 'idle-fields' },
     mode === 'close' && (() => {
       const v = target.closeUp ?? 1;

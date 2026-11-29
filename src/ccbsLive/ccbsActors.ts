@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { openCcbsRoom, ROOM_UNITS, SARAH_LAB_ACTION, type CcbsRoom } from './ccbsRoom';
 import type { LitePaint, ModelLook } from '../types';
 import { paintClothes } from './liteChoices';
+import { PartMover, mainSkin, movesParts } from '../partMotion';
 import { wearsLightSkin } from '@ccbs/sarahlab/skinChoice';
 import { pregnancyOf } from '@ccbs/sarahlab/pregnancy';
 import { SARAH_LAB_FIELD } from '@ccbs/sarahlab/sarahLabTool';
@@ -91,6 +92,9 @@ interface Actor {
   /** Her look as she was started (the object's), and its key: a room put aside is taken back by a look with this key. */
   start: NonNullable<ModelLook['ccbs']>;
   key: string;
+  /** 🧍 Her parts' idle motion on her skeleton (false: none to be had), and when her belly next bounces. */
+  mover?: PartMover | false;
+  nextBounce: number;
   /** Her look as it is now (the object's, with every change the game has made laid over it). */
   now: NonNullable<ModelLook['ccbs']>;
 }
@@ -104,6 +108,8 @@ export interface CcbsDraw {
   anim: string;
   playing: boolean;
   of?: number;
+  idleW?: number;
+  time?: number;
 }
 
 export class CcbsActors {
@@ -198,7 +204,7 @@ export class CcbsActors {
     const c = look.ccbs!;
     const book = lookBook(c) as { characters: { name: string; body?: { pregnancy?: { pregnant?: boolean } } }[] };
     const actor: Actor = {
-      room: null, error: null, stance: '', lights: { hemi, sun }, seen: this.frameNo, hips: new THREE.Vector3(), queue: [], now: { ...c }, start: { ...c }, key: lookKey(c), note: '',
+      room: null, error: null, stance: '', lights: { hemi, sun }, seen: this.frameNo, hips: new THREE.Vector3(), queue: [], now: { ...c }, start: { ...c }, key: lookKey(c), note: '', nextBounce: 0,
       pregnant: !!book.characters.find((x) => x.name === c.name)?.body?.pregnancy?.pregnant,
     };
     this.actors.set(id, actor);
@@ -237,7 +243,22 @@ export class CcbsActors {
       const want = item.anim.toLowerCase();
       const stance: 'walk' | 'stand' = /walk|run/.test(want) ? 'walk' : want === 'stand' || want === 'idle' ? 'stand' : item.pace > 0.02 ? 'walk' : 'stand';
       if (stance !== actor.stance) { room.press(stance === 'walk' ? SARAH_LAB_ACTION.walk : SARAH_LAB_ACTION.stand); actor.stance = stance; }
+      if (actor.mover) actor.mover.undo();
       room.step(item.playing ? Math.min(dt, 1 / 20) : 0);
+      // 🧍 her parts' idle motion over the room's own pose; her belly and breasts bounce now and then (her own springs)
+      const idle = item.look.idle;
+      const now = item.time ?? performance.now() / 1000;
+      if (movesParts(idle)) {
+        if (actor.mover === undefined) { const skin = mainSkin(room.model); try { actor.mover = skin ? new PartMover(skin) : false; } catch { actor.mover = false; } }
+        const w = item.idleW ?? 1;
+        if (actor.mover) actor.mover.apply(idle, now, w);
+        const b = idle!.parts?.bounce;
+        if (b?.amount && w > 0.5 && now >= actor.nextBounce) {
+          room.press(SARAH_LAB_ACTION.bounce);
+          // (more of it: more often; its speed: faster)
+          actor.nextBounce = now + (4.5 - 3.5 * b.amount) / Math.max(0.2, (b.speed ?? 1) * (idle!.speed ?? 1));
+        }
+      }
     }
 
     // The camera: orthographic, round her hips (her walk carries her along the room's strip), turned for her direction.
