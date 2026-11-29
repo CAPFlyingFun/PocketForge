@@ -335,6 +335,8 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
   let paramEl: HTMLElement | null = null;
   if (ev.type === 'timer') {
     paramEl = h('input', { class: 'ev-param', type: 'number', step: '0.1', inputmode: 'decimal', value: ev.param ?? '1', onchange: (e: Event) => { ev.param = (e.target as HTMLInputElement).value; changed('inspector'); } });
+  } else if (ev.type === 'fpsBelow' || ev.type === 'fpsAbove') {
+    paramEl = h('input', { class: 'ev-param', type: 'number', step: '1', inputmode: 'numeric', value: ev.param ?? '30', onchange: (e: Event) => { ev.param = (e.target as HTMLInputElement).value; changed('inspector'); } });
   } else if (ev.type === 'atTime') {
     paramEl = h('input', { class: 'ev-param', type: 'number', step: '0.1', inputmode: 'decimal', value: ev.param ?? '2', onchange: (e: Event) => { ev.param = (e.target as HTMLInputElement).value; changed('inspector'); } });
   } else if (ev.type === 'alarm') {
@@ -691,6 +693,27 @@ function renderGameTab(body: HTMLElement) {
         h('input', { type: 'checkbox', checked: !!st.showMasks, onchange: (e: Event) => { st.showMasks = (e.target as HTMLInputElement).checked; changed('scene'); } }),
         h('span', null, 'Show collision masks while playing (red)'),
       ),
+      // ⏱ frames a second
+      h('label', { class: 'field check' },
+        h('input', { type: 'checkbox', checked: !!st.showFps, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) st.showFps = true; else delete st.showFps; changed('scene'); } }),
+        h('span', null, '⏱ Show FPS while playing (now · average · slow moments)'),
+      ),
+      h('label', { class: 'field check' },
+        h('input', { type: 'checkbox', checked: !!st.autoQuality, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) st.autoQuality = true; else delete st.autoQuality; changed('all'); } }),
+        h('span', null, `⏬ Automatic quality: when FPS stays under ${st.autoQualityBelow ?? 40}, particles and 3D models get lighter until it recovers (game.quality)`),
+      ),
+      st.autoQuality ? field('…under FPS', h('input', { type: 'number', inputmode: 'numeric', value: st.autoQualityBelow ?? 40, onchange: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); if (n > 0 && n !== 40) st.autoQualityBelow = n; else delete st.autoQualityBelow; changed('all'); } })) : null,
+      // ❤️ lives and health
+      h('div', { class: 'row2' },
+        field('❤️ Lives', h('input', { type: 'number', inputmode: 'numeric', placeholder: 'none', value: st.lives ?? '', onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); if (v === '') delete st.lives; else st.lives = Math.max(0, Math.round(Number(v) || 0)); changed('scene'); } })),
+        field('Health max', h('input', { type: 'number', inputmode: 'numeric', value: st.healthMax ?? 100, onchange: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); if (n > 0 && n !== 100) st.healthMax = n; else delete st.healthMax; changed('scene'); } })),
+      ),
+      h('label', { class: 'field check' },
+        h('input', { type: 'checkbox', checked: !!st.showHealth, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) st.showHealth = true; else delete st.showHealth; changed('scene'); } }),
+        h('span', null, '💚 Show a health bar (game.health; at 0 “When health runs out” rings)'),
+      ),
+      field('🗺 Minimap', h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value as any; if (v) st.minimap = v; else delete st.minimap; changed('scene'); } },
+        ([['', 'none'], ['tl', 'top left'], ['tr', 'top right'], ['bl', 'bottom left'], ['br', 'bottom right']] as const).map(([v, l]) => h('option', { value: v, selected: (st.minimap ?? '') === v }, l)))),
       h('label', { class: 'field check' },
         h('input', { type: 'checkbox', checked: !!st.saveScore, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) st.saveScore = true; else delete st.saveScore; changed('scene'); } }),
         h('span', null, '💾 Save the score on this device (it always carries from room to room)'),

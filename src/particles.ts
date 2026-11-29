@@ -57,13 +57,15 @@ const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 const MOST = 1500;
 
 export class Particles {
+  /** ⏬ Lighter (the game's quality is low): fewer bits in a burst, and fewer at once. */
+  light = false;
   private bits: Bit[] = [];
 
   /** Throw out a burst: a look's name, or any emoji (its own little burst of it). */
   burst(kind: string, x: number, y: number, count?: number, colour?: string) {
     const look = PARTICLE_LOOKS[kind] ?? (kind ? { ...PARTICLE_LOOKS.stars, emojis: [kind], count: 8 } : PARTICLE_LOOKS.sparks);
-    const n = Math.max(0, Math.min(300, Math.round(count ?? look.count)));
-    for (let i = 0; i < n && this.bits.length < MOST; i++) {
+    const n = Math.max(0, Math.min(300, Math.round((count ?? look.count) * (this.light ? 0.4 : 1))));
+    for (let i = 0; i < n && this.bits.length < (this.light ? MOST / 3 : MOST); i++) {
       const d = (rnd(look.dir[0], look.dir[1]) * Math.PI) / 180, v = rnd(look.speed[0], look.speed[1]);
       const life = rnd(look.life[0], look.life[1]);
       this.bits.push({

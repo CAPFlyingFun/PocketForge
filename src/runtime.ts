@@ -13,6 +13,8 @@
 import type { EventDef, IdleMotion, ObjectDef, Project, Room, Story, StoryLine, Transition, TransitionKind, VarDef } from './types';
 import { findRoom, roomsOf } from './rooms';
 import { GameSound } from './sound';
+import { FrameRate } from './perf';
+import { DrawApi } from './drawApi';
 import { Particles } from './particles';
 import { Scene3D, view3dOf, type Item3D } from './scene3d';
 import { drawTerrain2D, groundKind, terrainHeight } from './terrain';
@@ -187,6 +189,50 @@ export class GameInstance {
 
   /** Which layer it's drawn on (starts as its object's): higher is on top. self.layer = 5 moves it. */
   layer = 0;
+
+  /** How solid it's drawn: 1 solid, 0 gone (self.alpha = 0.5: half see-through). */
+  alpha = 1;
+
+  // 🎞 GLIDES: a number moved smoothly to a value over some seconds (self.glideTo({ x: 300, alpha: 0 }, 1, 'smooth'))
+  private glides: { key: 'x' | 'y' | 'w' | 'h' | 'alpha' | 'angle'; from: number; to: number; t: number; dur: number; ease: string }[] = [];
+  /** Glide to these values over `seconds`: 'smooth' (eases in and out), 'out' (fast then slows), 'in', 'bounce', 'linear'. */
+  glideTo(to: { x?: number; y?: number; w?: number; h?: number; alpha?: number; angle?: number }, seconds = 1, ease = 'smooth') {
+    for (const key of ['x', 'y', 'w', 'h', 'alpha', 'angle'] as const) {
+      const v = to[key];
+      if (v === undefined || !Number.isFinite(Number(v))) continue;
+      this.glides = this.glides.filter((g) => g.key !== key);
+      if (key === 'angle') this.angleUsed = true;
+      this.glides.push({ key, from: this[key], to: Number(v), t: 0, dur: Math.max(0.001, Number(seconds) || 0), ease });
+    }
+  }
+  /** Whether it's gliding (any of its numbers still on the way). */
+  get gliding() { return this.glides.length > 0; }
+  /** (each frame: its glides move on) */
+  stepGlides(dt: number) {
+    if (!this.glides.length) return;
+    for (const g of this.glides) {
+      g.t = Math.min(g.dur, g.t + dt);
+      const k = easeOf(g.ease, g.t / g.dur);
+      const v = g.from + (g.to - g.from) * k;
+      if (g.key === 'w' || g.key === 'h') {
+        // (it grows about its middle)
+        const was = this[g.key];
+        if (g.key === 'w') this.x -= (v - was) / 2; else this.y -= (v - was) / 2;
+      }
+      this[g.key] = v;
+    }
+    this.glides = this.glides.filter((g) => g.t < g.dur);
+  }
+
+  // 🐜 A BUG'S MOUTH (a live 3D insect or spider: its jaws, by its rig): self.jaws = 0..1 holds them open,
+  // self.bite() snaps them once, self.feeding = true works them in small strokes.
+  jaws = 0;
+  feeding = false;
+  /** (when it last bit: game time, and how many bites -- each bite its own) */
+  biteAt = -1e9;
+  bites = 0;
+  /** Open the jaws wide and snap them shut (one bite). */
+  bite() { this.biteAt = this.game.time; this.bites++; }
 
   /** A live Character Builder character: her belly 0-200 % (the builder's BELLY slider). */
   setBelly(percent: number) {
@@ -513,6 +559,7 @@ export class Game {
   private images = new Map<string, HTMLImageElement>();
   private raf = 0;
   private lastT = 0;
+  private lastT0 = 0;
   private tapped: { x: number; y: number; sx?: number; sy?: number } | null = null;
   private messages: { text: string; until: number }[] = [];
   private overText: string | null = null;
@@ -552,7 +599,6 @@ export class Game {
   /** ⏸ Not stepped (still drawn). */
   paused = false;
   private stepOnce = false;
-  private fps = 60;
   private picked: GameInstance | null = null;
   /** ⏭ One frame while paused. */
   step() { this.stepOnce = true; }
@@ -738,6 +784,118 @@ export class Game {
   /** Destroy every instance of an object. */
   destroyAll(name: string) { this.all(name).forEach((i) => i.destroy()); }
 
+  // ⏱ FRAMES A SECOND (perf.ts)
+  readonly frames = new FrameRate();
+  /** Frames a second now (smoothed over about half a second). */
+  get fps() { return this.frames.now; }
+  /** Frames a second over the last 3 seconds. */
+  get fpsAverage() { return this.frames.average; }
+  /** The slow moments: frames a second over the worst 5% of the last 3 seconds. */
+  get fpsLow() { return this.frames.low; }
+  /** 'high' or 'low': Game tab › Automatic quality turns it down when the game is slow (lighter particles and 3D models); game.quality = 'low' does it by hand. */
+  get quality() { return this.frames.quality; }
+  set quality(q: 'high' | 'low') { this.frames.quality = q === 'low' ? 'low' : 'high'; }
+
+  // 🖌 DRAWING (drawApi.ts): game.draw.rect(...) and friends, in a Draw event
+  readonly draw = new DrawApi();
+
+  // ❤️ LIVES AND HEALTH
+  private _lives = 0;
+  private _health = 100;
+  /** (they ran out this frame: their events ring at the start of the next) */
+  private outNext = { health: false, lives: false };
+  private outNow = { health: false, lives: false };
+  /** Lives left (Game tab › Lives starts it; hearts at the top). Reaching 0 rings "When lives run out". */
+  get lives() { return this._lives; }
+  set lives(n: number) { const was = this._lives; this._lives = Math.max(0, Math.round(Number(n) || 0)); if (was > 0 && this._lives === 0) this.outNext.lives = true; }
+  /** The biggest health can be (Game tab › Health, 100 when left out). */
+  get healthMax() { return Math.max(1, this.project.settings.healthMax ?? 100); }
+  /** Health, 0..healthMax (a bar at the top with Game tab › Show health). Reaching 0 rings "When health runs out". */
+  get health() { return this._health; }
+  set health(n: number) { const was = this._health; this._health = Math.max(0, Math.min(this.healthMax, Number(n) || 0)); if (was > 0 && this._health === 0) this.outNext.health = true; }
+
+  /** How many copies of an object there are, compared: game.countIs("Ant", "<", 20). */
+  countIs(name: string, cmp: string, n: number) { const c = this.count(name); return cmp === '<' ? c < n : cmp === '<=' ? c <= n : cmp === '>' ? c > n : cmp === '>=' ? c >= n : c === n; }
+
+  // ⌨️ ASKING THE PLAYER (a box over the game; the game waits): game.ask("Your name?", "name") keeps the answer in game.vars.name
+  private asking: HTMLElement | null = null;
+  ask(question: string, varName = 'answer', then?: (answer: string) => void) {
+    if (this.asking || this.stopped) return;
+    const host = this.canvas.parentElement ?? document.body;
+    const box = document.createElement('form');
+    box.className = 'pf-ask';
+    const label = document.createElement('div');
+    label.textContent = String(question);
+    const input = document.createElement('input');
+    input.value = String(this.vars[varName] ?? '');
+    input.maxLength = 60;
+    const ok = document.createElement('button');
+    ok.type = 'submit'; ok.textContent = 'OK';
+    box.append(label, input, ok);
+    box.onsubmit = (e) => {
+      e.preventDefault();
+      const answer = input.value.trim();
+      this.vars[varName] = answer;
+      box.remove(); this.asking = null; this.tapped = null;
+      then?.(answer);
+    };
+    host.appendChild(box);
+    this.asking = box;
+    this.cleanup.push(() => box.remove());
+    setTimeout(() => input.focus(), 50);
+  }
+
+  // 💾 SAVE SLOTS: the whole game as it is -- its room, score, variables, lives, health and every copy where it stands
+  private slotKey(n: number) { return `pocketforge-slot:${this.project.name}:${Math.round(Number(n) || 1)}`; }
+  /** Keep everything as it is now in slot n (1, 2, 3…) on this device. */
+  saveSlot(n = 1) {
+    const data = {
+      room: this.rooms[this.roomIndex]?.name, score: this.score, vars: this.vars, lives: this._lives, health: this._health, time: this.time,
+      cam: { x: this.cam.x, y: this.cam.y }, hud: this.hud,
+      copies: this.instances.filter((i) => i.alive).map((i) => ({
+        o: i.obj.name, x: i.x, y: i.y, w: i.w, h: i.h, hs: i.hspeed, vs: i.vspeed, g: i.gravity, z: i.z, zs: i.zspeed,
+        a: i.angle, au: i.angleUsed, fx: i.flipX, fy: i.flipY, an: i.anim, is: i.imageSpeed, v: i.vars, vis: i.visible, al: i.alpha,
+        l: i.layer, c: i.color, e: i.emoji, ag: i.age, alarms: i.alarms,
+      })),
+    };
+    try { localStorage.setItem(this.slotKey(n), JSON.stringify(data)); this.message('💾 Saved', 1); return true; }
+    catch { this.warnOnce('Couldn’t save: the device’s storage is full or switched off'); return false; }
+  }
+  /** Whether slot n has a save. */
+  hasSlot(n = 1) { try { return localStorage.getItem(this.slotKey(n)) !== null; } catch { return false; } }
+  /** Erase slot n. */
+  clearSlot(n = 1) { try { localStorage.removeItem(this.slotKey(n)); } catch { /* fine */ } }
+  /** Go back to what slot n kept (nothing happens when it's empty). Its copies come back as they were -- no Create events run. */
+  loadSlot(n = 1) {
+    let data: any;
+    try { data = JSON.parse(localStorage.getItem(this.slotKey(n)) ?? 'null'); } catch { data = null; }
+    if (!data) { this.message('Nothing saved there yet', 1.2); return false; }
+    const room = data.room ? findRoom(this.project, data.room) : null;
+    this.roomIndex = Math.max(0, room ? this.rooms.indexOf(room) : this.roomIndex);
+    const r = this.rooms[this.roomIndex];
+    this.width = Math.max(this.viewW, r?.width ?? this.viewW);
+    this.height = Math.max(this.viewH, r?.height ?? this.viewH);
+    this.particles.clear();
+    this.score = Number(data.score) || 0; this.vars = data.vars ?? {}; this._lives = data.lives ?? 0; this._health = data.health ?? this.healthMax;
+    this.time = Number(data.time) || 0; this.hud = data.hud ?? ''; this.overText = null; this.going = null; this.messages = [];
+    this.instances = [];
+    for (const c of data.copies ?? []) {
+      const obj = this.project.objects.find((o) => o.name === c.o);
+      if (!obj) continue;
+      const i = new GameInstance(this.nextId++, obj, c.x, c.y, this);
+      Object.assign(i, { w: c.w, h: c.h, hspeed: c.hs, vspeed: c.vs, gravity: c.g, z: c.z ?? 0, zspeed: c.zs ?? 0, angleUsed: c.au, flipX: c.fx, flipY: c.fy, anim: c.an ?? '', imageSpeed: c.is ?? 0, vars: c.v ?? {}, visible: c.vis !== false, alpha: c.al ?? 1, layer: c.l ?? 0, color: c.c, emoji: c.e ?? '', age: c.ag ?? 0 });
+      if (c.au) i.angle = c.a;
+      if (Array.isArray(c.alarms)) i.alarms = c.alarms.slice(0, 10);
+      this.instances.push(i);
+    }
+    const rc = r?.camera ?? {};
+    Object.assign(this.cam, { zoom: Math.max(0.25, Math.min(4, rc.zoom ?? 1)), shakeT: 0, sx: 0, sy: 0, x: data.cam?.x ?? 0, y: data.cam?.y ?? 0 });
+    this.camera.follow(rc.follow ? rc.follow : null);
+    this.stepCamera(0, true);
+    this.message('💾 Loaded', 1);
+    return true;
+  }
+
   /** Show a message in the middle of the screen. */
   /** 📱 Played on a phone held the other way from the game's own shape: a hint to turn it (a few seconds, again on each turn). */
   private turnHint() {
@@ -804,6 +962,9 @@ export class Game {
     this.overText = null;
     this.going = null;
     this.hud = '';
+    this._lives = Math.max(0, Math.round(this.project.settings.lives ?? 0));
+    this._health = this.healthMax;
+    this.outNext = { health: false, lives: false };
     const start = (this.project.settings.saveRoom && this.saved.room ? findRoom(this.project, this.saved.room) : null)
       ?? (this.opts.startRoom ? findRoom(this.project, this.opts.startRoom) : null) ?? this.rooms[0];
     this.placeRoom(Math.max(0, this.rooms.indexOf(start)));
@@ -1066,14 +1227,18 @@ export class Game {
   // ============================================================
 
   start() {
-    this.lastT = performance.now();
+    this.lastT = this.lastT0 = performance.now();
     this.turnHint();
     window.addEventListener('orientationchange', () => setTimeout(() => this.turnHint(), 400));
     const loop = (t: number) => {
       this.dt = Math.min(0.05, (t - this.lastT) / 1000); // cap so a lag spike doesn't teleport things
       this.realDt = Math.min(0.25, (t - this.lastT) / 1000); // (fades go by the clock, however slow the frames)
+      const st = this.project.settings;
+      this.frames.frame(Math.min(1, (t - this.lastT0) / 1000), st.autoQuality ? (st.autoQualityBelow ?? 40) : 0);
+      this.lastT0 = t;
       this.lastT = t;
-      this.fps += ((this.realDt > 0 ? 1 / this.realDt : 60) - this.fps) * 0.05;
+      this.particles.light = this.frames.quality === 'low';
+      if (this.live) this.live.lighter = this.frames.quality === 'low';
       // 🐞 paused: drawn, not stepped (⏭ steps one frame); a tap picks a copy to look at
       if (this.paused && !this.stepOnce) {
         this.dt = 0;
@@ -1085,7 +1250,7 @@ export class Game {
         if (this.debug && this.tapped) this.debugPick(this.tapped.x, this.tapped.y);
         this.update();
       }
-      this.draw();
+      this.render();
       this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);
@@ -1171,7 +1336,7 @@ export class Game {
         const key = `${obj.name} › ${def.type}${def.param ? ' ' + def.param : ''} #${i + 1}`;
         // These two helpers are available in all block code.
         // (like GameMaker, a variable's name alone means it: Belly is self.vars.Belly, level is game.vars.level)
-        const body = `const random = (a, b) => game.random(a, b);\nconst irandom = (a, b) => game.irandom(a, b);\nconst dt = game.dt;\nwith (game.vars) with (self.vars) {\n${eventToCode(def)}\n}`;
+        const body = `const random = (a, b) => game.random(a, b);\nconst irandom = (a, b) => game.irandom(a, b);\nconst dt = game.dt;\nconst draw = game.draw;\nwith (game.vars) with (self.vars) {\n${eventToCode(def)}\n}`;
         let fn: EventFn | null = null;
         try {
           fn = new Function('self', 'game', 'other', body) as EventFn;
@@ -1179,6 +1344,8 @@ export class Game {
           this.log(`Code error in ${key}: ${(err as Error).message}`, 'error');
         }
         list.push({ def, fn, key });
+        if (def.type === 'fpsBelow' || def.type === 'fpsAbove') this.frames.watch(Number(def.param) || 30);
+        if (def.type === 'draw' || def.type === 'drawGui') this.drawers.add(def.type);
       });
       this.events.set(obj.id, list);
     }
@@ -1210,6 +1377,8 @@ export class Game {
   }
 
   private update() {
+    // ⌨️ asking the player: the game waits for the answer
+    if (this.asking) { this.tapped = null; return; }
     // Game over: wait for a tap to restart.
     if (this.overText !== null) {
       if (this.tapped) this.restart();
@@ -1248,12 +1417,16 @@ export class Game {
     const list = this.instances.slice();
 
     for (const inst of list) inst.beginFrame();
+    // ❤️ ran out last frame: rung this frame
+    this.outNow = this.outNext;
+    this.outNext = { health: false, lives: false };
 
     for (const inst of list) {
       if (!inst.alive) continue;
       // ⏰ its alarms run down; one reaching 0 rings this frame
       const was = inst.age;
       inst.age += this.dt;
+      inst.stepGlides(this.dt);
       let rang = 0;
       for (let a = 0; a < 10; a++) if (inst.alarms[a] >= 0) { inst.alarms[a] -= this.dt; if (inst.alarms[a] <= 0) { inst.alarms[a] = -1; rang |= 1 << a; } }
       for (const ev of this.events.get(inst.obj.id) ?? []) {
@@ -1268,6 +1441,18 @@ export class Game {
           }
           case 'step':
             this.run(ev, inst, null);
+            break;
+          case 'fpsBelow':
+            if (this.frames.droppedBelow(Number(ev.def.param) || 30)) this.run(ev, inst, null);
+            break;
+          case 'fpsAbove':
+            if (this.frames.cameBack(Number(ev.def.param) || 30)) this.run(ev, inst, null);
+            break;
+          case 'noHealth':
+            if (this.outNow.health) this.run(ev, inst, null);
+            break;
+          case 'noLives':
+            if (this.outNow.lives) this.run(ev, inst, null);
             break;
           case 'timer': {
             const every = Math.max(0.05, parseFloat(ev.def.param || '1') || 1);
@@ -1391,7 +1576,7 @@ export class Game {
     c.y = this.height <= vh ? (this.height - vh) / 2 : Math.max(0, Math.min(this.height - vh, c.y));
   }
 
-  private draw() {
+  private render() {
     const { ctx, canvas } = this;
     this.stepCamera(this.realDt);
     // Fit the game into the canvas, keeping its shape (letterbox).
@@ -1451,7 +1636,7 @@ export class Game {
         inst.idleW += ((pace < 0.05 ? 1 : 0) - inst.idleW) * Math.min(1, this.realDt * 3);
         const idle = idleAt(inst.obj.sprite.model!.idle, this.time + inst.id * 1.7, inst.idleW);
         const dir = (inst.angleUsed ? inst.angle : inst.flipX ? 180 : inst.modelDir) + idle.yaw;
-        this.liveItems.push({ id: inst.id, look: inst.ownLook ?? inst.obj.sprite.model!, pxW: inst.w * k, pxH: inst.h * k, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B });
+        this.liveItems.push({ id: inst.id, look: inst.ownLook ?? inst.obj.sprite.model!, pxW: inst.w * k, pxH: inst.h * k, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B , bug: this.bugSignals(inst) });
       }
       // 💬 a story line's live close-up: the character in the game drawn again, close (or its own copy when not here)
       const line = this.storyLine();
@@ -1475,6 +1660,7 @@ export class Game {
     const order = this.instances.some((i) => i.layer) ? this.instances.slice().sort((a, b) => a.layer - b.layer) : this.instances;
     for (const inst of order) {
       if (!inst.visible || inst.obj.gui) continue; // (📌 on the screen: with the HUD)
+      ctx.globalAlpha = Math.max(0, Math.min(1, inst.alpha));
       const flashing = inst.flashUntil > this.time && Math.floor(this.time * 20) % 2 === 0;
       if (inst.isModel) {
         const cell = cells?.get(inst.id);
@@ -1543,6 +1729,9 @@ export class Game {
       drawSprite(ctx, inst.obj.sprite, inst.x, inst.y, inst.w, inst.h, flashing ? '#ffffff' : inst.color, inst.emoji, this.images, rot, inst.flipX, inst.flipY);
     }
 
+    ctx.globalAlpha = 1;
+    // 🖌 Draw events (in the room), over the objects
+    this.runDraws(ctx, 'draw', null);
     // Game › Show collision masks: every mask, in red, over the art.
     // ✨ particles, over the objects
     this.particles.draw(ctx);
@@ -1603,7 +1792,7 @@ export class Game {
         inst.idleW += ((pace < 0.05 ? 1 : 0) - inst.idleW) * Math.min(1, this.realDt * 3);
         const dir = (inst.angleUsed ? inst.angle : inst.flipX ? 180 : inst.modelDir) + view.yaw;
         const look = inst.ownLook ?? inst.obj.sprite.model!;
-        this.liveItems.push({ id: inst.id, look: { ...look, elevation: 0 }, pxW: inst.w * 2, pxH: inst.h * 2, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B });
+        this.liveItems.push({ id: inst.id, look: { ...look, elevation: 0 }, pxW: inst.w * 2, pxH: inst.h * 2, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B , bug: this.bugSignals(inst) });
       }
       try { cells = this.live.frame(this.liveItems, this.dt); } catch (err) { this.log(`3D drawing failed: ${(err as Error).message}`, 'error'); this.live = null; }
       this.lastCells = cells;
@@ -1637,12 +1826,78 @@ export class Game {
     ctx.clearRect(0, 0, cw, ch);
     // ✨ particles, where they are in the room as the 3D camera sees them (a little off the floor)
     this.particles.drawProjected(ctx, (x, y, z) => s3.project(x, y, z, cw, ch));
+    // 🖌 Draw events (in the room): where the 3D camera sees them, at the height of what draws
+    this.runDraws(ctx, 'draw', (inst) => (x, y) => s3.project(x, y, this.zDrawn(inst) + inst.h, cw, ch));
     ctx.save();
     ctx.translate(this.offX, this.offY);
     ctx.scale(this.scale, this.scale);
     this.drawHud(ctx);
     ctx.restore();
     this.drawScreen(ctx, dpr, ch);
+  }
+
+  /** 🐜 What a live bug's jaws are told this frame (nothing for a model without bug motion). */
+  private bugSignals(inst: GameInstance) {
+    return (inst.ownLook ?? inst.obj.sprite.model)?.bug?.on ? { jaws: inst.jaws, feeding: inst.feeding, biteAt: inst.biteAt, bites: inst.bites, now: this.time } : undefined;
+  }
+  /** 🖌 Every copy's Draw events of a kind (in layer order). `mapOf`: in a 3D room, how a copy's room places reach the screen. */
+  private runDraws(ctx: CanvasRenderingContext2D, kind: 'draw' | 'drawGui', mapOf: ((inst: GameInstance) => (x: number, y: number) => { sx: number; sy: number; k: number } | null) | null) {
+    if (!this.drawers.has(kind)) return;
+    const order = this.instances.some((i) => i.layer) ? this.instances.slice().sort((a, b) => a.layer - b.layer) : this.instances;
+    for (const inst of order) {
+      if (!inst.alive || !inst.visible) continue;
+      const evs = this.events.get(inst.obj.id);
+      if (!evs) continue;
+      for (const ev of evs) {
+        if (ev.def.type !== kind) continue;
+        this.draw.begin(ctx, mapOf ? mapOf(inst) : null);
+        this.draw.sprite = (name, x, y, w, h) => {
+          const o = this.project.objects.find((ob) => ob.name === name);
+          if (!o) return;
+          const m = this.draw.map ? this.draw.map(x, y) : { sx: x, sy: y, k: 1 };
+          if (m) drawSprite(ctx, o.sprite, m.sx, m.sy, (w ?? o.sprite.w) * m.k, (h ?? o.sprite.h) * m.k, o.sprite.color, o.sprite.emoji ?? '', this.images);
+        };
+        this.run(ev, inst, null);
+        this.draw.end();
+      }
+    }
+  }
+  /** (the kinds of Draw event the game has, so a game with none spends nothing) */
+  private drawers = new Set<string>();
+
+  /** 🗺 The room small in a corner: its tiles' colours, and each copy a dot (what the camera follows a bigger white one). */
+  private drawMinimap(ctx: CanvasRenderingContext2D, corner: 'tl' | 'tr' | 'bl' | 'br') {
+    const size = Math.min(150, this.viewW * 0.28, this.viewH * 0.4);
+    const k = size / Math.max(this.width, this.height);
+    const w = this.width * k, h = this.height * k;
+    const x = corner === 'tl' || corner === 'bl' ? 8 : this.viewW - w - 8;
+    const y = corner === 'tl' || corner === 'tr' ? (this.project.settings.showScore && corner === 'tl' ? 44 : 8) : this.viewH - h - 8;
+    ctx.save();
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+    ctx.fillStyle = this.rooms[this.roomIndex]?.background ?? this.project.settings.background; ctx.fillRect(x, y, w, h);
+    const tiles = this.rooms[this.roomIndex]?.tiles;
+    if (tiles) {
+      const cell = tiles.size ?? 40;
+      for (const [key, id] of Object.entries(tiles.cells ?? {})) {
+        const def = this.tiles.get(id as string);
+        if (!def) continue;
+        const [cx, cy] = key.split(',').map(Number);
+        ctx.fillStyle = def.color ?? (def.solid ? '#8a6a4a' : '#5a8a4a');
+        ctx.fillRect(x + cx * cell * k, y + cy * cell * k, Math.max(1, cell * k), Math.max(1, cell * k));
+      }
+    }
+    for (const i of this.instances) {
+      if (!i.alive || !i.visible || i.obj.gui) continue;
+      const me = i === this.cam.follow;
+      ctx.fillStyle = me ? '#fff' : i.color || '#ffcc66';
+      const r = me ? 3 : 2;
+      ctx.fillRect(x + i.cx * k - r, y + i.cy * k - r, r * 2, r * 2);
+    }
+    // what the camera sees
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1;
+    ctx.strokeRect(x + this.cam.x * k, y + this.cam.y * k, (this.viewW / this.cam.zoom) * k, (this.viewH / this.cam.zoom) * k);
+    ctx.restore();
   }
 
   /** The HUD (score, your line, messages, the cover between rooms, a story, game over): on the screen, over the room. */
@@ -1652,6 +1907,34 @@ export class Game {
       if (!inst.visible || !inst.alive || !inst.obj.gui) continue;
       const flashing = inst.flashUntil > this.time && Math.floor(this.time * 20) % 2 === 0;
       drawSprite(ctx, inst.obj.sprite, inst.x, inst.y, inst.w, inst.h, flashing ? '#ffffff' : inst.color, inst.emoji, this.images, inst.angleUsed ? inst.angle - (inst.facing ?? inst.obj.sprite.facing ?? 0) : 0, inst.flipX, inst.flipY);
+    }
+    // 🖌 Draw events (on the screen)
+    this.runDraws(ctx, 'drawGui', null);
+    // 🗺 the minimap
+    if (this.project.settings.minimap) this.drawMinimap(ctx, this.project.settings.minimap);
+    // ❤️ lives and health, under the score
+    const st = this.project.settings;
+    let hy = st.showScore ? 44 : 8;
+    if (st.lives !== undefined) {
+      ctx.font = '18px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      const shown = Math.min(this._lives, 10);
+      ctx.fillText('❤️'.repeat(shown) + (this._lives > 10 ? ` ×${this._lives}` : '') || '🖤', 10, hy + 12);
+      hy += 28;
+    }
+    if (st.showHealth) {
+      const share = this._health / this.healthMax;
+      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(8, hy, 130, 14);
+      ctx.fillStyle = share > 0.5 ? '#3ecf5a' : share > 0.25 ? '#f0c040' : '#ff5a4a';
+      ctx.fillRect(10, hy + 2, 126 * share, 10);
+    }
+    // ⏱ frames a second
+    if (st.showFps) {
+      ctx.font = 'bold 12px ui-monospace, Menlo, monospace'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+      const t = `${Math.round(this.frames.now)} fps · avg ${Math.round(this.frames.average)} · low ${Math.round(this.frames.low)}${this.frames.quality === 'low' ? ' · ⏬' : ''}`;
+      const w = ctx.measureText(t).width + 10;
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(this.viewW - w - 6, this.viewH - 24, w, 18);
+      ctx.fillStyle = this.frames.now >= 55 ? '#9dffb0' : this.frames.now >= 30 ? '#ffd76a' : '#ff8a80';
+      ctx.fillText(t, this.viewW - 11, this.viewH - 8);
     }
     // HUD
     if (this.project.settings.showScore) {
@@ -1947,5 +2230,24 @@ export function drawSprite(
     ctx.fill();
   } else {
     ctx.fillRect(x, y, w, h);
+  }
+}
+
+/** 🎞 How a glide eases, from 0 to 1 over its time t (0..1). */
+function easeOf(ease: string, t: number): number {
+  t = Math.max(0, Math.min(1, t));
+  switch (ease) {
+    case 'linear': return t;
+    case 'in': return t * t * t;
+    case 'out': return 1 - Math.pow(1 - t, 3);
+    case 'bounce': {
+      const n = 7.5625, d = 2.75;
+      if (t < 1 / d) return n * t * t;
+      if (t < 2 / d) { t -= 1.5 / d; return n * t * t + 0.75; }
+      if (t < 2.5 / d) { t -= 2.25 / d; return n * t * t + 0.9375; }
+      t -= 2.625 / d; return n * t * t + 0.984375;
+    }
+    case 'back': { const c = 1.70158; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); }
+    default: return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   }
 }

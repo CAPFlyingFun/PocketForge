@@ -54,7 +54,7 @@ export interface BlockDef {
   toCode: (a: Record<string, string>) => string;
 }
 
-export type Category = 'Move' | 'Objects' | 'Score' | 'Variables' | 'Looks' | 'Character' | 'Animate' | 'Logic' | 'Sound' | 'Camera' | 'Game' | 'Code';
+export type Category = 'Move' | 'Objects' | 'Score' | 'Variables' | 'Looks' | 'Draw' | 'Character' | 'Bug' | 'Animate' | 'Logic' | 'Sound' | 'Camera' | 'Game' | 'Code';
 
 /** Colors for each category, so blocks are easy to tell apart at a glance. */
 export const CATEGORY_COLORS: Record<Category, string> = {
@@ -64,6 +64,8 @@ export const CATEGORY_COLORS: Record<Category, string> = {
   Variables: '#e2a03f',
   Character: '#d8608c',
   Looks: '#9b59d0',
+  Draw: '#7a6ff0',
+  Bug: '#b5651d',
   Animate: '#c0569e',
   Logic: '#c9a227',
   Sound: '#e0567a',
@@ -736,6 +738,184 @@ game.camera.pitch = ${a.pitch};` : ''}`,
     params: [{ key: 'code', label: 'JavaScript', kind: 'code', default: '// your code here\n' }],
     toCode: (a) => String(a.code ?? ''),
   },
+
+  // ---------- ⏱ FPS & how many ----------
+  {
+    id: 'ifFps', category: 'Logic', label: 'Only continue if FPS is {cmp} {n}',
+    params: [
+      { key: 'cmp', label: 'FPS is', kind: 'choice', default: '>=', options: [['>=', 'at least'], ['<', 'under']] },
+      { key: 'n', label: 'Frames a second', kind: 'expr', default: 50 },
+      { key: 'which', label: 'Which', kind: 'choice', default: 'fps', options: [['fps', 'now'], ['fpsAverage', 'average (3 s)'], ['fpsLow', 'slow moments']] },
+    ],
+    toCode: (a) => `if (!(game.${a.which || 'fps'} ${a.cmp === '<' ? '<' : '>='} ${ex(a.n, '50')})) return;`,
+  },
+  {
+    id: 'capCopies', category: 'Logic', label: 'Only continue if there are fewer than {n} {object}',
+    params: [{ key: 'n', label: 'How many at most', kind: 'expr', default: 20 }, { key: 'object', label: 'Object', kind: 'object', default: '' }],
+    toCode: (a) => `if (game.count(${str(a.object)}) >= ${ex(a.n, '20')}) return;`,
+  },
+  {
+    id: 'ifCount', category: 'Logic', label: 'Only continue if the number of {object} is {cmp} {n}',
+    params: [
+      { key: 'object', label: 'Object', kind: 'object', default: '' },
+      { key: 'cmp', label: 'Is', kind: 'choice', default: '<', options: [['<', 'under'], ['<=', 'at most'], ['==', 'exactly'], ['>=', 'at least'], ['>', 'over']] },
+      { key: 'n', label: 'Number', kind: 'expr', default: 10 },
+    ],
+    toCode: (a) => `if (!game.countIs(${str(a.object)}, ${str(a.cmp || '<')}, ${ex(a.n, '10')})) return;`,
+  },
+  {
+    id: 'setQuality', category: 'Game', label: 'Set quality {q}',
+    params: [{ key: 'q', label: 'Quality', kind: 'choice', default: 'low', options: [['low', 'low (lighter particles & 3D)'], ['high', 'high']] }],
+    toCode: (a) => `game.quality = ${str(a.q || 'low')};`,
+  },
+  // ---------- 🖌 Draw (in a Draw event) ----------
+  {
+    id: 'drawBarOver', category: 'Draw', label: 'Bar over me: {value} of {max}',
+    params: [
+      { key: 'value', label: 'Value (a variable: hp)', kind: 'expr', default: 'hp' },
+      { key: 'max', label: 'Out of', kind: 'expr', default: 100 },
+      { key: 'color', label: 'Colour', kind: 'color', default: '#3ecf5a' },
+    ],
+    toCode: (a) => `draw.bar(self.x, self.y - 12, self.w, 7, ${ex(a.value, '0')}, ${ex(a.max, '100')}, ${str(a.color || '#3ecf5a')});`,
+  },
+  {
+    id: 'drawBar', category: 'Draw', label: 'Bar at x {x} y {y}: {value} of {max}',
+    params: [
+      { key: 'x', label: 'x', kind: 'expr', default: 16 }, { key: 'y', label: 'y', kind: 'expr', default: 50 },
+      { key: 'w', label: 'Width', kind: 'expr', default: 120 }, { key: 'h', label: 'Height', kind: 'expr', default: 12 },
+      { key: 'value', label: 'Value', kind: 'expr', default: 'game.health' }, { key: 'max', label: 'Out of', kind: 'expr', default: 100 },
+      { key: 'color', label: 'Colour', kind: 'color', default: '#3ecf5a' },
+    ],
+    toCode: (a) => `draw.bar(${ex(a.x)}, ${ex(a.y)}, ${ex(a.w, '120')}, ${ex(a.h, '12')}, ${ex(a.value, '0')}, ${ex(a.max, '100')}, ${str(a.color || '#3ecf5a')});`,
+  },
+  {
+    id: 'drawText', category: 'Draw', label: 'Text {text} at x {x} y {y}',
+    params: [
+      { key: 'text', label: 'Text ({name} puts a variable in)', kind: 'text', default: 'Hello' },
+      { key: 'x', label: 'x', kind: 'expr', default: 'self.x' }, { key: 'y', label: 'y', kind: 'expr', default: 'self.y - 24' },
+      { key: 'color', label: 'Colour', kind: 'color', default: '#ffffff' }, { key: 'size', label: 'Size', kind: 'expr', default: 16 },
+    ],
+    toCode: (a) => `draw.text(${'`' + String(a.text ?? '').replace(/[`\\]/g, '\\$&').replace(/\$\{/g, '\\${').replace(/\{(\w+)\}/g, (_, n) => (n === 'score' ? '${Math.floor(game.score)}' : '${typeof ' + n + " === 'undefined' ? '' : " + n + '}')) + '`'}, ${ex(a.x)}, ${ex(a.y)}, ${str(a.color || '#fff')}, ${ex(a.size, '16')});`,
+  },
+  {
+    id: 'drawRect', category: 'Draw', label: 'Box at x {x} y {y}  {w}×{h}',
+    params: [
+      { key: 'x', label: 'x', kind: 'expr', default: 'self.x' }, { key: 'y', label: 'y', kind: 'expr', default: 'self.y' },
+      { key: 'w', label: 'Width', kind: 'expr', default: 'self.w' }, { key: 'h', label: 'Height', kind: 'expr', default: 'self.h' },
+      { key: 'color', label: 'Colour', kind: 'color', default: '#ffcc00' },
+      { key: 'fill', label: 'Filled', kind: 'choice', default: 'no', options: [['no', 'outline'], ['yes', 'filled']] },
+    ],
+    toCode: (a) => `draw.rect(${ex(a.x)}, ${ex(a.y)}, ${ex(a.w, '10')}, ${ex(a.h, '10')}, ${str(a.color || '#fc0')}, ${a.fill === 'yes'});`,
+  },
+  {
+    id: 'drawCircle', category: 'Draw', label: 'Circle at x {x} y {y}  radius {r}',
+    params: [
+      { key: 'x', label: 'x', kind: 'expr', default: 'self.cx' }, { key: 'y', label: 'y', kind: 'expr', default: 'self.cy' },
+      { key: 'r', label: 'Radius', kind: 'expr', default: 40 }, { key: 'color', label: 'Colour', kind: 'color', default: '#66ccff' },
+      { key: 'fill', label: 'Filled', kind: 'choice', default: 'no', options: [['no', 'outline'], ['yes', 'filled']] },
+    ],
+    toCode: (a) => `draw.circle(${ex(a.x)}, ${ex(a.y)}, ${ex(a.r, '40')}, ${str(a.color || '#6cf')}, ${a.fill === 'yes'});`,
+  },
+  {
+    id: 'drawLine', category: 'Draw', label: 'Line from {x1},{y1} to {x2},{y2}',
+    params: [
+      { key: 'x1', label: 'From x', kind: 'expr', default: 'self.cx' }, { key: 'y1', label: 'From y', kind: 'expr', default: 'self.cy' },
+      { key: 'x2', label: 'To x', kind: 'expr', default: 'game.pointer.x' }, { key: 'y2', label: 'To y', kind: 'expr', default: 'game.pointer.y' },
+      { key: 'color', label: 'Colour', kind: 'color', default: '#ffffff' }, { key: 'width', label: 'Thickness', kind: 'expr', default: 2 },
+    ],
+    toCode: (a) => `draw.line(${ex(a.x1)}, ${ex(a.y1)}, ${ex(a.x2)}, ${ex(a.y2)}, ${str(a.color || '#fff')}, ${ex(a.width, '2')});`,
+  },
+  {
+    id: 'drawAlpha', category: 'Draw', label: 'Draw see-through: {pct}% solid',
+    params: [{ key: 'pct', label: 'How solid (%)', kind: 'expr', default: 50 }],
+    toCode: (a) => `draw.alpha = (${ex(a.pct, '100')}) / 100;`,
+  },
+  // ---------- ❤️ Lives & health ----------
+  {
+    id: 'addLives', category: 'Score', label: 'Change lives by {n}',
+    params: [{ key: 'n', label: 'By (−1 loses one)', kind: 'expr', default: -1 }],
+    toCode: (a) => `game.lives += ${ex(a.n, '-1')};`,
+  },
+  {
+    id: 'setLives', category: 'Score', label: 'Set lives to {n}',
+    params: [{ key: 'n', label: 'Lives', kind: 'expr', default: 3 }],
+    toCode: (a) => `game.lives = ${ex(a.n, '3')};`,
+  },
+  {
+    id: 'addHealth', category: 'Score', label: 'Change health by {n}',
+    params: [{ key: 'n', label: 'By (−10 hurts)', kind: 'expr', default: -10 }],
+    toCode: (a) => `game.health += ${ex(a.n, '-10')};`,
+  },
+  {
+    id: 'setHealth', category: 'Score', label: 'Set health to {n}',
+    params: [{ key: 'n', label: 'Health', kind: 'expr', default: 'game.healthMax' }],
+    toCode: (a) => `game.health = ${ex(a.n, 'game.healthMax')};`,
+  },
+  // ---------- 🎞 Glide ----------
+  {
+    id: 'glideTo', category: 'Animate', label: 'Glide to x {x} y {y} in {s} s ({ease})',
+    params: [
+      { key: 'x', label: 'x', kind: 'expr', default: 'self.x + 100' }, { key: 'y', label: 'y', kind: 'expr', default: 'self.y' },
+      { key: 's', label: 'Seconds', kind: 'expr', default: 1 },
+      { key: 'ease', label: 'How', kind: 'choice', default: 'smooth', options: [['smooth', 'smooth'], ['out', 'fast, then slows'], ['in', 'slow, then fast'], ['bounce', 'bounce'], ['back', 'overshoot a little'], ['linear', 'steady']] },
+    ],
+    toCode: (a) => `self.glideTo({ x: ${ex(a.x)}, y: ${ex(a.y)} }, ${ex(a.s, '1')}, ${str(a.ease || 'smooth')});`,
+  },
+  {
+    id: 'glideSize', category: 'Animate', label: 'Grow to {pct}% in {s} s ({ease})',
+    params: [
+      { key: 'pct', label: 'Size (% of its own)', kind: 'expr', default: 150 }, { key: 's', label: 'Seconds', kind: 'expr', default: 0.5 },
+      { key: 'ease', label: 'How', kind: 'choice', default: 'back', options: [['smooth', 'smooth'], ['out', 'fast, then slows'], ['bounce', 'bounce'], ['back', 'overshoot a little'], ['linear', 'steady']] },
+    ],
+    toCode: (a) => `self.glideTo({ w: self.obj.sprite.w * (${ex(a.pct, '100')}) / 100, h: self.obj.sprite.h * (${ex(a.pct, '100')}) / 100 }, ${ex(a.s, '0.5')}, ${str(a.ease || 'back')});`,
+  },
+  {
+    id: 'glideAlpha', category: 'Animate', label: 'Fade to {pct}% solid in {s} s',
+    params: [{ key: 'pct', label: 'How solid (%: 0 gone)', kind: 'expr', default: 0 }, { key: 's', label: 'Seconds', kind: 'expr', default: 1 }],
+    toCode: (a) => `self.glideTo({ alpha: (${ex(a.pct, '0')}) / 100 }, ${ex(a.s, '1')}, 'smooth');`,
+  },
+  {
+    id: 'setAlpha', category: 'Looks', label: 'Set see-through: {pct}% solid',
+    params: [{ key: 'pct', label: 'How solid (%: 0 gone)', kind: 'expr', default: 50 }],
+    toCode: (a) => `self.alpha = (${ex(a.pct, '100')}) / 100;`,
+  },
+  // ---------- ⌨️ Ask, 💾 slots ----------
+  {
+    id: 'askText', category: 'Game', label: 'Ask {question} → keep in {name}',
+    params: [{ key: 'question', label: 'Question', kind: 'text', default: 'What’s your name?' }, { key: 'name', label: 'Game variable', kind: 'text', default: 'playerName' }],
+    toCode: (a) => `game.ask(${str(a.question)}, ${str(a.name || 'answer')});`,
+  },
+  {
+    id: 'saveSlot', category: 'Game', label: '💾 Save the game in slot {n}',
+    params: [{ key: 'n', label: 'Slot', kind: 'expr', default: 1 }],
+    toCode: (a) => `game.saveSlot(${ex(a.n, '1')});`,
+  },
+  {
+    id: 'loadSlot', category: 'Game', label: '📂 Load the game from slot {n}',
+    params: [{ key: 'n', label: 'Slot', kind: 'expr', default: 1 }],
+    toCode: (a) => `game.loadSlot(${ex(a.n, '1')});`,
+  },
+  {
+    id: 'ifSlot', category: 'Logic', label: 'Only continue if slot {n} {has}',
+    params: [{ key: 'n', label: 'Slot', kind: 'expr', default: 1 }, { key: 'has', label: 'It', kind: 'choice', default: 'yes', options: [['yes', 'has a save'], ['no', 'is empty']] }],
+    toCode: (a) => `if (${a.has === 'no' ? '' : '!'}game.hasSlot(${ex(a.n, '1')})) return;`,
+  },
+  // ---------- 🐜 Bug (a live 3D insect or spider) ----------
+  {
+    id: 'bugBite', category: 'Bug', label: 'Bite (jaws snap once)',
+    params: [],
+    toCode: () => `self.bite();`,
+  },
+  {
+    id: 'bugJaws', category: 'Bug', label: 'Hold jaws open {pct}%',
+    params: [{ key: 'pct', label: 'Open (%: 0 shut)', kind: 'expr', default: 100 }],
+    toCode: (a) => `self.jaws = (${ex(a.pct, '0')}) / 100;`,
+  },
+  {
+    id: 'bugFeed', category: 'Bug', label: 'Feeding {on}',
+    params: [{ key: 'on', label: 'Feeding', kind: 'choice', default: 'on', options: [['on', 'on (jaws work in small strokes)'], ['off', 'off']] }],
+    toCode: (a) => `self.feeding = ${a.on !== 'off'};`,
+  },
 ];
 
 /** Quick lookup: block id -> block definition. */
@@ -749,7 +929,7 @@ export interface EventTypeDef {
   label: string;
   icon: string;
   /** If the event needs a setting: what kind? */
-  param?: { kind: 'seconds' | 'object' | 'story' | 'alarm' | 'path'; label: string; default: string };
+  param?: { kind: 'seconds' | 'object' | 'story' | 'alarm' | 'path' | 'fps'; label: string; default: string };
 }
 
 export const EVENT_TYPES: EventTypeDef[] = [
@@ -765,6 +945,12 @@ export const EVENT_TYPES: EventTypeDef[] = [
   { type: 'tapSelf', label: 'When this is tapped', icon: '🎯' },
   { type: 'collision', label: 'When touching …', icon: '💥', param: { kind: 'object', label: 'Object', default: '' } },
   { type: 'offscreen', label: 'When it leaves the screen', icon: '🚪' },
+  { type: 'draw', label: 'Draw (in the room)', icon: '🖌' },
+  { type: 'drawGui', label: 'Draw (on the screen)', icon: '🖼' },
+  { type: 'fpsBelow', label: 'When FPS drops below …', icon: '🐢', param: { kind: 'fps', label: 'FPS', default: '30' } },
+  { type: 'fpsAbove', label: 'When FPS is back above …', icon: '🐇', param: { kind: 'fps', label: 'FPS', default: '30' } },
+  { type: 'noHealth', label: 'When health runs out', icon: '💔' },
+  { type: 'noLives', label: 'When lives run out', icon: '🖤' },
 ];
 
 export const EVENT_MAP: Record<string, EventTypeDef> = Object.fromEntries(EVENT_TYPES.map((e) => [e.type, e]));
@@ -778,6 +964,8 @@ export function eventTitle(ev: EventDef): string {
   if (ev.type === 'alarm') return `${def.icon} When alarm ${ev.param || '0'} rings`;
   if (ev.type === 'pathEnd') return `${def.icon} When path ${ev.param ? `"${ev.param}"` : '(any)'} ends`;
   if (ev.type === 'collision') return `${def.icon} When touching ${ev.param || '(pick object)'}`;
+  if (ev.type === 'fpsBelow') return `${def.icon} When FPS drops below ${ev.param || '30'}`;
+  if (ev.type === 'fpsAbove') return `${def.icon} When FPS is back above ${ev.param || '30'}`;
   if (ev.type === 'storyEnd') return `${def.icon} When story ${ev.param ? `"${ev.param}"` : '(any)'} ends`;
   return `${def.icon} ${def.label}`;
 }

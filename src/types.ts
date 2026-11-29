@@ -97,6 +97,8 @@ export interface ModelLook {
    */
   /** 🧍 Its idle motion while it stands still (sway, bob, breathe, lean, look around). */
   idle?: IdleMotion;
+  /** 🐜 Bug motion: an insect's or spider's legs, antennae, jaws, head, gaster and wings moved by its own skeleton (bugMotion.ts). */
+  bug?: BugMotion;
   /**
    * Turned toward the camera by this many degrees (0 straight side-on; 45 a three-quarter view), whichever way it faces.
    */
@@ -232,6 +234,18 @@ export interface ProjectSettings {
   saveScore?: boolean;
   /** 💾 The game starts again at the last room reached (saved on this device). */
   saveRoom?: boolean;
+  /** ⏱ Show the frames a second in a corner while playing. */
+  showFps?: boolean;
+  /** ⏱ Automatic quality: when the frames a second stay under `autoQualityBelow` (40), particles and live 3D models get lighter until it recovers. */
+  autoQuality?: boolean;
+  autoQualityBelow?: number;
+  /** ❤️ Lives the game starts with (left out: no lives shown); shown as hearts at the top. */
+  lives?: number;
+  /** ❤️ A health bar at the top (game.health, 0..healthMax); health reaching 0 rings "When health runs out". */
+  showHealth?: boolean;
+  healthMax?: number;
+  /** 🗺 A little map of the room in a corner (its tiles and every object as a dot). */
+  minimap?: 'tl' | 'tr' | 'bl' | 'br';
 }
 
 /** 🎨 One painted piece: one of the builder's painted styles (its template id), its colour and fabric. */
@@ -246,6 +260,30 @@ export interface LitePiece {
 }
 /** 🎨 A painted outfit made in PocketForge: a piece of each kind, any left out. */
 export interface LitePaint { legwear?: LitePiece; bottom?: LitePiece; onePiece?: LitePiece; top?: LitePiece }
+
+/** 🐜 How a live 3D bug moves (bugMotion.ts). Every amount is ×1 when left out (0 stops that part). */
+export interface BugMotion {
+  on?: boolean;
+  /** How many legs walk: 0 works it out (8 for a spider), or 6 / 8. */
+  legs?: 0 | 6 | 8;
+  /** How far the legs swing, how high the feet lift, how quick the steps are. */
+  stride?: number;
+  lift?: number;
+  cadence?: number;
+  /** How much the antennae sway, and how fast. */
+  antennae?: number;
+  antennaSpeed?: number;
+  /** How far the jaws open (bites, feeding, the little twitch). */
+  jaws?: number;
+  /** How much the head scans and dips; how much the gaster bobs and curls. */
+  head?: number;
+  gaster?: number;
+  /** Wings folded back along its body when not beating: 1 folded (left out), 0 as the model was made. */
+  fold?: number;
+  /** Wings beating: 0 not (left out: 0), 1 a full beat, spread; and how fast. */
+  wings?: number;
+  wingSpeed?: number;
+}
 
 /** 🧍 Idle motion laid on a live 3D model (in the game and in a live portrait). Each amount 0..1, speed in times a second. */
 export interface IdleMotion {

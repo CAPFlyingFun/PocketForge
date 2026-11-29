@@ -28,6 +28,7 @@ import { PIECE_LABEL, PIECE_ORDER, beardChoices, cutoutOf, eyeChoices, hairChoic
 import { styleThumbPath } from '@ccbs/sarahlab/stylePictures';
 import type { CcbsChange } from '../ccbsLive/ccbsActors';
 import { PREVIEW_ID, setStudio } from './studioRef';
+import { anatomyText } from '../bugMotion';
 
 /** One 3D drawer for the editor (pictures and model info). */
 let studio: LiveModels | null = null;
@@ -307,6 +308,7 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
     shapeBox,
     hideBox,
     h('div', { class: 'card' }, h('div', { class: 'section-title' }, '🧍 Idle motion'), idleFields(look, 'object', {})),
+    bugCard(look, () => { changed('scene'); }),
     h('p', { class: 'hint tiny' }, 'It faces the way it moves (or its angle once you set one). Animations: pick them in "Play animation" — blank = automatic (walk when moving, stand when still).'),
   );
 
@@ -714,4 +716,49 @@ function paintSheet(c: NonNullable<ModelLook['ccbs']>, done: (paint: LitePaint |
   );
   draw();
   const close = sheet('🎨 Make my own (painted)', box, { wide: true });
+}
+
+// ============================================================
+// 🐜 Bug motion (bugMotion.ts)
+// ============================================================
+
+/** 🐜 An insect's or a spider's legs, antennae, jaws, head, gaster and wings, moved by its own skeleton: on/off, and a slider each. */
+function bugCard(look: ModelLook, saved: () => void): HTMLElement {
+  const body = h('div');
+  const found = h('div', { class: 'hint tiny' }, '');
+  const draw = () => {
+    const b = look.bug;
+    const set = (patch: Partial<NonNullable<ModelLook['bug']>>) => { look.bug = { ...(look.bug ?? {}), ...patch }; saved(); };
+    const amount = (label: string, key: 'stride' | 'lift' | 'cadence' | 'antennae' | 'antennaSpeed' | 'jaws' | 'head' | 'gaster' | 'fold' | 'wings' | 'wingSpeed', def: number, max = 3) => {
+      const v = b?.[key] ?? def;
+      const out = h('span', { class: 'hint tiny' }, ` ×${v}`);
+      return h('label', { class: 'field' }, h('span', null, label, out), h('input', { type: 'range', min: 0, max, step: 0.05, value: v,
+        oninput: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); out.textContent = ` ×${n}`; const next = { ...(look.bug ?? {}) } as any; if (n === def) delete next[key]; else next[key] = n; look.bug = next; saved(); } }));
+    };
+    mount(body,
+      h('label', { class: 'field check' },
+        h('input', { type: 'checkbox', checked: !!b?.on, onchange: (e: Event) => { set({ on: (e.target as HTMLInputElement).checked || undefined }); draw(); } }),
+        h('span', null, 'Move it like a bug: its legs walk as it moves (6 an insect’s tripod, 8 a spider’s), its antennae sway, its jaws work')),
+      b?.on ? [
+        found,
+        h('label', { class: 'field' }, h('span', null, 'Legs'), h('select', { onchange: (e: Event) => { const n = Number((e.target as HTMLSelectElement).value) as 0 | 6 | 8; set({ legs: n || undefined }); draw(); } },
+          ([[0, 'Work it out'], [6, '6 (insect)'], [8, '8 (spider)']] as const).map(([v, l]) => h('option', { value: v, selected: (b.legs ?? 0) === v }, l)))),
+        amount('Leg swing', 'stride', 1), amount('Foot lift', 'lift', 1), amount('Step speed', 'cadence', 1),
+        amount('Antennae', 'antennae', 1), amount('Antennae speed', 'antennaSpeed', 1),
+        amount('Jaws', 'jaws', 1), amount('Head', 'head', 1), amount('Gaster (abdomen)', 'gaster', 1),
+        amount('Wings folded', 'fold', 1, 1), amount('Wings beat (spread)', 'wings', 0, 1.5), amount('Wing speed', 'wingSpeed', 1),
+        h('p', { class: 'hint tiny' }, 'In its events: 🐜 Bug blocks — Bite, Hold jaws open, Feeding. In code: self.bite(), self.jaws = 1, self.feeding = true.'),
+      ] : null,
+    );
+    if (b?.on) {
+      // what its skeleton has (once the model is read)
+      found.textContent = 'Reading its skeleton…';
+      void getStudio().info(look).then(() => {
+        const a = getStudio().bugAnatomy(look);
+        found.textContent = a === undefined ? '' : a ? `Found: ${anatomyText(a)}` : '⚠️ No legs found in its skeleton (it needs bones: an auto-rigged bug from Meshy works)';
+      }).catch(() => { found.textContent = ''; });
+    }
+  };
+  draw();
+  return h('div', { class: 'card' }, h('div', { class: 'section-title' }, '🐜 Bug motion'), body);
 }

@@ -41,6 +41,7 @@ import { walkWeight, weighWalk } from './vendor/ccbs/walkWeight';
 import type { HumanMeasure, HumanStance, MutableJointTurn } from './vendor/ccbs/humanRig';
 import type { CcbsActors } from './ccbsLive/ccbsActors';
 import { PartMover, mainSkin, movesParts } from './partMotion';
+import { BugMover, findAnatomy, type BugAnatomy, type BugSignals } from './bugMotion';
 import { frustum } from './liveFrame';
 
 /** The lighter copies, in % of the model's triangles. */
@@ -77,6 +78,8 @@ export interface LiveDraw {
   playing: boolean;
   /** Playback speed (1 = normal). */
   rate: number;
+  /** 🐜 What a bug's jaws are told (its look's bug motion on). */
+  bug?: Omit<BugSignals, 'pace'>;
   /** Draw ANOTHER instance's model again, with this look's camera (a story's close-up of a character in the game). */
   of?: number;
   /** 🧍 How much of its idle motion shows (1 standing still), and the game's clock for it. */
@@ -134,6 +137,8 @@ interface Source {
   shapeNames: string[];
   /** Its parts with a look's shapes baked in, by the shapes' key. */
   shaped: Map<string, PartLevels[]>;
+  /** 🐜 Its skeleton read as a bug's, by how many legs were asked for (null: none found). */
+  anatomy?: Map<number, BugAnatomy | null>;
 }
 
 interface Live {
@@ -148,6 +153,9 @@ interface Live {
   measure: HumanMeasure | null;
   /** 🧍 Its parts' idle motion on its skeleton (made the first time a look asks for it; false: not a human). */
   mover?: PartMover | false;
+  /** 🐜 Its bug motion (made the first time its look asks; false: no legs found). */
+  bug?: BugMover | false;
+  bugLegs?: number;
   /** Bind units per model unit (for the walk's stride). */
   perUnit: number;
   out: MutableJointTurn[];
@@ -171,6 +179,8 @@ export function modelKey(look: ModelLook) {
 }
 
 export class LiveModels {
+  /** ⏬ Lighter (the game's quality is low): every automatic-detail model drawn with half the triangles it would have. */
+  lighter = false;
   readonly canvas: HTMLCanvasElement;
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -559,6 +569,17 @@ export class LiveModels {
   private pose(live: Live, src: Source, item: LiveDraw, dt: number) {
     if (live.mover) live.mover.undo();
     this.poseOnly(live, src, item, dt);
+    // 🐜 a bug: its legs, antennae, jaws… (over a model with no clip playing)
+    const bm = item.look.bug;
+    if (bm?.on && !live.action) {
+      const want = bm.legs ?? 0;
+      if (live.bug === undefined || live.bugLegs !== want) {
+        const a = this.anatomyOf(src, want);
+        live.bug = a ? new BugMover(live.pivot.children[0], a) : false;
+        live.bugLegs = want;
+      }
+      if (live.bug) live.bug.apply(bm, { pace: item.playing ? item.pace : 0, jaws: item.bug?.jaws ?? 0, feeding: item.bug?.feeding ?? false, biteAt: item.bug?.biteAt ?? -1e9, bites: item.bug?.bites ?? 0, now: item.bug?.now ?? live.clock }, item.playing ? dt * item.rate : 0);
+    }
     if (movesParts(item.look.idle)) {
       if (live.mover === undefined) {
         const skin = mainSkin(live.pivot);
@@ -623,6 +644,23 @@ export class LiveModels {
     live.mixer?.update(0);
   }
 
+  /** 🐜 A model's skeleton read as a bug's (once a model and leg count). */
+  private anatomyOf(src: Source, legs: number): BugAnatomy | null {
+    src.anatomy ??= new Map();
+    if (!src.anatomy.has(legs)) {
+      let a: BugAnatomy | null = null;
+      try { a = findAnatomy(src.root, legs as 0 | 6 | 8); } catch { a = null; }
+      src.anatomy.set(legs, a);
+    }
+    return src.anatomy.get(legs) ?? null;
+  }
+  /** 🐜 What a model's skeleton has, as a bug (for the editor): null until it's loaded. */
+  bugAnatomy(look: ModelLook): BugAnatomy | null | undefined {
+    const src = this.ready.get(modelKey(look));
+    if (!src) return undefined;
+    return this.anatomyOf(src, look.bug?.legs ?? 0);
+  }
+
   /** Half the camera's view height, in model units, for a cell of this width ÷ height. */
   private halfView(src: Source, look: ModelLook, aspect: number) {
     const e = (look.elevation * Math.PI) / 180;
@@ -635,7 +673,7 @@ export class LiveModels {
   private setDetail(live: Live, src: Source, look: ModelLook, hPx: number) {
     let level = 0;
     if (look.detail === 'auto') {
-      const target = Math.max(AUTO_TRIS_LEAST, AUTO_TRIS_PER_PX2 * hPx * hPx);
+      const target = Math.max(AUTO_TRIS_LEAST, AUTO_TRIS_PER_PX2 * hPx * hPx * (this.lighter ? 0.5 : 1));
       for (let l = DETAIL_LEVELS.length - 1; l >= 0; l--) {
         if ((src.triangles * DETAIL_LEVELS[l]) / 100 >= target) { level = l; break; }
       }

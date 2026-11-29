@@ -67,7 +67,16 @@ export const MODEL_PRESETS: { key: string; name: string; url: string; aboutMb: n
     aboutMb: 17,
     note: "The Character Builder's male body (rigged, same skeleton).",
   },
+  // 🐜 TRADDOMIUM's insects (rigged, no animations: turn on 🐜 Bug motion and they walk)
+  { key: 'trad-worker', name: 'Worker ant (TRADDOMIUM)', url: here('models/worker.glb'), aboutMb: 0.7, note: 'A worker ant: 6 legs, antennae, jaws. Turn on 🐜 Bug motion.' },
+  { key: 'trad-queen', name: 'Winged queen ant (TRADDOMIUM)', url: here('models/queen-winged.glb'), aboutMb: 2.1, note: 'A winged queen: 6 legs, antennae, jaws, 4 wings. Turn on 🐜 Bug motion.' },
+  { key: 'trad-aphid', name: 'Aphid (TRADDOMIUM)', url: here('models/aphid.glb'), aboutMb: 1, note: 'An aphid: 6 legs and long antennae. Turn on 🐜 Bug motion.' },
 ];
+
+/** A file that comes with PocketForge (beside its page), as a full web address. */
+export function here(path: string) {
+  try { return new URL(path, document.baseURI).href; } catch { return path; }
+}
 
 const DB = 'pocketforge-models';
 const STORE = 'models';
