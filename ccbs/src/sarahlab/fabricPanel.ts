@@ -2157,7 +2157,11 @@ export function fabricPanel(hooks: FabricHooks): FabricPanel {
     // (a look saved with a longer painted shirt is worn at the longest a painted shirt goes now)
     shirtLength = paintedShirtLength(saved.shirtLength);
     for (let i = 0; i < PAINT_LAYER_COUNT; i++) {
-      const l = saved.layers[i] ?? null;
+      // (a piece cut by a template this builder has not got -- a save from a later one, or a game's own -- is left off, and
+      // every other piece goes on: until 2026-11-28 its sliders threw as the editor drew them, and nothing of her save
+      // after it was put on. The room's load report says so: `characterReport.ts`)
+      const given = saved.layers[i] ?? null, l = given?.template && !COVERAGE_TEMPLATES.some((t) => t.id === given.template!.id) ? null : given;
+      if (given && !l) console.warn(`[sarahlab] a piece cut by "${given.template!.id}", which this builder has not got, was left off`);
       if (l) {
         // (what a look saved before its template gained a field does not say is the template's own: `wornParams`)
         // (and a waistband that follows her belly, at her belly's size)

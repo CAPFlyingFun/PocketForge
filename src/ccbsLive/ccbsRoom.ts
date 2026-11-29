@@ -19,6 +19,7 @@ import * as THREE from 'three';
 import { buildSarahLabScene, type SarahLabHooks } from '@ccbs/sarahlab/SarahLabScene';
 import { SARAH_LAB_ACTION, SARAH_LAB_FIELD } from '@ccbs/sarahlab/sarahLabTool';
 import { CHARACTER_ACTION, CHARACTER_FIELD } from '@ccbs/sarahlab/characterPanel';
+import { reportLine, type CharacterLoadReport } from '@ccbs/sarahlab/characterReport';
 import { OUTFIT_ACTION } from '@ccbs/sarahlab/outfitPanel';
 import { sanitizeBook, type CharacterBook } from '@ccbs/sarahlab/characterSaves';
 import { UNITS_PER_METRE } from '@ccbs/sarahlab/units';
@@ -100,6 +101,7 @@ export async function openCcbsRoom(options: CcbsRoomOptions): Promise<CcbsRoom> 
   let releaseLoad: () => void = () => {};
   const beforeLoad = new Promise<void>((done) => { releaseLoad = done; });
   let readyCount = 0;
+  let warning = '', opened = false;
   const hooks: SarahLabHooks = {
     onBack: () => {},
     lightBody: options.lightSkin,
@@ -107,6 +109,13 @@ export async function openCcbsRoom(options: CcbsRoomOptions): Promise<CcbsRoom> 
     characters: { read: () => book, write: (next) => { book = next; } },
     beforeLoad,
     onReady: () => { readyCount++; },
+    // The builder's own report once she is put on: what she isn't wearing that she was saved in (a piece it doesn't
+    // know, an outfit no longer in its library), or that she still isn't dressed after 90 s.
+    onCharacterLoaded: (report: CharacterLoadReport) => {
+      if (report.state === 'loading') return;
+      warning = report.state === 'late' || !report.ok ? `⚠️ ${reportLine(report)}` : '';
+      if (warning) say(warning); else if (opened) say('ready');
+    },
   };
   const scene: AppScene = buildSarahLabScene({ renderer: roomRenderer, uiLayer: ui }, hooks);
 
@@ -129,7 +138,7 @@ export async function openCcbsRoom(options: CcbsRoomOptions): Promise<CcbsRoom> 
   if (!press(CHARACTER_ACTION.load(options.name))) throw new Error('the Character Builder has no card for this character');
   const loadMessage = () => ui.querySelector(`[data-field="${CHARACTER_FIELD.status}"]`)?.textContent?.trim() ?? '';
   // (her clothes not put on -- an outfit she was based on is missing -- is said, not passed over in silence)
-  { const said = loadMessage(); if (said && !said.startsWith('Loaded')) say(`⚠️ ${said}`); }
+  { const said = loadMessage(); if (said && !said.startsWith('Loaded')) { warning = `⚠️ ${said}`; say(warning); } }
   // ("Her own" outfit: no built-in outfit is pressed after her load, which would replace her clothes)
   // (another body, the male base model, loads itself from the card: the held-back load is only let go for hers —
   // GDM found a second load of him drew two of him over each other)
@@ -196,7 +205,8 @@ export async function openCcbsRoom(options: CcbsRoomOptions): Promise<CcbsRoom> 
     }
   });
   const pelvis = (skin as THREE.SkinnedMesh | null)?.skeleton.bones[0] ?? null;
-  say('ready');
+  opened = true;
+  say(warning || 'ready');
 
   const sliders = new Map<string, HTMLInputElement | null>();
   const sliderOf = (field: string): HTMLInputElement | null => {

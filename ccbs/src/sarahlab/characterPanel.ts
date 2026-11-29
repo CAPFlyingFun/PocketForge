@@ -9,10 +9,12 @@
  */
 import { outfitCards } from './outfitCards';
 import {
-  type CharacterBook, type OutfitRef, type SaveScope, type SavedBody, type SavedClothes,
+  type CharacterBook, type CharacterSave, type OutfitRef, type SaveScope, type SavedBody, type SavedClothes,
   clothesFor, holds, importBook, mergeBooks, removeFrom, resolveClothes, saveInto,
 } from './characterSaves';
 import { bookFor, packExport, picturesUsed, unpackImport, type PackedPicture } from './characterExport';
+import { BUILDER_SITE, packGameExport } from './gameExport';
+import { BUILD_INFO } from '../ui/buildInfo';
 
 export const CHARACTER_FIELD = Object.freeze({
   name: 'sarahlab-character-name',
@@ -30,6 +32,8 @@ export const CHARACTER_ACTION = Object.freeze({
   exportAll: 'sarahlab:character:export-all',
   exportNone: 'sarahlab:character:export-none',
   exportOutfits: 'sarahlab:character:export-outfits',
+  /** EXPORT's chooser: each character written out for a game beside the book (a .zip: `gameExport.ts`). */
+  exportGames: 'sarahlab:character:export-games',
   exportGo: 'sarahlab:character:export-go',
   exportCancel: 'sarahlab:character:export-cancel',
   import: 'sarahlab:character:import',
@@ -54,6 +58,11 @@ export interface CharacterPanelHooks {
   keepPictures(pictures: readonly { type: string; bytes: Uint8Array }[]): Promise<void>;
   /** A picture of her as she is now, for her card (null when one cannot be taken). */
   thumbnail?(): string | null;
+  /**
+   * A character is about to be put on (her whole save, and the book it is read from): the room keeps what she asks for, to
+   * report once she is dressed what it could not put on (`characterReport.ts`). What it says at once is said here.
+   */
+  loading?(save: CharacterSave, book: CharacterBook): readonly string[];
 }
 
 const BTN = 'min-height:34px;padding:4px 8px;border:1px solid var(--sl-btn-line,#ffffff30);border-radius:8px;background:var(--sl-btn,#151b23);color:var(--sl-ink,#e8e2d8);font:600 11px system-ui;cursor:pointer';
@@ -66,6 +75,10 @@ export interface CharacterPanel {
   name(): string;
   /** Show a name in it (after the outfit editor saves a character's clothes). */
   setName(name: string): void;
+  /** Say a line in its status, with what a game reads from it (`data-*` on the status line; null a field taken off). */
+  say(text: string, data?: Readonly<Record<string, string | null>>): void;
+  /** The status line itself (what a game listens on). */
+  readonly status: HTMLElement;
 }
 
 export function characterPanel(hooks: CharacterPanelHooks): CharacterPanel {
@@ -109,14 +122,17 @@ export function characterPanel(hooks: CharacterPanelHooks): CharacterPanel {
     refresh();
   };
   const load = (c: CharacterBook['characters'][number]) => {
+    const book = hooks.read();
+    // (what the room can not do of her as saved, said at once: and again, with what she wears, once she is dressed)
+    const early = hooks.loading?.(c, book) ?? [];
     if (c.body) hooks.putOnBody(c.body);
     if (c.clothes) {
-      const worn = resolveClothes(hooks.read(), c.clothes);
+      const worn = resolveClothes(book, c.clothes);
       if (worn) hooks.putOnClothes(worn, 'basedOn' in c.clothes ? c.clothes.basedOn : null, c.name);
       else if ('basedOn' in c.clothes) { say(`${c.name}'s outfit is based on "${c.clothes.basedOn}", which is not in the outfit library any more.`); return; }
     }
     name.value = c.name;
-    say(`Loaded ${c.name}: ${holds(c)}.`);
+    say(early.length ? `Loading ${c.name}: ${early.join('; ')}.` : `Loaded ${c.name}: ${holds(c)}.`);
   };
   const cards = outfitCards({
     onPick: (id) => { const c = hooks.read().characters.find((k) => k.name === id); if (c) load(c); refresh(); },
@@ -161,9 +177,12 @@ export function characterPanel(hooks: CharacterPanelHooks): CharacterPanel {
   chooser.style.cssText = 'display:none;flex-direction:column;gap:6px;margin-top:6px;padding:8px;border:1px solid var(--sl-btn-line,#ffffff30);border-radius:10px';
   const picked = new Set<string>();
   let withOutfits = true;
+  // (FOR GAMES: on unless turned off -- Joshua, 2026-11-28: "the ability for easy export looks and stats" for every game)
+  let forGames = true;
   const chips = document.createElement('div'); chips.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
   const press = (b: HTMLButtonElement, on: boolean) => { b.setAttribute('aria-pressed', String(on)); b.style.background = on ? 'var(--sl-on,#806020)' : 'var(--sl-btn,#151b23)'; };
   const outfitsButton = button('+ EVERY SHARED OUTFIT', CHARACTER_ACTION.exportOutfits, () => { withOutfits = !withOutfits; drawChooser(); });
+  const gamesButton = button('+ FOR GAMES', CHARACTER_ACTION.exportGames, () => { forGames = !forGames; drawChooser(); });
   const go = button('EXPORT', CHARACTER_ACTION.exportGo, () => { void exportChosen(); });
   const chooserNote = document.createElement('div'); chooserNote.style.cssText = 'font-size:11px;opacity:.75;line-height:1.4';
   function drawChooser(): void {
@@ -174,19 +193,21 @@ export function characterPanel(hooks: CharacterPanelHooks): CharacterPanel {
       b.style.minHeight = '36px'; press(b, picked.has(c.name)); return b;
     }));
     press(outfitsButton, withOutfits);
+    press(gamesButton, forGames);
     const chosen = bookFor(book, [...picked], withOutfits), pics = picturesUsed(chosen).length;
     const n = chosen.characters.length;
     go.textContent = n || chosen.outfits.length ? `EXPORT ${n} CHARACTER${n === 1 ? '' : 'S'}` : 'EXPORT';
     go.disabled = !n && !chosen.outfits.length; go.style.opacity = go.disabled ? '.45' : '1';
     chooserNote.textContent = `${chosen.outfits.length} shared outfit${chosen.outfits.length === 1 ? '' : 's'} go with ${n === 1 ? 'her' : 'them'}`
       + (withOutfits ? '' : ' (the ones their clothes are based on)')
-      + (pics ? ` · ${pics} picture${pics === 1 ? '' : 's'} of your own: a .zip with the .json and the pictures` : ' · a .json file');
+      + (forGames ? ` · a .zip: the builder's .json, each character written out for any game (game/*.json: body, clothes piece by piece, stats)${pics ? `, and ${pics} picture${pics === 1 ? '' : 's'} of your own` : ''}`
+        : pics ? ` · ${pics} picture${pics === 1 ? '' : 's'} of your own: a .zip with the .json and the pictures` : ' · a .json file');
   }
   async function exportChosen(): Promise<void> {
     const chosen = bookFor(hooks.read(), [...picked], withOutfits), ids = picturesUsed(chosen);
     const pictures = ids.length ? await hooks.pictures(ids) : [];
     const stem = chosen.characters.length === 1 ? `character-${chosen.characters[0].name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'character'}` : 'characters';
-    const out = packExport(chosen, pictures, stem);
+    const out = forGames ? packGameExport(chosen, pictures, stem, { version: BUILD_INFO.version, commit: BUILD_INFO.commit, site: BUILDER_SITE }) : packExport(chosen, pictures, stem);
     hooks.download(out.name, out.type, out.data);
     const missing = ids.length - pictures.length;
     say(`Exported ${chosen.characters.length} character${chosen.characters.length === 1 ? '' : 's'} and ${chosen.outfits.length} outfit${chosen.outfits.length === 1 ? '' : 's'} as ${out.name}.`
@@ -195,13 +216,13 @@ export function characterPanel(hooks: CharacterPanelHooks): CharacterPanel {
   }
   chooser.append(
     row(button('ALL', CHARACTER_ACTION.exportAll, () => { for (const c of hooks.read().characters) picked.add(c.name); withOutfits = true; drawChooser(); }),
-      button('NONE', CHARACTER_ACTION.exportNone, () => { picked.clear(); drawChooser(); }), outfitsButton),
+      button('NONE', CHARACTER_ACTION.exportNone, () => { picked.clear(); drawChooser(); }), outfitsButton, gamesButton),
     chips, chooserNote, row(go, button('CANCEL', CHARACTER_ACTION.exportCancel, () => { chooser.style.display = 'none'; })),
   );
   const openChooser = () => {
     if (chooser.style.display !== 'none') { chooser.style.display = 'none'; return; }
     // (it opens on every character, as EXPORT always was: tap one to leave her out, or NONE and then the ones wanted)
-    picked.clear(); for (const c of hooks.read().characters) picked.add(c.name); withOutfits = true;
+    picked.clear(); for (const c of hooks.read().characters) picked.add(c.name); withOutfits = true; forGames = true;
     chooser.style.display = 'flex'; drawChooser();
   };
 
@@ -213,7 +234,7 @@ export function characterPanel(hooks: CharacterPanelHooks): CharacterPanel {
     list,
     empty,
     heading('SHARED OUTFITS are saved and worn in OUTFIT'),
-    heading('FILE · characters and shared outfits (.json, or .zip with your pictures)'),
+    heading('FILE · characters and shared outfits (.zip, with each written out FOR GAMES; or .json)'),
     row(button('EXPORT…', CHARACTER_ACTION.export, openChooser),
       button('IMPORT', CHARACTER_ACTION.import, () => file.click())),
     chooser,
@@ -222,5 +243,8 @@ export function characterPanel(hooks: CharacterPanelHooks): CharacterPanel {
   );
   for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown']) panel.addEventListener(ev, (e) => e.stopPropagation());
   refresh();
-  return { element: panel, refresh, name: () => name.value, setName: (n) => { name.value = n; } };
+  return {
+    element: panel, refresh, name: () => name.value, setName: (n) => { name.value = n; }, status,
+    say: (text, data) => { say(text); for (const [k, v] of Object.entries(data ?? {})) { if (v === null) delete status.dataset[k]; else status.dataset[k] = v; } },
+  };
 }

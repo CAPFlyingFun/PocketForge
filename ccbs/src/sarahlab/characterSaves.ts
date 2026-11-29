@@ -585,7 +585,9 @@ export function exportBook(book: CharacterBook): string {
 /** A file read back; null if it is not a character book. */
 export function importBook(text: string): CharacterBook | null {
   try {
-    const raw = JSON.parse(text) as unknown;
+    let raw = JSON.parse(text) as unknown;
+    // (a character written out for a game, `gameExport.ts`: the book in it, its recipe, is hers exactly)
+    if (isRecord(raw) && raw.format === 'ccbs-character' && isRecord(raw.recipe)) raw = raw.recipe;
     if (!isRecord(raw) || raw.version !== CHARACTER_BOOK_VERSION) return null;
     const book = sanitizeBook(raw);
     return book.characters.length || book.outfits.length ? book : null;

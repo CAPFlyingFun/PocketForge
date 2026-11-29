@@ -5,8 +5,9 @@ import { attachRecoveredMeshes, applyRecoveredBaseline, fitWeights, LEGGINGS_FIT
 import { fabricPanel, type FabricPanel } from './fabricPanel';
 import { strapBuilder, type StrapBuilder } from './strapBuilder';
 import { mapBody } from './bodyRegions';
-import { DEFAULT_SHIRT_LENGTH, PAINTED_SHIRT_LONGEST } from './paintTemplates';
-import { AUTO_DETAIL, EMPTY_BOOK, headOf, heartOf, lungsOf, savedHead, type CharacterBook, type SavedBody, type SavedClothes } from './characterSaves';
+import { COVERAGE_TEMPLATES, DEFAULT_SHIRT_LENGTH, PAINTED_SHIRT_LONGEST } from './paintTemplates';
+import { CHARACTER_LOADED_EVENT, askedOf, dressedProblems, loadProblems, piecesOf, reportLine, type BuilderKnows, type CharacterLoadReport, type LoadWorn } from './characterReport';
+import { AUTO_DETAIL, EMPTY_BOOK, headOf, heartOf, lungsOf, savedHead, type CharacterBook, type CharacterSave, type SavedBody, type SavedClothes } from './characterSaves';
 import { characterPanel, type CharacterPanel } from './characterPanel';
 import { outfitPanel, type OutfitPanel, type OutfitSource } from './outfitPanel';
 import { NO_RULES, isLocked, randomize, ruleFor, withGroupLock, withRule, type RandomRules, type RandomSpec } from '../actor/bodyRandom';
@@ -171,6 +172,7 @@ import { createOwnFingers, type OwnFingers, type OwnFingersHand } from './ownFin
 import { createFingerFills, type FingerFills } from './fingerFills';
 import { BIRTH_ROOM, BIRTH_ROOM_FIELD, createBirthRoom, type BirthRoom } from './birthRoom';
 import { BIRTH_NORMALS_FIELD, createBirthNormals, type BirthNormals } from './birthNormals';
+import { ARMPIT_RELAX, ARMPIT_RELAX_FIELD, createArmpitRelax, type ArmpitRelax, type ArmpitRelaxResult, type ArmpitTune } from './armpitRelax';
 /** HER KNEES SMOOTHED AS POSED in a birth pose (Joshua, 2026-10-31: "the upper and lower legs at the knee... should remain
  * separated, but appear merged"): her groin's smoothing (birthNormals.ts) run round each knee */
 const BIRTH_KNEES_FIELD = 'shape:birthKnees';
@@ -476,14 +478,17 @@ import { briefClothTriangles } from './briefClothProxy';
 import { ClothBrief } from './clothBrief';
 import { PaintedEdge, outlineRuns } from './paintedEdge';
 import { UNITS_PER_METRE as GEOMETRY_PER_METRE } from './softBody';
+import { cameraYaw, directionsOf, matte, packSprite, planSheet, sheetFile, spriteFileName, type SpriteOptions } from './spriteExport';
+import { spriteExportPanel, type SpriteExportPanel } from './spriteExportPanel';
 /**
  * The shape fields that are her POSE's -- laid on her only in a birth pose, by how she is posed: the room made between
- * her thighs, her hips' and knees' turns and smoothing, her seat. What a designed garment rides as it rides her bones
+ * her thighs, her hips' and knees' turns and smoothing, her seat; and her armpits' skin let slide in a held pose of the
+ * library (armpitRelax.ts). What a designed garment rides as it rides her bones
  * (`fabricPanel.ts`'s `poseFields`); every other field is her own shape, whose slides along her skin are her slip.
  */
 /** The poses a skirt has ridden up her thighs in (`syncSkirt`). */
 const SKIRT_RIDES_UP: ReadonlySet<string> = new Set(['squat', 'recline']);
-const POSE_SHAPE_FIELDS: readonly string[] = Object.freeze([BIRTH_THIGHS_FIELD, BIRTH_GAP_FIELD, BIRTH_SEAT_FIELD, BIRTH_ROOM_FIELD, BIRTH_NORMALS_FIELD, BIRTH_KNEES_FIELD, KNEE_TURN_FIELD, HIP_TURN_FIELD, BIRTH_CONTACT_FIELD, SIT_BELLY_FIELD, BELLY_CONTACT_FIELD]);
+const POSE_SHAPE_FIELDS: readonly string[] = Object.freeze([BIRTH_THIGHS_FIELD, BIRTH_GAP_FIELD, BIRTH_SEAT_FIELD, BIRTH_ROOM_FIELD, BIRTH_NORMALS_FIELD, BIRTH_KNEES_FIELD, KNEE_TURN_FIELD, HIP_TURN_FIELD, BIRTH_CONTACT_FIELD, SIT_BELLY_FIELD, BELLY_CONTACT_FIELD, ARMPIT_RELAX_FIELD]);
 /**
  * WHAT OF HER GROIN'S SMOOTHING A DRAWN GARMENT RIDES (`birthNormals.ts`): in front of her it rides it, as all of her
  * pose; BEHIND HER it does not -- there the smoothing irons her posed skin by sliding its points along it, each its own
@@ -572,6 +577,11 @@ const DRAWN_UNSET: GraphicsInForce = Object.freeze({ lightSkin: false, sharpness
 export const OPENING_COVER_ROLE = 'sarahlab-opening-cover';
 /** GAME TUNING: the longest she is kept behind the cover after her body and her outfit's files are ready. */
 const OPENING_HOLD_MS = 12000;
+/**
+ * How long a character loaded from the Library is waited for before her report is done all the same, saying what the
+ * room was still waiting for (GAME TUNING: the build machine's software renderer takes up to 45 s for her first compile).
+ */
+const LOAD_REPORT_WAIT_MS = 90_000;
 function localStore(): Storage | null { try { return globalThis.localStorage ?? null; } catch { return null; } }
 /** Where the room remembers which skin she wears (SKIN; an uploaded picture is not kept). */
 const SKIN_KEY = 'traddomium.sarahlab.skin';
@@ -630,6 +640,12 @@ export interface SarahLabHooks {
   readonly beforeLoad?: Promise<void>;
   /** She is in and drawn, the loading card gone: the page may fetch the rest of the room ahead of need. */
   readonly onReady?: () => void;
+  /**
+   * A character loaded from the Library is dressed ('done'), or is still not dressed `LOAD_REPORT_WAIT_MS` on ('late', then
+   * 'done' if she is after all: `characterReport.ts`): what was asked, what she wears and what could not be put on. Also on the Library's status line (`data-report`, `data-report-state`)
+   * and as the event `CHARACTER_LOADED_EVENT` from it, for a game that runs the room hidden.
+   */
+  readonly onCharacterLoaded?: (report: CharacterLoadReport) => void;
 }
 
 export type SarahLabWire = (ctx: SceneContext) => SarahLabHooks;
@@ -1673,6 +1689,9 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
   // ...and in his fabrics, put on as her outfit is dressed the first time
   let pendingClothes: Omit<SavedClothes, 'outfit'> | null = opening ? (({ outfit: _name, ...rest }) => rest)(opening.clothes) : null;
   let characters: CharacterPanel | null = null;
+  /** The last character loaded from the Library: what she asked for and, once she is dressed, what she wears (`characterReport.ts`). */
+  let loadReport: CharacterLoadReport | null = null, loadReportAt = 0, loadEarly: readonly string[] = [];
+  let spritePanel: SpriteExportPanel | null = null;
   // the outfit editor's SAVE workspace, and where the clothes going on now came from (a character, a shared outfit, a
   // new one); null is the built-in outfit itself
   let outfits: OutfitPanel | null = null;
@@ -2964,6 +2983,7 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
     out[MALE_OUTIE_FIELD] = maleOutie;
     out[MALE_GROIN_FIELD] = 1; // (laid only while he squats: keepMaleSquat)
     out[MALE_HOLD_FIELD] = 1; // (the same)
+    out[ARMPIT_RELAX_FIELD] = 1; // (laid only in a held pose of the library: keepArmpits)
     // her birth area, shaped the same at every size (birthArea.ts)
     // (its folds fuller only while nothing is worn over them: a fitted bottom is a few millimetres off her skin)
     { const his = isMaleModel(SARAH_LAB_MODELS[modelIndex].id);
@@ -3467,6 +3487,51 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
       if (garmentSettings.bellyRoom !== was.bellyRoom) garmentRefit = true;
     }
     refresh();
+  }
+  /**
+   * A CHARACTER'S LOAD REPORT (Joshua, 2026-11-28, of his Kimberly loaded by PocketForge in the room's bikini: "it's like
+   * it's not reading the stats in the ZIP correctly"). What this builder has of her save is told before she is put on
+   * (`loadProblems`); once the room has her dressed (`stepLoadReport`) what she wears is set against what she asked for.
+   */
+  const builderKnows: BuilderKnows = {
+    model: (id) => SARAH_LAB_MODELS.some((m) => m.id === id),
+    outfit: (name, model) => {
+      const i = outfitNamed(name);
+      if (i < 0) return 'unknown';
+      const his = isMaleModel(model ?? SARAH_LAB_MODELS[modelIndex].id);
+      return OUTFITS[i].name === 'none' || offeredOutfits([...GARMENTS, ...RECOVERED_SHIRTS], his).includes(i) ? 'yes' : 'not-on-model';
+    },
+    template: (id) => COVERAGE_TEMPLATES.some((t) => t.id === id),
+    hair: (id, model) => !!hairStyle(id, isMaleModel(model ?? SARAH_LAB_MODELS[modelIndex].id)),
+  };
+  function beginLoadReport(save: CharacterSave, from: CharacterBook): readonly string[] {
+    const problems = loadEarly = loadProblems(from, save, builderKnows);
+    loadReport = { name: save.name, state: 'loading', ok: false, asked: askedOf(from, save), worn: null, problems, seconds: 0 };
+    loadReportAt = performance.now();
+    sayReport();
+    return problems;
+  }
+  function sayReport(): void {
+    if (loadReport && characters) characters.say(reportLine(loadReport), { report: JSON.stringify(loadReport), reportState: loadReport.state });
+  }
+  /**
+   * Each frame while a character is being put on: once the room has her dressed her report is done. Not dressed
+   * `LOAD_REPORT_WAIT_MS` on, it is sent as 'late', saying what the room still waits for, and done once she is.
+   */
+  function stepLoadReport(): void {
+    const r = loadReport;
+    if (!r || r.state === 'done') return;
+    const waited = performance.now() - loadReportAt;
+    const dressed = loaded && !failed && model?.visible === true && !holdOpen && wantedOutfit === null && pendingClothes === null && dressedWaits() === '';
+    if (!dressed && (r.state === 'late' || waited < LOAD_REPORT_WAIT_MS)) return;
+    const worn: LoadWorn = { model: SARAH_LAB_MODELS[modelIndex].id, outfit: OUTFITS[outfit]?.name ?? String(outfit), pieces: piecesOf(fabric ? fabric.clothes() : null), hair: hairWorn };
+    const late = dressed ? [] : [`the room was still waiting for ${failed ? 'a file that did not load' : pendingClothes ? 'her clothes to go on' : dressedWaits() || 'her clothes'} after ${Math.round(waited / 1000)} s`];
+    const now = (n: string) => { const i = outfitNamed(n); return i >= 0 ? OUTFITS[i].name : n; };
+    const problems = [...loadEarly, ...late, ...dressedProblems(r.asked, worn, now)];
+    loadReport = { ...r, state: dressed ? 'done' : 'late', ok: dressed && problems.length === 0, worn, problems, seconds: Math.round(waited) / 1000 };
+    sayReport();
+    hooks.onCharacterLoaded?.(loadReport);
+    characters?.status.dispatchEvent(new CustomEvent(CHARACTER_LOADED_EVENT, { detail: loadReport, bubbles: true }));
   }
   /** Put saved clothes on her: their outfit first if it is another, then every piece as saved. */
   function putOnSaved(saved: SavedClothes, from: string | null, source: OutfitSource): void {
@@ -4410,6 +4475,7 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
       },
       putOnClothes: (saved, from, character) => putOnSaved(saved, from, { kind: 'personal', name: character }),
       thumbnail: () => thumbnail(),
+      loading: (save, from) => beginLoadReport(save, from),
       pictures: async (ids) => (await Promise.all(ids.map((id) => readPicture(id)))).filter((p): p is NonNullable<typeof p> => !!p).map((p) => ({ id: p.id, type: p.type, bytes: p.bytes })),
       keepPictures: async (pics) => { for (const p of pics) await keepPicture('imported', p.type, p.bytes); },
       download: (name, type, data) => {
@@ -4424,6 +4490,21 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
     // the section's own title says CHARACTERS: the drawer's is not needed there
     characters.element.querySelector('summary')?.style.setProperty('display', 'none');
     right.appendChild(characters.element);
+    // SPRITES FOR POCKETFORGE (spriteExportPanel.ts): under the characters, in the Library tab
+    spritePanel = spriteExportPanel({
+      defaultName: () => characters?.name().trim() || modelName(SARAH_LAB_MODELS[modelIndex].id),
+      poses: () => allPoses().map((p) => ({ id: p.id, name: p.name })),
+      clips: () => ownPoses.clips().map((c) => ({ id: c.id, name: c.name, seconds: clipLength(c) })),
+      run: (opts, progress) => exportSprites(opts, progress),
+      download: (name, type, data) => {
+        const url = URL.createObjectURL(new Blob([data as BlobPart], { type }));
+        const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      },
+    });
+    spritePanel.element.dataset.tab = 'library';
+    spritePanel.element.dataset.slWhole = '';
+    right.appendChild(spritePanel.element);
     // (what of the room is kept on this device is SETTINGS' to say since 2026-11-16: `settingsPanel.ts`, below)
     if (hooks.device) hooks.device.watch(() => { if (!disposed) refreshDevice(); });
     // BREAST & NAVEL DETAIL through her clothes: the outfit editor's own setting, shown here too (filled in once the
@@ -4965,6 +5046,115 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
         },
       });
     } finally { clock.paused = false; }
+  }
+  /**
+   * SPRITES FOR POCKETFORGE (`spriteExport.ts`; Joshua, 2026-11-28: "do option 1"): her as the room draws her, photographed
+   * from each direction in each animation asked for, into one sprite sheet. The room's clock is held and stepped by
+   * hand; each frame is shot twice, over black and over white, and her see-through edge worked out from the two
+   * (`matte`). The camera is ORTHOGRAPHIC (her size the same in every direction and frame, as a sprite wants), framed
+   * on a square her standing height and a tenth more, its foot just under the floor, following her hips across the
+   * floor (her walk carries her along the strip). The lights turn with the camera, so every direction is lit as her
+   * front is. The floor, its ring, the walking strip and the birth mat are not in the pictures. What she was doing is
+   * put back after.
+   */
+  async function exportSprites(opts: SpriteOptions, progress: (line: string) => void): Promise<{ name: string; bytes: Uint8Array } | string> {
+    const sk = herSkinned();
+    if (!model?.visible || !sk || !measure || !rig) return 'She is not in the room yet.';
+    if (birthClock !== null) return 'Not during a birth: RESET the birth first.';
+    const plan = planSheet(opts);
+    if (plan.tooBig) return plan.tooBig;
+    const gl = ctx.renderer.gl, F = opts.frameSize;
+    const sheet = document.createElement('canvas'); sheet.width = plan.width; sheet.height = plan.height;
+    const out = sheet.getContext('2d');
+    if (!out) return 'This browser would not make the sheet.';
+    // her height as built, in the room's units, and the square framed on it
+    const heightW = (measure.height / rig.bindScale) * M, S = heightW * 1.1;
+    const lens = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01 * M, 30 * M);
+    const lights = [key, rim, under].map((l) => ({ l, at: l.position.clone() }));
+    const hide = [floor, ring, strip.object, ...(birthMatMesh ? [birthMatMesh] : [])];
+    const black = new THREE.Color(0x000000), white = new THREE.Color(0xffffff);
+    const was = { pose, libraryId, librarySheet, libraryPlaced, clipNow, sitAmount, sitMoving, paused: clock.paused, step: clock.step };
+    const hips = new THREE.Vector3(), b = new THREE.Vector3();
+    const step = async (dt: number, n = 1) => { for (let k = 0; k < n; k++) { clock.step = dt; await frames(1); } };
+    const into = (p: SarahLabPose) => { sitMoving = false; sitAmount = p === 'sit' ? 1 : 0; pose = p; clothRestart = true; applyLook(); };
+    const shootAll = (row: number, col: number) => {
+      model!.updateMatrixWorld(true);
+      // her hips' middle, across the floor
+      hips.set(0, 0, 0);
+      for (const j of [measure!.joints.hipL, measure!.joints.hipR]) hips.add(sk.skeleton.bones[j].getWorldPosition(b));
+      hips.multiplyScalar(0.5);
+      const el = gl.domElement as HTMLCanvasElement, aspect = el.width / Math.max(1, el.height);
+      // the centred square of the canvas is what is kept (`shoot` crops to it): it spans S
+      const hx = aspect >= 1 ? (S / 2) * aspect : S / 2, hy = aspect >= 1 ? S / 2 : S / 2 / aspect;
+      Object.assign(lens, { left: -hx, right: hx, top: hy, bottom: -hy });
+      lens.updateProjectionMatrix();
+      const target = new THREE.Vector3(hips.x, S / 2 - 0.04 * S, hips.z), e = (opts.elevation * Math.PI) / 180, D = 10 * M;
+      directionsOf(opts.directions).forEach((dir, d) => {
+        const yaw = cameraYaw(dir), c = Math.cos(e);
+        lens.position.set(target.x + D * c * Math.sin(yaw), target.y + D * Math.sin(e), target.z + D * c * Math.cos(yaw));
+        // straight down, up the screen is away from where the camera's front would be
+        if (opts.elevation >= 89) lens.up.set(-Math.sin(yaw), 0, -Math.cos(yaw)); else lens.up.set(0, 1, 0);
+        lens.lookAt(target); lens.updateMatrixWorld();
+        // the lights turned with the camera: each direction lit as her front is
+        for (const { l, at } of lights) l.position.copy(at).applyAxisAngle(THREE.Object3D.DEFAULT_UP, yaw);
+        const onBlack = shoot(gl, three, lens, { width: F, height: F, hide, background: black });
+        const onWhite = shoot(gl, three, lens, { width: F, height: F, hide, background: white });
+        if (!onBlack || !onWhite) throw new Error('a picture could not be read');
+        const a = onBlack.getContext('2d')!.getImageData(0, 0, F, F), w = onWhite.getContext('2d')!.getImageData(0, 0, F, F);
+        matte(a.data, w.data, a.data);
+        out.putImageData(a, col * F, (row + d) * F);
+      });
+      for (const { l, at } of lights) l.position.copy(at);
+    };
+    clock.paused = true; clock.step = 0;
+    try {
+      for (const [ti, take] of plan.takes.entries()) {
+        const row = plan.anims[ti].row;
+        progress(`Photographing ${take.name} (${ti + 1} of ${plan.takes.length})…`);
+        if (take.kind === 'still') {
+          // as she was when EXPORT was pressed
+          sitMoving = false; sitAmount = was.pose === 'sit' ? 1 : 0; pose = was.pose; libraryId = was.libraryId; librarySheet = was.librarySheet; libraryPlaced = was.libraryPlaced; clipNow = was.clipNow ? { ...was.clipNow, playing: false } : null;
+          applyLook(); await step(0, 3);
+          shootAll(row, 0);
+        } else if (take.kind === 'walk') {
+          into('walk');
+          // one stride of hers is the cycle (her walk's phase, `walkPhase`): seconds for it at her walking speed
+          const cycle = (humanStride(measure, 'walk', bump / 100) / rig.bindScale) / WALK_SPEED;
+          await step(1 / 30, 45); // her feet and her cloth settle into the walk
+          for (let f = 0; f < take.frames; f++) { await step(cycle / take.frames); shootAll(row, f); }
+        } else if (take.kind === 'pose') {
+          const spec = take.id ? findPose(take.id) : undefined;
+          if (!spec) continue;
+          libraryId = spec.id; librarySheet = spec.sheet; libraryPlaced = null; clipNow = null;
+          into('library');
+          await step(1 / 30, 30); // her cloth lays on the pose
+          shootAll(row, 0);
+        } else {
+          const clip = ownPoses.clips().find((c) => c.id === take.id);
+          if (!clip) continue;
+          const length = clipLength(clip);
+          libraryId = CLIP_ID; libraryPlaced = null; clipNow = { clip, t: 0, playing: false };
+          into('library');
+          await step(1 / 30, 20);
+          for (let f = 0; f < take.frames; f++) {
+            clipNow.t = clip.loop ? (length * f) / take.frames : (length * f) / Math.max(1, take.frames - 1);
+            applyLook(); await step(0, 2);
+            shootAll(row, f);
+          }
+        }
+      }
+      progress('Packing the sheet…');
+      const png = await new Promise<Blob | null>((done) => sheet.toBlob(done, 'image/png'));
+      if (!png) return 'This browser would not write the sheet as a picture.';
+      const file = sheetFile(opts, plan, SARAH_LAB_MODELS[modelIndex].id);
+      return { name: spriteFileName(opts.name), bytes: packSprite(file, new Uint8Array(await png.arrayBuffer())) };
+    } finally {
+      for (const { l, at } of lights) l.position.copy(at);
+      sitMoving = was.sitMoving; sitAmount = was.sitAmount; pose = was.pose; libraryId = was.libraryId; librarySheet = was.librarySheet; libraryPlaced = was.libraryPlaced; clipNow = was.clipNow;
+      clock.paused = was.paused; clock.step = 0;
+      clothRestart = true; applyLook(); refresh();
+      ctx.renderer.render(three, camera);
+    }
   }
   /**
    * A CARD'S PICTURE (Joshua, 2026-10-23: "we could have little screenshots for the outfit"): her, head to foot, from
@@ -7553,6 +7743,15 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
    */
   /** His groin smoothed while he squats (MALE_GROIN), worked out again when his shape or his pose changes. */
   let maleGroin: BirthNormals | null = null, maleGroinMesh: THREE.SkinnedMesh | null = null, maleGroinFor = '';
+  /**
+   * HER ARMPITS' SKIN LET SLIDE ALONG HER IN A HELD POSE OF THE LIBRARY (armpitRelax.ts; Joshua, 2026-11-28, of HAND BEHIND
+   * HEAD: "the underside of her arm looks distorted"): made for the body she has (hers, or his), worked out again when her
+   * pose, her size or her shape changes -- at once for another pose of the library, once anything else (the builder's
+   * pose, her belly or her shape dragged) has rested `ARMPIT_SETTLE_MS`; not on a clip's moment, played or scrubbed (it
+   * moves her a little at a time). The probe's `armpits(false)` takes it off.
+   */
+  let armpits: { mesh: THREE.SkinnedMesh; relax: ArmpitRelax } | null = null, armpitFor = '', armpitWant = '', armpitSince = 0, armpitLast: ArmpitRelaxResult | null = null, armpitsOn = true, armpitTune: ArmpitTune = {}, armpitPose = '';
+  const ARMPIT_SETTLE_MS = 400;
   /** on (Joshua, 2026-11-19, of its before and after: "Good to switch his squat fix on"); the probe's `maleGroin(false)` takes it off */
   let maleGroinOn = true;
   /** his belly held to his body in SQUAT (MALE_HOLD; the probe's `maleHold(false)` takes it off) */
@@ -7623,6 +7822,39 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
     sb.fields = { ...sb.fields, fields: map, last: '' };
     applyLook();
     maleGroinFor = `${pose}|${maleGroinOn}|${hold.toFixed(3)}|${sb.fields.last.split('|').filter((k) => !mine(k)).join('|')}`;
+  }
+  /** HER ARMPITS IN A HELD POSE (armpitRelax.ts, `armpits`): laid while she holds a pose of the library, taken off else. */
+  function keepArmpits(): void {
+    if (!armpits || !model) return;
+    const sb = shaped.find((x) => x.mesh === armpits!.mesh); if (!sb) return;
+    // (not a clip's moment, played or scrubbed: it moves her a little at a time, and a sprite sheet photographs it a
+    // moment a frame -- a field worked out for one moment is wrong for the next)
+    const spec = libraryNow();
+    const want = armpitsOn && !!spec && libraryId !== CLIP_ID;
+    const mine = (k: string) => k.startsWith(ARMPIT_RELAX_FIELD);
+    const shapeKey = sb.fields.last.split('|').filter((k) => !mine(k)).join('|');
+    // (the builder's pose by its numbers, a tenth of a degree; a pose of the library by its name)
+    const what = !spec ? '' : libraryId === DRAFT_ID ? JSON.stringify({ a: spec.angles, b: spec.body }, (_k, x) => (typeof x === 'number' ? Math.round(x * 10) / 10 : x)) : libraryId;
+    const sig = want ? `${libraryId}|${what}|${Math.round(bump)}|${shapeKey}` : '';
+    if (sig === armpitFor) { armpitWant = sig; return; }
+    // (a change that is not another pose chosen -- the builder's sliders, her belly or her shape dragged -- waits until it
+    // rests, keeping what was laid: a working out is half a second and more)
+    if (want && libraryId === armpitPose && sb.fields.fields.has(ARMPIT_RELAX_FIELD)) {
+      const now = performance.now();
+      if (sig !== armpitWant) { armpitWant = sig; armpitSince = now; return; }
+      if (now - armpitSince < ARMPIT_SETTLE_MS) return;
+    }
+    armpitFor = sig; armpitWant = sig; armpitPose = want ? libraryId : '';
+    const bare = new Map(sb.fields.fields); bare.delete(ARMPIT_RELAX_FIELD);
+    const had = sb.fields.fields.has(ARMPIT_RELAX_FIELD);
+    if (!want) { if (had) { sb.fields = { ...sb.fields, fields: bare, last: '' }; applyLook(); } armpitLast = null; return; }
+    if (had) { sb.fields = { ...sb.fields, fields: bare, last: '' }; applyLook(); }
+    model.updateMatrixWorld(true); armpits.mesh.skeleton.update();
+    const g = armpits.mesh.geometry;
+    const P = (g.getAttribute('position') as THREE.BufferAttribute).array as Float32Array, N = (g.getAttribute('normal') as THREE.BufferAttribute).array as Float32Array;
+    armpitLast = armpits.relax.compute(P, N, armpitTune);
+    if (armpitLast.field) { const map = new Map(bare); map.set(ARMPIT_RELAX_FIELD, armpitLast.field); sb.fields = { ...sb.fields, fields: map, last: '' }; applyLook(); }
+    armpitFor = `${libraryId}|${what}|${Math.round(bump)}|${sb.fields.last.split('|').filter((k) => !mine(k)).join('|')}`; armpitWant = armpitFor;
   }
   /**
    * Room between her thighs as she is posed (birthRoom.ts): worked out again whenever what she is posed as, or her shape,
@@ -7827,6 +8059,7 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
       maleGroin = createBirthNormals(mesh, toRest, idx.array, [], undefined, undefined, undefined, { centres: [centre], near: MALE_GROIN.near, far: MALE_GROIN.far, passes: MALE_GROIN.passes, lambda: MALE_GROIN.lambda });
       maleGroinMesh = mesh; maleGroinFor = '';
     } catch (error) { console.error('[sarahlab] his groin could not be smoothed', error); maleGroin = null; }
+    try { const relax = createArmpitRelax(mesh, toRest, idx.array, [j.shoulderL, j.shoulderR], ARMPIT_RELAX.apex.male); armpits = relax ? { mesh, relax } : null; armpitFor = ''; } catch (error) { console.error('[sarahlab] his armpits could not be relaxed', error); armpits = null; }
     try {
       const unit = new THREE.Vector3().setFromMatrixScale(toRest).x; // metres a unit of his mesh
       maleHip = createHipTurn(mesh, [j.hipL, j.hipR], [j.hipL, j.hipR, j.kneeL, j.kneeR], toRest, { perMetre: 1 / unit, hold: MALE_HOLD });
@@ -9455,7 +9688,7 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
     thorax?.dispose(); thorax = null; abdomen?.dispose(); abdomen = null; organs?.dispose(); organs = null; v2OrganBones = null; v2Womb = null; organsGrowWomb = false; abdomenFailed = false; thoraxFailed = false;
     skeletonV2?.dispose(); skeletonV2 = null; skeletonV2Request++; relaySkeletonV2 = null;
     // (and v2's opening with her: it is laid again when a v2 body comes; kept, it stood in for her skeleton's in a birth)
-    vulva?.dispose(); vulva = null; remakeVulva = null; herSkinDetail = null; maleGroin = null; maleGroinMesh = null;
+    vulva?.dispose(); vulva = null; remakeVulva = null; herSkinDetail = null; maleGroin = null; maleGroinMesh = null; armpits = null; armpitFor = ''; armpitLast = null;
     bottomShell?.dispose(); bottomShell = null; bottomShellTried = false; briefTies = null;
     clothBrief?.dispose(); clothBrief = null; clothBriefTried = false; briefData = null; clothBriefPose = '';
     paintedEdge?.dispose(); paintedEdge = null;
@@ -9992,6 +10225,7 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
             } catch (error) { console.error('[sarahlab] her knees could not be smoothed', error); birthKnees = null; }
             try { const jt = measure?.joints; hipTurn = jt ? createHipTurn(bm!, [jt.hipL, jt.hipR], [jt.hipL, jt.hipR, jt.kneeL, jt.kneeR], babyFrame.meshToRest) : null; sitBelly = jt ? createSitBelly(bm!, 0.89974678, { to: 'belly200', from: BELLY_TARGET }, [jt.hipL, jt.hipR, jt.kneeL, jt.kneeR, jt.ankleL, jt.ankleR]) : null; } catch (error) { console.error('[sarahlab] her hips could not be turned', error); hipTurn = null; }
             try { const jt = measure?.joints; kneeTurn = jt ? createKneeTurn(bm!, [[jt.hipL, jt.kneeL], [jt.hipR, jt.kneeR]]) : null; } catch (error) { console.error('[sarahlab] her knees could not be turned', error); kneeTurn = null; }
+            try { const jt = measure?.joints, relax = jt ? createArmpitRelax(bm!, babyFrame.meshToRest, herTris, [jt.shoulderL, jt.shoulderR], ARMPIT_RELAX.apex.female) : null; armpits = relax ? { mesh: bm!, relax } : null; armpitFor = ''; } catch (error) { console.error('[sarahlab] her armpits could not be relaxed', error); armpits = null; }
             try { const jt = measure?.joints; birthContact = jt ? createBirthContact(bm!, babyFrame.meshToRest, herTris, [[jt.hipL, jt.kneeL], [jt.hipR, jt.kneeR]]) : null; bellyContact = jt ? createBellyContact(bm!, herTris, [jt.hipL, jt.hipR, jt.kneeL, jt.kneeR, jt.ankleL, jt.ankleR], 1 / 0.89974678) : null; } catch (error) { console.error('[sarahlab] her calves could not be pressed to her thighs', error); birthContact = null; }
             try { const jt = measure?.joints; birthRoom = jt ? createBirthRoom(bm!, babyFrame.meshToRest, herTris, jt.pelvis, jt.hipL, jt.hipR) : null; const toRestNow = babyFrame.meshToRest; sitRoomMake = jt ? (tune) => createBirthRoom(bm!, toRestNow, herTris, jt.pelvis, jt.hipL, jt.hipR, tune) : null; sitRoom = sitRoomMake?.({}) ?? null; } catch (error) { console.error('[sarahlab] her birth-pose room could not be made', error); birthRoom = null; }
           }
@@ -10090,6 +10324,7 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
       naturalOpening(dt);
       keepBirthRoom();
       keepMaleSquat();
+      keepArmpits();
       // VULVA DETAIL through clothes, as the fabric panel has it now (nothing is done unless it changed)
       vulva?.setDressedLips(vulvaKeepNow());
       vulva?.sync();
@@ -11806,6 +12041,8 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
         // numbers themselves as base64 Float32 -- to read what a pixel of her is told (a limb's flag, her slip) offline
         // (a probe's) her skeleton as laid in her, and her bare feet's field over it, as base64 Float32s: to tell that a
         // change to how it is laid leaves it as it was, and how long the laying took
+        // (a probe's) the last character loaded from the Library: what she asked for, what she wears, what was not put on
+        characterReport: () => loadReport,
         skeletonLaid: () => {
           if (!skeletonV2) return null;
           const b64 = (a: ArrayLike<number>) => { const out = Float32Array.from(a), bytes = new Uint8Array(out.buffer); let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
@@ -11825,6 +12062,14 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
         maleHold: (on?: boolean, numbers?: Partial<typeof MALE_HOLD>) => { if (numbers && maleGroinMesh && measure) { const jt = measure.joints, root = model ?? maleGroinMesh, tr = restOfMesh(maleGroinMesh, root); maleHip = createHipTurn(maleGroinMesh, [jt.hipL, jt.hipR], [jt.hipL, jt.hipR, jt.kneeL, jt.kneeR], tr, { perMetre: 1 / new THREE.Vector3().setFromMatrixScale(tr).x, hold: { ...MALE_HOLD, ...numbers } }); maleGroinFor = '-'; } if (on !== undefined && on !== maleHoldOn) { maleHoldOn = on; maleGroinFor = '-'; } if (numbers?.full !== undefined) { maleHoldFull = numbers.full; maleGroinFor = '-'; } return { on: maleHoldOn, here: maleHeld(), stats: maleHip?.stats ?? null }; },
         // (MALE_BELLY_CARRY switched, and how much of it is laid now)
         maleCarry: (on?: boolean) => { if (on !== undefined && on !== maleCarryOn) { maleCarryOn = on; } return { on: maleCarryOn, share: maleCarried, points: maleBellyFoot ? maleBellyFoot.reduce((c, f) => c + (f > 0 ? 1 : 0), 0) : 0 }; },
+        /** her armpits in a held pose (armpitRelax.ts): switched, and what the last working out found */
+        armpits: (on?: boolean, tune?: ArmpitTune) => {
+          if (on !== undefined && on !== armpitsOn) { armpitsOn = on; armpitFor = '-'; }
+          if (tune !== undefined) { armpitTune = tune; armpitFor = '-'; }
+          const L = armpitLast, sb = armpits ? shaped.find((x) => x.mesh === armpits!.mesh) : undefined;
+          return { on: armpitsOn, made: !!armpits, points: armpits?.relax.points ?? 0, apexes: armpits?.relax.apexes ?? null, shoulders: armpits && measure ? [measure.joints.shoulderL, measure.joints.shoulderR].map((k) => { const m = armpits!.mesh, j = new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().multiplyMatrices(new THREE.Matrix4().copy(m.bindMatrix).invert(), new THREE.Matrix4().copy(m.skeleton.boneInverses[k]).invert())); return [m.skeleton.bones[k].name, ...(babyFrame ? j.applyMatrix4(babyFrame.meshToRest) : j).toArray().map((x) => +x.toFixed(4))]; }) : null, laid: !!sb?.fields.fields.has(ARMPIT_RELAX_FIELD), moved: sb?.fields.fields.get(ARMPIT_RELAX_FIELD)?.index.length ?? 0,
+            last: L ? { stretched: L.stretched.map((x) => +x.toFixed(3)), near: L.nearPoints, on: L.on, folds: L.folds, mostMm: +(L.mostM * 1000).toFixed(1), ms: Math.round(L.ms), scale: +L.scale.toFixed(3) } : null };
+        },
         maleGroin: (on?: boolean) => { if (on !== undefined && on !== maleGroinOn) { maleGroinOn = on; maleGroinFor = '-'; } return { on: maleGroinOn, laid: !!maleGroin, watched: maleGroin?.watched ?? 0, folded: maleGroin?.folded ?? null }; },
         hairDepth: (patch: { strength?: number; groove?: number }) => { if (patch.strength != null) hairStrength = patch.strength; if (patch.groove != null) hairGroove = patch.groove; deepenHair(hairMeshes); return { strength: hairStrength, groove: hairGroove, meshes: hairMeshes.length }; },
         maleNormalMap: (on: boolean) => { const sm = model ? findSkinnedMesh(model) : null, m = sm && (Array.isArray(sm.material) ? sm.material[0] : sm.material) as THREE.MeshStandardMaterial; if (!m) return null; m.userData.ownNormal ??= m.normalMap; m.normalMap = on ? m.userData.ownNormal : null; m.needsUpdate = true; return !!m.normalMap; },
@@ -12433,6 +12678,7 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
         else { holdOpen = false; if (cover) cover.style.display = 'none'; meter.ready(); hooks.onReady?.(); settings?.refresh(); }
       }
       for (let k = frameWaiters.length - 1; k >= 0; k--) if (--frameWaiters[k].left <= 0) frameWaiters.splice(k, 1)[0].done();
+      stepLoadReport();
       if (card) {
         const covered = `${Math.round(studio?.stage.bottom.getBoundingClientRect().height ?? 0) + 10}px`;
         if (card.element.style.getPropertyValue(LOADING_COVERED_VAR) !== covered) card.element.style.setProperty(LOADING_COVERED_VAR, covered);
