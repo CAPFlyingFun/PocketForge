@@ -6,6 +6,7 @@
 //   ⚙️ Game   – game name, size, background
 // ------------------------------------------------------------
 import { PART_NAMES } from '../partMotion';
+import { openSearch, withAutocomplete } from './codeHelp';
 import type { PartName } from '../types';
 import type { IdleMotion, Story } from '../types';
 import type { Action, CollisionMask, EventDef, ObjectDef, VarDef } from '../types';
@@ -418,14 +419,16 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
           input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
             (p.options ?? []).map(([v, label]) => h('option', { value: v, selected: v === (val || String(p.default)) }, label)));
         } else if (p.kind === 'code') {
-          input = h('textarea', { class: 'code', rows: 6, spellcheck: false, autocapitalize: 'off', autocorrect: 'off', value: val, oninput: (e: Event) => set((e.target as HTMLTextAreaElement).value) });
+          input = withAutocomplete(h('textarea', { class: 'code', rows: 6, spellcheck: false, autocapitalize: 'off', autocorrect: 'off', value: val, oninput: (e: Event) => set((e.target as HTMLTextAreaElement).value) }) as HTMLTextAreaElement);
         } else {
           const box = h('input', {
             value: val,
             spellcheck: false, autocapitalize: 'off', autocorrect: 'off',
             class: p.kind === 'expr' ? 'mono' : '',
             oninput: (e: Event) => set((e.target as HTMLInputElement).value),
-          });
+          }) as HTMLInputElement;
+          // (a number box can hold code too: game.vars.level * 2)
+          if (p.kind === 'expr') withAutocomplete(box);
           // 🎲 a number box can be a random number between a min and a max
           input = p.kind === 'expr'
             ? h('div', { class: 'with-dice' }, box, h('button', {
@@ -477,12 +480,20 @@ function openEventPicker(obj: ObjectDef) {
 function openPalette(obj: ObjectDef, ev: EventDef) {
   const cats = [...new Set(BLOCKS.map((b) => b.category))] as Category[];
   const firstOther = state.project.objects.find((o) => o.id !== obj.id)?.name ?? obj.name;
+  // 🔍 a word narrows the palette to the blocks that have it
+  const find = h('input', { class: 'search-box', type: 'search', placeholder: '🔍 Find a block…', spellcheck: false, autocapitalize: 'off', autocorrect: 'off',
+    oninput: () => {
+      const q = (find as HTMLInputElement).value.trim().toLowerCase();
+      body.querySelectorAll<HTMLElement>('.block-pick').forEach((el) => { el.hidden = !!q && !(el.textContent ?? '').toLowerCase().includes(q) && !(el.dataset.cat ?? '').toLowerCase().includes(q); });
+      body.querySelectorAll<HTMLElement>('.palette-cat').forEach((c) => { c.hidden = ![...c.querySelectorAll<HTMLElement>('.block-pick')].some((b) => !b.hidden); });
+    } }) as HTMLInputElement;
   const body = h('div', null,
+    find,
     cats.map((cat) => h('div', { class: 'palette-cat' },
       h('div', { class: 'palette-cat-title', style: { color: CATEGORY_COLORS[cat] } }, cat),
       h('div', { class: 'grid-list' },
         BLOCKS.filter((b) => b.category === cat).map((b) => h('button', {
-          class: 'pick block-pick',
+          class: 'pick block-pick', 'data-cat': cat,
           style: { '--cat': CATEGORY_COLORS[cat] } as any,
           onclick: () => {
             const args = defaultArgs(b, firstOther);
@@ -532,14 +543,15 @@ function renderCodeTab(body: HTMLElement, obj: ObjectDef) {
           }, 'Turn into code'),
         ),
         onlyCode
-          ? h('textarea', {
+          ? withAutocomplete(h('textarea', {
             class: 'code', rows: 10, spellcheck: false, autocapitalize: 'off', autocorrect: 'off',
             value: String(ev.actions[0].args.code ?? ''),
             oninput: (e: Event) => { ev.actions[0].args.code = (e.target as HTMLTextAreaElement).value; changed('scene'); },
-          })
+          }) as HTMLTextAreaElement)
           : h('pre', { class: 'code' }, code),
       );
     }),
+    h('button', { class: 'btn', onclick: () => openSearch() }, '🔍 Search functions & blocks'),
     h('details', { class: 'card cheat' },
       h('summary', null, '📖 Code cheat sheet'),
       h('pre', { class: 'code' }, CHEAT_SHEET),

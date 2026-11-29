@@ -18,6 +18,7 @@ import { h, menu, mount, pickFile, sheet, toast } from '../ui';
 import { renderInspector } from './inspector';
 import { SceneView } from './sceneView';
 import { changed, editRoom, loadAutosave, onChange, selectedObject, setProject, state, undoRedo } from './state';
+import { openSearch } from './codeHelp';
 import { canRedo, canUndo, historyCounts, historyReset, onHistory } from './history';
 import { newRoomName, roomsOf } from '../rooms';
 import type { Room, Transition, TransitionKind } from '../types';
@@ -61,6 +62,8 @@ export function startEditor(root: HTMLElement) {
   onChange((what) => { if (what !== 'selection' && what !== 'picture') undoBtn.disabled = false; });
   window.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || document.querySelector('.play-overlay')) return;
+    // (🔍 search: from anywhere, a code box too -- it puts a function where you were typing)
+    if (e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); return; }
     // (typing in a box: the box's own undo)
     const t = e.target as HTMLElement;
     if (t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !['range', 'checkbox', 'color', 'radio'].includes((t as HTMLInputElement).type)) || t.isContentEditable)) return;
@@ -75,6 +78,7 @@ export function startEditor(root: HTMLElement) {
     nameEl,
     h('span', { class: 'spacer' }),
     netEl,
+    h('button', { class: 'icon-btn undo-btn', 'aria-label': 'Search', title: 'Search functions, blocks, your objects (Ctrl/⌘+K)', onclick: () => openSearch() }, '🔍'),
     undoBtn, redoBtn,
     h('button', { class: 'btn play', onclick: () => play() }, '▶ Play'),
   );

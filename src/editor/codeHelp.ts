@@ -1,0 +1,336 @@
+// editor/codeHelp.ts
+// ------------------------------------------------------------
+// 🔍 CODE HELP: everything code can use, in one list (like GameMaker's
+// manual and its code completion), and two ways to reach it:
+//   - AUTOCOMPLETE: typing in any code box ("self.", "game.sp", a variable,
+//     an object's name in quotes) shows a few matches just under the box;
+//     tap one (or Tab / Enter after ↓) to put it in.
+//   - 🔍 SEARCH: one box over all of it -- functions, blocks, events, your
+//     objects, variables, rooms and stories -- from the top bar (Ctrl/⌘+K).
+// The list is made from the project as it is now, so your own names are in it.
+// ------------------------------------------------------------
+import { BLOCKS, CATEGORY_COLORS, EVENT_TYPES } from '../blocks';
+import { roomsOf } from '../rooms';
+import { h, sheet, toast } from '../ui';
+import { state } from './state';
+
+export type HelpKind = 'self' | 'game' | 'global' | 'object' | 'variable' | 'room' | 'story' | 'block' | 'event' | 'keyword';
+
+export interface HelpItem {
+  /** What is put in the code (a function's "(" included). */
+  insert: string;
+  /** How it's shown (with its arguments). */
+  label: string;
+  /** One line on what it does. */
+  desc: string;
+  kind: HelpKind;
+  /** An example (shown in the search). */
+  example?: string;
+  /** (a block or an event: its colour, and what tapping it does) */
+  colour?: string;
+  open?: () => void;
+}
+
+// ------------------------------------------------------------
+// The built-in list (what runtime.ts gives code: self, game, other, random, irandom, dt)
+// ------------------------------------------------------------
+const S = (insert: string, label: string, desc: string, example?: string): HelpItem => ({ insert, label, desc, kind: 'self', example });
+const G = (insert: string, label: string, desc: string, example?: string): HelpItem => ({ insert, label, desc, kind: 'game', example });
+
+export const BUILT_IN: HelpItem[] = [
+  // ---- this object (self.) ----
+  S('self.x', 'self.x', 'Left edge, in room pixels', 'self.x += 2'),
+  S('self.y', 'self.y', 'Top edge, in room pixels (down is bigger)', 'self.y = 100'),
+  S('self.w', 'self.w', 'Width in pixels'),
+  S('self.h', 'self.h', 'Height in pixels'),
+  S('self.cx', 'self.cx', 'Its middle, across (read only)'),
+  S('self.cy', 'self.cy', 'Its middle, down (read only)'),
+  S('self.hspeed', 'self.hspeed', 'Speed to the right, pixels a frame (hspeed)', 'self.hspeed = 3'),
+  S('self.vspeed', 'self.vspeed', 'Speed down, pixels a frame (vspeed)', 'self.vspeed = -8  // jump'),
+  S('self.speed', 'self.speed', 'How fast it moves, along its direction (speed)', 'self.speed = 4'),
+  S('self.direction', 'self.direction', 'Which way it moves: 0 right, 90 up, 180 left, 270 down', 'self.direction = 90'),
+  S('self.gravity', 'self.gravity', 'Pulls it down each frame', 'self.gravity = 0.4'),
+  S('self.angle', 'self.angle', 'Its picture\'s turn in degrees (image_angle)', 'self.angle = self.direction'),
+  S('self.flipX', 'self.flipX', 'Mirrored left-right (image_xscale = -1)', 'self.flipX = self.hspeed < 0'),
+  S('self.flipY', 'self.flipY', 'Mirrored upside down'),
+  S('self.facing', 'self.facing', 'Which way THIS copy\'s art faces (0 right, 90 up, 180 left)', "self.emoji = '🐞'; self.facing = 135"),
+  S('self.xprevious', 'self.xprevious', 'Its x at the start of this frame'),
+  S('self.yprevious', 'self.yprevious', 'Its y at the start of this frame'),
+  S('self.vars', 'self.vars', 'Its own variables (or just the name: hp)', 'self.vars.hp -= 1'),
+  S('self.name', 'self.name', 'Its object\'s name (read only)', "if (other.name === 'Bug') …"),
+  S('self.color', 'self.color', 'Its colour (a box or circle)', "self.color = '#ff4444'"),
+  S('self.emoji', 'self.emoji', 'Its emoji', "self.emoji = '💥'"),
+  S('self.visible', 'self.visible', 'Shown or hidden', 'self.visible = false'),
+  S('self.layer', 'self.layer', 'Drawn over lower layers', 'self.layer = 5'),
+  S('self.imageIndex', 'self.imageIndex', 'Frame of its animation (image_index)'),
+  S('self.imageSpeed', 'self.imageSpeed', 'Animation speed (image_speed; 0 stops)', 'self.imageSpeed = 0'),
+  S('self.playAnim(', 'self.playAnim(name, fps?)', 'Play one of its animations (sprite sheet or 3D model)', "self.playAnim('walk')"),
+  S('self.currentAnim', 'self.currentAnim', 'The animation playing now (read only)'),
+  S('self.destroy()', 'self.destroy()', 'Remove it (instance_destroy)'),
+  S('self.flash(', 'self.flash(seconds)', 'Flash white for a moment', 'self.flash(0.3)'),
+  S('self.moveToward(', 'self.moveToward(x, y, step)', 'Step toward a place (move_towards_point)', 'self.moveToward(game.pointer.x, game.pointer.y, 3)'),
+  S('self.directionTo(', 'self.directionTo(x, y)', 'The direction from it to a place', 'self.direction = self.directionTo(other.cx, other.cy)'),
+  S('self.movingDirection()', 'self.movingDirection()', 'The way it is really moving (null when still)'),
+  S('self.keepInside()', 'self.keepInside()', 'Keep it inside the room'),
+  S('self.touches(', 'self.touches(other)', 'Whether it touches another copy', "if (self.touches(game.nearest('Wall', self))) …"),
+  S('self.belly', 'self.belly', '🧍 A Character Builder character\'s belly, 0–200 %'),
+  S('self.addBelly(', 'self.addBelly(amount)', '🧍 Grow (or shrink) her belly by some %', 'self.addBelly(1)'),
+  S('self.setBelly(', 'self.setBelly(percent)', '🧍 Set her belly, 0–200 %', 'self.setBelly(50)'),
+  S('self.setBust(', 'self.setBust(size)', '🧍 Bust size, -100 to 100'),
+  S('self.setPregnant(', 'self.setPregnant(on)', '🧍 Pregnant or not', 'self.setPregnant(true)'),
+  S('self.wearOutfit(', 'self.wearOutfit(name)', '🧍 Put on one of the builder\'s outfits', "self.wearOutfit('her own')"),
+  S('self.setHair(', 'self.setHair(style)', '🧍 A hairstyle id (\'none\': bald)'),
+  S('self.setHairColour(', 'self.setHairColour(colour)', '🧍 Hair colour, \'#rrggbb\''),
+  S('self.setEyeColour(', 'self.setEyeColour(colour)', '🧍 Eye colour, \'#rrggbb\''),
+  S('self.setBeard(', 'self.setBeard(style)', '🧍 His facial hair'),
+  // ---- the game (game.) ----
+  G('game.score', 'game.score', 'The score', 'game.score += 10'),
+  G('game.vars', 'game.vars', 'Game variables (or just the name: level)', 'game.vars.level += 1'),
+  G('game.hud', 'game.hud', 'Your own line of text at the top', "game.hud = 'Wave ' + wave"),
+  G('game.width', 'game.width', 'The room\'s width (room_width)'),
+  G('game.height', 'game.height', 'The room\'s height (room_height)'),
+  G('game.time', 'game.time', 'Seconds since the room started'),
+  G('game.dt', 'game.dt', 'Seconds since the last frame (also just dt)'),
+  G('game.pointer', 'game.pointer', 'The finger / mouse: .x, .y, .down', 'if (game.pointer.down) …'),
+  G('game.joy', 'game.joy', 'The joystick: .x and .y from -1 to 1'),
+  G('game.room', 'game.room', 'This room\'s name'),
+  G('game.roomNumber', 'game.roomNumber', 'This room\'s number (1 the first)'),
+  G('game.spawn(', 'game.spawn(name, x, y)', 'Make a new copy of an object (instance_create)', "game.spawn('Bug', 100, 50)"),
+  G('game.all(', 'game.all(name)', 'Every copy of an object, as a list', "for (const b of game.all('Bug')) b.destroy()"),
+  G('game.count(', 'game.count(name)', 'How many copies of an object there are (instance_number)', "if (game.count('Bug') === 0) game.nextRoom()"),
+  G('game.nearest(', 'game.nearest(name, from)', 'The nearest copy of an object (instance_nearest)', "const e = game.nearest('Enemy', self)"),
+  G('game.destroyAll(', 'game.destroyAll(name)', 'Remove every copy of an object'),
+  G('game.varOf(', 'game.varOf(object, name)', 'Another object\'s variable', "game.varOf('Player', 'hp')"),
+  G('game.setVarOf(', 'game.setVarOf(object, name, value)', 'Set a variable on every copy of an object', "game.setVarOf('Bug', 'speed', 2)"),
+  G('game.message(', 'game.message(text, seconds?)', 'Show a message for a moment', "game.message('Level up!', 2)"),
+  G('game.beep(', 'game.beep(pitch?, length?)', 'A beep (pitch in Hz, length in seconds)', 'game.beep(880, 0.08)'),
+  G('game.say(', 'game.say(text, speaker?)', 'A story line now', "game.say('Hello!', 'Kim')"),
+  G('game.playStory(', 'game.playStory(name)', 'Play one of your stories'),
+  G('game.gotoRoom(', 'game.gotoRoom(name, how?)', 'Go to a room (how: fade, wipe, iris, slide, zoom, crossfade, cut)', "game.gotoRoom('Room 2', 'fade')"),
+  G('game.nextRoom(', 'game.nextRoom(how?)', 'Go to the next room (room_goto_next)'),
+  G('game.restartRoom(', 'game.restartRoom(how?)', 'Start this room again (room_restart)'),
+  G('game.win(', 'game.win(text?)', 'You win! (and saves)'),
+  G('game.gameOver(', 'game.gameOver(text?)', 'Game over (and saves)'),
+  G('game.restart()', 'game.restart()', 'Start the whole game again (game_restart)'),
+  G('game.saveGame()', 'game.saveGame()', '💾 Save the game on this device'),
+  G('game.eraseSave()', 'game.eraseSave()', 'Forget the saved game'),
+  G('game.pointDirection(', 'game.pointDirection(x1, y1, x2, y2)', 'Direction from one place to another (point_direction)'),
+  G('game.pointDistance(', 'game.pointDistance(x1, y1, x2, y2)', 'Distance between two places (point_distance)'),
+  G('game.lengthdirX(', 'game.lengthdirX(length, dir)', 'How far across a length goes in a direction (lengthdir_x)'),
+  G('game.lengthdirY(', 'game.lengthdirY(length, dir)', 'How far down a length goes in a direction (lengthdir_y)'),
+  G('game.random(', 'game.random(min, max)', 'Any number between (also just random)'),
+  G('game.irandom(', 'game.irandom(min, max)', 'A whole number between, both included (also just irandom)'),
+  // ---- also there ----
+  { insert: 'random(', label: 'random(min, max)', desc: 'Any number between (random_range)', kind: 'global', example: 'self.x = random(0, game.width)' },
+  { insert: 'irandom(', label: 'irandom(min, max)', desc: 'A whole number between, both included (irandom_range)', kind: 'global', example: 'irandom(1, 6)' },
+  { insert: 'dt', label: 'dt', desc: 'Seconds since the last frame', kind: 'global', example: 'self.x += 60 * dt' },
+  { insert: 'other', label: 'other', desc: 'The thing touched (in "When touching"); has the same .x, .destroy()…', kind: 'global', example: 'other.destroy()' },
+  { insert: 'self', label: 'self', desc: 'This object (its copy running the code)', kind: 'global' },
+  { insert: 'game', label: 'game', desc: 'The whole game: score, rooms, spawning…', kind: 'global' },
+  { insert: 'Math.', label: 'Math.', desc: 'Maths: Math.abs, Math.floor, Math.min, Math.max, Math.sin…', kind: 'global' },
+  { insert: 'Math.abs(', label: 'Math.abs(n)', desc: 'Without its minus sign (abs)', kind: 'global' },
+  { insert: 'Math.floor(', label: 'Math.floor(n)', desc: 'Rounded down (floor)', kind: 'global' },
+  { insert: 'Math.round(', label: 'Math.round(n)', desc: 'Rounded (round)', kind: 'global' },
+  { insert: 'Math.min(', label: 'Math.min(a, b…)', desc: 'The smallest (min)', kind: 'global' },
+  { insert: 'Math.max(', label: 'Math.max(a, b…)', desc: 'The biggest (max)', kind: 'global' },
+  { insert: 'Math.sin(', label: 'Math.sin(radians)', desc: 'Sine (radians; × Math.PI / 180 for degrees)', kind: 'global' },
+  { insert: 'Math.cos(', label: 'Math.cos(radians)', desc: 'Cosine (radians)', kind: 'global' },
+  { insert: 'Math.hypot(', label: 'Math.hypot(x, y)', desc: 'Length of a line across and down', kind: 'global' },
+  { insert: 'Math.PI', label: 'Math.PI', desc: 'π (3.14159…)', kind: 'global' },
+  { insert: 'if () {\n  \n}', label: 'if (…) { }', desc: 'Do it only when something is true', kind: 'keyword', example: 'if (self.vars.hp <= 0) self.destroy()' },
+  { insert: 'else {\n  \n}', label: 'else { }', desc: 'Otherwise', kind: 'keyword' },
+  { insert: 'for (const it of game.all(\'\')) {\n  \n}', label: 'for (const it of game.all(…))', desc: 'Do it for every copy of an object (with)', kind: 'keyword' },
+  { insert: 'for (let i = 0; i < 10; i++) {\n  \n}', label: 'for (let i = 0; i < 10; i++)', desc: 'Do it a number of times (repeat)', kind: 'keyword' },
+  { insert: 'const ', label: 'const name = …', desc: 'A name for a value inside this event (var)', kind: 'keyword' },
+  { insert: 'let ', label: 'let name = …', desc: 'A name for a value that can change, inside this event', kind: 'keyword' },
+  { insert: 'return', label: 'return', desc: 'Stop the rest of this event (exit)', kind: 'keyword' },
+];
+
+/** The words a project's own things add (its objects, variables, rooms, stories), as they are now. */
+function projectItems(): HelpItem[] {
+  const p = state.project;
+  const out: HelpItem[] = [];
+  for (const o of p.objects) out.push({ insert: o.name, label: o.name, desc: `Your object ${o.sprite.emoji ?? ''}`.trim(), kind: 'object', example: `game.spawn('${o.name}', 100, 100)` });
+  const sel = p.objects.find((o) => o.id === state.selectedObjectId);
+  const seen = new Set<string>();
+  for (const v of p.globals ?? []) if (!seen.has('g' + v.name)) { seen.add('g' + v.name); out.push({ insert: v.name, label: v.name, desc: `Game variable (game.vars.${v.name}), starts ${JSON.stringify(v.value)}`, kind: 'variable' }); }
+  for (const o of p.objects) for (const v of o.vars ?? []) {
+    if (seen.has(o.id + v.name)) continue;
+    seen.add(o.id + v.name);
+    out.push({ insert: v.name, label: v.name, desc: `${o.name}'s variable${o === sel ? ' (self.vars.' + v.name + ')' : ''}, starts ${JSON.stringify(v.value)}`, kind: 'variable' });
+  }
+  for (const r of roomsOf(p)) out.push({ insert: r.name, label: r.name, desc: 'Your room', kind: 'room', example: `game.gotoRoom('${r.name}')` });
+  for (const s of p.stories ?? []) out.push({ insert: s.name, label: s.name, desc: 'Your story', kind: 'story', example: `game.playStory('${s.name}')` });
+  return out;
+}
+
+// ------------------------------------------------------------
+// Matching: a name's start first, then a word inside it, then anywhere
+// ------------------------------------------------------------
+function score(item: HelpItem, q: string): number {
+  const a = item.insert.toLowerCase(), l = item.label.toLowerCase();
+  if (!q) return 1;
+  if (a.startsWith(q)) return 100 - a.length / 100;
+  // after a dot: "self.sp" matches "speed" as its own word too
+  const tail = a.slice(a.lastIndexOf('.', a.length - 2) + 1);
+  if (tail.startsWith(q)) return 80 - a.length / 100;
+  if (l.includes(q)) return 50;
+  if (item.desc.toLowerCase().includes(q)) return 20;
+  return 0;
+}
+
+// ============================================================
+// AUTOCOMPLETE on a code box
+// ============================================================
+/** What is being typed at the caret: the word (with dots), and whether it's inside quotes. */
+function wordAt(text: string, at: number): { start: number; word: string; quoted: boolean } {
+  const before = text.slice(0, at);
+  const m = /(['"])([^'"\n]*)$/.exec(before);
+  // inside a string: an object's, a room's or a story's name
+  const quotes = (before.match(/['"]/g) ?? []).length;
+  if (m && quotes % 2 === 1) return { start: at - m[2].length, word: m[2], quoted: true };
+  const w = /[A-Za-z_$][\w$.]*$/.exec(before);
+  return { start: w ? at - w[0].length : at, word: w ? w[0] : '', quoted: false };
+}
+
+/** The matches for what is typed (up to 6). */
+function matchesFor(word: string, quoted: boolean, before: string): HelpItem[] {
+  const q = word.toLowerCase();
+  if (quoted) {
+    // which kind of name the function before the quote wants
+    const fn = /(\w+)\(\s*['"][^'"]*$/.exec(before)?.[1] ?? '';
+    const kinds: HelpKind[] = /room/i.test(fn) ? ['room'] : /story/i.test(fn) ? ['story'] : fn ? ['object'] : ['object', 'room', 'story'];
+    return projectItems().filter((i) => kinds.includes(i.kind) && i.insert.toLowerCase().startsWith(q)).slice(0, 6);
+  }
+  if (q.length < 1) return [];
+  const all = [...BUILT_IN.filter((i) => i.kind !== 'keyword' || !q.includes('.')), ...projectItems().filter((i) => i.kind === 'variable' && !q.includes('.'))];
+  // after "self." or "game." only that one's
+  const dot = q.lastIndexOf('.');
+  const pool = dot > 0 ? all.filter((i) => i.insert.toLowerCase().startsWith(q.slice(0, dot + 1))) : all;
+  return pool
+    .map((i) => ({ i, s: dot > 0 ? (i.insert.toLowerCase().startsWith(q) ? 100 - i.insert.length / 100 : 0) : score(i, q) }))
+    .filter((x) => x.s >= 50 && x.i.insert.toLowerCase() !== q)
+    .sort((a, b) => b.s - a.s)
+    .slice(0, 6)
+    .map((x) => x.i);
+}
+
+/** The code box last typed in (the search puts a function there). */
+let lastBox: HTMLTextAreaElement | HTMLInputElement | null = null;
+
+/** Put text in a code box at its caret (replacing from..to), as typing does (its own `input` runs). */
+function putIn(box: HTMLTextAreaElement | HTMLInputElement, text: string, from: number, to: number) {
+  const v = box.value;
+  // a function put in: the caret goes inside its brackets; a block's body: on its empty line
+  const caret = text.endsWith('(') ? from + text.length : text.includes('\n  \n') ? from + text.indexOf('\n  \n') + 3 : text.includes("('')") ? from + text.indexOf("('')") + 2 : from + text.length;
+  box.value = v.slice(0, from) + text + v.slice(to);
+  box.setSelectionRange(caret, caret);
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/** Give a code box autocomplete. Safe to call on any textarea / input that holds code. */
+export function withAutocomplete<T extends HTMLTextAreaElement | HTMLInputElement>(box: T): T {
+  const list = h('div', { class: 'ac-list', hidden: true });
+  let items: HelpItem[] = [], pick = -1, range = { start: 0, end: 0 }, quote = '';
+  const hide = () => { list.hidden = true; list.remove(); items = []; pick = -1; };
+  const accept = (i: number) => {
+    const it = items[i];
+    if (!it) return;
+    // (a name in quotes: its closing quote too, and the caret after it)
+    const close = quote && box.value[range.end] !== quote ? quote : '';
+    putIn(box, it.insert + close, range.start, range.end);
+    if (quote && !close) { const c = (box.selectionStart ?? 0) + 1; box.setSelectionRange(c, c); }
+    hide();
+    box.focus();
+  };
+  const show = () => {
+    const at = box.selectionStart ?? box.value.length;
+    const { start, word, quoted } = wordAt(box.value, at);
+    items = matchesFor(word, quoted, box.value.slice(0, at));
+    range = { start, end: at };
+    quote = quoted ? box.value[start - 1] ?? '' : '';
+    pick = -1;
+    if (!items.length) { hide(); return; }
+    list.replaceChildren(...items.map((it, i) => h('button', {
+      class: 'ac-item', type: 'button',
+      // (pointerdown, not click: the box keeps its focus and its keyboard on a phone)
+      onpointerdown: (e: Event) => { e.preventDefault(); accept(i); },
+    }, h('span', { class: 'ac-label' }, it.label), h('span', { class: 'ac-desc' }, it.desc))));
+    // under the box, or over it when the keyboard would cover it
+    const r = box.getBoundingClientRect();
+    const room = (window.visualViewport?.height ?? window.innerHeight) - r.bottom;
+    list.style.left = `${Math.max(4, r.left)}px`;
+    list.style.width = `${Math.min(r.width, window.innerWidth - 8)}px`;
+    if (room > 180 || room > r.top) { list.style.top = `${r.bottom + 2}px`; list.style.bottom = ''; }
+    else { list.style.top = ''; list.style.bottom = `${window.innerHeight - r.top + 2}px`; }
+    list.hidden = false;
+    if (!list.isConnected) document.body.append(list);
+  };
+  const mark = () => list.querySelectorAll('.ac-item').forEach((el, i) => el.classList.toggle('on', i === pick));
+  box.addEventListener('input', () => { lastBox = box; show(); });
+  box.addEventListener('focus', () => { lastBox = box; });
+  box.addEventListener('blur', () => setTimeout(hide, 150));
+  box.addEventListener('keydown', (e: Event) => {
+    const k = e as KeyboardEvent;
+    if (list.hidden) return;
+    if (k.key === 'ArrowDown') { pick = (pick + 1) % items.length; mark(); k.preventDefault(); }
+    else if (k.key === 'ArrowUp') { pick = (pick - 1 + items.length) % items.length; mark(); k.preventDefault(); }
+    else if (k.key === 'Tab' || (k.key === 'Enter' && pick >= 0)) { accept(Math.max(0, pick)); k.preventDefault(); }
+    else if (k.key === 'Escape') { hide(); k.preventDefault(); }
+  });
+  return box;
+}
+
+// ============================================================
+// 🔍 SEARCH over everything
+// ============================================================
+const KIND_LABEL: Record<HelpKind, string> = {
+  self: 'this object', game: 'game', global: 'code', keyword: 'code', object: 'your object', variable: 'your variable',
+  room: 'your room', story: 'your story', block: 'block', event: 'event',
+};
+
+/** Blocks and events as search items (tapping one says where it is). */
+function blockItems(): HelpItem[] {
+  const blocks: HelpItem[] = BLOCKS.map((b) => ({
+    insert: b.id, kind: 'block', colour: CATEGORY_COLORS[b.category],
+    label: b.label.replace(/\{(\w+)\}/g, (_, k) => `[${b.params.find((p) => p.key === k)?.label ?? k}]`).replace(/\s+/g, ' '),
+    desc: `${b.category} block — add it with ＋ Add block in an event`,
+  }));
+  const events: HelpItem[] = EVENT_TYPES.map((e) => ({ insert: e.type, kind: 'event', label: `${e.icon} ${e.label}`, desc: 'Event — add it with ＋ Add event' }));
+  return [...blocks, ...events];
+}
+
+/** Open the 🔍 search. */
+export function openSearch() {
+  const target = lastBox && lastBox.isConnected ? lastBox : null;
+  const box = h('input', { class: 'search-box', type: 'search', placeholder: 'Search functions, blocks, your objects…', spellcheck: false, autocapitalize: 'off', autocorrect: 'off' }) as HTMLInputElement;
+  const results = h('div', { class: 'search-results' });
+  const all = [...BUILT_IN, ...projectItems(), ...blockItems()];
+  const draw = () => {
+    const q = box.value.trim().toLowerCase();
+    const found = (q ? all.map((i) => ({ i, s: score(i, q) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).map((x) => x.i) : all).slice(0, 60);
+    results.replaceChildren(
+      ...found.map((it) => h('div', { class: 'search-item', style: it.colour ? { borderLeftColor: it.colour } : {} },
+        h('div', { class: 'search-top' },
+          h('code', { class: 'search-label' }, it.label),
+          h('span', { class: 'search-kind' }, KIND_LABEL[it.kind]),
+        ),
+        h('div', { class: 'search-desc' }, it.desc),
+        it.example && h('code', { class: 'search-example' }, it.example),
+        it.kind !== 'block' && it.kind !== 'event' && h('div', { class: 'search-acts' },
+          target && h('button', { class: 'btn small', onclick: () => { close(); const at = target.selectionStart ?? target.value.length; putIn(target, it.insert, at, target.selectionEnd ?? at); target.focus(); toast(`Put in: ${it.label}`, 1200); } }, '⤵︎ Put in my code'),
+          h('button', { class: 'btn small', onclick: () => { void navigator.clipboard?.writeText(it.example ?? it.insert).then(() => toast('Copied 📋', 1000), () => toast('Couldn’t copy here', 1200)); } }, '📋 Copy'),
+        ),
+      )),
+    );
+    if (!found.length) results.append(h('p', { class: 'hint' }, 'Nothing found. Try a shorter word — "spawn", "speed", "room"…'));
+  };
+  box.addEventListener('input', draw);
+  draw();
+  const close = sheet('🔍 Search', h('div', { class: 'search-sheet' },
+    box,
+    target ? h('p', { class: 'hint tiny' }, '⤵︎ "Put in my code" puts it where you were typing.') : h('p', { class: 'hint tiny' }, 'Tip: tap in a code box first, then search — "Put in my code" puts it there.'),
+    results,
+  ), { wide: true });
+  setTimeout(() => box.focus(), 50);
+}
