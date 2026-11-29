@@ -327,3 +327,7 @@ textarea.code { resize: vertical; border-radius: 0; }
 .row-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .plain-preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .plain-preview [hidden] { display: none !important; }
+
+.preview-turn { display: flex; flex-direction: column; gap: 4px; width: 108px; flex: none; }
+.preview-turn-row { display: flex; align-items: center; gap: 4px; }
+.preview-turn-row input { flex: 1; min-width: 0; width: 60px; }

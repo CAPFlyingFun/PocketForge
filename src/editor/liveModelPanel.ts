@@ -280,16 +280,19 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
       plainPreview(obj, pic),
       h('div', null,
         h('div', null, h('b', null, look.name), h('span', { class: 'hint tiny' }, ` · ${where}`)),
-        h('div', { class: 'hint tiny' }, 'Live, as it will look (tap it to turn it).'),
+        h('div', { class: 'hint tiny' }, 'Live, as it will look: turn it with the slider under it (or tap it).'),
         info,
         h('button', { class: 'btn small', onclick: () => openModelPicker(obj) }, '🔄 Change model…'),
       ),
     ),
     row('Camera', h('select', { onchange: async (e: Event) => { set({ elevation: Number((e.target as HTMLSelectElement).value) }); await fitBox(obj); changed('all'); } },
       VIEWS.map(([label, v]) => h('option', { value: v, selected: look.elevation === v }, label)))),
-    row('Model turn', h('select', { onchange: (e: Event) => set({ yaw: Number((e.target as HTMLSelectElement).value) }) },
-      [[0, 'As made (glTF faces you)'], [90, 'Turn 90°'], [180, 'Turn 180°'], [270, 'Turn 270°']].map(([v, label]) =>
-        h('option', { value: v, selected: look.yaw === v }, label)))),
+    // (which way is its front, any angle: 0 as made -- a glTF faces you)
+    (() => {
+      const v = ((((look.yaw ?? 0) + 180) % 360) + 360) % 360 - 180;
+      const out = h('span', { class: 'hint tiny' }, ` ${v}°`);
+      return row('Model turn', h('span', { class: 'turn-cam' }, h('input', { type: 'range', min: -180, max: 180, step: 5, value: v, oninput: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); out.textContent = ` ${n}°`; set({ yaw: n }); } }), out));
+    })(),
     (() => {
       const v = look.toCamera ?? 0;
       const out = h('span', { class: 'hint tiny' }, ` ${v}°`);
@@ -373,7 +376,7 @@ function fillCharacterSettings(slot: HTMLElement, obj: ObjectDef) {
       preview.el,
       h('div', null,
         h('div', null, h('b', null, look.name), h('span', { class: 'hint tiny' }, ' · 🧍 Character Builder, live')),
-        h('div', { class: 'hint tiny' }, 'Drawn live by the Character Builder, as she’ll look in the game. Change her below (tap her to turn her).'),
+        h('div', { class: 'hint tiny' }, 'Drawn live by the Character Builder, as she’ll look in the game. Change her below (turn her with the slider under her, or tap her).'),
         h('button', { class: 'btn small', onclick: () => openModelPicker(obj) }, '🔄 Change character…'),
       ),
     ),
@@ -399,7 +402,11 @@ function plainPreview(obj: ObjectDef, still: HTMLElement): HTMLElement {
   const W = 108, H = 180;
   const canvas = h('canvas', { class: 'ccbs-preview-canvas', width: W * 2, height: H * 2 }) as HTMLCanvasElement;
   let dir = 0, last = performance.now(), shown = false;
-  const el = h('div', { class: 'ccbs-preview plain-preview', onclick: () => { dir = (dir + 45) % 360; } }, still, canvas);
+  // (turned by the slider under it, any angle; a tap turns it 45°)
+  const out = h('span', { class: 'hint tiny' }, ' 0°');
+  const turn = h('input', { type: 'range', min: 0, max: 359, step: 1, value: 0, oninput: (e: Event) => { dir = Number((e.target as HTMLInputElement).value); out.textContent = ` ${dir}°`; } }) as HTMLInputElement;
+  const view = h('div', { class: 'ccbs-preview plain-preview', onclick: () => { dir = (dir + 45) % 360; turn.value = String(dir); out.textContent = ` ${dir}°`; } }, still, canvas);
+  const el = h('div', { class: 'preview-turn' }, view, h('label', { class: 'preview-turn-row' }, h('span', { class: 'hint tiny' }, '↻'), turn, out));
   canvas.hidden = true;
   const g = canvas.getContext('2d')!;
   const tick = () => {
@@ -468,7 +475,11 @@ function livePreview(obj: ObjectDef): { el: HTMLElement; tell: (ch: CcbsChange) 
   const canvas = h('canvas', { class: 'ccbs-preview-canvas', width: W * 2, height: H * 2 }) as HTMLCanvasElement;
   const note = h('div', { class: 'ccbs-preview-note' }, 'Starting the Character Builder…');
   let dir = 300; // (her three-quarter front)
-  const el = h('div', { class: 'ccbs-preview', onclick: () => { dir = (dir + 45) % 360; } }, canvas, note);
+  // (turned by the slider under it, any angle; a tap turns her 45°)
+  const out = h('span', { class: 'hint tiny' }, ` ${dir}°`);
+  const turn = h('input', { type: 'range', min: 0, max: 359, step: 1, value: dir, oninput: (e: Event) => { dir = Number((e.target as HTMLInputElement).value); out.textContent = ` ${dir}°`; } }) as HTMLInputElement;
+  const pane = h('div', { class: 'ccbs-preview', onclick: () => { dir = (dir + 45) % 360; turn.value = String(dir); out.textContent = ` ${dir}°`; } }, canvas, note);
+  const el = h('div', { class: 'preview-turn' }, pane, h('label', { class: 'preview-turn-row' }, h('span', { class: 'hint tiny' }, '↻'), turn, out));
   const look = obj.sprite.model!;
   const view = (): ModelLook => ({ ...look, elevation: 0, yaw: 0, zoom: 1, light: look.light });
   const started = performance.now();
