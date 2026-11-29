@@ -29,6 +29,7 @@ A game maker you can use **on your phone** — drag-and-drop blocks *and* real c
 - **Variables** (Object tab › 📦 Variables, Game tab › 🌍 Game variables), like GameMaker's Variable Definitions: starting values, or 🎲 a random number between a min and a max rolled for each copy. Other objects read them with `game.varOf("Player", "hp")` (its starting value if there's no Player yet) and set them with `game.setVarOf`. 🎲 on any number box makes it `irandom(min, max)` / `random(min, max)`. Blocks: random number, game variables, set on every copy, and *Only continue if X ≤ / < / = / ≠ / ≥ / > Y*.
 - **Layers** (Object tab › Layer, or *Move to layer* / `self.layer`): higher numbers are drawn on top.
 - **Game tab › 3D view**: side (platformer), ¾, high angle or top-down for every live 3D model at once; each box is reshaped to what the camera sees.
+- **⤢ Scale** (scene toolbar): drag a placed copy to make it bigger or smaller — width and height linked 🔗 or separate — or type W / H in %; the selected copy's corner handle resizes it with ✋ Move too. Each copy keeps its own size in the game (like GameMaker's image_xscale / image_yscale in the room).
 - **File › Import sprite sheet (.zip)**: a `.pfsprite.zip` (`sprite.json` + `sheet.png`) — e.g. from the Custom Character Builder's *Sprites for PocketForge* — becomes an object with its directions and animations.
 - Starts with a sample, **Bug Catcher** 🐜
 

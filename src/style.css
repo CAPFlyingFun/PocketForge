@@ -282,3 +282,5 @@ textarea.code { resize: vertical; border-radius: 0; }
 .ccbs-preview-canvas { width: 108px; height: 180px; display: block; }
 .ccbs-preview-note { position: absolute; inset: auto 6px 6px 6px; font-size: 11px; color: #cbd5e1; text-align: center; background: rgba(0,0,0,.45); border-radius: 6px; padding: 3px; }
 .rotate-version { margin-top: 18px; font-size: 12px; opacity: .6; }
+.scale-box { display: inline-flex; align-items: center; gap: 3px; }
+.scale-box input { width: 60px; background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; }

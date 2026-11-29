@@ -84,6 +84,26 @@ export function startEditor(root: HTMLElement) {
     );
   }
 
+  /** ⤢ Scale's controls for the selected copy: width and height in %, linked or not, and back to 100%. */
+  function scaleControls(): HTMLElement[] {
+    const inst = state.project.scene.find((i) => i.id === state.selectedInstanceId);
+    if (state.tool !== 'scale' || !inst) return [];
+    const set = (which: 'sx' | 'sy', pct: number) => {
+      const v = Math.max(0.1, Math.min(10, (Number(pct) || 100) / 100));
+      if (state.scaleLinked) { const k = v / (inst[which] ?? 1); inst.sx = Math.round((inst.sx ?? 1) * k * 100) / 100; inst.sy = Math.round((inst.sy ?? 1) * k * 100) / 100; }
+      else inst[which] = v;
+      changed('scene');
+    };
+    const box = (label: string, which: 'sx' | 'sy') => h('label', { class: 'tool scale-box' }, label,
+      h('input', { type: 'number', inputmode: 'numeric', min: 10, max: 1000, step: 5, value: Math.round((inst[which] ?? 1) * 100), onchange: (e: Event) => set(which, Number((e.target as HTMLInputElement).value)) }), '%');
+    return [
+      box('W', 'sx'),
+      h('button', { class: 'tool' + (state.scaleLinked ? ' active' : ''), title: 'Width and height together', onclick: () => { state.scaleLinked = !state.scaleLinked; renderToolbar(); } }, state.scaleLinked ? '🔗' : '⛓️‍💥'),
+      box('H', 'sy'),
+      h('button', { class: 'tool', title: 'Back to 100%', onclick: () => { delete inst.sx; delete inst.sy; changed('scene'); } }, '↺'),
+    ];
+  }
+
   function renderToolbar() {
     const obj = selectedObject();
     mount(toolbar,
@@ -93,6 +113,8 @@ export function startEditor(root: HTMLElement) {
         disabled: !obj,
         onclick: () => { state.tool = 'place'; renderToolbar(); },
       }, `➕ Place ${obj ? obj.name : ''}`),
+      h('button', { class: 'tool' + (state.tool === 'scale' ? ' active' : ''), onclick: () => { state.tool = 'scale'; renderToolbar(); scene.draw(); } }, '⤢ Scale'),
+      ...scaleControls(),
       h('button', {
         class: 'tool',
         disabled: !state.selectedInstanceId,
@@ -114,6 +136,7 @@ export function startEditor(root: HTMLElement) {
     if (what === 'all' || what === 'inspector' || what === 'selection') renderInspector(right);
     scene.draw();
   });
+  scene.onSized = () => renderToolbar();
   changed('all');
 
   // ---------- online / offline badge ----------

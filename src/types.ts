@@ -177,6 +177,9 @@ export interface Instance {
   objectId: string;
   x: number;
   y: number;
+  /** Its size in this scene, as a share of its object's (GameMaker's image_xscale / image_yscale in the room). 1 when left out. */
+  sx?: number;
+  sy?: number;
 }
 
 /** An imported file: images, sprite sheets, 3D models (.glb). */

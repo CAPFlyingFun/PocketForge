@@ -8,7 +8,7 @@ import type { Project } from '../types';
 import { bugCatcher } from '../sample';
 import { toast } from '../ui';
 
-export type Tool = 'move' | 'place';
+export type Tool = 'move' | 'place' | 'scale';
 export type InspectorTab = 'object' | 'code' | 'game';
 
 export const state = {
@@ -16,6 +16,8 @@ export const state = {
   selectedObjectId: null as string | null,
   selectedInstanceId: null as string | null,
   tool: 'move' as Tool,
+  /** ⤢ Scale: width and height together (keeps its shape) or each on its own. */
+  scaleLinked: true,
   snap: true,
   tab: 'object' as InspectorTab,
   showLeft: true,

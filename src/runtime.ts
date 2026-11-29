@@ -461,7 +461,12 @@ export class Game {
     this.overText = null;
     for (const inst of this.project.scene) {
       const obj = this.project.objects.find((o) => o.id === inst.objectId);
-      if (obj) this.addInstance(obj, inst.x, inst.y);
+      if (!obj) continue;
+      // (its size in the scene: ⤢ Scale in the editor)
+      const sx = inst.sx ?? 1, sy = inst.sy ?? 1;
+      if (sx === 1 && sy === 1) { this.addInstance(obj, inst.x, inst.y); continue; }
+      const made = this.addInstanceSized(obj, inst.x, inst.y, sx, sy);
+      void made;
     }
   }
 
@@ -499,6 +504,16 @@ export class Game {
   private log(msg: string, kind: 'error' | 'info' = 'info') {
     if (this.opts.onLog) this.opts.onLog(msg, kind);
     else if (kind === 'error') console.error(msg);
+  }
+
+  /** A scene copy made at its own size (before its Create event runs, so the event sees its size). */
+  private addInstanceSized(obj: ObjectDef, x: number, y: number, sx: number, sy: number) {
+    const inst = new GameInstance(this.nextId++, obj, x, y, this);
+    inst.w = Math.max(1, Math.round(obj.sprite.w * sx));
+    inst.h = Math.max(1, Math.round(obj.sprite.h * sy));
+    this.instances.push(inst);
+    for (const ev of this.events.get(obj.id) ?? []) if (ev.def.type === 'create') this.run(ev, inst, null);
+    return inst;
   }
 
   private addInstance(obj: ObjectDef, x: number, y: number) {

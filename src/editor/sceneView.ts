@@ -3,10 +3,20 @@
 // The middle panel: your scene (room).
 //   ✋ Move tool  – tap a thing to select it, drag to move it
 //   ➕ Place tool – tap empty space to drop the selected object there
+//   ⤢ Scale tool – drag a thing to make it bigger or smaller (its corner
+//                  handle works with ✋ Move too)
 // ------------------------------------------------------------
 import { drawSprite } from '../runtime';
 import { uid } from '../sample';
 import { changed, selectedObject, state } from './state';
+import type { Instance, ObjectDef } from '../types';
+
+/** A placed copy's size in the scene (its object's size times its own scale). */
+export function sizeOf(inst: Instance, obj: ObjectDef) {
+  return { w: obj.sprite.w * (inst.sx ?? 1), h: obj.sprite.h * (inst.sy ?? 1) };
+}
+/** The smallest and largest scale (GAME TUNING). */
+const SCALE_MIN = 0.1, SCALE_MAX = 10;
 
 export class SceneView {
   readonly canvas: HTMLCanvasElement;
@@ -16,6 +26,8 @@ export class SceneView {
   private offX = 0;
   private offY = 0;
   private drag: { id: string; dx: number; dy: number } | null = null;
+  /** A resize in progress: where it started and the size it started at. */
+  private sizing: { id: string; x: number; y: number; sx: number; sy: number; w: number; h: number } | null = null;
 
   constructor() {
     this.canvas = document.createElement('canvas');
@@ -66,7 +78,8 @@ export class SceneView {
       const inst = order[i];
       const obj = p.objects.find((o) => o.id === inst.objectId);
       if (!obj) continue;
-      if (x >= inst.x && x <= inst.x + obj.sprite.w && y >= inst.y && y <= inst.y + obj.sprite.h) return inst;
+      const { w, h } = sizeOf(inst, obj);
+      if (x >= inst.x && x <= inst.x + w && y >= inst.y && y <= inst.y + h) return inst;
     }
     return null;
   }
@@ -75,7 +88,22 @@ export class SceneView {
 
   private down(e: PointerEvent) {
     const pt = this.toScene(e);
+    // The selected copy's corner handle resizes it (with ✋ Move or ⤢ Scale).
+    const sel = state.project.scene.find((i) => i.id === state.selectedInstanceId);
+    const selObj = sel && state.project.objects.find((o) => o.id === sel.objectId);
+    if (sel && selObj && state.tool !== 'place') {
+      const { w, h } = sizeOf(sel, selObj);
+      const reach = 22 / this.scale; // (a finger's reach, in scene pixels)
+      if (Math.hypot(pt.x - (sel.x + w), pt.y - (sel.y + h)) < reach) { this.startSizing(e, sel, selObj, pt); return; }
+    }
     const hit = this.hit(pt.x, pt.y);
+    if (hit && state.tool === 'scale') {
+      state.selectedInstanceId = hit.id;
+      state.selectedObjectId = hit.objectId;
+      this.startSizing(e, hit, state.project.objects.find((o) => o.id === hit.objectId)!, pt);
+      changed('selection');
+      return;
+    }
     if (hit && state.tool === 'move') {
       state.selectedInstanceId = hit.id;
       state.selectedObjectId = hit.objectId; // also show its object in the inspector
@@ -98,7 +126,38 @@ export class SceneView {
     changed('selection');
   }
 
+  private startSizing(e: PointerEvent, inst: Instance, obj: ObjectDef, pt: { x: number; y: number }) {
+    const { w, h } = sizeOf(inst, obj);
+    this.sizing = { id: inst.id, x: pt.x, y: pt.y, sx: inst.sx ?? 1, sy: inst.sy ?? 1, w, h };
+    this.canvas.setPointerCapture(e.pointerId);
+  }
+
+  /** Dragging grows it to the right and down, its top-left corner staying put (like dragging its corner). */
+  private resize(pt: { x: number; y: number }) {
+    const s = this.sizing!;
+    const inst = state.project.scene.find((i) => i.id === s.id);
+    const obj = inst && state.project.objects.find((o) => o.id === inst.objectId);
+    if (!inst || !obj) return;
+    const clamp = (v: number) => Math.max(SCALE_MIN, Math.min(SCALE_MAX, v));
+    // (Snap: to tenths of its size)
+    const round = (v: number) => (state.snap ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100);
+    const kx = (s.w + pt.x - s.x) / s.w, ky = (s.h + pt.y - s.y) / s.h;
+    if (state.scaleLinked) {
+      const k = Math.abs(kx - 1) > Math.abs(ky - 1) ? kx : ky; // (the way the finger went furthest)
+      inst.sx = round(clamp(s.sx * k));
+      inst.sy = round(clamp(s.sy * k));
+    } else {
+      inst.sx = round(clamp(s.sx * kx));
+      inst.sy = round(clamp(s.sy * ky));
+    }
+    this.draw();
+    this.onSized?.();
+  }
+  /** Told while a copy is being resized (the toolbar's size readout). */
+  onSized: (() => void) | null = null;
+
   private move(e: PointerEvent) {
+    if (this.sizing) { this.resize(this.toScene(e)); return; }
     if (!this.drag) return;
     const pt = this.toScene(e);
     const inst = state.project.scene.find((i) => i.id === this.drag!.id);
@@ -109,6 +168,7 @@ export class SceneView {
   }
 
   private up() {
+    if (this.sizing) { this.sizing = null; changed('scene'); }
     if (this.drag) { this.drag = null; changed('scene'); }
   }
 
@@ -158,13 +218,25 @@ export class SceneView {
         img.src = thumb;
         this.images.set(thumb, img);
       }
-      drawSprite(ctx, obj.sprite, inst.x, inst.y, obj.sprite.w, obj.sprite.h, obj.sprite.color, obj.sprite.emoji ?? '', this.images);
+      const { w, h } = sizeOf(inst, obj);
+      drawSprite(ctx, obj.sprite, inst.x, inst.y, w, h, obj.sprite.color, obj.sprite.emoji ?? '', this.images);
       if (inst.id === state.selectedInstanceId) {
         ctx.strokeStyle = '#4da3ff';
         ctx.lineWidth = 2 / this.scale;
         ctx.setLineDash([6 / this.scale, 4 / this.scale]);
-        ctx.strokeRect(inst.x - 3, inst.y - 3, obj.sprite.w + 6, obj.sprite.h + 6);
+        ctx.strokeRect(inst.x - 3, inst.y - 3, w + 6, h + 6);
         ctx.setLineDash([]);
+        // its corner handle: drag it to resize
+        if (state.tool !== 'place') {
+          const r = 7 / this.scale;
+          ctx.fillStyle = '#4da3ff';
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = 1.5 / this.scale;
+          ctx.beginPath();
+          ctx.rect(inst.x + w - r, inst.y + h - r, r * 2, r * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
       }
     }
 
