@@ -35,6 +35,7 @@ const PLANNED: { title: string; icon: string; level: string; blurb: string }[] =
 export function openAcademy() {
   const r = records();
   const body = h('div', { class: 'academy' },
+    h('button', { class: 'btn small finder-btn', onclick: () => { close(); void import('./finder').then((m) => m.openFinder()); } }, '🧭 Just looking for one feature? Where is…?'),
     h('p', { class: 'hint' }, 'Build real games step by step. Every tutorial is open — the order is just a suggestion. Your own project is put aside while you learn and comes back when you leave.'),
     PLANNED.map((pl, n) => {
       const tut = TUTORIALS.find((t) => t.title === pl.title);

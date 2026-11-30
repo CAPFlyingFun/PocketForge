@@ -1,0 +1,199 @@
+// tutorial/finder.ts
+// ------------------------------------------------------------
+// 🧭 THE FEATURE FINDER: "where is the health bar again?" without starting a tutorial. Search by name, purpose,
+// keywords, a block's name or what you want to do; each feature says what it does, where it lives and which
+// blocks go with it, and 🔎 Show me opens the right tab, unfolds the right card, scrolls to the control and rings
+// it (the tutorials' own way of pointing). A tutorial that teaches it is one tap away.
+// Grows with PocketForge: a new feature is a new entry here.
+// ------------------------------------------------------------
+import { h, sheet } from '../ui';
+import { BLOCK_MAP } from '../blocks';
+import { changed, state } from '../editor/state';
+import { editorHooks, isUpright } from './hooks';
+import { TUTORIALS, hidden, startTutorial } from './engine';
+import type { Where } from './types';
+
+export interface Feature {
+  id: string;
+  icon: string;
+  title: string;
+  /** What it does, in a sentence. */
+  what: string;
+  /** Where it lives, in words. */
+  where: string;
+  /** Other words people search with. */
+  words: string;
+  /** Where its control lives, and how to find it on screen: a selector, or `card:<title>` (a card by its title). */
+  at: Where;
+  target: string;
+  /** The inspector's tab it's on ('object' or 'code'; 'game' is the Game tab). */
+  tab?: 'object' | 'code' | 'game';
+  /** Needs an object selected (its inspector). */
+  needsObject?: boolean;
+  /** Blocks that go with it. */
+  blocks?: string[];
+  /** Code to use it. */
+  code?: string;
+  /** A tutorial that teaches it. */
+  tutorial?: string;
+}
+
+const card = (title: string) => `card:${title}`;
+
+/** Every feature the finder knows. */
+export const FEATURES: Feature[] = [
+  { id: 'new-object', icon: '＋', title: 'Make an object', what: 'A kind of thing in your game: a player, an enemy, a coin, a button.', where: 'The ＋ at the top of Assets (upright: 📦 Objects tab).', words: 'new object add sprite thing character create', at: 'assets', target: '[data-tut="new-object"]', tutorial: 'asteroids' },
+  { id: 'look', icon: '😀', title: 'An object’s look', what: 'Emoji, a box or circle in a colour, a picture, a 3D model.', where: 'Inspector › 🧩 Name & look › Look.', words: 'look emoji picture image sprite colour color box circle appearance', at: 'inspector', target: '[data-tut="obj-look"]', tab: 'object', needsObject: true, tutorial: 'flappy-bug' },
+  { id: 'size', icon: '↔️', title: 'An object’s size', what: 'Its width and height in the room.', where: 'Inspector › 🧩 Name & look › Width and Height.', words: 'size width height bigger smaller scale', at: 'inspector', target: '[data-tut="obj-w"]', tab: 'object', needsObject: true },
+  { id: 'place', icon: '➕', title: 'Put things in the room', what: 'Places copies of the selected object; ✋ Move drags them, ⤢ Scale resizes one.', where: 'The bar over the room (upright: 🚪 Room tab).', words: 'place put room scene add instance copy drag move', at: 'room', target: '[data-tut="tool-place"]', tutorial: 'asteroids' },
+  { id: 'events', icon: '⚡', title: 'Events (when things happen)', what: 'Say WHEN blocks run: every frame, when tapped, when touching, every few seconds…', where: 'Inspector › Events › ＋ Add event.', words: 'event when trigger happen run', at: 'inspector', target: '[data-tut="add-event"]', tab: 'object', needsObject: true, tutorial: 'asteroids' },
+  { id: 'blocks', icon: '🧩', title: 'Blocks (what happens)', what: 'Say WHAT happens, in order, inside an event. 🔍 search them by name.', where: 'Inside each event › ＋ Add block.', words: 'block action do code visual programming', at: 'inspector', target: '[data-tut="add-block"]', tab: 'object', needsObject: true, tutorial: 'asteroids' },
+  { id: 'play', icon: '▶', title: 'Play the game', what: 'Tries your game from the room you’re editing; ■ comes back.', where: 'The blue ▶ Play button, top right.', words: 'play run test start game try', at: 'top', target: '[data-tut="play"]', tutorial: 'asteroids' },
+  { id: 'joystick', icon: '🕹', title: 'Joystick', what: 'An on-screen joystick (left of the screen) shows by itself when a block uses it; arrow keys and WASD work too.', where: 'A block: Move ▸ Move with joystick.', words: 'joystick move control steer drive arrow keys wasd', at: 'inspector', target: '[data-tut="add-block"]', tab: 'object', needsObject: true, blocks: ['joystick', 'joySpeed', 'faceJoystick'], code: 'game.joy.x, game.joy.y', tutorial: 'asteroids' },
+  { id: 'swipe', icon: '👉', title: 'Swipes', what: 'An event that rings on a quick swipe (or an arrow key): up, down, left, right.', where: 'Inspector › ＋ Add event › 👉 When swiped.', words: 'swipe gesture direction turn arrow', at: 'inspector', target: '[data-tut="add-event"]', tab: 'object', needsObject: true, code: 'game.swipe', tutorial: 'snake' },
+  { id: 'finger', icon: '👆', title: 'Taps and following the finger', what: 'When the screen or this is tapped; follow the finger; point at the finger.', where: 'Events (👆 / 🎯) and Move blocks.', words: 'tap touch click finger mouse press', at: 'inspector', target: '[data-tut="add-event"]', tab: 'object', needsObject: true, blocks: ['followFinger', 'pointToFinger', 'aimFinger'], tutorial: 'catch-fruit' },
+  { id: 'variables', icon: '📦', title: 'Variables', what: 'Named numbers or words an object keeps (hp, speed…). Set them with blocks; use their names in boxes.', where: 'Inspector › 📦 Variables (and the Set … to … block).', words: 'variable var number value hp health speed', at: 'inspector', target: card('📦 Variables'), tab: 'object', needsObject: true, blocks: ['setVar', 'addVar', 'ifCompare'], code: 'self.vars.hp', tutorial: 'snake' },
+  { id: 'globals', icon: '🌍', title: 'Game variables', what: 'Variables the whole game shares (level, coins…), carried from room to room.', where: '⚙️ Game tab › 🌍 Game variables.', words: 'global game variable shared level coins', at: 'game', target: card('🌍 Game variables'), tab: 'game', blocks: ['setGlobal', 'addGlobal'], code: 'game.vars.coins', tutorial: 'snake' },
+  { id: 'score', icon: '🏆', title: 'Score and best score', what: 'The score shows at the top; tick 🏆 Keep a best score to save the best on the device.', where: '⚙️ Game tab › 🎮 Game & screen.', words: 'score points best high score record', at: 'game', target: '[data-tut="set-best"]', tab: 'game', blocks: ['addScore', 'setScore', 'ifScore'], code: 'game.score, game.best', tutorial: 'flappy-bug' },
+  { id: 'lives', icon: '❤️', title: 'Lives and health', what: 'Hearts at the top, or a health bar; their events ring when they run out.', where: '⚙️ Game tab › 🎮 Game & screen › ❤️ Lives.', words: 'lives hearts health die lose', at: 'game', target: '[data-tut="set-lives"]', tab: 'game', blocks: ['addLives', 'setLives', 'addHealth', 'setHealth'], code: 'game.lives, game.health', tutorial: 'catch-fruit' },
+  { id: 'health-bar', icon: '📊', title: 'A health bar', what: 'A bar over a thing or on the screen: plain, pill, ring, hearts… Draw it with a block, or design it in the 🖼 UI tool.', where: 'A Draw block (📊 Bar) in a Draw event, or the 🖼 UI tool over the room.', words: 'health bar hp meter progress ring hearts hud', at: 'room', target: 'button.tool[title^="Design the UI"]', blocks: ['drawMeter', 'drawBarOver'] },
+  { id: 'ui', icon: '🖼', title: 'The UI tool', what: 'Design text, bars, panels, pictures, buttons, sliders and menus on the screen or over things — no code.', where: 'The 🖼 UI tool in the bar over the room.', words: 'ui interface hud menu button panel text label slider shop pause', at: 'room', target: 'button.tool[title^="Design the UI"]', blocks: ['uiShow', 'uiSet'] },
+  { id: 'ui-templates', icon: '⭐', title: 'UI templates', what: 'A piece of UI made once and placed many times (a health bar on every enemy).', where: '⚙️ Game tab › ⭐ UI templates.', words: 'template reuse prefab ui', at: 'game', target: card('⭐ UI templates'), tab: 'game' },
+  { id: 'timers', icon: '⏲', title: 'Timers', what: 'Named timers: a cooldown, a build time, a daily reward — pause, resume, repeat, even while the game is closed.', where: 'Logic blocks (⏲ Start timer…) and the ⏲ When timer runs out event.', words: 'timer cooldown countdown wait delay clock offline', at: 'inspector', target: '[data-tut="add-block"]', tab: 'object', needsObject: true, blocks: ['timerStart', 'timerControl', 'timerRead', 'ifTimer'], code: "game.timer('Build').start(30)" },
+  { id: 'repeat', icon: '⏱️', title: 'Every few seconds', what: 'An event that repeats on its own: make enemies, shoot, drop fruit.', where: 'Inspector › ＋ Add event › ⏱️ Every … seconds.', words: 'every seconds repeat interval spawn loop', at: 'inspector', target: '[data-tut="add-event"]', tab: 'object', needsObject: true, tutorial: 'asteroids' },
+  { id: 'alarms', icon: '⏰', title: 'Alarms', what: 'Ring once, some seconds later (each copy has ten).', where: 'Logic block Set alarm, and the ⏰ When alarm rings event.', words: 'alarm later delay once after', at: 'inspector', target: '[data-tut="add-block"]', tab: 'object', needsObject: true, blocks: ['setAlarm', 'cancelAlarm'], tutorial: 'snake' },
+  { id: 'states', icon: '🔀', title: 'States (a state machine)', what: 'idle → walk → attack: what a thing does in each state, and when it changes.', where: 'Logic blocks (🔀 Go to state) and the state events.', words: 'state machine ai behaviour behavior idle chase attack', at: 'inspector', target: '[data-tut="add-block"]', tab: 'object', needsObject: true, blocks: ['setState', 'ifState'], code: "game.setState(self, 'chase')" },
+  { id: 'spawn', icon: '✨', title: 'Make things while playing', what: 'Create a copy of an object somewhere, or at a random spot; shoot one where it faces.', where: 'Objects blocks: Create … at x y, Create at a random spot.', words: 'spawn create instance make new copy shoot bullet', at: 'inspector', target: '[data-tut="add-block"]', tab: 'object', needsObject: true, blocks: ['spawn', 'spawnRandom', 'shootForward'], code: "game.spawn('Rock', x, y)", tutorial: 'asteroids' },
+  { id: 'collision', icon: '💥', title: 'Touching (collisions)', what: 'An event when two things meet; destroy the other, score, bounce.', where: 'Inspector › ＋ Add event › 💥 When touching …', words: 'collision touch hit overlap collide bump', at: 'inspector', target: '[data-tut="add-event"]', tab: 'object', needsObject: true, blocks: ['destroyOther'], tutorial: 'asteroids' },
+  { id: 'lists', icon: '📋', title: 'Lists', what: 'Many values in one variable: an inventory, a queue, a deck. Add, remove, pick, shuffle, sort.', where: 'Lists blocks (and a variable whose value is a list).', words: 'list array inventory queue items collection', at: 'inspector', target: '[data-tut="add-block"]', tab: 'object', needsObject: true, blocks: ['listAdd', 'listRemove', 'listPick', 'forEach'] },
+  { id: 'tables', icon: '🎲', title: 'Weighted random tables', what: 'Entries with chances: loot drops, rarities, what a chest gives.', where: '⚙️ Game tab › 🎲 Random tables.', words: 'random table weight chance loot drop rarity gacha', at: 'game', target: card('🎲 Random tables'), tab: 'game', blocks: ['tablePick', 'tableSpawn'] },
+  { id: 'shapes', icon: '🧩', title: 'Shapes', what: 'Footprints of cells (L, T, 1×2…) for bag puzzles and grids.', where: '⚙️ Game tab › 🧩 Shapes.', words: 'shape tetris piece footprint cells', at: 'game', target: card('🧩 Shapes'), tab: 'game', blocks: ['shapeSet', 'shapeTurn'] },
+  { id: 'grids', icon: '🔲', title: 'Grids (a board)', what: 'Make an object a board of cells that pieces snap into: a bag, a chess board, a farm.', where: 'Inspector › 🔲 Grid (a board).', words: 'grid board cells inventory bag tiles snap', at: 'inspector', target: card('🔲 Grid (a board)'), tab: 'object', needsObject: true, blocks: ['gridSpawn', 'ifGridRoom'] },
+  { id: 'items', icon: '🎒', title: 'Item types', what: 'What an item is: icon, rarity, tags, numbers, what two merge into, its price.', where: '⚙️ Game tab › 🎒 Item types.', words: 'item inventory merge rarity loot equipment', at: 'game', target: card('🎒 Item types'), tab: 'game', blocks: ['itemInfo', 'mergeTwo'] },
+  { id: 'recipes', icon: '⚗️', title: 'Recipes (merge and craft)', what: 'What items make together: merging two, or crafting from a list.', where: '⚙️ Game tab › ⚗️ Recipes.', words: 'recipe craft merge combine', at: 'game', target: card('⚗️ Recipes'), tab: 'game', blocks: ['craftList', 'mergePieces'] },
+  { id: 'currencies', icon: '💰', title: 'Currencies', what: 'Food, coins, EXP: each a game variable with a start and a most; earn, pay, buy, sell.', where: '⚙️ Game tab › 💰 Currencies.', words: 'currency money coins gold exp shop buy sell', at: 'game', target: card('💰 Currencies'), tab: 'game', blocks: ['earn', 'spend', 'buyItem'] },
+  { id: 'sounds', icon: '🔊', title: 'Sounds and music', what: 'Ready-made sounds or your own; play one, loop music. A quick Beep needs no file.', where: '⚙️ Game tab › 🔊 Sounds & music.', words: 'sound music audio sfx beep noise song', at: 'game', target: card('🔊 Sounds & music'), tab: 'game', blocks: ['playSound', 'playMusic', 'beep'], tutorial: 'catch-fruit' },
+  { id: 'stories', icon: '💬', title: 'Stories (dialogue)', what: 'Lines of talk shown one at a time, with choices.', where: '⚙️ Game tab › 💬 Stories.', words: 'story dialogue talk conversation cutscene text', at: 'game', target: card('💬 Stories'), tab: 'game', blocks: ['playStory', 'say'] },
+  { id: 'rooms', icon: '🚪', title: 'Rooms (levels)', what: 'Levels or screens; go to another with a fade.', where: 'The room picker over the room, and 🚪 Rooms in Assets.', words: 'room level scene screen stage', at: 'room', target: '.room-select', blocks: ['gotoRoom', 'nextRoom'] },
+  { id: 'tiles', icon: '🧱', title: 'Tiles', what: 'Paint floors and walls on a grid; solid ones stop things.', where: 'The 🧱 Tiles tool over the room.', words: 'tile tiles floor wall platform level paint', at: 'room', target: 'button.tool[title^="Paint tiles"]' },
+  { id: 'paths', icon: '🛤', title: 'Paths', what: 'Draw a route for things to follow (an enemy’s patrol).', where: 'The 🛤 Path tool over the room.', words: 'path route patrol follow waypoint', at: 'room', target: 'button.tool[title^="Draw paths"]', blocks: ['followPath'] },
+  { id: 'terrain', icon: '⛰', title: '3D terrain', what: 'Raise, lower and paint the ground of a 3D room.', where: 'The ⛰ Terrain tool over the room.', words: 'terrain 3d ground hills mountains heightmap', at: 'room', target: 'button.tool[title^="Shape and paint"]' },
+  { id: '3d', icon: '🎬', title: 'Look round in 3D', what: 'See the room in 3D; a room can be played in 3D (its 🧊 settings).', where: 'The 🎬 3D button over the room.', words: '3d three dimensional camera view', at: 'room', target: 'button.tool[title^="Look round"]' },
+  { id: 'models', icon: '🧍', title: '3D models (GLB) and characters', what: 'Use a .glb model or a Character Builder character as an object’s look.', where: 'Inspector › 🧩 Name & look › 🧍 Use a live 3D model…', words: 'glb model 3d character import mesh ccbs character builder', at: 'inspector', target: '[data-tut="obj-look"]', tab: 'object', needsObject: true },
+  { id: 'code', icon: '</>', title: 'See the code', what: 'The JavaScript your blocks make, for any object; turn an event into code to change it.', where: 'Inspector › </> Code tab.', words: 'code javascript script programming source', at: 'inspector', target: '.tab-code', tab: 'object', needsObject: true },
+  { id: 'search', icon: '🔍', title: 'Search functions and blocks', what: 'Find any block, function or object by name (Ctrl/⌘+K).', where: 'The 🔍 at the top.', words: 'search find function block help', at: 'top', target: '[aria-label="Search"]' },
+  { id: 'undo', icon: '↶', title: 'Undo and redo', what: 'Up to 50 changes back (Ctrl/⌘+Z).', where: '↶ ↷ at the top.', words: 'undo redo mistake back', at: 'top', target: '[aria-label="Undo"]' },
+  { id: 'save', icon: '💾', title: 'Save, open and export', what: 'Save your project as a .zip, open one, or export a game anyone can play.', where: 'File menu, top left.', words: 'save load open export share zip html download file', at: 'top', target: '.menu-btn' },
+  { id: 'save-game', icon: '📂', title: 'Save the player’s progress', what: 'Save and load the game’s state on the device (slots, saved variables, the score).', where: 'Game blocks (💾 Save the game in slot…) and ⚙️ Game tab settings.', words: 'save progress slot load checkpoint persist', at: 'inspector', target: '[data-tut="add-block"]', tab: 'object', needsObject: true, blocks: ['saveSlot', 'loadSlot', 'saveGame'] },
+  { id: 'silent', icon: '🔔', title: 'Sound on Silent', what: 'Whether the game’s sound plays with an iPhone’s Silent switch on.', where: '⚙️ Game tab › 🎮 Game & screen.', words: 'silent mute iphone ios ringer sound switch', at: 'game', target: card('🎮 Game & screen'), tab: 'game' },
+  { id: 'folders', icon: '📁', title: 'Folders', what: 'Keep assets tidy in folders of your own; hold one to move it.', where: 'The 📂 beside each kind in Assets.', words: 'folder organize tidy group assets', at: 'assets', target: '.tree' },
+  { id: 'academy', icon: '🎓', title: 'Tutorials (the Academy)', what: 'Build real games step by step, with hints and Do it for me.', where: 'Help › 🎓 Academy.', words: 'tutorial learn lesson academy course help how', at: 'top', target: '.menu-btn' },
+];
+
+/** Search: every word typed found in the feature's title, what, where, words, or its blocks' names. */
+export function findFeatures(q: string): Feature[] {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return FEATURES;
+  const scored = FEATURES.map((f) => {
+    const hay = `${f.title} ${f.what} ${f.where} ${f.words} ${(f.blocks ?? []).map((b) => BLOCK_MAP[b]?.label ?? b).join(' ')}`.toLowerCase();
+    if (!words.every((w) => hay.includes(w))) return null;
+    const score = words.reduce((n, w) => n + (f.title.toLowerCase().includes(w) ? 3 : 0) + (f.words.includes(w) ? 2 : 0) + 1, 0);
+    return { f, score };
+  }).filter((x): x is { f: Feature; score: number } => !!x);
+  return scored.sort((a, b) => b.score - a.score).map((x) => x.f);
+}
+
+/** Open the finder. */
+export function openFinder(start = '') {
+  const results = h('div', { class: 'finder-list' });
+  const box = h('input', { class: 'search-box', type: 'search', placeholder: '🧭 What are you looking for? (health bar, joystick, save…)', value: start, spellcheck: false, autocapitalize: 'off', autocorrect: 'off', oninput: () => draw() }) as HTMLInputElement;
+  let openId = '';
+  const draw = () => {
+    const found = findFeatures(box.value);
+    results.replaceChildren(...(found.length ? found.map((f) => row(f)) : [h('p', { class: 'hint' }, 'Nothing found. Try another word, or 🔍 at the top to search blocks and functions.')]));
+  };
+  const row = (f: Feature) => {
+    const open = openId === f.id;
+    const tut = f.tutorial ? TUTORIALS.find((t) => t.id === f.tutorial) : undefined;
+    return h('div', { class: 'finder-item' + (open ? ' open' : '') },
+      h('button', { class: 'finder-head', onclick: () => { openId = open ? '' : f.id; draw(); } },
+        h('span', { class: 'finder-ico' }, f.icon), h('span', { class: 'finder-title' }, f.title), h('span', { class: 'chev' }, open ? '▾' : '▸')),
+      open && h('div', { class: 'finder-body' },
+        h('p', null, f.what),
+        h('p', { class: 'hint tiny' }, '📍 ', f.where),
+        f.blocks?.length ? h('p', { class: 'hint tiny' }, '🧩 ', f.blocks.filter((b) => BLOCK_MAP[b]).map((b) => BLOCK_MAP[b].label.replace(/\{(\w+)\}/g, '…')).join(' · ')) : null,
+        f.code ? h('p', { class: 'hint tiny' }, '</> ', h('code', null, f.code)) : null,
+        h('div', { class: 'row-btns' },
+          h('button', { class: 'btn small primary', onclick: () => { close(); showMe(f); } }, '🔎 Show me'),
+          tut && h('button', { class: 'btn small', onclick: () => { close(); void startTutorial(tut); } }, `🎓 Learn it: ${tut.title}`))),
+    );
+  };
+  const close = sheet('🧭 Where is…?', h('div', { class: 'finder' }, box, results), { wide: true });
+  draw();
+  requestAnimationFrame(() => box.focus());
+}
+
+// ============================================================
+// 🔎 Show me: the right tab, the right card, the control ringed
+// ============================================================
+let pointing: (() => void) | null = null;
+
+export function showMe(f: Feature) {
+  pointing?.();
+  // (its inspector needs an object: the one selected, or the first)
+  if (f.needsObject && !state.selectedObjectId) state.selectedObjectId = state.project.objects[0]?.id ?? null;
+  if (f.tab && f.tab !== state.tab && !(f.tab === 'object' && state.tab === 'code' && f.target === '.tab-code')) { state.tab = f.tab; }
+  if (state.tool === 'ui' && f.at === 'inspector') state.tool = 'move';
+  if (isUpright()) {
+    if (f.at === 'assets') editorHooks.showTab('objects');
+    else if (f.at === 'inspector') editorHooks.showTab('events');
+    else if (f.at === 'game') editorHooks.showTab('game');
+    else if (f.at === 'room') { editorHooks.showTab('room'); editorHooks.setSheet('peek'); }
+  } else {
+    if (f.at === 'assets') state.showLeft = true;
+    if (f.at === 'inspector' || f.at === 'game') state.showRight = true;
+  }
+  changed('inspector');
+  changed('selection');
+  const ring = h('div', { class: 'tut-ring on' });
+  const note = h('div', { class: 'tut-card show-me' },
+    h('div', { class: 'tut-say' }, h('b', null, `${f.icon} ${f.title}`)),
+    h('p', { class: 'tut-tip' }, f.what),
+    !state.project.objects.length && f.needsObject ? h('p', { class: 'tut-tip' }, 'Make an object first (＋ by Assets): this is in its settings.') : null,
+    h('div', { class: 'tut-foot' }, h('span', { class: 'spacer' }), h('button', { class: 'btn primary', onclick: () => stop() }, '✓ Got it')));
+  document.body.append(ring, note);
+  let raf = 0, tries = 0, scrolled = false;
+  const find = (): Element | null => {
+    if (f.target.startsWith('card:')) {
+      const title = f.target.slice(5);
+      const t = [...document.querySelectorAll('.section-title')].find((e) => (e.textContent ?? '').trim().startsWith(title));
+      return t?.closest('.card') ?? t ?? null;
+    }
+    return [...document.querySelectorAll(f.target)].find((e) => e.getBoundingClientRect().height > 0) ?? null;
+  };
+  const frame = () => {
+    const el = find();
+    // (in a folded card: open it)
+    const folded = el?.closest('.card.folded');
+    if (folded && tries++ < 3) (folded.querySelector('.fold-title') as HTMLElement | null)?.click();
+    const r = el?.getBoundingClientRect();
+    const show = !!r && r.height > 0;
+    ring.classList.toggle('on', show);
+    if (show && r) {
+      if (!scrolled) { scrolled = true; if (r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth || hidden(el!, r)) el!.scrollIntoView({ block: "center", inline: "center" }); raf = requestAnimationFrame(frame); return; }
+      Object.assign(ring.style, { left: `${r.left - 4}px`, top: `${r.top - 4}px`, width: `${r.width + 8}px`, height: `${Math.min(r.height, innerHeight * 0.5) + 8}px` });
+      const low = r.top + Math.min(r.height, innerHeight * 0.5) / 2 > innerHeight / 2;
+      note.classList.toggle('top', low);
+      note.classList.toggle('bottom', !low);
+      const tabs = document.querySelector('.portrait-tabs');
+      const th = tabs && tabs.getBoundingClientRect().height > 0 ? tabs.getBoundingClientRect().height : 0;
+      note.style.bottom = !low && th ? `${th + 6}px` : '';
+    }
+    raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+  const stop = () => { cancelAnimationFrame(raf); ring.remove(); note.remove(); pointing = null; };
+  pointing = stop;
+  // (it goes once it's been looked at: the control tapped, or 12 seconds)
+  window.setTimeout(() => { if (pointing === stop) stop(); }, 12000);
+}

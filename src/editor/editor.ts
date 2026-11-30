@@ -60,6 +60,7 @@ export function startEditor(root: HTMLElement) {
   const helpBtn: HTMLButtonElement = h('button', {
     class: 'menu-btn', onclick: () => menu(helpBtn, [
       { label: '🎓 Academy — learn by making games', action: () => openAcademy() },
+      { label: '🧭 Where is…? (find a feature)', action: () => void import('../tutorial/finder').then((m) => m.openFinder()) },
       { label: '❓ How PocketForge works', action: () => showHelp() },
       { label: '🔄 Check for updates', action: () => void checkForUpdates() },
       '-',

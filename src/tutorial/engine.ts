@@ -279,7 +279,7 @@ class Runner {
       // (scrolled into view once, when it first shows)
       if (this.shownFor !== t) {
         this.shownFor = t;
-        if (r.top < 0 || r.bottom > window.innerHeight || r.left < 0 || r.right > window.innerWidth) t!.scrollIntoView({ block: 'center', inline: 'center' });
+        if (r.top < 0 || r.bottom > window.innerHeight || r.left < 0 || r.right > window.innerWidth || hidden(t!, r)) t!.scrollIntoView({ block: 'center', inline: 'center' });
       }
       const pad = 4;
       Object.assign(this.ring.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
@@ -496,6 +496,13 @@ function pausedPill(tut: Tutorial) {
   document.querySelector('.tut-pill')?.remove();
   const pill = h('button', { class: 'tut-pill', title: `Carry on with ${tut.title}`, onclick: () => { pill.remove(); void resumeTutorial(); } }, `🎓 ${tut.title} ▶`);
   document.body.append(pill);
+}
+
+/** Covered by something else where it is (a sticky header, a bar over it)? */
+export function hidden(e: Element, r: DOMRect) {
+  const x = Math.min(Math.max(r.left + r.width / 2, 1), window.innerWidth - 1), y = Math.min(Math.max(r.top + Math.min(r.height, 40) / 2, 1), window.innerHeight - 1);
+  const at = document.elementFromPoint(x, y);
+  return !!at && at !== e && !e.contains(at) && !at.closest('.tut-card');
 }
 
 /** Visible on the screen now (shown, with a size)? */

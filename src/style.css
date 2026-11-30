@@ -608,3 +608,12 @@ textarea.code { resize: vertical; border-radius: 0; }
 .play-canvas { touch-action: none; }
 body.play-only, body.play-only * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .mute-btn { touch-action: manipulation; }
+.finder .search-box { width: 100%; margin-bottom: 8px; }
+.finder-item { border-bottom: 1px solid var(--line); }
+.finder-head { width: 100%; display: flex; align-items: center; gap: 10px; background: none; border: 0; color: var(--text); padding: 10px 4px; text-align: left; font-size: 14px; min-height: 44px; }
+.finder-ico { width: 28px; text-align: center; font-size: 18px; }
+.finder-title { flex: 1; font-weight: 600; }
+.finder-body { padding: 0 8px 10px 42px; }
+.finder-body p { margin: 4px 0; }
+.finder-btn { margin-bottom: 8px; }
+.tut-card.show-me { max-width: 460px; }
