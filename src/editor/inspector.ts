@@ -25,7 +25,8 @@ export function outfitNames(male: boolean, paintedOnly = true): string[] {
 function isPainted(o: (typeof OUTFITS)[number]): boolean {
   return (o.paint?.length ?? 0) > 0 && !o.procedural && !o.skirt && o.garments.every((g) => g === 'bikini');
 }
-import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, blockSummary, defaultArgs, eventTitle, eventToCode, type Category } from '../blocks';
+import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, blockSummary, defaultArgs, eventTitle, eventToCode, actionToCode, type Category } from '../blocks';
+import { blockHelp } from '../blockHelp';
 import { imageFileToAsset } from '../files';
 import { uid } from '../sample';
 import { STARTER_SHAPES, toShape } from '../shapes';
@@ -563,6 +564,10 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
 
   const fields = open && def
     ? h('div', { class: 'block-fields' },
+      // ℹ️ what it does (one line), and its manual page
+      h('div', { class: 'block-help' },
+        h('span', null, blockHelp(def.id)?.help ?? ''),
+        h('button', { class: 'icon-btn info-btn', 'aria-label': 'More about this block', title: 'More about this block', onclick: () => openBlockInfo(def.id, action) }, 'ℹ️')),
       def.params.map((p) => {
         const val = String(action.args[p.key] ?? '');
         const set = (v: string) => {
@@ -669,6 +674,31 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
   );
 }
 
+/** ℹ️ A block's manual page: what it does, when to use it, the blocks that go with it, and the code it makes. */
+export function openBlockInfo(id: string, action?: Action) {
+  const def = BLOCK_MAP[id];
+  if (!def) return;
+  const info = blockHelp(id);
+  const act: Action = action ?? { block: id, args: defaultArgs(def, state.project.objects[0]?.name ?? 'Thing') };
+  let code = '';
+  try { code = actionToCode(act); } catch { code = ''; }
+  sheet(`ℹ️ ${def.label.replace(/\{(\w+)\}/g, '…')}`, h('div', { class: 'block-info' },
+    h('div', { class: 'block-info-cat', style: { color: CATEGORY_COLORS[def.category] } }, def.category),
+    h('p', { class: 'block-info-help' }, info?.help ?? ''),
+    info?.more ? h('p', null, info.more) : null,
+    def.params.length ? h('div', null,
+      h('div', { class: 'section-title' }, 'Its boxes'),
+      h('ul', { class: 'block-info-params' }, def.params.map((p) => h('li', null, h('b', null, p.label), p.kind === 'expr' ? ' — a number, or code' : p.kind === 'choice' ? ` — ${p.options?.map((o) => o[1]).join(' / ')}` : '')))) : null,
+    info?.see?.length ? h('div', null,
+      h('div', { class: 'section-title' }, 'Goes with'),
+      h('div', { class: 'row-btns' }, info.see.filter((s) => BLOCK_MAP[s]).map((s) => h('button', { class: 'btn small', onclick: () => openBlockInfo(s) }, BLOCK_MAP[s].label.replace(/\{(\w+)\}/g, '…'))))) : null,
+    h('div', { class: 'section-title' }, action ? 'The code this block makes' : 'The code it makes (with its starting values)'),
+    h('pre', { class: 'code-view block-info-code' }, code),
+    h('button', { class: 'btn small', onclick: () => { navigator.clipboard?.writeText(code).then(() => toast('Copied the code'), () => toast('Couldn’t copy')); } }, '📋 Copy the code'),
+    h('p', { class: 'hint tiny' }, 'Use the code in a Custom code block to do the same thing — or change it to do more.'),
+  ));
+}
+
 /** Pop-up list of event types ("WHEN ..."). */
 function openEventPicker(obj: ObjectDef) {
   const close = sheet('Add event — WHEN should blocks run?', h('div', { class: 'grid-list' },
@@ -720,7 +750,9 @@ function openPalette(obj: ObjectDef, ev: EventDef) {
             close();
             changed('inspector');
           },
-        }, b.label.replace(/\{(\w+)\}/g, (_, k) => `[${b.params.find((p) => p.key === k)?.label ?? k}]`))),
+        },
+          h('span', { class: 'pick-label' }, b.label.replace(/\{(\w+)\}/g, (_, k) => `[${b.params.find((p) => p.key === k)?.label ?? k}]`)),
+          blockHelp(b.id) ? h('span', { class: 'pick-help' }, blockHelp(b.id)!.help) : null)),
       ),
     )),
   );

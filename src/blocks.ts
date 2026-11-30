@@ -94,6 +94,9 @@ const how = (a: Record<string, string>) => (a.how ? str(a.how) : '');
 const WHO: ParamDef = { key: 'who', label: 'Which character', kind: 'object', default: '', blank: 'self' };
 const onWho = (a: Record<string, string>, call: string) => (a.who ? `for (const o of game.all(${str(a.who)})) o.${call};` : `self.${call};`);
 
+/** 🎯 a smooth (lerp) % as the aim's 4th argument: nothing when off, so older blocks make the code they did. */
+const smoothArg = (v: unknown) => { const n = Number(v); return v === undefined || v === '' || n === 0 ? '' : Number.isFinite(n) ? `, ${n / 100}` : `, (${String(v)}) / 100`; };
+
 export const BLOCKS: BlockDef[] = [
   // ---------------- Move ----------------
   {
@@ -974,6 +977,47 @@ if (name !== undefined && !game.spawnOnGrid(String(name), ${str(a.board)}, 0, 0,
     params: [],
     // (inside, "other" is the piece touching -- blocks that act on the other one act on it)
     toCode: () => `for (const __n of self.neighbours) { const other = __n.piece;`,
+  },
+  // ---------- 🎯 Aim (turrets, towers, archers): the PICTURE turns, and shots fly where it points ----------
+  {
+    id: 'aimFinger', category: 'Move', label: '🎯 Face the finger (turn {turn}° a frame)',
+    params: [
+      { key: 'turn', label: 'Turn speed (° a frame; 0 = at once)', kind: 'expr', default: 8 },
+      { key: 'when', label: 'When', kind: 'choice', default: 'last', options: [['last', 'always (the last tap / the mouse)'], ['down', 'only while a finger is down']] },
+      { key: 'smooth', label: 'Smooth (lerp %: each frame closes this much of the gap; 0 = off)', kind: 'expr', default: 0 },
+    ],
+    toCode: (a) => `${a.when === 'down' ? 'if (game.pointer.down) ' : ''}self.aimAt(game.pointer.x, game.pointer.y, ${ex(a.turn, '0')}${smoothArg(a.smooth)});`,
+  },
+  {
+    id: 'aimNearest', category: 'Move', label: '🎯 Face the nearest {object} (turn {turn}° a frame)',
+    params: [
+      { key: 'object', label: 'Object', kind: 'object', default: '' },
+      { key: 'turn', label: 'Turn speed (° a frame; 0 = at once)', kind: 'expr', default: 6 },
+      { key: 'range', label: 'Range in pixels (0 = any distance)', kind: 'expr', default: 0 },
+      { key: 'smooth', label: 'Smooth (lerp %: each frame closes this much of the gap; 0 = off)', kind: 'expr', default: 0 },
+    ],
+    toCode: (a) => `self.aimAtNearest(${str(a.object)}, ${ex(a.turn, '0')}, ${ex(a.range, '0')}${smoothArg(a.smooth)});`,
+  },
+  {
+    id: 'ifAimed', category: 'Move', label: '🎯 Only continue if aimed at {target} (within {deg}°)',
+    params: [
+      { key: 'target', label: 'At (blank: the finger)', kind: 'object', default: '', blank: 'the finger' },
+      { key: 'deg', label: 'Within (degrees)', kind: 'expr', default: 10 },
+      { key: 'range', label: 'And closer than (pixels; 0 = any)', kind: 'expr', default: 0 },
+    ],
+    toCode: (a) => a.target
+      ? `const target = game.nearest(${str(a.target)}, self);\nif (!target || self.aimOff(target.cx, target.cy) > ${ex(a.deg, '10')}${Number(a.range) > 0 || (a.range && isNaN(Number(a.range))) ? ` || Math.hypot(target.cx - self.cx, target.cy - self.cy) > ${ex(a.range, '0')}` : ''}) return;`
+      : `if (self.aimOff(game.pointer.x, game.pointer.y) > ${ex(a.deg, '10')}) return;`,
+  },
+  {
+    id: 'shootForward', category: 'Move', label: '🔫 Shoot {object} where I face, speed {speed}',
+    params: [
+      { key: 'object', label: 'Object to shoot (a bullet, an arrow…)', kind: 'object', default: '' },
+      { key: 'speed', label: 'Speed', kind: 'expr', default: 8 },
+      { key: 'spread', label: 'Spread (± degrees, random)', kind: 'expr', default: 0 },
+      { key: 'ahead', label: 'Start this far ahead of my middle (px)', kind: 'expr', default: 0 },
+    ],
+    toCode: (a) => `self.shoot(${str(a.object)}, ${ex(a.speed, '8')}, ${ex(a.spread, '0')}, ${ex(a.ahead, '0')});`,
   },
   // ---------- 👣 Walk by its own legs (a live 3D model: its stride × its steps a second) ----------
   {

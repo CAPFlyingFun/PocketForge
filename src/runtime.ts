@@ -447,6 +447,42 @@ export class GameInstance {
   /** Direction from this instance's center to a point. */
   directionTo(x: number, y: number) { return this.game.pointDirection(this.cx, this.cy, x, y); }
 
+  // 🎯 AIMING (a turret, a tower, an archer): the PICTURE turns (its angle), not the way it moves
+  /** Turn its picture toward a point, at most `maxTurn` degrees a frame (0: at once) -- the short way round. */
+  /** `smooth` (0..1): a LERP -- each frame it closes that share of the gap (0.1: a soft swing that slows as it arrives; 0: off). */
+  aimAt(x: number, y: number, maxTurn = 0, smooth = 0) {
+    const want = this.directionTo(x, y);
+    const turn = ((((want - (this.angleUsed ? this.angle : 0)) % 360) + 540) % 360) - 180;
+    // the lerp, kept the same at any frame rate: (1 - smooth) of the gap is left after each 60th of a second
+    const s = Math.min(1, Math.max(0, smooth));
+    const eased = s > 0 && s < 1 ? turn * (1 - Math.pow(1 - s, this.game.dt * 60)) : turn;
+    const step = maxTurn > 0 ? Math.max(-maxTurn * this.game.dt * 60, Math.min(maxTurn * this.game.dt * 60, eased)) : eased;
+    this.angle = (((this.angleUsed ? this.angle : 0) + step) % 360 + 360) % 360;
+    return Math.abs(turn - step);
+  }
+  /** Aim at the nearest of an object within `range` pixels (0: any distance); the one it aims at (null: none). */
+  aimAtNearest(name: string, maxTurn = 0, range = 0, smooth = 0): GameInstance | null {
+    const t = this.game.nearest(name, this);
+    if (!t || (range > 0 && Math.hypot(t.cx - this.cx, t.cy - this.cy) > range)) return null;
+    this.aimAt(t.cx, t.cy, maxTurn, smooth);
+    return t;
+  }
+  /** How far off (degrees) its picture points from a point. */
+  aimOff(x: number, y: number) {
+    const want = this.directionTo(x, y);
+    return Math.abs(((((want - (this.angleUsed ? this.angle : 0)) % 360) + 540) % 360) - 180);
+  }
+  /** Shoot a copy of an object out of its middle, where its picture points (± a random spread), at `speed`. */
+  shoot(name: string, speed = 8, spread = 0, ahead = 0): GameInstance | null {
+    const a = (this.angleUsed ? this.angle : 0) + (spread > 0 ? (Math.random() * 2 - 1) * spread : 0);
+    const r = (a * Math.PI) / 180;
+    const def = this.game.objectNamed(name);
+    const w = def?.sprite.w ?? 0, h = def?.sprite.h ?? 0;
+    const b = this.game.spawn(name, this.cx + Math.cos(r) * ahead - w / 2, this.cy - Math.sin(r) * ahead - h / 2);
+    if (b) { b.direction = a; b.speed = speed; b.angle = a; }
+    return b;
+  }
+
   /** Remove this from the game (at the end of the frame). */
   destroy() { this.alive = false; }
 
@@ -787,6 +823,12 @@ export class Game {
   pointDirection(x1: number, y1: number, x2: number, y2: number) {
     return (((Math.atan2(-(y2 - y1), x2 - x1) * 180) / Math.PI) + 360) % 360;
   }
+  /** GameMaker's lerp: from a toward b by t (0: a, 1: b, 0.5: half-way). */
+  lerp(a: number, b: number, t: number) { return a + (b - a) * t; }
+  /** GameMaker's angle_difference: the shortest turn from angle b to angle a (-180..180). */
+  angleDifference(a: number, b: number) { return ((((a - b) % 360) + 540) % 360) - 180; }
+  /** A lerp for angles: from a toward b by t, the SHORT way round (350 → 10 goes through 0, not back through 180). */
+  lerpAngle(a: number, b: number, t: number) { return (((a + this.angleDifference(b, a) * t) % 360) + 360) % 360; }
   /** GameMaker's point_distance. */
   pointDistance(x1: number, y1: number, x2: number, y2: number) { return Math.hypot(x2 - x1, y2 - y1); }
   /** GameMaker's lengthdir_x / lengthdir_y: how far x/y to go `len` pixels in direction `dir`. */
@@ -1204,6 +1246,9 @@ export class Game {
     for (let i = 0; i < list.length; i++) { at -= Math.max(0, Number(weights?.[i]) || 0); if (at < 0) return list[i]; }
     return list[list.length - 1];
   }
+
+  /** An object's definition by its name. */
+  objectNamed(name: string) { return this.project.objects.find((o) => o.name === name) ?? null; }
 
   /** How many copies of an object there are, compared: game.countIs("Ant", "<", 20). */
   countIs(name: string, cmp: string, n: number) { const c = this.count(name); return cmp === '<' ? c < n : cmp === '<=' ? c <= n : cmp === '>' ? c > n : cmp === '>=' ? c >= n : c === n; }

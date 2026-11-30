@@ -5,7 +5,7 @@
 // code). Tap ➡️ for the next room. The line at the top says what to try.
 //   1 🔊 sounds & music   2 ⏰ alarms & ✨ particles   3 🛤 paths
 //   4 🧩 parent objects   5 🧱 tiles & 🎥 camera (a platformer)
-//   6 🧊 a 3D room with ⛰ terrain   7 📋 lists & 🎲 random tables   8 🧩 shapes   9 🔲 grids   10 💬 a story
+//   6 🧊 a 3D room with ⛰ terrain   7 📋 lists & 🎲 random tables   8 🧩 shapes   9 🔲 grids   10 🎯 aiming   11 💬 a story
 // (➡️ and 🔄 are 📌 on the screen: the camera doesn't carry them away)
 // ------------------------------------------------------------
 import type { Action, EventDef, ObjectDef, Project, Room } from '../types';
@@ -184,6 +184,30 @@ export function featureDemos(): Project {
       ev('create', [b('code', { code: '// (only here to keep the line at the top up to date)\nself.visible = false;\n' })]),
       ev('step', [b('setHud', { text: '9 🔲 🎁 summon · drag · tap to turn · tap 🔒 · 🗑 sells' })]),
     ]),
+    // ---- 10 🎯 aiming: a turret follows the finger and shoots on a tap; a tower aims at the nearest bug in range ----
+    { ...emoji('turret', 'Turret', '➡️', 56, [
+      ev('step', [b('aimFinger', { turn: 0, when: 'last', smooth: 15 })]),
+      ev('tapScreen', [b('shootForward', { object: 'Bullet', speed: 9, spread: 0, ahead: 30 }), b('playSound', { sound: 'Pop', volume: 60, pitch: 1.4, loop: '' })]),
+    ]), sprite: { shape: 'emoji', emoji: '➡️', color: '#ffffff', w: 56, h: 56, facing: 0 } },
+    { ...emoji('tower', 'Tower', '➡️', 48, [
+      ev('step', [b('aimNearest', { object: 'Bug', turn: 5, range: 230, smooth: 0 })]),
+      ev('timer', [b('ifAimed', { target: 'Bug', deg: 12, range: 230 }), b('shootForward', { object: 'Bullet', speed: 8, spread: 4, ahead: 24 })], '0.6'),
+      // 🖌 its range, a ring round it
+      ev('draw', [b('drawCircle', { x: 'self.cx', y: 'self.cy', r: 230, color: 'rgba(255,255,255,0.25)', fill: 'no' })]),
+    ]), sprite: { shape: 'emoji', emoji: '➡️', color: '#ffcc66', w: 48, h: 48, facing: 0 } },
+    emoji('bullet', 'Bullet', '🔸', 16, [
+      ev('collision', [b('destroyOther', {}), b('destroySelf', {}), b('burst', { kind: 'sparks', emoji: '', count: 10, where: '' }), b('addScore', { amount: 1 })], 'Bug'),
+      ev('offscreen', [b('destroySelf', {})]),
+    ]),
+    emoji('bug', 'Bug', '🐞', 36, [
+      ev('create', [b('setSpeed', { h: -1.2, v: 0 })]),
+      ev('offscreen', [b('destroySelf', {})]),
+    ], { sprite: { shape: 'emoji', emoji: '🐞', color: '#ffffff', w: 36, h: 36, facing: 135 } } as Partial<ObjectDef>),
+    emoji('bugMaker', 'Bug maker', '🐞', 1, [
+      ev('create', [b('code', { code: '// (unseen: it only makes bugs)\nself.visible = false;\n' })]),
+      ev('timer', [b('capCopies', { n: 8, object: 'Bug' }), b('spawn', { object: 'Bug', x: 'game.width - 10', y: 'random(30, game.height - 70)' })], '1.2'),
+      ev('step', [b('setHud', { text: '10 🎯 Turret: tap to shoot · Tower: aims itself · 🐞 {score}' })]),
+    ]),
     emoji('talk', 'Talk', '💬', 64, [
       ev('tapSelf', [b('playStory', { story: 'Hello' })]),
       ev('storyEnd', [b('message', { text: 'The end! ↩️ starts again', seconds: 2.5 }), b('burst', { kind: 'confetti', emoji: '', count: '', where: '' })], 'Hello'),
@@ -253,7 +277,8 @@ export function featureDemos(): Project {
   rooms.push(room('9 🔲 Grids — a bag and a holding strip', [
     at('bagBoard', 280, 50), at('holdBoard', 280, 266), at('summonPiece', 110, 160), at('trash', 600, 290), at('gridLine', 0, 0),
   ], { background: '#2a2f3a' }));
-  const last = room('10 💬 Tap 💬 for a story', [at('talk', 368, 170)], { background: '#3a2f4a' });
+  rooms.push(room('10 🎯 Aiming — tap to shoot', [at('turret', 120, 170), at('tower', 360, 60), at('bugMaker', 0, 0)], { background: '#203040' }));
+  const last = room('11 💬 Tap 💬 for a story', [at('talk', 368, 170)], { background: '#3a2f4a' });
   last.scene[0] = at('again', 744, 344);
   rooms.push(last);
   p.rooms = rooms;

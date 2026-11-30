@@ -391,3 +391,15 @@ textarea.code { resize: vertical; border-radius: 0; }
 .grid-cell.open { background: #ebdcc8; }
 .grid-cell.locked { background: #3c3c46; }
 .grid-cell.none { background: transparent; border-style: dashed; }
+
+/* ℹ️ block help */
+.block-help { display: flex; align-items: flex-start; gap: 6px; font-size: 12.5px; color: var(--dim); margin-bottom: 6px; line-height: 1.35; }
+.block-help span { flex: 1; }
+.info-btn { flex: none; font-size: 15px; }
+.block-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+.pick-help { font-size: 11.5px; color: var(--dim); font-weight: 400; line-height: 1.3; }
+.block-info p { line-height: 1.45; margin: 6px 0; }
+.block-info-help { font-weight: 600; }
+.block-info-cat { font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+.block-info-params { margin: 4px 0 8px; padding-left: 18px; font-size: 13px; line-height: 1.5; }
+.block-info-code { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; background: #15171c; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; }
