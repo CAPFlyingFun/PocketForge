@@ -31,7 +31,8 @@ export type ParamKind =
   | 'story'  // a dropdown of the game's stories
   | 'sound'  // a dropdown of the game's sounds (Game tab › 🔊 Sounds)
   | 'path'   // a dropdown of the room's paths
-  | 'tile';  // a dropdown of the game's tiles
+  | 'tile'   // a dropdown of the game's tiles
+  | 'table'; // a dropdown of the game's random tables (Game tab › 🎲 Random tables)
 
 export interface ParamDef {
   key: string;
@@ -54,7 +55,7 @@ export interface BlockDef {
   toCode: (a: Record<string, string>) => string;
 }
 
-export type Category = 'Move' | 'Objects' | 'Score' | 'Variables' | 'Looks' | 'Draw' | 'Character' | 'Bug' | 'Animate' | 'Logic' | 'Sound' | 'Camera' | 'Game' | 'Code';
+export type Category = 'Move' | 'Objects' | 'Score' | 'Variables' | 'Lists' | 'Looks' | 'Draw' | 'Character' | 'Bug' | 'Animate' | 'Logic' | 'Sound' | 'Camera' | 'Game' | 'Code';
 
 /** Colors for each category, so blocks are easy to tell apart at a glance. */
 export const CATEGORY_COLORS: Record<Category, string> = {
@@ -63,6 +64,7 @@ export const CATEGORY_COLORS: Record<Category, string> = {
   Score: '#2fae66',
   Variables: '#e2a03f',
   Character: '#d8608c',
+  Lists: '#d4a017',
   Looks: '#9b59d0',
   Draw: '#7a6ff0',
   Bug: '#b5651d',
@@ -665,15 +667,15 @@ game.camera.pitch = ${a.pitch};` : ''}`,
     id: 'setHud', category: 'Game', label: 'Text at the top: {text}',
     params: [{ key: 'text', label: 'Text ({name} puts a variable in: {score}, {room}, {level}…)', kind: 'text', default: 'Wave {wave}' }],
     // ({name}: a variable, the score or the room's name, as it is when the block runs)
-    toCode: (a) => `game.hud = ${'`' + String(a.text ?? '').replace(/[`\\]/g, '\\$&').replace(/\$\{/g, '\\${').replace(/\{(\w+)\}/g, (_, n) => (n === 'score' ? '${Math.floor(game.score)}' : n === 'room' ? '${game.room}' : '${typeof ' + n + " === 'undefined' ? '' : " + n + '}')) + '`'};`,
+    toCode: (a) => `game.hud = ${filled(a.text)};`,
   },
   {
     id: 'message', category: 'Game', label: 'Show message {text}',
     params: [
-      { key: 'text', label: 'Text', kind: 'text', default: 'Nice!' },
+      { key: 'text', label: 'Text ({name} puts a variable in)', kind: 'text', default: 'Nice!' },
       { key: 'seconds', label: 'Seconds', kind: 'expr', default: 1.5 },
     ],
-    toCode: (a) => `game.message(${str(a.text)}, ${ex(a.seconds, '1.5')});`,
+    toCode: (a) => `game.message(${filled(a.text)}, ${ex(a.seconds, '1.5')});`,
   },
   {
     id: 'gameOver', category: 'Game', label: 'Game over {text}',
@@ -739,6 +741,107 @@ game.camera.pitch = ${a.pitch};` : ''}`,
     toCode: (a) => String(a.code ?? ''),
   },
 
+  // ---------- 📋 Lists (a variable holding a list: its own, or the game's) ----------
+  {
+    id: 'listAdd', category: 'Lists', label: 'Add {value} to list {list}',
+    params: [
+      { key: 'value', label: 'What (a number, "text" in quotes, or a variable)', kind: 'expr', default: '"🐜"' },
+      { key: 'list', label: 'List (a variable’s name)', kind: 'text', default: 'bag' },
+      { key: 'where', label: 'Where', kind: 'choice', default: 'end', options: [['end', 'at the end'], ['start', 'at the start']] },
+    ],
+    toCode: (a) => `game.listOf(${str(a.list || 'list')}, self).${a.where === 'start' ? 'unshift' : 'push'}(${ex(a.value, '0')});`,
+  },
+  {
+    id: 'listRemove', category: 'Lists', label: 'Remove {value} from list {list}',
+    params: [
+      { key: 'value', label: 'What', kind: 'expr', default: '"🐜"' },
+      { key: 'list', label: 'List', kind: 'text', default: 'bag' },
+      { key: 'all', label: 'How many', kind: 'choice', default: 'one', options: [['one', 'the first one'], ['all', 'every one']] },
+    ],
+    toCode: (a) => a.all === 'all'
+      ? `const list = game.listOf(${str(a.list || 'list')}, self), v = ${ex(a.value, '0')};\nfor (let i = list.length - 1; i >= 0; i--) if (list[i] == v) list.splice(i, 1);`
+      : `const list = game.listOf(${str(a.list || 'list')}, self), i = list.findIndex((x) => x == ${ex(a.value, '0')});\nif (i >= 0) list.splice(i, 1);`,
+  },
+  {
+    id: 'listRemoveAt', category: 'Lists', label: 'Remove item number {n} of list {list}',
+    params: [{ key: 'n', label: 'Number (1 the first, -1 the last)', kind: 'expr', default: 1 }, { key: 'list', label: 'List', kind: 'text', default: 'bag' }],
+    toCode: (a) => `game.takeFrom(game.listOf(${str(a.list || 'list')}, self), ${ex(a.n, '1')});`,
+  },
+  {
+    id: 'listSetAt', category: 'Lists', label: 'Set item number {n} of list {list} to {value}',
+    params: [{ key: 'n', label: 'Number (1 the first)', kind: 'expr', default: 1 }, { key: 'list', label: 'List', kind: 'text', default: 'bag' }, { key: 'value', label: 'To', kind: 'expr', default: '"🐞"' }],
+    toCode: (a) => `const list = game.listOf(${str(a.list || 'list')}, self), i = (${ex(a.n, '1')}) - 1;\nif (i >= 0) list[i] = ${ex(a.value, '0')};`,
+  },
+  {
+    id: 'listPick', category: 'Lists', label: 'Pick a random item of {list} → {into}',
+    params: [
+      { key: 'list', label: 'List', kind: 'text', default: 'bag' },
+      { key: 'into', label: 'Keep it in (a variable’s name)', kind: 'text', default: 'picked' },
+      { key: 'take', label: 'The list', kind: 'choice', default: 'keep', options: [['keep', 'keeps it'], ['take', 'loses it (take it out)']] },
+    ],
+    toCode: (a) => `const list = game.listOf(${str(a.list || 'list')}, self);\ngame.setVarNamed(${str(a.into || 'picked')}, ${a.take === 'take' ? 'game.takeFrom(list)' : 'game.pick(list)'}, self);`,
+  },
+  {
+    id: 'listShuffle', category: 'Lists', label: 'Shuffle list {list}',
+    params: [{ key: 'list', label: 'List', kind: 'text', default: 'bag' }],
+    toCode: (a) => `game.shuffle(game.listOf(${str(a.list || 'list')}, self));`,
+  },
+  {
+    id: 'listSort', category: 'Lists', label: 'Sort list {list} ({order})',
+    params: [{ key: 'list', label: 'List', kind: 'text', default: 'bag' }, { key: 'order', label: 'Order', kind: 'choice', default: 'up', options: [['up', 'smallest / A first'], ['down', 'biggest / Z first']] }],
+    toCode: (a) => `game.listOf(${str(a.list || 'list')}, self).sort((p, q) => { const r = typeof p === 'number' && typeof q === 'number' ? p - q : String(p) < String(q) ? -1 : String(p) > String(q) ? 1 : 0; return ${a.order === 'down' ? '-r' : 'r'}; });`,
+  },
+  {
+    id: 'listClear', category: 'Lists', label: 'Empty list {list}',
+    params: [{ key: 'list', label: 'List', kind: 'text', default: 'bag' }],
+    toCode: (a) => `game.listOf(${str(a.list || 'list')}, self).length = 0;`,
+  },
+  {
+    id: 'ifInList', category: 'Lists', label: 'Only continue if {value} {is} in list {list}',
+    params: [
+      { key: 'value', label: 'What', kind: 'expr', default: '"🐜"' },
+      { key: 'is', label: 'It', kind: 'choice', default: 'is', options: [['is', 'is'], ['not', 'isn’t']] },
+      { key: 'list', label: 'List', kind: 'text', default: 'bag' },
+    ],
+    toCode: (a) => `if (${a.is === 'not' ? '' : '!'}game.listOf(${str(a.list || 'list')}, self).some((x) => x == ${ex(a.value, '0')})) return;`,
+  },
+  {
+    id: 'forEach', category: 'Lists', label: 'For each item of {list} → {item}',
+    params: [{ key: 'list', label: 'List', kind: 'text', default: 'bag' }, { key: 'item', label: 'Each item in (a variable’s name)', kind: 'text', default: 'item' }],
+    // (a copy of the list, so blocks inside can change it safely)
+    toCode: (a) => `for (const __item of game.listOf(${str(a.list || 'list')}, self).slice()) { game.setVarNamed(${str(a.item || 'item')}, __item, self);`,
+  },
+  {
+    id: 'nextItem', category: 'Lists', label: 'Skip to the next item',
+    params: [],
+    toCode: () => 'continue;',
+  },
+  {
+    id: 'endForEach', category: 'Lists', label: 'End for each',
+    params: [],
+    toCode: () => '}',
+  },
+  // ---------- 🎲 Random tables (Game tab › 🎲 Random tables) ----------
+  {
+    id: 'tablePick', category: 'Lists', label: '🎲 Pick from {table} → {into}',
+    params: [{ key: 'table', label: 'Table', kind: 'table', default: '' }, { key: 'into', label: 'Keep it in (a variable’s name)', kind: 'text', default: 'picked' }],
+    toCode: (a) => `game.setVarNamed(${str(a.into || 'picked')}, game.pickFrom(${str(a.table)}), self);`,
+  },
+  {
+    id: 'tablePickToList', category: 'Lists', label: '🎲 Pick from {table} and add to list {list}',
+    params: [{ key: 'table', label: 'Table', kind: 'table', default: '' }, { key: 'list', label: 'List', kind: 'text', default: 'bag' }],
+    toCode: (a) => `const v = game.pickFrom(${str(a.table)});\nif (v !== undefined) game.listOf(${str(a.list || 'list')}, self).push(v);`,
+  },
+  {
+    id: 'tableSpawn', category: 'Lists', label: '🎲 Make what {table} picks at x {x} y {y}',
+    params: [{ key: 'table', label: 'Table (of object names)', kind: 'table', default: '' }, { key: 'x', label: 'x', kind: 'expr', default: 'self.x' }, { key: 'y', label: 'y', kind: 'expr', default: 'self.y' }],
+    toCode: (a) => `const name = game.pickFrom(${str(a.table)});\nif (name !== undefined) game.spawn(String(name), ${ex(a.x)}, ${ex(a.y)});`,
+  },
+  {
+    id: 'tableWeight', category: 'Lists', label: '🎲 Set {table}’s weight of {value} to {weight}',
+    params: [{ key: 'table', label: 'Table', kind: 'table', default: '' }, { key: 'value', label: 'Entry', kind: 'text', default: '' }, { key: 'weight', label: 'Weight (0: never)', kind: 'expr', default: 1 }],
+    toCode: (a) => `game.setWeight(${str(a.table)}, ${str(a.value)}, ${ex(a.weight, '1')});`,
+  },
   // ---------- 👣 Walk by its own legs (a live 3D model: its stride × its steps a second) ----------
   {
     id: 'walkToward', category: 'Move', label: 'Walk toward {object} ({how})',
@@ -937,6 +1040,13 @@ game.camera.pitch = ${a.pitch};` : ''}`,
   },
 ];
 
+/** Text with {name} filled in as the block runs: a variable (a 📋 list shows its items), the score or the room's name. */
+function filled(text: unknown): string {
+  return '`' + String(text ?? '').replace(/[`\\]/g, '\\$&').replace(/\$\{/g, '\\${').replace(/\{(\w+)\}/g, (_, n) =>
+    n === 'score' ? '${Math.floor(game.score)}' : n === 'room' ? '${game.room}'
+      : '${typeof ' + n + " === 'undefined' ? '' : Array.isArray(" + n + ") ? " + n + ".join(' ') : " + n + '}') + '`';
+}
+
 /** Quick lookup: block id -> block definition. */
 export const BLOCK_MAP: Record<string, BlockDef> = Object.fromEntries(BLOCKS.map((b) => [b.id, b]));
 
@@ -1014,19 +1124,23 @@ export function eventToCode(ev: EventDef): string {
   // Custom code is NOT wrapped, so variables you make there can be used further down.
   // If / Else / End if open and close a { } of their own: an Else with no If is left out, and an If with no End if
   // is closed at the end of the event.
-  let depth = 0;
+  // 📋 For each / End for each open and close theirs the same way (a stack, so an End if never closes a For each).
+  const open: ('if' | 'for')[] = [];
   const lines = ev.actions
     .map((act) => {
       if (act.block === 'code') return actionToCode(act);
-      if (act.block === 'ifThen') { depth++; return `// ${blockSummary(act)}\n${actionToCode(act)}`; }
-      if (act.block === 'elseThen') return depth > 0 ? `// Else\n${actionToCode(act)}` : '';
-      if (act.block === 'endIf') { if (depth === 0) return ''; depth--; return `${actionToCode(act)} // end if`; }
+      if (act.block === 'ifThen') { open.push('if'); return `// ${blockSummary(act)}\n${actionToCode(act)}`; }
+      if (act.block === 'elseThen') return open[open.length - 1] === 'if' ? `// Else\n${actionToCode(act)}` : '';
+      if (act.block === 'endIf') { if (open[open.length - 1] !== 'if') return ''; open.pop(); return `${actionToCode(act)} // end if`; }
+      if (act.block === 'forEach') { open.push('for'); return `// ${blockSummary(act)}\n${actionToCode(act)}`; }
+      if (act.block === 'endForEach') { if (open[open.length - 1] !== 'for') return ''; open.pop(); return `${actionToCode(act)} // end for each`; }
+      if (act.block === 'nextItem' && !open.includes('for')) return '';
       const code = actionToCode(act);
       const wrapped = /\b(const|let)\b/.test(code) ? `{\n${code.replace(/^/gm, '  ')}\n}` : code;
       return `// ${blockSummary(act)}\n${wrapped}`;
     })
     .filter((s) => s !== '');
-  for (; depth > 0; depth--) lines.push('} // end if');
+  while (open.length) lines.push(open.pop() === 'for' ? '} // end for each' : '} // end if');
   return lines.join('\n\n');
 }
 
@@ -1034,10 +1148,10 @@ export function eventToCode(ev: EventDef): string {
 export function blockDepths(ev: EventDef): number[] {
   let depth = 0;
   return ev.actions.map((act) => {
-    if (act.block === 'endIf') { depth = Math.max(0, depth - 1); return depth; }
+    if (act.block === 'endIf' || act.block === 'endForEach') { depth = Math.max(0, depth - 1); return depth; }
     if (act.block === 'elseThen') return Math.max(0, depth - 1);
     const d = depth;
-    if (act.block === 'ifThen') depth++;
+    if (act.block === 'ifThen' || act.block === 'forEach') depth++;
     return d;
   });
 }

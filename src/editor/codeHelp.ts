@@ -173,6 +173,13 @@ export const BUILT_IN: HelpItem[] = [
   G('game.random(', 'game.random(min, max)', 'Any number between (also just random)'),
   G('game.irandom(', 'game.irandom(min, max)', 'A whole number between, both included (also just irandom)'),
   // ---- also there ----
+  G('game.listOf(', 'game.listOf(name, self?)', '📋 The list a variable holds (made one if it isn’t)', "game.listOf('bag', self).push('🐜')"),
+  { insert: 'pick(', label: 'pick(list)', desc: '📋 A random item of a list', kind: 'global', example: 'const card = pick(deck)' },
+  { insert: 'shuffle(', label: 'shuffle(list)', desc: '📋 Shuffle a list in place', kind: 'global', example: 'shuffle(deck)' },
+  G('game.takeFrom(', "game.takeFrom(list, n | 'random')", '📋 Take item number n out of a list (1 first, -1 last) and hand it back', 'const top = game.takeFrom(deck, 1)'),
+  { insert: 'pickFrom(', label: 'pickFrom(table)', desc: '🎲 One entry of a random table, by its weights', kind: 'global', example: "const prize = pickFrom('Summon')" },
+  G('game.setWeight(', 'game.setWeight(table, entry, weight)', '🎲 Change an entry’s weight while playing (0: never)', "game.setWeight('Summon', 'Queen', 5)"),
+  G('game.pickWeighted(', 'game.pickWeighted(list, weights)', '🎲 A weighted pick from a list, its weights in another list', "game.pickWeighted(['a', 'b'], [3, 1])"),
   G('game.fps', 'game.fps', '⏱ Frames a second now (fps_real)', 'if (game.fps < 30) return'),
   G('game.fpsAverage', 'game.fpsAverage', '⏱ Frames a second over the last 3 seconds', 'game.hud = Math.round(game.fpsAverage) + " fps"'),
   G('game.fpsLow', 'game.fpsLow', '⏱ The slow moments: the worst 5% of the last 3 seconds', ''),

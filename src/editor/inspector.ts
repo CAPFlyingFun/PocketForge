@@ -187,6 +187,51 @@ function askRandom(current: string, done: (code: string) => void) {
  * VARIABLES with starting values (like GameMaker's Variable Definitions): a name, a value (a number, text, or
  * true/false), or 🎲 a random number between a min and a max, rolled for each copy as it's made.
  */
+/** A list's items from text: a comma between, numbers as numbers, true/false as themselves. */
+function listFromText(t: string): (number | string | boolean)[] {
+  return t.split(',').map((x) => x.trim()).filter((x) => x !== '').map((x) => (x === 'true' || x === 'false' ? x === 'true' : !isNaN(Number(x)) ? Number(x) : x));
+}
+
+/** 🎲 Random tables: each a name and entries with weights (and the chance each comes up). */
+function tablesCard() {
+  const p = state.project;
+  const tables = (p.tables ??= []);
+  const tidy = () => { if (!p.tables?.length) delete p.tables; };
+  const out = h('div', { class: 'hint tiny table-try' });
+  return h('div', { class: 'card' },
+    h('div', { class: 'section-title' }, '🎲 Random tables'),
+    h('p', { class: 'hint tiny' }, 'Named lists to pick from, each entry with a weight: weight 3 comes up three times as often as weight 1 (rarity is just a small weight). Blocks: 🎲 Pick from…, Pick and add to a list, Make what it picks. Code: pickFrom("Summon").'),
+    tables.map((t, ti) => {
+      const total = t.rows.reduce((s, r) => s + Math.max(0, r.weight), 0) || 1;
+      return h('div', { class: 'rtable' },
+        h('div', { class: 'var-row' },
+          h('input', { class: 'var-name', value: t.name, placeholder: 'table name', onchange: (e: Event) => { const was = t.name; t.name = (e.target as HTMLInputElement).value.trim() || was; renameTableUses(was, t.name); changed('inspector'); } }),
+          h('button', { class: 'btn small', title: 'Pick 10 times', onclick: () => {
+            const picks: string[] = [];
+            for (let i = 0; i < 10; i++) { let at = Math.random() * total; const r = t.rows.find((row) => (at -= Math.max(0, row.weight)) < 0) ?? t.rows[t.rows.length - 1]; if (r) picks.push(r.value); }
+            out.textContent = `🎲 ${t.name}: ${picks.join(' · ') || '(empty)'}`;
+          } }, '🎲 Try it'),
+          h('button', { class: 'icon-btn', 'aria-label': 'Delete table', onclick: () => { if (confirm(`Delete the table “${t.name}”?`)) { tables.splice(ti, 1); tidy(); changed('inspector'); } } }, '🗑'),
+        ),
+        t.rows.map((r, ri) => h('div', { class: 'var-row rtable-row' },
+          h('input', { class: 'mono var-name', value: r.value, placeholder: 'entry (text, number, an object’s name)', onchange: (e: Event) => { r.value = (e.target as HTMLInputElement).value; changed('scene'); } }),
+          h('input', { class: 'mono rtable-w', type: 'number', inputmode: 'decimal', min: 0, step: 'any', value: r.weight, title: 'Weight', onchange: (e: Event) => { r.weight = Math.max(0, Number((e.target as HTMLInputElement).value) || 0); changed('inspector'); } }),
+          h('span', { class: 'hint tiny rtable-pct' }, `${Math.round((Math.max(0, r.weight) / total) * 1000) / 10}%`),
+          h('button', { class: 'icon-btn', 'aria-label': 'Delete entry', onclick: () => { t.rows.splice(ri, 1); changed('inspector'); } }, '✕'),
+        )),
+        h('button', { class: 'btn small', onclick: () => { t.rows.push({ value: '', weight: 1 }); changed('inspector'); } }, '＋ Entry'),
+      );
+    }),
+    out,
+    h('button', { class: 'btn small', onclick: () => { let n = tables.length + 1; while (tables.some((t) => t.name === `Table ${n}`)) n++; tables.push({ id: uid(), name: `Table ${n}`, rows: [{ value: '', weight: 1 }] }); changed('inspector'); } }, '＋ Random table'),
+  );
+}
+/** A table renamed: the blocks that pick from it follow. */
+function renameTableUses(was: string, now: string) {
+  if (was === now) return;
+  for (const o of state.project.objects) for (const e of o.events) for (const a of e.actions) if (a.args.table === was) a.args.table = now;
+}
+
 export function varsCard(title: string, hint: string, list: () => VarDef[], tidy: () => void) {
   const rows = list();
   const parse = (t: string): VarDef['value'] => {
@@ -199,7 +244,11 @@ export function varsCard(title: string, hint: string, list: () => VarDef[], tidy
     h('p', { class: 'hint tiny' }, hint),
     rows.map((v, i) => h('div', { class: 'var-row' },
       h('input', { class: 'mono var-name', value: v.name, placeholder: 'name', spellcheck: false, autocapitalize: 'off', autocorrect: 'off', onchange: (e: Event) => { v.name = (e.target as HTMLInputElement).value.trim().replace(/[^\w]/g, '_'); changed('scene'); } }),
-      v.random
+      Array.isArray(v.value)
+        ? h('textarea', { class: 'mono var-value var-list', rows: Math.min(4, Math.max(1, Math.ceil(v.value.join(', ').length / 26))), placeholder: 'items, comma between',
+          title: '📋 A list: its items, a comma between (numbers stay numbers)',
+          onchange: (e: Event) => { v.value = listFromText((e.target as HTMLTextAreaElement).value); changed('scene'); } }, v.value.join(', '))
+        : v.random
         ? h('span', { class: 'var-random' },
           h('input', { type: 'number', inputmode: 'decimal', value: v.random.min, title: 'min', onchange: (e: Event) => { v.random!.min = Number((e.target as HTMLInputElement).value) || 0; changed('scene'); } }),
           '–',
@@ -207,6 +256,14 @@ export function varsCard(title: string, hint: string, list: () => VarDef[], tidy
           h('label', { class: 'check', title: 'Whole numbers only' }, h('input', { type: 'checkbox', checked: v.random.whole, onchange: (e: Event) => { v.random!.whole = (e.target as HTMLInputElement).checked; changed('scene'); } }), '1,2,3'))
         : h('input', { class: 'mono var-value', value: String(v.value), placeholder: 'value', onchange: (e: Event) => { v.value = parse((e.target as HTMLInputElement).value); changed('scene'); } }),
       h('button', {
+        class: 'icon-btn dice' + (Array.isArray(v.value) ? ' on' : ''), title: '📋 Make it a list (or back to one value)', 'aria-label': 'List',
+        onclick: () => {
+          if (Array.isArray(v.value)) v.value = v.value[0] ?? 0;
+          else { delete v.random; v.value = v.value === '' || v.value === 0 ? [] : listFromText(String(v.value)); }
+          changed('inspector');
+        },
+      }, '📋'),
+      Array.isArray(v.value) ? null : h('button', {
         class: 'icon-btn dice' + (v.random ? ' on' : ''), title: 'Random between a min and a max', 'aria-label': 'Random',
         onclick: () => { if (v.random) delete v.random; else v.random = { min: 1, max: typeof v.value === 'number' && v.value > 1 ? v.value : 6, whole: true }; changed('inspector'); },
       }, '🎲'),
@@ -438,6 +495,11 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
           input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
             h('option', { value: '' }, '(rub out)'),
             (state.project.tiles ?? []).map((t) => h('option', { value: t.name, selected: t.name === val }, `${t.emoji ?? ''} ${t.name}`)));
+        } else if (p.kind === 'table') {
+          const tables = state.project.tables ?? [];
+          input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
+            h('option', { value: '' }, tables.length ? '(pick)' : '(make one: Game tab › 🎲 Random tables)'),
+            tables.map((t) => h('option', { value: t.name, selected: t.name === val }, t.name)));
         } else if (p.kind === 'sound') {
           input = soundPicker(val, set, p.blank ? `(${p.blank})` : '(pick)');
         } else if (p.kind === 'room') {
@@ -735,6 +797,7 @@ function renderGameTab(body: HTMLElement) {
     ),
     soundsCard(),
     storiesCard(),
+    tablesCard(),
     varsCard('🌍 Game variables', 'Shared by everything (game.vars.name — or just its name), carried from room to room, and set back to these when the game starts or restarts. 💾 = saved on this device: the next play starts at the value it had.', () => (p.globals ??= []), () => { if (!p.globals?.length) delete p.globals; }),
     h('p', { class: 'hint' }, `Tip: 800 × 400 fits an iPhone held sideways, 400 × 800 held upright (📱 Portrait). This game is ${st.height > st.width ? 'upright' : st.height === st.width ? 'square' : 'sideways'}: played on a phone held the other way, it shows a hint to turn it.`),
     h('p', { class: 'hint' }, `Objects: ${p.objects.length} · Rooms: ${roomsOf(p).length} · Placed: ${allPlaced(p).length} · Images: ${p.assets.filter((a) => a.mime.startsWith('image/')).length} · Sounds: ${p.assets.filter((a) => a.mime.startsWith('audio/')).length}`),

@@ -173,9 +173,17 @@ export interface Sprite {
  * it as it's made (self.vars.hp); the game's (Game tab) are game.vars. `random`: start on a random number instead,
  * between min and max (whole numbers, or any).
  */
+/** 🎲 A random table: "Pick from Summon" picks one of its entries, a weight-3 entry three times as often as a weight-1. */
+export interface RandomTable {
+  id: string;
+  name: string;
+  rows: { value: string; weight: number }[];
+}
+
 export interface VarDef {
   name: string;
-  value: number | string | boolean;
+  /** A number, text, true/false -- or 📋 a LIST of them (its items, in order). */
+  value: number | string | boolean | (number | string | boolean)[];
   random?: { min: number; max: number; whole: boolean };
   /** 💾 Saved on this device: the next play starts it at the value it had (instead of its starting value). */
   saved?: boolean;
@@ -434,6 +442,8 @@ export interface Project {
   assets: Asset[];
   /** The game's own variables (game.vars) and their starting values. */
   globals?: VarDef[];
+  /** 🎲 Random tables: named lists of entries, each with a weight (its share of the picks). */
+  tables?: RandomTable[];
   /** 💬 Stories (captions / dialogue) the game can play. */
   stories?: Story[];
   /** 🧱 The kinds of tile the rooms paint with. */

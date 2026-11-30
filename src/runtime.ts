@@ -24,7 +24,8 @@ import { movesParts } from './partMotion';
 import type { CcbsChange } from './ccbsLive/ccbsActors';
 
 /** A variable's starting value: its value, or a new random number between its min and max. */
-export function startValue(v: VarDef): number | string | boolean {
+export function startValue(v: VarDef): VarDef['value'] {
+  if (Array.isArray(v.value)) return v.value.slice(); // (a list: its own copy, so a play never changes the starting one)
   if (v.random) {
     const lo = Math.min(v.random.min, v.random.max), hi = Math.max(v.random.min, v.random.max);
     if (v.random.whole) { const a = Math.ceil(lo), b = Math.floor(hi); return b < a ? a : a + Math.floor(Math.random() * (b - a + 1)); }
@@ -694,6 +695,20 @@ export class Game {
   readonly sound: GameSound;
   private keys = new Set<string>();
   private usesJoystick: boolean;
+  /** (the objects whose events use the joystick: it shows while one of them is in the room -- or a child of one) */
+  private joyObjects = new Set<string>();
+  private joyHereAt = -1;
+  private joyHereWas = false;
+  /** Whether the joystick is wanted in this room now (worked out once a frame). */
+  private get joystickHere(): boolean {
+    if (!this.usesJoystick) return false;
+    if (this.joyHereAt !== this.time) {
+      this.joyHereAt = this.time;
+      const names = this.project.objects.filter((o) => this.joyObjects.has(o.id)).map((o) => o.name);
+      this.joyHereWas = this.instances.some((i) => i.alive && names.some((n) => this.isA(i, n)));
+    }
+    return this.joyHereWas;
+  }
   private stick: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
   private cleanup: (() => void)[] = [];
   private scale = 1;
@@ -724,10 +739,11 @@ export class Game {
     this.height = this.viewH = project.settings.height;
     this.ctx = canvas.getContext('2d')!;
 
-    // Show the on-screen joystick only if the game actually uses it.
-    this.usesJoystick = project.objects.some((o) =>
-      o.events.some((e) => e.actions.some((a) => a.block === 'joystick' || a.block === 'joySpeed' || a.block === 'walkJoystick' || (a.block === 'code' && (String(a.args.code).includes('game.joy') || String(a.args.code).includes('walkJoystick'))))),
-    );
+    // Show the on-screen joystick only if the game actually uses it -- and only in a room with something that does
+    // (in a room without, it would catch taps on the left of the screen for nothing).
+    const joyBlock = (a: { block: string; args: Record<string, unknown> }) => a.block === 'joystick' || a.block === 'joySpeed' || a.block === 'walkJoystick' || (a.block === 'code' && (String(a.args.code).includes('game.joy') || String(a.args.code).includes('walkJoystick')));
+    this.joyObjects = new Set(project.objects.filter((o) => o.events.some((e) => e.actions.some(joyBlock))).map((o) => o.id));
+    this.usesJoystick = this.joyObjects.size > 0;
 
     this.sound = new GameSound(project.assets, (m) => this.warnOnce(m));
     this.tiles = tileDefs(project.tiles);
@@ -853,6 +869,66 @@ export class Game {
     const look = inst.ownLook ?? inst.obj.sprite.model;
     const v = look && this.live ? this.live.walkSpeed(look, inst.w, inst.h, run) : null;
     return v && Number.isFinite(v) ? v / 60 : run ? 3 : 2;
+  }
+
+  // 📋 LISTS: a variable holding a list (its own first, then the game's -- made as a game variable if there's none)
+  /** The list a name holds (a variable that isn't one becomes a list of just itself). */
+  listOf(name: string, self?: GameInstance | null): any[] {
+    const own = !!self && Object.prototype.hasOwnProperty.call(self.vars, name);
+    const box = own ? self!.vars : this.vars;
+    let v = box[name];
+    if (!Array.isArray(v)) { v = v === undefined || v === '' || v === 0 ? [] : [v]; box[name] = v; }
+    return v;
+  }
+  /** Set a variable by name: its own if it has one by that name, the game's otherwise. */
+  setVarNamed(name: string, value: unknown, self?: GameInstance | null) {
+    if (self && Object.prototype.hasOwnProperty.call(self.vars, name)) self.vars[name] = value;
+    else this.vars[name] = value;
+  }
+  /** A random item of a list (undefined when it's empty). */
+  pick<T>(list: T[]): T | undefined { return Array.isArray(list) && list.length ? list[Math.floor(Math.random() * list.length)] : undefined; }
+  /** Shuffle a list in place (and hand it back). */
+  shuffle<T>(list: T[]): T[] {
+    if (!Array.isArray(list)) return list;
+    for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+    return list;
+  }
+  /** Take a list's item number n out (1 first, -1 last, 'random' any) and hand it back. */
+  takeFrom(list: any[], n: number | 'random' = 'random') {
+    if (!Array.isArray(list) || !list.length) return undefined;
+    const i = n === 'random' ? Math.floor(Math.random() * list.length) : Number(n) < 0 ? list.length + Number(n) : Number(n) - 1;
+    return i >= 0 && i < list.length ? list.splice(i, 1)[0] : undefined;
+  }
+
+  // 🎲 RANDOM TABLES (Game tab): their weights can change while playing (game.setWeight), set back as the game starts
+  private tableRows = new Map<string, { value: string; weight: number }[]>();
+  /** One of a table's entries, a weight-3 entry three times as often as a weight-1 (a number comes back as a number). */
+  pickFrom(name: string): string | number | boolean | undefined {
+    const rows = this.tableRows.get(String(name));
+    if (!rows) { this.warnOnce(`No random table called “${name}” (Game tab › 🎲 Random tables)`); return undefined; }
+    let sum = 0;
+    for (const r of rows) sum += Math.max(0, r.weight);
+    if (sum <= 0) return undefined;
+    let at = Math.random() * sum;
+    for (const r of rows) { at -= Math.max(0, r.weight); if (at < 0) return asValue(r.value); }
+    return asValue(rows[rows.length - 1].value);
+  }
+  /** Change an entry's weight while playing (0: it can't come up; an entry the table hasn't got is added). */
+  setWeight(table: string, value: string, weight: number) {
+    const rows = this.tableRows.get(String(table));
+    if (!rows) return;
+    const row = rows.find((r) => String(r.value) === String(value));
+    if (row) row.weight = Math.max(0, Number(weight) || 0); else rows.push({ value: String(value), weight: Math.max(0, Number(weight) || 0) });
+  }
+  /** A weighted pick from a list, its weights in another list of the same length. */
+  pickWeighted<T>(list: T[], weights: number[]): T | undefined {
+    if (!Array.isArray(list) || !list.length) return undefined;
+    let sum = 0;
+    for (let i = 0; i < list.length; i++) sum += Math.max(0, Number(weights?.[i]) || 0);
+    if (sum <= 0) return this.pick(list);
+    let at = Math.random() * sum;
+    for (let i = 0; i < list.length; i++) { at -= Math.max(0, Number(weights?.[i]) || 0); if (at < 0) return list[i]; }
+    return list[list.length - 1];
   }
 
   /** How many copies of an object there are, compared: game.countIs("Ant", "<", 20). */
@@ -996,6 +1072,7 @@ export class Game {
     this.instances = [];
     // the game's own variables, at their starting values (a 💾 saved one at its saved value)
     this.vars = startVars(this.project.globals);
+    this.tableRows = new Map((this.project.tables ?? []).map((t) => [t.name, t.rows.map((r) => ({ ...r }))]));
     for (const v of this.project.globals ?? []) if (v.saved && this.saved.vars && v.name in this.saved.vars) this.vars[v.name] = this.saved.vars[v.name];
     this.score = this.project.settings.saveScore ? Number(this.saved.score ?? 0) : 0;
     this.time = 0;
@@ -1377,7 +1454,7 @@ export class Game {
         const key = `${obj.name} › ${def.type}${def.param ? ' ' + def.param : ''} #${i + 1}`;
         // These two helpers are available in all block code.
         // (like GameMaker, a variable's name alone means it: Belly is self.vars.Belly, level is game.vars.level)
-        const body = `const random = (a, b) => game.random(a, b);\nconst irandom = (a, b) => game.irandom(a, b);\nconst dt = game.dt;\nconst draw = game.draw;\nwith (game.vars) with (self.vars) {\n${eventToCode(def)}\n}`;
+        const body = `const random = (a, b) => game.random(a, b);\nconst irandom = (a, b) => game.irandom(a, b);\nconst pick = (list) => game.pick(list);\nconst shuffle = (list) => game.shuffle(list);\nconst pickFrom = (table) => game.pickFrom(table);\nconst dt = game.dt;\nconst draw = game.draw;\nwith (game.vars) with (self.vars) {\n${eventToCode(def)}\n}`;
         let fn: EventFn | null = null;
         try {
           fn = new Function('self', 'game', 'other', body) as EventFn;
@@ -2039,7 +2116,7 @@ export class Game {
   /** On the screen's own pixels: the joystick, and the old room going away. */
   private drawScreen(ctx: CanvasRenderingContext2D, dpr: number, ch: number) {
     // On-screen joystick (drawn in screen space, not game space)
-    if (this.usesJoystick) {
+    if (this.joystickHere) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const s = this.stick;
       const baseX = s ? s.ox : 80;
@@ -2154,7 +2231,7 @@ export class Game {
       const r = c.getBoundingClientRect();
       const localX = e.clientX - r.left;
       // Left 40% of the screen = joystick (if the game uses one)
-      if (this.usesJoystick && !this.stick && localX < r.width * 0.4) {
+      if (this.joystickHere && !this.stick && localX < r.width * 0.4) {
         this.stick = { id: e.pointerId, ox: localX, oy: e.clientY - r.top, x: 0, y: 0 };
         return;
       }
@@ -2291,4 +2368,11 @@ function easeOf(ease: string, t: number): number {
     case 'back': { const c = 1.70158; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); }
     default: return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   }
+}
+
+/** A table entry as a value: a number when it's a number, true/false, text otherwise. */
+function asValue(v: string): string | number | boolean {
+  const t = String(v).trim();
+  if (t === 'true' || t === 'false') return t === 'true';
+  return t !== '' && !isNaN(Number(t)) ? Number(t) : t;
 }

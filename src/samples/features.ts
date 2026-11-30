@@ -5,7 +5,7 @@
 // code). Tap ➡️ for the next room. The line at the top says what to try.
 //   1 🔊 sounds & music   2 ⏰ alarms & ✨ particles   3 🛤 paths
 //   4 🧩 parent objects   5 🧱 tiles & 🎥 camera (a platformer)
-//   6 🧊 a 3D room with ⛰ terrain   7 💬 a story
+//   6 🧊 a 3D room with ⛰ terrain   7 📋 lists & 🎲 random tables   8 💬 a story
 // (➡️ and 🔄 are 📌 on the screen: the camera doesn't carry them away)
 // ------------------------------------------------------------
 import type { Action, EventDef, ObjectDef, Project, Room } from '../types';
@@ -22,6 +22,11 @@ export function featureDemos(): Project {
   const p = blankProject('PocketForge feature demos');
   p.settings.background = '#26313a';
   p.settings.showScore = false;
+  // 📋 a list to keep things in, and 🎲 a random table to summon from (Game tab)
+  p.globals = [{ name: 'bag', value: ['🐜'] }, { name: 'picked', value: '' }, { name: 'ants', value: 0 }];
+  p.tables = [{ id: uid(), name: 'Summon', rows: [
+    { value: '🐜', weight: 50 }, { value: '🗡', weight: 25 }, { value: '🧪', weight: 15 }, { value: '🧱', weight: 8 }, { value: '👑', weight: 2 },
+  ] }];
   p.assets = [
     { id: 'snd-coin', name: 'Coin', mime: 'audio/wav', dataUrl: presetWav('coin') },
     { id: 'snd-pop', name: 'Pop', mime: 'audio/wav', dataUrl: presetWav('pop') },
@@ -93,6 +98,41 @@ export function featureDemos(): Project {
     emoji('turn', 'Turn camera', '🔄', 44, [ev('tapSelf', [b('turnCamera3d', { deg: 45, pitch: '' })])], { gui: true }),
     emoji('tree', 'Tree', '🌳', 70, []),
     // ---- 7 💬 a story ----
+    // ---- 7 📋 lists & 🎲 random tables: a summon that picks by weight into a bag (a list) ----
+    emoji('gift', 'Summon', '🎁', 64, [
+      ev('tapSelf', [
+        b('tablePickToList', { table: 'Summon', list: 'bag' }),
+        b('playSound', { sound: 'Pop', volume: 100, pitch: 1, loop: '' }),
+        b('burst', { kind: 'stars', emoji: '', count: 8, where: '' }),
+      ]),
+    ]),
+    emoji('shuffleBtn', 'Shuffle', '🔀', 56, [ev('tapSelf', [b('listShuffle', { list: 'bag' })])]),
+    emoji('sortBtn', 'Sort', '🔤', 56, [ev('tapSelf', [b('listSort', { list: 'bag', order: 'up' })])]),
+    emoji('useBtn', 'Use one', '🧺', 56, [
+      ev('tapSelf', [
+        b('listPick', { list: 'bag', into: 'picked', take: 'take' }),
+        b('message', { text: 'Used {picked}', seconds: 1.2 }),
+      ]),
+    ]),
+    emoji('countBtn', 'Count ants', '🔢', 56, [
+      ev('tapSelf', [
+        b('setGlobal', { name: 'ants', value: 0 }),
+        b('forEach', { list: 'bag', item: 'item' }),
+        b('ifThen', { what: 'item', op: '==', value: '"🐜"' }),
+        b('addGlobal', { name: 'ants', amount: 1 }),
+        b('endIf', {}),
+        b('endForEach', {}),
+        b('message', { text: '{ants} ants in the bag', seconds: 1.5 }),
+      ]),
+    ]),
+    emoji('luckBtn', 'Lucky', '🍀', 56, [
+      // a 🍀 makes the queen much likelier (a weight changed while playing)
+      ev('tapSelf', [b('tableWeight', { table: 'Summon', value: '👑', weight: 30 }), b('message', { text: '🍀 Queens are likelier now!', seconds: 1.5 })]),
+    ]),
+    emoji('bagShow', 'Bag line', '📋', 1, [
+      ev('create', [b('code', { code: '// (only here to keep the line at the top up to date)\nself.visible = false;\n' })]),
+      ev('step', [b('setHud', { text: '7 📋 Bag: {bag}' })]),
+    ]),
     emoji('talk', 'Talk', '💬', 64, [
       ev('tapSelf', [b('playStory', { story: 'Hello' })]),
       ev('storyEnd', [b('message', { text: 'The end! ↩️ starts again', seconds: 2.5 }), b('burst', { kind: 'confetti', emoji: '', count: '', where: '' })], 'Hello'),
@@ -153,7 +193,10 @@ export function featureDemos(): Project {
     terrain: { size: 40, h, p: g },
     tiles: { size: 40, cells: cells3 },
   }));
-  const last = room('7 💬 Tap 💬 for a story', [at('talk', 368, 170)], { background: '#3a2f4a' });
+  rooms.push(room('7 📋 Lists + 🎲 tables — 🎁 summon, 🔀 🔤 🧺 🔢 🍀', [
+    at('gift', 368, 90), at('shuffleBtn', 140, 230), at('sortBtn', 250, 230), at('useBtn', 360, 230), at('countBtn', 470, 230), at('luckBtn', 580, 230), at('bagShow', 0, 0),
+  ], { background: '#4a3a22' }));
+  const last = room('8 💬 Tap 💬 for a story', [at('talk', 368, 170)], { background: '#3a2f4a' });
   last.scene[0] = at('again', 744, 344);
   rooms.push(last);
   p.rooms = rooms;

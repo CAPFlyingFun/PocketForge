@@ -367,3 +367,10 @@ textarea.code { resize: vertical; border-radius: 0; }
   background: rgba(20,22,28,0.94); border: 1px solid #444; border-radius: 12px; padding: 16px; color: #fff; font-weight: 600; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
 .pf-ask input { padding: 10px; border-radius: 8px; border: 1px solid #555; background: #111; color: #fff; }
 .pf-ask button { padding: 10px; border-radius: 8px; border: 0; background: #3d7eff; color: #fff; font-weight: 700; }
+
+/* 📋 a list variable, 🎲 random tables */
+.var-list { flex: 1; min-width: 0; resize: vertical; font-size: 13px; }
+.rtable { border: 1px solid var(--line); border-radius: var(--radius); padding: 6px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 4px; }
+.rtable-w { width: 64px; flex: none; }
+.rtable-pct { width: 44px; text-align: right; flex: none; }
+.table-try { min-height: 1em; margin: 4px 0; word-break: break-word; }
