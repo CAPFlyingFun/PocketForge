@@ -279,6 +279,8 @@ export const BUILT_IN: HelpItem[] = [
   { insert: 'Math.hypot(', label: 'Math.hypot(x, y)', desc: 'Length of a line across and down', kind: 'global' },
   { insert: 'Math.PI', label: 'Math.PI', desc: 'π (3.14159…)', kind: 'global' },
   // ---- 🐜 wander, 🤲 carry, 🐦 flock, 🌊 smooth random ----
+  S('self.tankDrive(', 'self.tankDrive(stick?, speed?, turn?, mode?)', '🛡 Turn on the spot and drive: \'point\' where to go, \'tank\' controls, or \'auto\'', "self.tankDrive('left', 2, 3, 'auto')"),
+  G('game.camera.turn', 'game.camera.turn', "🧭 'north' (north up) or 'node' (turned so what it follows points up)", "game.camera.turn = 'node'"),
   S('self.attachTo(', 'self.attachTo(node, ahead?, left?, turns?, dies?)', '🔗 Ride on another copy (a turret on a tank): kept there as it moves and turns', 'self.attachTo(Body, 0, 0)'),
   S('self.detach(', 'self.detach()', '🔗 Get off what I ride on'),
   S('self.lockTurn(', 'self.lockTurn(on)', '🔐 Lock my turn to what I ride on (true), 🔓 unlock (false), or \'toggle\'', "self.lockTurn('toggle')"),

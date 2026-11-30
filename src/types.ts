@@ -630,6 +630,8 @@ export interface RoomCamera {
   zoom?: number;
   /** 0 snaps to it, 0.9 drifts after it slowly. */
   smooth?: number;
+  /** 🧭 'node': turned so what it follows points up the screen (left out: north up). */
+  turn?: 'north' | 'node';
 }
 
 /** A whole game project. */

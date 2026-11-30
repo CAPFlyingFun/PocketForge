@@ -76,6 +76,8 @@ const H: Record<string, BlockHelp> = {
   addHealth: { help: 'Changes health (−10 hurts); at 0, "When health runs out" rings.' },
   setHealth: { help: 'Sets health (game.healthMax: full).' },
   // ---- Variables ----
+  tankDrive: { help: 'Drives like a tank: it turns on the spot and goes ahead or back. Point where to go: push the stick that way (up the screen is up) and it turns, then drives; push behind it and it backs up. Tank controls: up / down drive, left / right turn. Auto: tank controls when the camera is Node up following it, else point.' },
+  cameraTurn: { help: '🧭 North up keeps the room as it is. Node up turns the camera so what it follows points up the screen — then left / right on a stick turn it, like driving from inside.', more: 'Set it for a room in 📐 Size & camera. In code: game.camera.turn = \'node\'.' },
   attachTo: { help: 'Rides on another node (its nearest copy) — a turret on a tank, a rider on a mount, a hat — kept where you say as it moves and turns. Following: it turns with it until something aims it, and turns back after the seconds you set (0: stays aimed). Own aim: only its own. Always with it: a hat.', more: 'In code: self.attachTo(Body, 0, 0). Its carrier destroyed: it goes too (or stays, if you pick that).' },
   detach: { help: 'Gets off what it rides on, where it is.' },
   lockTurn: { help: '🔐 Locks a rider’s turn to what it rides on (a turret always facing the tank’s way), 🔓 unlocks it so it can aim again, or switches between them.', more: 'In code: self.lockTurn(true), self.lockTurn(false), self.lockTurn(\'toggle\'); self.attachLock says which.' },

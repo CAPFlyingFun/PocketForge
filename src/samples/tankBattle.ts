@@ -1,7 +1,9 @@
 // samples/tankBattle.ts
 // ------------------------------------------------------------
 // 🛡 TANK BATTLE: a template to change, not a finished game -- every rule is a small block you can open.
-//   🚜 Your tank: 🚗 Steer with the LEFT stick (or WASD / arrows), tyre tracks behind it (👣 trail).
+//   🚜 Your tank: 🛡 Tank drive with the LEFT stick (or WASD / arrows) -- point where to go and it turns on the
+//      spot and drives; 🧭 the 🧭 button (C) turns the camera with the tank: then up drives, left / right turn.
+//      Tyre tracks behind it (👣 trail).
 //   🔫 Its turret 🔗 rides on it with its own aim: the RIGHT stick (or I J K L) turns it, 🔥 Fire shoots
 //      (Space, the 🔥 button, a controller's RT) -- ⏳ ready every 0.45 s. It follows the tank's turn until
 //      it's aimed, and turns back 1.5 s after; 🔐 R (or Y) locks it to the tank, and unlocks it.
@@ -25,14 +27,15 @@ export function tankBattle(): Project {
   const p = blankProject('Tank Battle');
   Object.assign(p.settings, {
     width: 800, height: 400, background: '#6b7a4a', showScore: false, minimap: 'tr', fit: 'more',
-    actions: [{ name: 'Fire', keys: ['Space', 'Pad RT', 'Pad A'], ui: ['FireButton'] }, { name: 'Lock', keys: ['R', 'Pad Y'] }],
+    actions: [{ name: 'Fire', keys: ['Space', 'Pad RT', 'Pad A'], ui: ['FireButton'] }, { name: 'Lock', keys: ['R', 'Pad Y'] }, { name: 'Camera', keys: ['C', 'Pad Back'], ui: ['CameraButton'] }],
   });
   p.objects = [
     // ---- 🚜 your tank ----
     node('body', 'Body', '🚜', 40, [
       ev('create', [b('setVar', { name: 'hp', of: '', value: 8 })]),
       ev('step', [
-        b('steerJoystick', { turn: 3, power: 0.12, friction: 0.06, max: 3, reverse: 'yes', stick: 'left' }),
+        // (point the stick where to go: it turns on the spot and drives; with the camera Node up: tank controls)
+        b('tankDrive', { stick: 'left', speed: 2.4, turn: 3, mode: 'auto' }),
         b('trail', { mark: '', gap: 12, seconds: 4, size: 0 }),
         code('// stay in the room\nself.keepInside();\n'),
       ]),
@@ -54,6 +57,8 @@ export function tankBattle(): Project {
         b('ifReady', { name: 'fire', seconds: 0.45 }),
         b('shootForward', { object: 'Shell', speed: 10, spread: 2, ahead: 22 }),
       ], 'Fire'),
+      // 🧭 C / a controller's Back: the camera north up, or turned with the tank (and the stick turns to tank controls)
+      ev('actionPress', [b('cameraTurn', { how: 'toggle' }), code("game.message(game.camera.turn === 'node' ? '🧭 Tank up: up drives, left / right turn' : '🧭 North up: point where to go', 1.4);\n")], 'Camera'),
       // 🔐 R / a controller's Y: lock the turret to the tank (or unlock it)
       ev('actionPress', [b('lockTurn', { how: 'toggle' }), code("game.message(self.attachLock ? '🔐 Turret locked' : '🔓 Turret free', 1);\n")], 'Lock'),
     ], { layer: 3 }),
@@ -115,13 +120,15 @@ export function tankBattle(): Project {
     at('rock', 600, 300), at('rock', 900, 520), at('rock', 300, 200), at('rock', 1200, 600), at('rock', 700, 650), at('rock', 1050, 330),
     at('spawner', 10, 10),
   ];
-  const panel = uid();
+  const panel = uid(), camBtn = uid();
   p.rooms = [{
     id: uid(), name: 'Battlefield', width: 1400, height: 800, scene,
     camera: { follow: '@player', smooth: 0.85 },
     ui: [
       { id: uid(), name: 'Status', kind: 'text', space: 'screen', x: 0, y: 6, w: 260, h: 28, pin: 'tc', text: '❤️ {player.hp}   ⭐ {score}', size: 18, colour: '#ffffff', font: 'rounded', align: 'center', valign: 'middle', shadow: true } as any,
       { id: panel, name: 'FireButton', kind: 'panel', space: 'screen', x: 46, y: 150, w: 76, h: 76, pin: 'br', fill: '#e05d6f', round: 38 } as any,
+      { id: camBtn, name: 'CameraButton', kind: 'panel', space: 'screen', x: 8, y: 50, w: 54, h: 54, pin: 'tl', fill: '#3d5a80', round: 27 } as any,
+      { id: uid(), name: 'CameraLabel', kind: 'text', space: 'screen', parent: camBtn, x: 0, y: 0, w: 54, h: 54, text: '🧭', size: 24, colour: '#ffffff', align: 'center', valign: 'middle' } as any,
       { id: uid(), name: 'FireLabel', kind: 'text', space: 'screen', parent: panel, x: 0, y: 0, w: 76, h: 76, text: '🔥', size: 30, colour: '#ffffff', align: 'center', valign: 'middle' } as any,
     ],
   }];

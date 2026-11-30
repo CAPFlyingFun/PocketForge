@@ -285,6 +285,16 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
     toCode: (a) => `// turn its picture the way the stick points (0 a frame: at once)\nself.faceStick(${stickOf(a)}, ${ex(a.turn, '0')}, ${ex(a.smooth, '0')} / 100);`,
   },
   {
+    id: 'tankDrive', category: 'Move', label: '🛡 Tank drive with the {stick} joystick, speed {speed}, turning {turn}° a frame ({mode})',
+    params: [
+      STICK,
+      { key: 'speed', label: 'Speed (px a frame)', kind: 'expr', default: 2 },
+      { key: 'turn', label: 'Turning (degrees a frame)', kind: 'expr', default: 3 },
+      { key: 'mode', label: 'Controls', kind: 'choice', default: 'auto', options: [['auto', 'auto (point where to go; tank controls with a Node-up camera)'], ['point', 'point where to go (it turns, then drives)'], ['tank', 'tank controls (up / down drive, left / right turn on the spot)']] },
+    ],
+    toCode: (a) => `self.tankDrive(${stickOf(a)}, ${ex(a.speed, '2')}, ${ex(a.turn, '3')}, ${str(a.mode || 'auto')});`,
+  },
+  {
     // 🚗 classic Asteroids / a car / a tank: left-right TURN it, up pushes it ahead, down backs up
     id: 'steerJoystick', category: 'Move', label: '🚗 Steer with the {stick} joystick: turn {turn}° a frame, push {power}',
     params: [
@@ -761,6 +771,11 @@ game.camera.pitch = ${a.pitch};` : ''}`,
       { key: 'y', label: 'y (its top edge)', kind: 'expr', default: 0 },
     ],
     toCode: (a) => `game.camera.moveTo(${ex(a.x, '0')}, ${ex(a.y, '0')});`,
+  },
+  {
+    id: 'cameraTurn', category: 'Camera', label: '🧭 Camera: {how}',
+    params: [{ key: 'how', label: 'Which way up', kind: 'choice', default: 'toggle', options: [['north', 'North up (the room as it is)'], ['node', 'Node up (turned so what it follows points up)'], ['toggle', 'Switch between them']] }],
+    toCode: (a) => (a.how === 'toggle' ? "game.camera.turn = game.camera.turn === 'node' ? 'north' : 'node';" : `game.camera.turn = ${str(a.how === 'node' ? 'node' : 'north')};`),
   },
   {
     id: 'cameraShake', category: 'Camera', label: 'Shake the screen {strength}',

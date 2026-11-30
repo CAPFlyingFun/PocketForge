@@ -565,7 +565,35 @@ export class GameInstance {
   /** 🕹 Face the way a joystick points ('left' or 'right' stick), turning as fast as `maxTurn` / `smooth` let it. */
   faceStick(which: 'left' | 'right' = 'left', maxTurn = 0, smooth = 0) {
     const j = this.game.stick(which);
-    if (j.x !== 0 || j.y !== 0) this.turnToward(this.game.pointDirection(0, 0, j.x, j.y), maxTurn, smooth);
+    if (j.x !== 0 || j.y !== 0) this.turnToward(this.game.pointDirection(0, 0, j.x, j.y) + this.game.camRot, maxTurn, smooth);
+  }
+  /**
+   * 🛡 Tank drive: turns on the spot and drives ahead or back. 'point': push the stick the way to go (up the
+   * screen is up) -- it turns that way, driving as it comes round (pushed behind it: it backs up); 'tank': up /
+   * down drive ahead / back, left / right turn it on the spot; 'auto': 'tank' with a Node-up camera following it
+   * (where 'point' would chase its own tail), 'point' otherwise.
+   */
+  tankDrive(which: 'left' | 'right' = 'left', speed = 2, turn = 3, mode: 'auto' | 'point' | 'tank' = 'auto') {
+    const j = this.game.stick(which), k = this.game.dt * 60;
+    const push = Math.min(1, Math.hypot(j.x, j.y));
+    const tank = mode === 'tank' || (mode === 'auto' && this.game.cam.turn === 'node' && this.game.cam.follow === this);
+    let v = 0;
+    if (tank) {
+      if (j.x) this.angle = ((this.facingAngle - j.x * turn * k) % 360 + 360) % 360;
+      v = -j.y * speed;
+    } else if (push > 0.15) {
+      const want = this.game.pointDirection(0, 0, j.x, j.y) + this.game.camRot;
+      const off = (a: number) => ((((a - this.facingAngle) % 360) + 540) % 360) - 180;
+      // (pushed well behind it: it backs up that way, its nose turned the other)
+      const back = Math.abs(off(want)) > 150;
+      const aim = back ? want + 180 : want;
+      if (!this.angleUsed) this.angle = this.facingAngle;
+      this.turnToward(aim, turn);
+      v = speed * push * Math.max(0, Math.cos(off(aim) * Math.PI / 180)) * (back ? -1 : 1);
+    }
+    const a = this.facingAngle * Math.PI / 180;
+    this.hspeed = Math.cos(a) * v;
+    this.vspeed = -Math.sin(a) * v;
   }
   /** Where it faces (its picture's angle, or the way its picture faces if it hasn't turned). */
   get facingAngle() { return this.angleUsed ? this.angle : (this.facing ?? this.obj.sprite.facing ?? 0); }
@@ -575,7 +603,8 @@ export class GameInstance {
    */
   stickMove(which: 'left' | 'right' = 'left', facing = false): { x: number; y: number } {
     const j = this.game.stick(which);
-    if (!facing) return { x: j.x, y: j.y };
+    // (up on the stick is up the SCREEN: with the camera turned, that's another way in the room)
+    if (!facing) return this.game.toRoomWay(j.x, j.y);
     const a = this.facingAngle * Math.PI / 180, ahead = -j.y, side = j.x;
     // ahead: (cos, -sin) on the screen; its right: (sin, cos)
     return { x: Math.cos(a) * ahead + Math.sin(a) * side, y: -Math.sin(a) * ahead + Math.cos(a) * side };
@@ -811,7 +840,7 @@ export class GameInstance {
   /** 🔐 Lock its turn to what it rides on (true), 🔓 unlock it (false), or switch ('toggle'). Returns whether it's locked. */
   lockTurn(on: boolean | 'toggle' = true) { this.attachLock = on === 'toggle' ? !this.attachLock : !!on; return this.attachLock; }
   /** Which way it points: its angle when its picture is turned, else the way it moves. */
-  get heading() { return this.angleUsed ? this.angle : this.direction; }
+  get heading() { return this.angleUsed ? this.angle : (this.hspeed || this.vspeed) ? this.direction : this.facingAngle; }
 
   /** (when each cooldown was last used) */
   private cooldowns = new Map<string, number>();
@@ -1007,11 +1036,27 @@ export class Game {
     set pitch(v: number) { game.cam3d.pitch = Math.max(5, Math.min(89, Number(v) || 40)); },
     get distance() { return game.cam3d.distance ?? view3dOf(game.rooms[game.roomIndex]).distance; },
     set distance(v: number) { game.cam3d.distance = Math.max(50, Number(v) || 500); },
+    /** 🧭 'north' (north up) or 'node' (turned so what it follows points up). */
+    get turn() { return game.cam.turn; },
+    set turn(v: 'north' | 'node') { game.cam.turn = v === 'node' ? 'node' : 'north'; },
     get width() { return game.viewW / game.cam.zoom; },
     get height() { return game.viewH / game.cam.zoom; },
   }))(this);
   /** (the camera as it is: game.camera reads and sets it) */
-  cam = { x: 0, y: 0, zoom: 1, follow: null as GameInstance | null, followName: '', smooth: 0.85, shakeS: 0, shakeT: 0, shakeAll: 0, sx: 0, sy: 0 };
+  cam = { x: 0, y: 0, zoom: 1, follow: null as GameInstance | null, followName: '', smooth: 0.85, shakeS: 0, shakeT: 0, shakeAll: 0, sx: 0, sy: 0,
+    /** 🧭 'north': north up (the room as it is); 'node': turned so what it follows points up the screen. */
+    turn: 'north' as 'north' | 'node',
+    /** (the turn now, degrees: a way in the room is this much more than the same way on the screen) */
+    rot: 0 };
+  /** 🧭 How far the camera is turned (degrees): a way on the screen + this is that way in the room. 0: north up. */
+  get camRot() { return this.cam.rot; }
+  /** 🕹 A screen-way push (a stick's) turned into the room's way, with the camera's turn. */
+  toRoomWay(x: number, y: number): { x: number; y: number } {
+    const r = this.cam.rot;
+    if (!r) return { x, y };
+    const t = r * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+    return { x: x * c + y * s, y: -x * s + y * c };
+  }
   score = 0;
   /** Global variables shared by everything: game.vars.level ... */
   vars: Record<string, any> = {};
@@ -1265,7 +1310,7 @@ export class Game {
     // Show the on-screen joystick only if the game actually uses it -- and only in a room with something that does
     // (in a room without, it would catch taps on the left of the screen for nothing).
     // (which stick a block uses: its "stick" box, 'right' or the left one; code: game.joy2 / stick('right') is the right)
-    const STICK_BLOCKS = ['joystick', 'joySpeed', 'walkJoystick', 'thrustJoystick', 'faceJoystick', 'steerJoystick'];
+    const STICK_BLOCKS = ['joystick', 'joySpeed', 'walkJoystick', 'thrustJoystick', 'faceJoystick', 'steerJoystick', 'tankDrive'];
     const usesSide = (a: { block: string; args: Record<string, unknown> }, side: 'left' | 'right') => {
       if (STICK_BLOCKS.includes(a.block)) return (a.args.stick === 'right' ? 'right' : 'left') === side;
       const code = a.block === 'code' || a.block === 'ifCode' ? String(a.args.code ?? a.args.condition ?? '') : '';
@@ -2302,7 +2347,7 @@ export class Game {
     });
     this.startControl();
     const rc = r?.camera ?? {};
-    Object.assign(this.cam, { zoom: Math.max(0.25, Math.min(4, rc.zoom ?? 1)), shakeT: 0, sx: 0, sy: 0, x: data.cam?.x ?? 0, y: data.cam?.y ?? 0 });
+    Object.assign(this.cam, { zoom: Math.max(0.25, Math.min(4, rc.zoom ?? 1)), shakeT: 0, sx: 0, sy: 0, x: data.cam?.x ?? 0, y: data.cam?.y ?? 0, turn: rc.turn === 'node' ? 'node' : 'north', rot: 0 });
     this.camera.follow(rc.follow ? rc.follow : null);
     this.stepCamera(0, true);
     this.message('💾 Loaded', 1);
@@ -2583,7 +2628,7 @@ export class Game {
     }
     // 🎥 its camera, straight onto what it follows (no drift in from the last room)
     const rc = room?.camera ?? {};
-    Object.assign(this.cam, { zoom: Math.max(0.25, Math.min(4, rc.zoom ?? 1)), smooth: Math.max(0, Math.min(0.98, rc.smooth ?? 0.85)), shakeT: 0, sx: 0, sy: 0, x: rc.x ?? 0, y: rc.y ?? 0 });
+    Object.assign(this.cam, { zoom: Math.max(0.25, Math.min(4, rc.zoom ?? 1)), smooth: Math.max(0, Math.min(0.98, rc.smooth ?? 0.85)), shakeT: 0, sx: 0, sy: 0, x: rc.x ?? 0, y: rc.y ?? 0, turn: rc.turn === 'node' ? 'node' : 'north', rot: 0 });
     // 🎮 who the player controls (before the camera: it may follow them)
     this.startControl();
     this.camera.follow(rc.follow ? rc.follow : null);
@@ -3076,6 +3121,11 @@ export class Game {
       c.x += (tx - c.x) * k;
       c.y += (ty - c.y) * k;
     }
+    // 🧭 Node up: turned (smoothly) so what it follows points up; north up: back to none
+    const want = c.turn === 'node' && c.follow ? c.follow.heading - 90 : 0;
+    const d = ((((want - c.rot) % 360) + 540) % 360) - 180;
+    c.rot = snap ? want : (((c.rot + d * (1 - Math.pow(0.82, dt * 60))) % 360) + 360) % 360;
+    if (Math.abs(d) < 0.01 && want === 0) c.rot = 0;
     this.clampCam();
     if (c.shakeT > 0) {
       c.shakeT = Math.max(0, c.shakeT - dt);
@@ -3137,7 +3187,15 @@ export class Game {
     ctx.save();
     ctx.scale(cam.zoom, cam.zoom);
     ctx.translate(-(cam.x + cam.sx), -(cam.y + cam.sy));
-    const vx = cam.x, vy = cam.y, vw = this.viewW / cam.zoom, vh = this.viewH / cam.zoom;
+    let vx = cam.x, vy = cam.y, vw = this.viewW / cam.zoom, vh = this.viewH / cam.zoom;
+    // 🧭 the camera turned (Node up): the room turned about the middle of the view -- and what's drawn, the view's
+    // whole turned square
+    if (cam.rot) {
+      const mx = cam.x + vw / 2, my = cam.y + vh / 2;
+      ctx.translate(mx, my); ctx.rotate(cam.rot * Math.PI / 180); ctx.translate(-mx, -my);
+      const r = Math.hypot(vw, vh) / 2;
+      vx = mx - r; vy = my - r; vw = vh = r * 2;
+    }
     // ⛰ its terrain's grounds, then 🧱 its tiles, under the objects
     drawTerrain2D(ctx, this.rooms[this.roomIndex]?.terrain, vx, vy, vw, vh);
     drawTiles(ctx, this.rooms[this.roomIndex]?.tiles, this.tiles, this.images, vx, vy, vw, vh, !!this.project.settings.showMasks);
@@ -4042,7 +4100,10 @@ export class Game {
       const p = this.s3d.pick(clientX - r.left, clientY - r.top, r.width, r.height);
       if (p) return { x: p.x, y: p.y, sx, sy };
     }
-    return { x: this.cam.x + gx / this.cam.zoom, y: this.cam.y + gy / this.cam.zoom, sx, sy };
+    // (the camera turned: back through its turn, about the middle of the view)
+    const vw = this.viewW / this.cam.zoom, vh = this.viewH / this.cam.zoom;
+    const w = this.toRoomWay(gx / this.cam.zoom - vw / 2, gy / this.cam.zoom - vh / 2);
+    return { x: this.cam.x + vw / 2 + w.x, y: this.cam.y + vh / 2 + w.y, sx, sy };
   }
 
   private bindInput() {

@@ -29,7 +29,7 @@ export const PICKER_HEADINGS: Heading[] = [
     { cat: 'Move', icon: '🏃', groups: [
       ['Speed & direction', ['setSpeed', 'setDirSpeed', 'turnBy', 'dirFromAngle', 'gravity', 'jump2d']],
       ['Position', ['moveBy', 'jumpTo', 'jumpRandom', 'followFinger', 'moveTowardObject', 'pointToObject', 'pointToFinger']],
-      ['Joystick', ['joystick', 'joySpeed', 'thrustJoystick', 'steerJoystick', 'faceJoystick']],
+      ['Joystick', ['joystick', 'joySpeed', 'thrustJoystick', 'steerJoystick', 'tankDrive', 'faceJoystick']],
       ['🎯 Aim & shoot', ['aimFinger', 'aimNearest', 'ifAimed', 'shootForward']],
       ['Edges', ['bounceEdges', 'wrapEdges', 'keepInside']],
       ['Paths', ['followPath', 'stopPath']],
