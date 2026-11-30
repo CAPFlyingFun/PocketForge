@@ -173,6 +173,24 @@ export interface Sprite {
  * it as it's made (self.vars.hp); the game's (Game tab) are game.vars. `random`: start on a random number instead,
  * between min and max (whole numbers, or any).
  */
+/** 🔲 A board's grid (grids.ts). Its size is cols × cell by rows × cell. */
+export interface GridDef {
+  cols: number;
+  rows: number;
+  /** A cell's size in pixels, and the gap between pieces. */
+  cell: number;
+  gap?: number;
+  /** Which cells: rows split by "/", X open, L locked, . not there (left out: all open). */
+  cells?: string;
+  /** Colours: an open cell, a locked one. */
+  open?: string;
+  locked?: string;
+  /** Pieces can be dragged (left out: yes); dropped on one piece they swap places (left out: yes); a tap turns one. */
+  drag?: boolean;
+  swap?: boolean;
+  tapTurn?: boolean;
+}
+
 /** 🎲 A random table: "Pick from Summon" picks one of its entries, a weight-3 entry three times as often as a weight-1. */
 export interface RandomTable {
   id: string;
@@ -206,6 +224,10 @@ export interface ObjectDef {
   persistent?: boolean;
   /** 📌 It stays on the screen, over the room (GameMaker's Draw GUI): its x, y are on the screen, the camera doesn't move it -- buttons, a score panel. */
   gui?: boolean;
+  /** 🔲 A board: a grid of cells that pieces (any objects) sit on (grids.ts). */
+  grid?: GridDef;
+  /** 🧩 Its shape when it's put on a grid without one named (left out: 1x1). */
+  pieceShape?: string;
   /** 🧱 It can't go into solid tiles: it stops at walls, and lands on floors (self.onGround). */
   solidTiles?: boolean;
   /** 🧩 Its parent object's id: it does all its parent's events too (before its own), and counts as one (touching, game.all). */

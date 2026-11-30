@@ -6,6 +6,7 @@
 //   ⤢ Scale tool – drag a thing to make it bigger or smaller (its corner
 //                  handle works with ✋ Move too)
 // ------------------------------------------------------------
+import { gridCells } from '../grids';
 import { drawSprite } from '../runtime';
 import { TILE_SIZE, cellKey, drawTiles, tileDefs } from '../tiles';
 import { TERRAIN_CELL, dab, drawTerrain2D, terrainHeight } from '../terrain';
@@ -364,6 +365,8 @@ export class SceneView {
       }
       const { w, h } = sizeOf(inst, obj);
       drawSprite(ctx, sprite, inst.x, inst.y, w, h, obj.sprite.color, obj.sprite.emoji ?? '', this.images);
+      // 🔲 a board: its cells, as they'll be in play
+      if (obj.grid) drawGridCells(ctx, obj.grid, inst.x, inst.y);
       if (inst.id === state.selectedInstanceId) {
         ctx.strokeStyle = '#4da3ff';
         ctx.lineWidth = 2 / this.scale;
@@ -438,5 +441,17 @@ export class SceneView {
       ctx.textAlign = 'left'; ctx.textBaseline = 'top';
       ctx.fillText(obj ? `🎥 screen · follows ${obj.name}` : '🎥 screen', x + 6 / this.scale, y + 6 / this.scale);
     }
+  }
+}
+
+/** 🔲 A board's cells in the scene (open soft, locked dark with 🔒), as play draws them. */
+function drawGridCells(ctx: CanvasRenderingContext2D, d: import('../types').GridDef, x0: number, y0: number) {
+  const cells = gridCells(d, d.cols, d.rows), k = d.cell, gap = d.gap ?? 4;
+  for (let r = 0; r < d.rows; r++) for (let c = 0; c < d.cols; c++) {
+    const st = cells[r * d.cols + c];
+    if (st === 'none') continue;
+    ctx.fillStyle = st === 'open' ? d.open ?? 'rgba(235,220,200,0.85)' : d.locked ?? 'rgba(60,60,70,0.85)';
+    ctx.fillRect(x0 + c * k + gap / 2, y0 + r * k + gap / 2, k - gap, k - gap);
+    if (st === 'locked') { ctx.font = `${Math.round(k * 0.35)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🔒', x0 + c * k + k / 2, y0 + r * k + k / 2); }
   }
 }

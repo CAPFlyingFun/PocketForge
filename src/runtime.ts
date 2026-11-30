@@ -15,6 +15,7 @@ import { findRoom, roomsOf } from './rooms';
 import { GameSound } from './sound';
 import { FrameRate } from './perf';
 import { DrawApi } from './drawApi';
+import { GridBoard, type PieceSpot, type CellState } from './grids';
 import { toShape, turnShape as turnShapeOf, flipShape as flipShapeOf, STARTER_SHAPES, type Shape } from './shapes';
 import { Particles } from './particles';
 import { Scene3D, view3dOf, type Item3D } from './scene3d';
@@ -150,6 +151,27 @@ export class GameInstance {
   wasOnScreen = true;
   flashUntil = 0;
 
+  // 🔲 GRIDS (grids.ts)
+  /** Its grid, if it's a board. */
+  grid: GridBoard<GameInstance> | null = null;
+  /** Where it sits on a grid, if it's a piece on one. */
+  onGrid: PieceSpot<GameInstance> | null = null;
+  /** (being dragged by a finger) */
+  dragging = false;
+  /** Its column and row on its grid (-1: not on one). */
+  get gridCol() { return this.onGrid?.col ?? -1; }
+  get gridRow() { return this.onGrid?.row ?? -1; }
+  /** Its shape on its grid, as text ("XX/X.") -- '' when it isn't on one. */
+  get gridShape() { return this.onGrid?.shape.text ?? ''; }
+  /** The board it's on (null: none). */
+  get board() { return this.onGrid?.board.owner ?? null; }
+  /** The pieces touching it side by side on its grid: [{ piece, sides, edges }]. */
+  get neighbours() { return this.onGrid ? this.onGrid.board.neighbours(this) : []; }
+  /** Move it to a cell of its grid (or of another board), if its shape fits there. */
+  placeAt(col: number, row: number, board?: GameInstance | string | null) { return this.game.placeOnGrid(this, board ?? this.board, col, row); }
+  /** Turn it on its grid a quarter clockwise (-1 back), if it fits turned. */
+  turnOnGrid(turns = 1) { return this.game.turnPiece(this, turns); }
+
   constructor(
     public readonly id: number,
     public readonly obj: ObjectDef,
@@ -176,6 +198,8 @@ export class GameInstance {
     // (a 💾 saved variable starts at the value it had last play)
     Object.assign(this.vars, game.savedVarsOf(obj));
     this.layer = obj.layer ?? 0;
+    // 🔲 a board: its grid, and its size the grid's
+    if (obj.grid) { this.grid = new GridBoard<GameInstance>(obj.grid); this.grid.owner = this; this.w = this.grid.cols * this.grid.cell; this.h = this.grid.rows * this.grid.cell; }
     // Live 3D models start on "automatic" (walk when moving, stand when still), playing.
     if (obj.sprite.shape === 'model') this.imageSpeed = 1;
   }
@@ -906,6 +930,240 @@ export class Game {
     return self && Object.prototype.hasOwnProperty.call(self.vars, name) ? self.vars[name] : this.vars[name];
   }
 
+  // 🔲 GRIDS (grids.ts): boards are objects with a grid, pieces are any objects placed on one
+  /** Whether it's drawn on the screen (📌), not in the room: itself, or the board it sits on. */
+  onScreen(inst: GameInstance) { return !!inst.obj.gui || !!inst.onGrid?.board.owner?.obj.gui; }
+  /** A board by its object's name (the first), or a board instance itself. */
+  boardOf(b: GameInstance | string | null | undefined): GameInstance | null {
+    if (!b) return null;
+    if (typeof b !== 'string') return b.grid ? b : null;
+    return this.instances.find((i) => i.alive && i.grid && this.isA(i, b)) ?? null;
+  }
+  /** Put a piece on a board at (col, row) -- with a shape, or its own -- if it fits there. True when it did. */
+  placeOnGrid(piece: GameInstance, board: GameInstance | string | null | undefined, col: number, row: number, shape?: unknown): boolean {
+    const b = this.boardOf(board);
+    if (!b?.grid || !piece.alive || piece === b) return false;
+    const sh = shape !== undefined && shape !== '' ? this.shape(shape) : piece.onGrid?.shape ?? this.shape('1x1');
+    const c = Math.round(Number(col)), r = Math.round(Number(row));
+    if (!b.grid.fits(sh, c, r, [piece])) return false;
+    piece.onGrid?.board.pieces.delete(piece);
+    piece.onGrid = { board: b.grid, col: c, row: r, shape: sh };
+    b.grid.pieces.add(piece);
+    this.layoutPiece(piece);
+    return true;
+  }
+  /** Take a piece off its grid (it stays where it is, an ordinary object again). */
+  takeOffGrid(piece: GameInstance) { piece.onGrid?.board.pieces.delete(piece); piece.onGrid = null; }
+  /** Make a copy of an object on a board: at (col, row), or the first / a random place its shape fits. Null when there's no room. */
+  spawnOnGrid(name: string, board: GameInstance | string | null, col: number, row: number, shape?: unknown, where: '' | 'first' | 'random' = ''): GameInstance | null {
+    const b = this.boardOf(board);
+    if (!b?.grid) { this.warnOnce(`No board called “${board}” (an object with a 🔲 Grid) in this room`); return null; }
+    const def = this.project.objects.find((o) => o.name === name);
+    const sh = this.shape(shape !== undefined && shape !== '' ? shape : def?.pieceShape || '1x1');
+    const at = where ? b.grid.freeSpot(sh, where === 'random') : b.grid.fits(sh, Math.round(col), Math.round(row)) ? { col: Math.round(col), row: Math.round(row) } : null;
+    if (!at) return null;
+    const p = this.spawn(name, b.x, b.y);
+    if (!p) return null;
+    if (!this.placeOnGrid(p, b, at.col, at.row, sh)) { p.destroy(); return null; }
+    return p;
+  }
+  /** Turn a piece on its grid a quarter clockwise (-1 back) about its top left, if it fits turned. */
+  turnPiece(piece: GameInstance, turns = 1): boolean {
+    const g = piece.onGrid;
+    if (!g) return false;
+    const sh = turnShapeOf(g.shape, turns);
+    if (!g.board.fits(sh, g.col, g.row, [piece])) {
+      // (or in the other places it covers, so a 1×2 can turn in a column)
+      for (let dr = -sh.h + 1; dr <= 0; dr++) for (let dc = -sh.w + 1; dc <= 0; dc++) {
+        if (g.board.fits(sh, g.col + dc, g.row + dr, [piece])) { piece.onGrid = { ...g, col: g.col + dc, row: g.row + dr, shape: sh }; this.layoutPiece(piece); return true; }
+      }
+      return false;
+    }
+    piece.onGrid = { ...g, shape: sh };
+    this.layoutPiece(piece);
+    return true;
+  }
+  /** Give a piece another shape where it is, if it fits. */
+  reshapePiece(piece: GameInstance, shape: unknown): boolean {
+    const g = piece.onGrid;
+    if (!g) return false;
+    const sh = this.shape(shape);
+    if (!g.board.fits(sh, g.col, g.row, [piece])) return false;
+    piece.onGrid = { ...g, shape: sh };
+    this.layoutPiece(piece);
+    return true;
+  }
+  /** Make a cell open, locked or not there at all. */
+  setCell(board: GameInstance | string | null, col: number, row: number, state: CellState) { this.boardOf(board)?.grid?.setState(Math.round(col), Math.round(row), state); }
+  /** Open a shape's cells on a board, its top left at (col, row): new area (a cell that isn't on the board's rectangle stays off). */
+  addArea(board: GameInstance | string | null, shape: unknown, col: number, row: number) {
+    const g = this.boardOf(board)?.grid;
+    if (!g) return;
+    for (const k of this.shape(shape).cells) g.setState(Math.round(col) + k.x, Math.round(row) + k.y, 'open');
+  }
+  /** A cell's state: 'open', 'locked' or 'none'. */
+  cellState(board: GameInstance | string | null, col: number, row: number): CellState { return this.boardOf(board)?.grid?.stateAt(Math.round(col), Math.round(row)) ?? 'none'; }
+  /** Where a shape fits on a board ({ col, row }: the first, or a random one), null when nowhere. */
+  gridSpot(board: GameInstance | string | null, shape: unknown, random = false) { return this.boardOf(board)?.grid?.freeSpot(this.shape(shape), random) ?? null; }
+  /** Whether a shape fits on a board at (col, row). */
+  gridFits(board: GameInstance | string | null, shape: unknown, col: number, row: number) { return this.boardOf(board)?.grid?.fits(this.shape(shape), Math.round(col), Math.round(row)) ?? false; }
+  /** The piece on a board's cell (null: none). */
+  pieceAt(board: GameInstance | string | null, col: number, row: number) { return this.boardOf(board)?.grid?.pieceAt(Math.round(col), Math.round(row)) ?? null; }
+  /** The cell last tapped on a board ("When a cell is tapped"): { col, row, state }. */
+  cell = { col: -1, row: -1, state: 'none' as CellState };
+  /** A piece's place and size from its spot (its box: its shape's, a gap round it). */
+  private layoutPiece(p: GameInstance) {
+    const g = p.onGrid;
+    if (!g) return;
+    const b = g.board.owner as GameInstance, k = g.board.cell, gap = g.board.gap;
+    p.x = b.x + g.col * k + gap / 2;
+    p.y = b.y + g.row * k + gap / 2;
+    p.w = g.shape.w * k - gap;
+    p.h = g.shape.h * k - gap;
+    p.xprevious = p.x; p.yprevious = p.y;
+  }
+
+  // 🔲 DRAGGING PIECES: pressed, moved past a finger's slop it's lifted; let go, it lands (or slides home)
+  private press: { piece: GameInstance; sx: number; sy: number; gx: number; gy: number; screen: boolean; dragging: boolean } | null = null;
+  /** What happens where the dragged piece is now ('ok' fits, 'swap' / 'onto' a piece, 'bad'), for the outline. */
+  private dragAim: { board: GameInstance; col: number; row: number; kind: 'ok' | 'onto' | 'bad'; over: GameInstance | null } | null = null;
+  private gridQueue: { kind: 'pick' | 'drop'; piece: GameInstance; x: number; y: number }[] = [];
+  /** The piece under a point (the topmost), on a board whose pieces can be dragged. */
+  private pieceUnder(p: { x: number; y: number; sx: number; sy: number }): GameInstance | null {
+    const list = this.instances.filter((i) => i.alive && i.visible && i.onGrid).sort((a, b) => b.layer - a.layer);
+    for (const i of list) {
+      const g = i.onGrid!, bd = g.board.owner as GameInstance;
+      if (bd.obj.grid?.drag === false) continue;
+      const scr = this.onScreen(i), px = scr ? p.sx : p.x, py = scr ? p.sy : p.y;
+      const c = Math.floor((px - bd.x) / g.board.cell) - g.col, r = Math.floor((py - bd.y) / g.board.cell) - g.row;
+      if (g.shape.cells.some((k) => k.x === c && k.y === r)) return i;
+    }
+    return null;
+  }
+  /** Where the dragged piece would land now. */
+  private aimOf(piece: GameInstance): typeof this.dragAim {
+    const sh = piece.onGrid?.shape;
+    if (!sh) return null;
+    const scr = this.onScreen(piece);
+    let best: GameInstance | null = null, bestD = Infinity;
+    const cx = piece.x + piece.w / 2, cy = piece.y + piece.h / 2;
+    for (const b of this.instances) {
+      if (!b.alive || !b.grid || b.obj.grid?.drag === false || !!b.obj.gui !== scr) continue;
+      const inX = cx >= b.x - b.grid.cell / 2 && cx <= b.x + b.w + b.grid.cell / 2, inY = cy >= b.y - b.grid.cell / 2 && cy <= b.y + b.h + b.grid.cell / 2;
+      if (!inX || !inY) continue;
+      const d = Math.hypot(cx - (b.x + b.w / 2), cy - (b.y + b.h / 2));
+      if (d < bestD) { bestD = d; best = b; }
+    }
+    if (!best?.grid) return null;
+    const g = best.grid;
+    const col = Math.round((piece.x - best.x - g.gap / 2) / g.cell), row = Math.round((piece.y - best.y - g.gap / 2) / g.cell);
+    if (g.fits(sh, col, row, [piece])) return { board: best, col, row, kind: 'ok', over: null };
+    const under = g.piecesUnder(sh, col, row, [piece]);
+    if (under.size === 1 && g.onOpen(sh, col, row)) return { board: best, col, row, kind: 'onto', over: [...under][0] };
+    return { board: best, col, row, kind: 'bad', over: null };
+  }
+  /** Each frame: a dragged piece follows the finger; queued picks and drops ring their events. */
+  private stepGrids() {
+    const pr = this.press;
+    if (pr?.dragging && pr.piece.alive) {
+      const px = pr.screen ? this.pointerScreen.x : this.pointer.x, py = pr.screen ? this.pointerScreen.y : this.pointer.y;
+      pr.piece.x = px - pr.gx; pr.piece.y = py - pr.gy;
+      this.dragAim = this.aimOf(pr.piece);
+    } else this.dragAim = null;
+    // (pieces whose board moved follow it)
+    for (const i of this.instances) if (i.onGrid && !i.dragging && i.alive) {
+      const b = i.onGrid.board.owner as GameInstance;
+      if (!b?.alive) { this.takeOffGrid(i); continue; }
+      const x = b.x + i.onGrid.col * i.onGrid.board.cell + i.onGrid.board.gap / 2, y = b.y + i.onGrid.row * i.onGrid.board.cell + i.onGrid.board.gap / 2;
+      if (!i.gliding && (Math.abs(i.x - x) > 0.01 || Math.abs(i.y - y) > 0.01)) this.layoutPiece(i);
+    }
+    const q = this.gridQueue;
+    this.gridQueue = [];
+    for (const job of q) {
+      if (!job.piece.alive) continue;
+      if (job.kind === 'pick') this.ringOn(job.piece, 'pickedUp', null);
+      else this.dropPiece(job.piece, job.x, job.y);
+    }
+  }
+  /** Where a piece was before it was lifted (it slides back there when it can't land). */
+  private home = new Map<GameInstance, { board: GridBoard<GameInstance>; col: number; row: number }>();
+  /** A dragged piece let go: it lands, or swaps, or something it was dropped on takes it, or it slides home. */
+  private dropPiece(piece: GameInstance, x: number, y: number) {
+    piece.dragging = false;
+    const aim = this.aimOf(piece), home = this.home.get(piece);
+    this.home.delete(piece);
+    const g = piece.onGrid!;
+    const back = () => {
+      if (!piece.alive || !home) return;
+      piece.onGrid = { ...g, board: home.board, col: home.col, row: home.row };
+      home.board.pieces.add(piece);
+      const b = home.board.owner as GameInstance;
+      piece.glideTo({ x: b.x + home.col * home.board.cell + home.board.gap / 2, y: b.y + home.row * home.board.cell + home.board.gap / 2 }, 0.16, 'out');
+    };
+    if (aim?.kind === 'ok') {
+      const from = piece.onGrid?.board;
+      from?.pieces.delete(piece);
+      piece.onGrid = { ...g, board: aim.board.grid!, col: aim.col, row: aim.row };
+      aim.board.grid!.pieces.add(piece);
+      this.layoutPiece(piece);
+      this.ringOn(piece, 'dropped', null);
+      this.ringOn(aim.board, 'piecePlaced', piece);
+      return;
+    }
+    if (aim?.kind === 'onto' && aim.over) {
+      const over = aim.over, was = { board: over.onGrid?.board, col: over.onGrid?.col, row: over.onGrid?.row };
+      // its own event first ("When dropped on a piece": a merge, a feed…), then the piece's
+      this.ringOn(piece, 'droppedOnPiece', over);
+      if (over.alive) this.ringOn(over, 'pieceDroppedOn', piece);
+      // the piece under it was taken (a merge into this one): this one lands where it was dropped
+      if (!over.alive && piece.alive && piece.onGrid && piece.onGrid.board === g.board && piece.onGrid.col === g.col && piece.onGrid.row === g.row) {
+        if (this.placeOnGrid(piece, aim.board, aim.col, aim.row)) { this.ringOn(piece, 'dropped', null); this.ringOn(aim.board, 'piecePlaced', piece); return; }
+      }
+      // handled: one of them is gone, or moved
+      const moved = !piece.alive || !over.alive || over.onGrid?.board !== was.board || over.onGrid?.col !== was.col || over.onGrid?.row !== was.row || (piece.onGrid && (piece.onGrid.col !== g.col || piece.onGrid.row !== g.row || piece.onGrid.board !== g.board));
+      if (moved) return;
+      // a swap: the other piece to where this one came from, this one onto its place
+      if (aim.board.obj.grid?.swap !== false && home && over.onGrid) {
+        const og = over.onGrid, hb = home.board;
+        if (hb.fits(og.shape, home.col, home.row, [piece, over]) && aim.board.grid!.fits(g.shape, aim.col, aim.row, [piece, over])) {
+          og.board.pieces.delete(over); g.board.pieces.delete(piece);
+          over.onGrid = { ...og, board: hb, col: home.col, row: home.row }; hb.pieces.add(over);
+          piece.onGrid = { ...g, board: aim.board.grid!, col: aim.col, row: aim.row }; aim.board.grid!.pieces.add(piece);
+          this.layoutPiece(piece);
+          const b = hb.owner as GameInstance;
+          over.glideTo({ x: b.x + home.col * hb.cell + hb.gap / 2, y: b.y + home.row * hb.cell + hb.gap / 2 }, 0.16, 'out');
+          this.ringOn(piece, 'dropped', null);
+          this.ringOn(over, 'dropped', null);
+          return;
+        }
+      }
+      back();
+      this.ringOn(piece, 'dropFailed', null);
+      return;
+    }
+    // dropped on something that takes pieces ("When a piece is dropped on this": a trash can, a shop…)
+    const scr = this.onScreen(piece);
+    for (const t of this.instances) {
+      if (!t.alive || t === piece || t.onGrid || t.grid || !this.hasEvent(t, 'pieceDroppedOn')) continue;
+      const tx = scr && this.onScreen(t) ? this.pointerScreen.x : x, ty = scr && this.onScreen(t) ? this.pointerScreen.y : y;
+      if (tx >= t.x && tx <= t.x + t.w && ty >= t.y && ty <= t.y + t.h) {
+        this.ringOn(t, 'pieceDroppedOn', piece);
+        if (!piece.alive || piece.onGrid?.board !== g.board || piece.onGrid.col !== g.col) return;
+        break;
+      }
+    }
+    back();
+    this.ringOn(piece, 'dropFailed', null);
+  }
+  /** Run a copy's events of a kind now. */
+  private ringOn(inst: GameInstance, type: string, other: GameInstance | null) {
+    for (const ev of this.events.get(inst.obj.id) ?? []) if (ev.def.type === type && inst.alive) this.run(ev, inst, other);
+  }
+  private hasEvent(inst: GameInstance, type: string) { return (this.events.get(inst.obj.id) ?? []).some((e) => e.def.type === type); }
+  private cellTaps: { board: GameInstance; col: number; row: number }[] = [];
+  /** The pointer on the screen (📌 things are under it there). */
+  private pointerScreen = { x: 0, y: 0 };
+
   // 🧩 SHAPES (shapes.ts): a shape is text ("XX/X.") or a name (Game tab › 🧩 Shapes, or a starter: 1x1, 1x2, L, T…)
   /** A shape: its cells, width, height and text. */
   shape(s: unknown): Shape { return toShape(s, (n) => this.project.shapes?.find((x) => x.name === n)?.text); }
@@ -989,6 +1247,8 @@ export class Game {
         o: i.obj.name, x: i.x, y: i.y, w: i.w, h: i.h, hs: i.hspeed, vs: i.vspeed, g: i.gravity, z: i.z, zs: i.zspeed,
         a: i.angle, au: i.angleUsed, fx: i.flipX, fy: i.flipY, an: i.anim, is: i.imageSpeed, v: i.vars, vis: i.visible, al: i.alpha,
         l: i.layer, c: i.color, e: i.emoji, ag: i.age, alarms: i.alarms,
+        // 🔲 a board's cells, a piece's spot (its board by the copy it was)
+        id: i.id, gc: i.grid?.cellsText, on: i.onGrid ? { b: (i.onGrid.board.owner as GameInstance).id, c: i.onGrid.col, r: i.onGrid.row, s: i.onGrid.shape.text } : undefined,
       })),
     };
     try { localStorage.setItem(this.slotKey(n), JSON.stringify(data)); this.message('💾 Saved', 1); return true; }
@@ -1012,6 +1272,7 @@ export class Game {
     this.score = Number(data.score) || 0; this.vars = data.vars ?? {}; this._lives = data.lives ?? 0; this._health = data.health ?? this.healthMax;
     this.time = Number(data.time) || 0; this.hud = data.hud ?? ''; this.overText = null; this.going = null; this.messages = [];
     this.instances = [];
+    const byOld = new Map<number, GameInstance>();
     for (const c of data.copies ?? []) {
       const obj = this.project.objects.find((o) => o.name === c.o);
       if (!obj) continue;
@@ -1019,8 +1280,17 @@ export class Game {
       Object.assign(i, { w: c.w, h: c.h, hspeed: c.hs, vspeed: c.vs, gravity: c.g, z: c.z ?? 0, zspeed: c.zs ?? 0, angleUsed: c.au, flipX: c.fx, flipY: c.fy, anim: c.an ?? '', imageSpeed: c.is ?? 0, vars: c.v ?? {}, visible: c.vis !== false, alpha: c.al ?? 1, layer: c.l ?? 0, color: c.c, emoji: c.e ?? '', age: c.ag ?? 0 });
       if (c.au) i.angle = c.a;
       if (Array.isArray(c.alarms)) i.alarms = c.alarms.slice(0, 10);
+      if (i.grid && typeof c.gc === 'string') i.grid.cellsText = c.gc;
       this.instances.push(i);
+      byOld.set(c.id, i);
     }
+    // 🔲 the pieces back on their boards
+    this.press = null;
+    data.copies?.forEach((c: any) => {
+      if (!c.on) return;
+      const piece = byOld.get(c.id), board = byOld.get(c.on.b);
+      if (piece && board) this.placeOnGrid(piece, board, c.on.c, c.on.r, c.on.s);
+    });
     const rc = r?.camera ?? {};
     Object.assign(this.cam, { zoom: Math.max(0.25, Math.min(4, rc.zoom ?? 1)), shakeT: 0, sx: 0, sy: 0, x: data.cam?.x ?? 0, y: data.cam?.y ?? 0 });
     this.camera.follow(rc.follow ? rc.follow : null);
@@ -1513,6 +1783,11 @@ export class Game {
   private update() {
     // ⌨️ asking the player: the game waits for the answer
     if (this.asking) { this.tapped = null; return; }
+    // 🔲 dragged pieces, picks and drops; cells tapped
+    this.stepGrids();
+    const taps = this.cellTaps;
+    this.cellTaps = [];
+    for (const t of taps) if (t.board.alive) { this.cell = { col: t.col, row: t.row, state: t.board.grid!.stateAt(t.col, t.row) }; this.ringOn(t.board, 'cellTapped', null); }
     // Game over: wait for a tap to restart.
     if (this.overText !== null) {
       if (this.tapped) this.restart();
@@ -1600,7 +1875,7 @@ export class Game {
             break;
           case 'tapSelf':
             // (📌 one on the screen: tapped where it is on the screen)
-            if (tap && (inst.obj.gui ? tap.sx !== undefined && tap.sx >= inst.x && tap.sx <= inst.x + inst.w && tap.sy! >= inst.y && tap.sy! <= inst.y + inst.h : this.masks.inside(inst, tap.x, tap.y))) this.run(ev, inst, null);
+            if (tap && (this.onScreen(inst) ? tap.sx !== undefined && tap.sx >= inst.x && tap.sx <= inst.x + inst.w && tap.sy! >= inst.y && tap.sy! <= inst.y + inst.h : this.masks.inside(inst, tap.x, tap.y))) this.run(ev, inst, null);
             break;
           case 'collision':
             if (ev.def.param) {
@@ -1681,6 +1956,7 @@ export class Game {
     }
 
     for (const i of this.instances) if (!i.alive) this.masks.forget(i.id);
+    for (const i of this.instances) if (!i.alive && i.onGrid) this.takeOffGrid(i);
     this.instances = this.instances.filter((i) => i.alive);
     this.messages = this.messages.filter((m) => m.until > this.time);
   }
@@ -1758,7 +2034,7 @@ export class Game {
       const k = this.scale * dpr * cam.zoom;
       this.liveItems.length = 0;
       for (const inst of this.instances) {
-        if (!inst.visible || !inst.isModel || inst.obj.gui) continue;
+        if (!inst.visible || !inst.isModel || this.onScreen(inst)) continue;
         // (in the camera's view, with room for its stride)
         const on = inst.x + inst.w + inst.h * 0.3 > vx && inst.x - inst.h * 0.3 < vx + vw && inst.y + inst.h * 1.2 > vy && inst.y < vy + vh;
         // (still remembers where it moved, so it faces that way)
@@ -1793,8 +2069,11 @@ export class Game {
     // Draw by layer, lowest first (copies on the same layer in the order they were made).
     const order = this.instances.some((i) => i.layer) ? this.instances.slice().sort((a, b) => a.layer - b.layer) : this.instances;
     for (const inst of order) {
-      if (!inst.visible || inst.obj.gui) continue; // (📌 on the screen: with the HUD)
+      if (!inst.visible || this.onScreen(inst)) continue; // (📌 on the screen: with the HUD)
       ctx.globalAlpha = Math.max(0, Math.min(1, inst.alpha));
+      // 🔲 a board and its cells; a piece as its shape's cells (the one being dragged: last, on top)
+      if (inst.grid) { this.drawBoard(ctx, inst); continue; }
+      if (inst.onGrid) { if (!inst.dragging) this.drawPiece(ctx, inst); continue; }
       const flashing = inst.flashUntil > this.time && Math.floor(this.time * 20) % 2 === 0;
       if (inst.isModel) {
         const cell = cells?.get(inst.id);
@@ -1864,6 +2143,7 @@ export class Game {
     }
 
     ctx.globalAlpha = 1;
+    this.drawDrag(ctx, false);
     // 🖌 Draw events (in the room), over the objects
     this.runDraws(ctx, 'draw', null);
     // Game › Show collision masks: every mask, in red, over the art.
@@ -1919,7 +2199,7 @@ export class Game {
     if (this.live) {
       this.liveItems.length = 0;
       for (const inst of this.instances) {
-        if (!inst.visible || !inst.isModel || !inst.alive || inst.obj.gui) continue;
+        if (!inst.visible || !inst.isModel || !inst.alive || this.onScreen(inst)) continue;
         const dx = inst.x - inst.xprevious, dy = inst.y - inst.yprevious;
         if (Math.abs(dx) + Math.abs(dy) > 0.01) inst.modelDir = (Math.atan2(-dy, dx) * 180) / Math.PI;
         const pace = this.dt > 0 ? Math.hypot(dx, dy) / this.dt / Math.max(1, inst.h) : 0;
@@ -1933,7 +2213,7 @@ export class Game {
     }
     const items: Item3D[] = [];
     for (const inst of this.instances) {
-      if (!inst.visible || !inst.alive || inst.obj.gui) continue;
+      if (!inst.visible || !inst.alive || this.onScreen(inst)) continue;
       if (inst.isModel) {
         const cell = cells?.get(inst.id);
         if (!cell || !this.live) continue;
@@ -2000,6 +2280,62 @@ export class Game {
   /** (the kinds of Draw event the game has, so a game with none spends nothing) */
   private drawers = new Set<string>();
 
+  /** 🔲 A board: its own art, then its cells (open ones a soft tile, locked ones darker with a 🔒). */
+  private drawBoard(ctx: CanvasRenderingContext2D, b: GameInstance) {
+    const g = b.grid!, d = b.obj.grid!, k = g.cell, gap = g.gap;
+    if (b.obj.sprite.shape !== 'rect' || !/^#?(0000|00000000)$|transparent/i.test(b.color)) drawSprite(ctx, b.obj.sprite, b.x, b.y, b.w, b.h, b.color, b.emoji, this.images);
+    for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) {
+      const st = g.stateAt(c, r);
+      if (st === 'none') continue;
+      const x = b.x + c * k + gap / 2, y = b.y + r * k + gap / 2, s = k - gap;
+      ctx.fillStyle = st === 'open' ? d.open ?? 'rgba(235,220,200,0.85)' : d.locked ?? 'rgba(60,60,70,0.85)';
+      roundRect(ctx, x, y, s, s, Math.min(10, s * 0.18));
+      ctx.fill();
+      if (st === 'locked') {
+        ctx.font = `${Math.round(s * 0.4)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('🔒', x + s / 2, y + s / 2);
+      }
+    }
+  }
+  /** 🔲 A piece: each cell of its shape a tile in its colour, its art in the middle of them. */
+  private drawPiece(ctx: CanvasRenderingContext2D, p: GameInstance, lifted = false) {
+    const g = p.onGrid!, k = g.board.cell, gap = g.board.gap;
+    const ox = p.x - gap / 2, oy = p.y - gap / 2, s = k - gap;
+    const flashing = p.flashUntil > this.time && Math.floor(this.time * 20) % 2 === 0;
+    ctx.save();
+    if (lifted) { ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 6; }
+    ctx.fillStyle = flashing ? '#ffffff' : p.color;
+    for (const c of g.shape.cells) { roundRect(ctx, ox + c.x * k + gap / 2, oy + c.y * k + gap / 2, s, s, Math.min(10, s * 0.18)); ctx.fill(); }
+    ctx.restore();
+    // its art (an emoji, a picture, a model's picture), fitted in the middle of its box
+    const sp = p.obj.sprite;
+    if (sp.shape !== 'rect' && sp.shape !== 'circle') {
+      const size = Math.min(p.w, p.h) * 0.82;
+      drawSprite(ctx, sp, p.x + (p.w - size) / 2, p.y + (p.h - size) / 2, size, size, p.color, p.emoji, this.images, p.angleUsed ? p.angle : 0, p.flipX, p.flipY);
+    }
+  }
+  /** 🔲 The piece being dragged and where it would land: green it fits, gold onto a piece, red it can't. */
+  private drawDrag(ctx: CanvasRenderingContext2D, screen: boolean) {
+    const pr = this.press;
+    if (!pr?.dragging || !pr.piece.alive || this.onScreen(pr.piece) !== screen) return;
+    const a = this.dragAim, sh = pr.piece.onGrid?.shape;
+    if (a && sh && a.board.grid) {
+      const g = a.board.grid, k = g.cell;
+      ctx.save();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = a.kind === 'ok' ? '#3ecf5a' : a.kind === 'onto' ? '#ffc83d' : '#ff5a4a';
+      ctx.fillStyle = a.kind === 'ok' ? 'rgba(62,207,90,0.25)' : a.kind === 'onto' ? 'rgba(255,200,61,0.25)' : 'rgba(255,90,74,0.22)';
+      for (const c of sh.cells) {
+        const x = a.board.x + (a.col + c.x) * k + g.gap / 2, y = a.board.y + (a.row + c.y) * k + g.gap / 2;
+        roundRect(ctx, x, y, k - g.gap, k - g.gap, Math.min(10, k * 0.18)); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.globalAlpha = 0.92;
+    this.drawPiece(ctx, pr.piece, true);
+    ctx.globalAlpha = 1;
+  }
+
   /** 🗺 The room small in a corner: its tiles' colours, and each copy a dot (what the camera follows a bigger white one). */
   private drawMinimap(ctx: CanvasRenderingContext2D, corner: 'tl' | 'tr' | 'bl' | 'br') {
     const size = Math.min(150, this.viewW * 0.28, this.viewH * 0.4);
@@ -2023,7 +2359,7 @@ export class Game {
       }
     }
     for (const i of this.instances) {
-      if (!i.alive || !i.visible || i.obj.gui) continue;
+      if (!i.alive || !i.visible || this.onScreen(i)) continue;
       const me = i === this.cam.follow;
       ctx.fillStyle = me ? '#fff' : i.color || '#ffcc66';
       const r = me ? 3 : 2;
@@ -2039,10 +2375,15 @@ export class Game {
   private drawHud(ctx: CanvasRenderingContext2D) {
     // 📌 what stays on the screen (buttons…), under the HUD's text
     for (const inst of this.instances) {
-      if (!inst.visible || !inst.alive || !inst.obj.gui) continue;
+      if (!inst.visible || !inst.alive || !this.onScreen(inst)) continue;
+      ctx.globalAlpha = Math.max(0, Math.min(1, inst.alpha));
+      if (inst.grid) { this.drawBoard(ctx, inst); continue; }
+      if (inst.onGrid) { if (!inst.dragging) this.drawPiece(ctx, inst); continue; }
       const flashing = inst.flashUntil > this.time && Math.floor(this.time * 20) % 2 === 0;
       drawSprite(ctx, inst.obj.sprite, inst.x, inst.y, inst.w, inst.h, flashing ? '#ffffff' : inst.color, inst.emoji, this.images, inst.angleUsed ? inst.angle - (inst.facing ?? inst.obj.sprite.facing ?? 0) : 0, inst.flipX, inst.flipY);
     }
+    ctx.globalAlpha = 1;
+    this.drawDrag(ctx, true);
     // 🖌 Draw events (on the screen)
     this.runDraws(ctx, 'drawGui', null);
     // 🗺 the minimap
@@ -2254,7 +2595,21 @@ export class Game {
       }
       const p = this.toGame(e.clientX, e.clientY);
       this.pointer = { x: p.x, y: p.y, down: true };
+      this.pointerScreen = { x: p.sx, y: p.sy };
+      // 🔲 on a grid piece: a press (a tap if it isn't moved, a drag if it is)
+      const piece = this.stopped || this.asking ? null : this.pieceUnder(p);
+      if (piece) {
+        const scr = this.onScreen(piece);
+        this.press = { piece, sx: p.sx, sy: p.sy, gx: (scr ? p.sx : p.x) - piece.x, gy: (scr ? p.sy : p.y) - piece.y, screen: scr, dragging: false };
+        return;
+      }
       this.tapped = p;
+      // 🔲 a board's cell tapped
+      for (const b of this.instances) {
+        if (!b.alive || !b.grid || !this.hasEvent(b, 'cellTapped')) continue;
+        const scr = this.onScreen(b), c = b.grid.cellUnder(scr ? p.sx : p.x, scr ? p.sy : p.y, b.x, b.y);
+        if (c) { this.cellTaps.push({ board: b, ...c }); break; }
+      }
     };
     const move = (e: PointerEvent) => {
       if (this.stick && e.pointerId === this.stick.id) {
@@ -2271,6 +2626,15 @@ export class Game {
         const p = this.toGame(e.clientX, e.clientY);
         this.pointer.x = p.x;
         this.pointer.y = p.y;
+        this.pointerScreen = { x: p.sx, y: p.sy };
+        // 🔲 a press moved past a finger's slop: the piece is lifted
+        const pr = this.press;
+        if (pr && !pr.dragging && Math.hypot(p.sx - pr.sx, p.sy - pr.sy) > 8 / Math.max(0.2, this.scale) && pr.piece.alive && pr.piece.onGrid) {
+          pr.dragging = true;
+          pr.piece.dragging = true;
+          this.home.set(pr.piece, { board: pr.piece.onGrid.board, col: pr.piece.onGrid.col, row: pr.piece.onGrid.row });
+          this.gridQueue.push({ kind: 'pick', piece: pr.piece, x: p.x, y: p.y });
+        }
       }
     };
     const up = (e: PointerEvent) => {
@@ -2281,6 +2645,17 @@ export class Game {
         return;
       }
       this.pointer.down = false;
+      // 🔲 a press let go: a drag lands, an unmoved press is a tap (a turn, with "tap to turn")
+      const pr = this.press;
+      this.press = null;
+      if (pr) {
+        const p = this.toGame(e.clientX, e.clientY);
+        if (pr.dragging) this.gridQueue.push({ kind: 'drop', piece: pr.piece, x: p.x, y: p.y });
+        else {
+          this.tapped = p;
+          if ((pr.piece.onGrid?.board.owner as GameInstance | undefined)?.obj.grid?.tapTurn) this.turnPiece(pr.piece, 1);
+        }
+      }
     };
     const kd = (e: KeyboardEvent) => { this.sound.wake(); this.keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key); };
     const ku = (e: KeyboardEvent) => this.keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key);
@@ -2392,4 +2767,11 @@ function asValue(v: string): string | number | boolean {
   const t = String(v).trim();
   if (t === 'true' || t === 'false') return t === 'true';
   return t !== '' && !isNaN(Number(t)) ? Number(t) : t;
+}
+
+/** A rounded rectangle's path (filled or stroked by the caller). */
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  if (typeof (ctx as any).roundRect === 'function') (ctx as any).roundRect(x, y, w, h, r);
+  else ctx.rect(x, y, w, h);
 }

@@ -5,7 +5,7 @@
 // code). Tap ➡️ for the next room. The line at the top says what to try.
 //   1 🔊 sounds & music   2 ⏰ alarms & ✨ particles   3 🛤 paths
 //   4 🧩 parent objects   5 🧱 tiles & 🎥 camera (a platformer)
-//   6 🧊 a 3D room with ⛰ terrain   7 📋 lists & 🎲 random tables   8 🧩 shapes   9 💬 a story
+//   6 🧊 a 3D room with ⛰ terrain   7 📋 lists & 🎲 random tables   8 🧩 shapes   9 🔲 grids   10 💬 a story
 // (➡️ and 🔄 are 📌 on the screen: the camera doesn't carry them away)
 // ------------------------------------------------------------
 import type { Action, EventDef, ObjectDef, Project, Room } from '../types';
@@ -24,7 +24,9 @@ export function featureDemos(): Project {
   p.settings.showScore = false;
   // 📋 a list to keep things in, and 🎲 a random table to summon from (Game tab)
   p.globals = [{ name: 'bag', value: ['🐜'] }, { name: 'picked', value: '' }, { name: 'ants', value: 0 }, { name: 'piece', value: 'XX/X.' }];
-  p.tables = [{ id: uid(), name: 'Summon', rows: [
+  p.tables = [{ id: uid(), name: 'Pieces', rows: [
+    { value: 'Ant piece', weight: 40 }, { value: 'Bite piece', weight: 25 }, { value: 'Acid piece', weight: 20 }, { value: 'Leaf piece', weight: 15 },
+  ] }, { id: uid(), name: 'Summon', rows: [
     { value: '🐜', weight: 50 }, { value: '🗡', weight: 25 }, { value: '🧪', weight: 15 }, { value: '🧱', weight: 8 }, { value: '👑', weight: 2 },
   ] }];
   p.assets = [
@@ -148,6 +150,40 @@ export function featureDemos(): Project {
       b('ifShapeCells', { var: 'piece', cmp: '>=', n: 4 }),
       b('message', { text: 'A big one: {piece}', seconds: 1.2 }),
     ])]),
+    // ---- 9 🔲 grids: a bag board and a holding strip; pieces summoned by a random table, dragged, turned, merged, sold ----
+    { id: 'bagBoard', name: 'Bag', sprite: { shape: 'rect', color: '#4f6383', w: 240, h: 192 }, grid: { cols: 5, rows: 4, cell: 48, cells: 'XXXXL/XXXXL/XXXXX/.XXX.', tapTurn: true }, events: [
+      ev('cellTapped', [
+        b('ifCellIs', { col: 'game.cell.col', row: 'game.cell.row', board: '', state: 'locked' }),
+        b('gridSetCell', { col: 'game.cell.col', row: 'game.cell.row', board: '', state: 'open' }),
+        b('playSound', { sound: 'Coin', volume: 100, pitch: 1, loop: '' }),
+        b('message', { text: '🔓 Unlocked!', seconds: 1 }),
+      ]),
+      ev('piecePlaced', [b('playSound', { sound: 'Pop', volume: 70, pitch: 1.2, loop: '' })]),
+    ] },
+    { id: 'holdBoard', name: 'Hold', sprite: { shape: 'rect', color: '#33405a', w: 240, h: 96 }, grid: { cols: 5, rows: 2, cell: 48, tapTurn: true }, events: [] },
+    { ...emoji('antPiece', 'Ant piece', '🐜', 54, [
+      // dropped on another ant piece: the two become one, a level up (an Item type does this by itself: next)
+      ev('droppedOnPiece', [
+        b('ifThen', { what: 'other.name', op: '==', value: 'self.name' }),
+        b('destroyOther', {}),
+        b('addVar', { name: 'level', amount: 1 }),
+        b('burst', { kind: 'stars', emoji: '', count: 8, where: '' }),
+        b('message', { text: 'Merged! Level {level}', seconds: 1.2 }),
+        b('endIf', {}),
+      ]),
+      ev('draw', [b('drawText', { text: 'Lv {level}', x: 'self.x + 4', y: 'self.y + 2', color: '#ffffff', size: 12 })]),
+    ]), pieceShape: '1x2', vars: [{ name: 'level', value: 1 }], sprite: { shape: 'emoji', emoji: '🐜', color: '#7cc6f0', w: 54, h: 54 } },
+    { ...emoji('bitePiece', 'Bite piece', '🗡', 54, []), pieceShape: '2x1', sprite: { shape: 'emoji', emoji: '🗡', color: '#6fd36f', w: 54, h: 54 } },
+    { ...emoji('acidPiece', 'Acid piece', '🧪', 54, []), pieceShape: 'small L', sprite: { shape: 'emoji', emoji: '🧪', color: '#a6e36f', w: 54, h: 54 } },
+    { ...emoji('leafPiece', 'Leaf piece', '🍃', 54, []), pieceShape: '1x1', sprite: { shape: 'emoji', emoji: '🍃', color: '#c9e36f', w: 54, h: 54 } },
+    emoji('summonPiece', 'Summon piece', '🎁', 64, [ev('tapSelf', [b('gridSpawnFrom', { table: 'Pieces', board: 'Hold', where: 'first', full: 'The holding strip is full!' })])]),
+    emoji('trash', 'Trash', '🗑', 64, [
+      ev('pieceDroppedOn', [b('destroyOther', {}), b('addScore', { amount: 2 }), b('playSound', { sound: 'Coin', volume: 100, pitch: 1, loop: '' }), b('message', { text: 'Sold! 🪙 {score}', seconds: 1 })]),
+    ]),
+    emoji('gridLine', 'Grid line', '🔲', 1, [
+      ev('create', [b('code', { code: '// (only here to keep the line at the top up to date)\nself.visible = false;\n' })]),
+      ev('step', [b('setHud', { text: '9 🔲 🎁 summon · drag · tap to turn · tap 🔒 · 🗑 sells' })]),
+    ]),
     emoji('talk', 'Talk', '💬', 64, [
       ev('tapSelf', [b('playStory', { story: 'Hello' })]),
       ev('storyEnd', [b('message', { text: 'The end! ↩️ starts again', seconds: 2.5 }), b('burst', { kind: 'confetti', emoji: '', count: '', where: '' })], 'Hello'),
@@ -214,7 +250,10 @@ export function featureDemos(): Project {
   rooms.push(room('8 🧩 Shapes — 🎲 new, 🔃 turn, 🪞 flip, 🐘 big', [
     at('board', 300, 70), at('newShape', 600, 70), at('turnShape', 600, 150), at('flipShape', 600, 230), at('bigShape', 120, 150),
   ], { background: '#1f3d3a' }));
-  const last = room('9 💬 Tap 💬 for a story', [at('talk', 368, 170)], { background: '#3a2f4a' });
+  rooms.push(room('9 🔲 Grids — a bag and a holding strip', [
+    at('bagBoard', 280, 50), at('holdBoard', 280, 266), at('summonPiece', 110, 160), at('trash', 600, 290), at('gridLine', 0, 0),
+  ], { background: '#2a2f3a' }));
+  const last = room('10 💬 Tap 💬 for a story', [at('talk', 368, 170)], { background: '#3a2f4a' });
   last.scene[0] = at('again', 744, 344);
   rooms.push(last);
   p.rooms = rooms;

@@ -56,7 +56,7 @@ export interface BlockDef {
   toCode: (a: Record<string, string>) => string;
 }
 
-export type Category = 'Move' | 'Objects' | 'Score' | 'Variables' | 'Lists' | 'Shapes' | 'Looks' | 'Draw' | 'Character' | 'Bug' | 'Animate' | 'Logic' | 'Sound' | 'Camera' | 'Game' | 'Code';
+export type Category = 'Move' | 'Objects' | 'Score' | 'Variables' | 'Lists' | 'Shapes' | 'Grids' | 'Looks' | 'Draw' | 'Character' | 'Bug' | 'Animate' | 'Logic' | 'Sound' | 'Camera' | 'Game' | 'Code';
 
 /** Colors for each category, so blocks are easy to tell apart at a glance. */
 export const CATEGORY_COLORS: Record<Category, string> = {
@@ -67,6 +67,7 @@ export const CATEGORY_COLORS: Record<Category, string> = {
   Character: '#d8608c',
   Lists: '#d4a017',
   Shapes: '#2a9d8f',
+  Grids: '#3d7ea6',
   Looks: '#9b59d0',
   Draw: '#7a6ff0',
   Bug: '#b5651d',
@@ -887,6 +888,93 @@ game.setVarNamed(${str(a.into || 'piece')}, game.shape(game.pick(names.length ? 
     ],
     toCode: (a) => `draw.shape(${shapeArg(a.shape)}, ${ex(a.x)}, ${ex(a.y)}, ${ex(a.cell, '40')}, ${str(a.color || '#ffcc33')});`,
   },
+  // ---------- 🔲 Grids (a board is an object with a 🔲 Grid; a piece is any object on one) ----------
+  {
+    id: 'gridSpawn', category: 'Grids', label: 'Make {object} on {board} {where}, shape {shape}',
+    params: [
+      { key: 'object', label: 'Object', kind: 'object', default: '' },
+      { key: 'board', label: 'Board (an object with a 🔲 Grid)', kind: 'object', default: '' },
+      { key: 'where', label: 'Where', kind: 'choice', default: 'random', options: [['random', 'in a random free spot'], ['first', 'in the first free spot'], ['', 'at the column and row below']] },
+      { key: 'shape', label: 'Shape (blank: its own)', kind: 'shape', default: '', blank: 'its own' },
+      { key: 'col', label: 'Column (0 the first)', kind: 'expr', default: 0 },
+      { key: 'row', label: 'Row (0 the top)', kind: 'expr', default: 0 },
+    ],
+    toCode: (a) => `game.spawnOnGrid(${str(a.object)}, ${str(a.board)}, ${ex(a.col, '0')}, ${ex(a.row, '0')}, ${a.shape ? shapeArg(a.shape) : "''"}, ${str(a.where ?? 'random')});`,
+  },
+  {
+    id: 'gridSpawnFrom', category: 'Grids', label: '🎲 Make what {table} picks on {board} ({where})',
+    params: [
+      { key: 'table', label: 'Table (of object names)', kind: 'table', default: '' },
+      { key: 'board', label: 'Board', kind: 'object', default: '' },
+      { key: 'where', label: 'Where', kind: 'choice', default: 'random', options: [['random', 'a random free spot'], ['first', 'the first free spot']] },
+      { key: 'full', label: 'When it’s full', kind: 'text', default: 'No room!', blank: 'say nothing' },
+    ],
+    toCode: (a) => `const name = game.pickFrom(${str(a.table)});
+if (name !== undefined && !game.spawnOnGrid(String(name), ${str(a.board)}, 0, 0, '', ${str(a.where === 'first' ? 'first' : 'random')})${a.full ? ` ) game.message(${str(a.full)}, 1.2);` : ') {}'}`,
+  },
+  {
+    id: 'ifGridRoom', category: 'Grids', label: 'Only continue if {board} has room for {shape}',
+    params: [{ key: 'board', label: 'Board', kind: 'object', default: '' }, { key: 'shape', label: 'Shape', kind: 'shape', default: '1x1' }],
+    toCode: (a) => `if (!game.gridSpot(${str(a.board)}, ${shapeArg(a.shape || '1x1')})) return;`,
+  },
+  {
+    id: 'gridMoveMe', category: 'Grids', label: 'Move me to column {col} row {row} (if I fit)',
+    params: [{ key: 'col', label: 'Column', kind: 'expr', default: 0 }, { key: 'row', label: 'Row', kind: 'expr', default: 0 }, { key: 'board', label: 'Board (blank: the one I’m on)', kind: 'object', default: '', blank: 'mine' }],
+    toCode: (a) => `self.placeAt(${ex(a.col, '0')}, ${ex(a.row, '0')}${a.board ? `, ${str(a.board)}` : ''});`,
+  },
+  {
+    id: 'gridTurnMe', category: 'Grids', label: 'Turn me on the grid {dir} (if I fit)',
+    params: [{ key: 'dir', label: 'Which way', kind: 'choice', default: '1', options: [['1', '⟳ clockwise'], ['-1', '⟲ the other way']] }],
+    toCode: (a) => `self.turnOnGrid(${Number(a.dir) || 1});`,
+  },
+  {
+    id: 'gridShapeMe', category: 'Grids', label: 'Make my grid shape {shape} (if it fits)',
+    params: [{ key: 'shape', label: 'Shape', kind: 'shape', default: '2x1' }],
+    toCode: (a) => `game.reshapePiece(self, ${shapeArg(a.shape || '1x1')});`,
+  },
+  {
+    id: 'gridTakeOff', category: 'Grids', label: 'Take me off the grid',
+    params: [],
+    toCode: () => `game.takeOffGrid(self);`,
+  },
+  {
+    id: 'gridSetCell', category: 'Grids', label: 'Make cell {col},{row} of {board} {state}',
+    params: [
+      { key: 'col', label: 'Column', kind: 'expr', default: 'game.cell.col' }, { key: 'row', label: 'Row', kind: 'expr', default: 'game.cell.row' },
+      { key: 'board', label: 'Board (blank: me)', kind: 'object', default: '', blank: 'me' },
+      { key: 'state', label: 'Make it', kind: 'choice', default: 'open', options: [['open', 'open'], ['locked', 'locked 🔒'], ['none', 'not there']] },
+    ],
+    toCode: (a) => `game.setCell(${a.board ? str(a.board) : 'self'}, ${ex(a.col, '0')}, ${ex(a.row, '0')}, ${str(a.state || 'open')});`,
+  },
+  {
+    id: 'ifCellIs', category: 'Grids', label: 'Only continue if cell {col},{row} of {board} is {state}',
+    params: [
+      { key: 'col', label: 'Column', kind: 'expr', default: 'game.cell.col' }, { key: 'row', label: 'Row', kind: 'expr', default: 'game.cell.row' },
+      { key: 'board', label: 'Board (blank: me)', kind: 'object', default: '', blank: 'me' },
+      { key: 'state', label: 'It is', kind: 'choice', default: 'locked', options: [['open', 'open'], ['locked', 'locked 🔒'], ['none', 'not there'], ['empty', 'open and empty'], ['taken', 'taken by a piece']] },
+    ],
+    toCode: (a) => {
+      const b = a.board ? str(a.board) : 'self', c = ex(a.col, '0'), r = ex(a.row, '0');
+      return a.state === 'empty' ? `if (game.cellState(${b}, ${c}, ${r}) !== 'open' || game.pieceAt(${b}, ${c}, ${r})) return;`
+        : a.state === 'taken' ? `if (!game.pieceAt(${b}, ${c}, ${r})) return;`
+        : `if (game.cellState(${b}, ${c}, ${r}) !== ${str(a.state || 'locked')}) return;`;
+    },
+  },
+  {
+    id: 'gridAddArea', category: 'Grids', label: 'Open the area {shape} on {board} at {col},{row}',
+    params: [
+      { key: 'shape', label: 'Shape of new cells', kind: 'shape', default: '2x1' },
+      { key: 'board', label: 'Board (blank: me)', kind: 'object', default: '', blank: 'me' },
+      { key: 'col', label: 'Column', kind: 'expr', default: 'game.cell.col' }, { key: 'row', label: 'Row', kind: 'expr', default: 'game.cell.row' },
+    ],
+    toCode: (a) => `game.addArea(${a.board ? str(a.board) : 'self'}, ${shapeArg(a.shape || '1x1')}, ${ex(a.col, '0')}, ${ex(a.row, '0')});`,
+  },
+  {
+    id: 'forEachTouching', category: 'Grids', label: 'For each piece touching me → other',
+    params: [],
+    // (inside, "other" is the piece touching -- blocks that act on the other one act on it)
+    toCode: () => `for (const __n of self.neighbours) { const other = __n.piece;`,
+  },
   // ---------- 👣 Walk by its own legs (a live 3D model: its stride × its steps a second) ----------
   {
     id: 'walkToward', category: 'Move', label: 'Walk toward {object} ({how})',
@@ -1131,6 +1219,13 @@ export const EVENT_TYPES: EventTypeDef[] = [
   { type: 'fpsAbove', label: 'When FPS is back above …', icon: '🐇', param: { kind: 'fps', label: 'FPS', default: '30' } },
   { type: 'noHealth', label: 'When health runs out', icon: '💔' },
   { type: 'noLives', label: 'When lives run out', icon: '🖤' },
+  { type: 'pickedUp', label: 'When picked up (a grid piece)', icon: '✋' },
+  { type: 'dropped', label: 'When dropped in a new place (a grid piece)', icon: '📍' },
+  { type: 'droppedOnPiece', label: 'When dropped on another piece', icon: '🫳' },
+  { type: 'dropFailed', label: 'When a drop doesn’t fit (it slides back)', icon: '↩️' },
+  { type: 'pieceDroppedOn', label: 'When a piece is dropped on this', icon: '🗑' },
+  { type: 'piecePlaced', label: 'When a piece lands on this board', icon: '🔲' },
+  { type: 'cellTapped', label: 'When a cell of this board is tapped', icon: '👆' },
 ];
 
 export const EVENT_MAP: Record<string, EventTypeDef> = Object.fromEntries(EVENT_TYPES.map((e) => [e.type, e]));
@@ -1183,7 +1278,7 @@ export function eventToCode(ev: EventDef): string {
       if (act.block === 'ifThen') { open.push('if'); return `// ${blockSummary(act)}\n${actionToCode(act)}`; }
       if (act.block === 'elseThen') return open[open.length - 1] === 'if' ? `// Else\n${actionToCode(act)}` : '';
       if (act.block === 'endIf') { if (open[open.length - 1] !== 'if') return ''; open.pop(); return `${actionToCode(act)} // end if`; }
-      if (act.block === 'forEach') { open.push('for'); return `// ${blockSummary(act)}\n${actionToCode(act)}`; }
+      if (act.block === 'forEach' || act.block === 'forEachTouching') { open.push('for'); return `// ${blockSummary(act)}\n${actionToCode(act)}`; }
       if (act.block === 'endForEach') { if (open[open.length - 1] !== 'for') return ''; open.pop(); return `${actionToCode(act)} // end for each`; }
       if (act.block === 'nextItem' && !open.includes('for')) return '';
       const code = actionToCode(act);
@@ -1202,7 +1297,7 @@ export function blockDepths(ev: EventDef): number[] {
     if (act.block === 'endIf' || act.block === 'endForEach') { depth = Math.max(0, depth - 1); return depth; }
     if (act.block === 'elseThen') return Math.max(0, depth - 1);
     const d = depth;
-    if (act.block === 'ifThen' || act.block === 'forEach') depth++;
+    if (act.block === 'ifThen' || act.block === 'forEach' || act.block === 'forEachTouching') depth++;
     return d;
   });
 }

@@ -29,6 +29,7 @@ import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, blockSumm
 import { imageFileToAsset } from '../files';
 import { uid } from '../sample';
 import { STARTER_SHAPES, toShape } from '../shapes';
+import { gridCells } from '../grids';
 import { h, mount, pickFile, sheet, toast } from '../ui';
 import { changed, editRoom, selectedObject, state } from './state';
 import { allPlaced, roomsOf } from '../rooms';
@@ -163,6 +164,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
   mount(body,
     look,
     varsCard('📦 Variables', `Each ${obj.name} starts with these (self.vars.name, or just its name). 💾 = saved on this device. Other objects read them with game.varOf("${obj.name}", "name") — the starting value if there's no ${obj.name} yet.`, () => (obj.vars ??= []), () => { if (!obj.vars?.length) delete obj.vars; }),
+    gridCard(obj),
     collisionCard(obj),
     h('div', { class: 'section-title' }, 'Events'),
     events.length ? events : h('p', { class: 'hint' }, 'No events yet. Events say WHEN blocks run.'),
@@ -227,6 +229,63 @@ function tablesCard() {
     h('button', { class: 'btn small', onclick: () => { let n = tables.length + 1; while (tables.some((t) => t.name === `Table ${n}`)) n++; tables.push({ id: uid(), name: `Table ${n}`, rows: [{ value: '', weight: 1 }] }); changed('inspector'); } }, '＋ Random table'),
   );
 }
+/** 🔲 Make this object a board: a grid of cells pieces sit on (its size follows the grid). */
+function gridCard(obj: ObjectDef) {
+  const g = obj.grid;
+  const fit = () => { if (obj.grid) { obj.sprite.w = obj.grid.cols * obj.grid.cell; obj.sprite.h = obj.grid.rows * obj.grid.cell; } };
+  const save = (patch: Partial<NonNullable<ObjectDef['grid']>>) => { obj.grid = { ...obj.grid!, ...patch }; fit(); changed('all'); };
+  const num = (label: string, key: 'cols' | 'rows' | 'cell' | 'gap', min: number, max: number) => field(label, h('input', { type: 'number', inputmode: 'numeric', min, max, value: (g as any)?.[key] ?? 4,
+    onchange: (e: Event) => {
+      const n = Math.max(min, Math.min(max, Math.round(Number((e.target as HTMLInputElement).value) || min)));
+      // (the cells' text grows or shrinks with the grid: new cells open)
+      const next: any = { [key]: n };
+      if ((key === 'cols' || key === 'rows') && g?.cells) {
+        const cols = key === 'cols' ? n : g.cols, rows = key === 'rows' ? n : g.rows, old = g.cells.split('/');
+        next.cells = [...Array(rows)].map((_, r) => [...Array(cols)].map((__, c) => old[r]?.[c] ?? 'X').join('')).join('/');
+      }
+      save(next);
+    } }));
+  const check = (label: string, key: 'drag' | 'swap' | 'tapTurn', def: boolean) => h('label', { class: 'field check' },
+    h('input', { type: 'checkbox', checked: (g as any)?.[key] ?? def, onchange: (e: Event) => { const v = (e.target as HTMLInputElement).checked; const next: any = { ...obj.grid }; if (v === def) delete next[key]; else next[key] = v; obj.grid = next; changed('scene'); } }),
+    h('span', null, label));
+  // the cells: tap one to go open → locked → not there → open
+  const cellEditor = () => {
+    if (!g) return null;
+    const states = gridCells(g, g.cols, g.rows);
+    const size = Math.max(16, Math.min(34, Math.floor(260 / Math.max(g.cols, g.rows))));
+    const btns: HTMLElement[] = [];
+    states.forEach((st, i) => btns.push(h('button', { class: 'grid-cell ' + st, style: `width:${size}px;height:${size}px`, 'aria-label': st, onclick: () => {
+      const next = st === 'open' ? 'locked' : st === 'locked' ? 'none' : 'open';
+      states[i] = next;
+      const text = [...Array(g.rows)].map((_, r) => [...Array(g.cols)].map((__, c) => ({ open: 'X', locked: 'L', none: '.' }[states[r * g.cols + c]])).join('')).join('/');
+      save({ cells: /^[X/]+$/.test(text) ? undefined : text });
+    } }, st === 'locked' ? '🔒' : '')));
+    return h('div', { class: 'grid-edit', style: `grid-template-columns: repeat(${g.cols}, ${size}px)` }, btns);
+  };
+  return h('div', { class: 'card' },
+    h('div', { class: 'section-title' }, '🔲 Grid (a board)'),
+    field('🧩 Its shape as a piece on a grid', h('input', { class: 'mono', value: obj.pieceShape ?? '', placeholder: '1x1 (or 1x2, L, XX/X.…)', list: 'shape-names',
+      onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); if (v) obj.pieceShape = v; else delete obj.pieceShape; changed('scene'); } })),
+    h('datalist', { id: 'shape-names' }, [...new Set([...(state.project.shapes ?? []).map((x) => x.name), ...Object.keys(STARTER_SHAPES)])].map((n) => h('option', { value: n }))),
+    h('label', { class: 'field check' },
+      h('input', { type: 'checkbox', checked: !!g, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) { obj.grid = { cols: 4, rows: 4, cell: 56 }; fit(); } else delete obj.grid; changed('all'); } }),
+      h('span', null, 'Make it a board: a grid of cells that pieces (any objects) sit on — a bag, a shelf, a farm plot, a puzzle board')),
+    g ? [
+      h('div', { class: 'row2' }, num('Columns', 'cols', 1, 30), num('Rows', 'rows', 1, 30)),
+      h('div', { class: 'row2' }, num('Cell size (px)', 'cell', 8, 200), num('Gap', 'gap', 0, 40)),
+      h('p', { class: 'hint tiny' }, 'Its cells — tap one: open → 🔒 locked (unlock it with a block) → not there (an odd-shaped board) → open:'),
+      cellEditor(),
+      h('div', { class: 'row2' },
+        field('Open cells', h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(g.open ?? '') ? g.open : '#ebdcc8', onchange: (e: Event) => save({ open: (e.target as HTMLInputElement).value }) })),
+        field('Locked cells', h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(g.locked ?? '') ? g.locked : '#3c3c46', onchange: (e: Event) => save({ locked: (e.target as HTMLInputElement).value }) }))),
+      check('Pieces can be dragged (snapping to cells, a green or red outline where they’d land)', 'drag', true),
+      check('A piece dropped on another swaps places with it (unless its "When dropped on another piece" event moves one)', 'swap', true),
+      check('A tap turns a piece', 'tapTurn', false),
+      h('p', { class: 'hint tiny' }, 'Put pieces on it with 🔲 Grids blocks (Make … on a board). A piece is any object: its color fills its shape’s cells, its picture sits in the middle. Events: on a piece — picked up, dropped, dropped on another piece, a drop that didn’t fit; on this board — a piece lands, a cell is tapped; on anything — a piece is dropped on this (a trash can). 📌 Stays on the screen keeps a board (and its pieces) where it is on the screen.'),
+    ] : null,
+  );
+}
+
 /** 🧩 Named shapes: each drawn by tapping cells on a 5 × 5 grid (its text beside it). */
 function shapesCard() {
   const p = state.project;

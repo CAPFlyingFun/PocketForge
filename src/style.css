@@ -384,3 +384,10 @@ textarea.code { resize: vertical; border-radius: 0; }
 .shape-side code { word-break: break-all; }
 .shape-param { display: flex; flex: 1; min-width: 0; }
 .shape-param input { flex: 1; min-width: 0; }
+
+/* 🔲 a board's cells in the inspector */
+.grid-edit { display: grid; gap: 2px; margin: 4px 0 8px; }
+.grid-cell { padding: 0; border-radius: 4px; border: 1px solid var(--line); font-size: 11px; line-height: 1; }
+.grid-cell.open { background: #ebdcc8; }
+.grid-cell.locked { background: #3c3c46; }
+.grid-cell.none { background: transparent; border-style: dashed; }
