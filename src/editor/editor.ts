@@ -20,7 +20,8 @@ import { antFarm } from '../samples/antFarm';
 import { downloadEditorHtml, exportGameHtml, openProjectFile, openSpriteFile, saveProject } from '../files';
 import { h, menu, mount, pickFile, sheet, toast } from '../ui';
 import { renderInspector } from './inspector';
-import { isOpen, setOpen } from './folds';
+import { setOpen } from './folds';
+import { assetTree, folderOf, pickFolder, setFolder, type TreeKind } from './assetTree';
 import { SceneView } from './sceneView';
 import { changed, editRoom, loadAutosave, onChange, selectedObject, setProject, state, undoRedo } from './state';
 import { openSearch } from './codeHelp';
@@ -182,70 +183,49 @@ export function startEditor(root: HTMLElement) {
   }
 
   let scrollToCard = '';
-  // 📂 THE ASSET TREE (GameMaker's asset browser): Objects (in 📁 folders of your own), Rooms, Sounds and the
-  // game's data (tables, shapes, stories), each folding; what's open is kept on this device.
-  function renderLeft() {
+  // (the search box lives across redraws, so typing in it keeps its place)
+  let treeQuery = '';
+  const treeBox = h('div', { class: 'obj-list' });
+  const treeFind = h('input', { class: 'search-box tree-find', type: 'search', placeholder: '🔍 Find an asset or folder…', spellcheck: false, autocapitalize: 'off', autocorrect: 'off',
+    oninput: () => { treeQuery = treeFind.value; drawTree(); } }) as HTMLInputElement;
+  function drawTree() {
     const p = state.project;
     const room = editRoom();
-    const objRow = (o: ObjectDef) => h('button', {
-      class: 'obj-item' + (o.id === state.selectedObjectId ? ' active' : ''),
-      onclick: () => { state.selectedObjectId = o.id; state.selectedInstanceId = null; state.openBlocks.clear(); changed('selection'); },
-    },
-      o.sprite.shape === 'model' && o.sprite.model?.thumb
-        ? h('img', { class: 'obj-icon', src: o.sprite.model.thumb, alt: '', style: { objectFit: 'contain', background: 'transparent' } })
-        : h('span', { class: 'obj-icon', style: { background: o.sprite.shape === 'emoji' || o.sprite.shape === 'model' ? 'transparent' : o.sprite.color } }, o.sprite.shape === 'emoji' ? (o.sprite.emoji || '❓') : o.sprite.shape === 'image' ? '🖼️' : o.sprite.shape === 'sheet' ? '🧊' : o.sprite.shape === 'model' ? '🧍' : ''),
-      h('span', { class: 'obj-name' }, o.name),
-      h('span', { class: 'obj-count' }, String(room.scene.filter((i) => i.objectId === o.id).length)),
-    );
-    /** A folding group of the tree: its title, a count, maybe a ＋, and what's in it. */
-    const group = (key: string, title: string, count: number, kids: () => (HTMLElement | null | false)[], extra?: HTMLElement | null, dflt = false, sub = false) => {
-      const open = isOpen(`tree:${key}`, dflt);
-      const body = h('div', { class: 'tree-body' + (sub ? ' sub' : '') }, open ? kids() : null);
-      const head = h('div', { class: 'tree-head' + (sub ? ' sub' : '') + (open ? ' open' : '') },
-        h('button', {
-          class: 'tree-toggle', onclick: () => {
-            const now = !head.classList.contains('open');
-            setOpen(`tree:${key}`, now);
-            head.classList.toggle('open', now);
-            body.replaceChildren(...(now ? kids().filter((k): k is HTMLElement => !!k) : []));
-          },
-        }, h('span', { class: 'tree-chev' }, '▸'), h('span', { class: 'tree-title' }, title), h('span', { class: 'obj-count' }, String(count))),
-        extra ?? null);
-      return h('div', { class: 'tree-group' }, head, body);
-    };
-    const folders = [...new Set(p.objects.map((o) => o.folder).filter((f): f is string => !!f))].sort((x, y) => x.localeCompare(y));
-    const loose = p.objects.filter((o) => !o.folder);
     const sel = selectedObject();
     const toGame = (card: string) => { setOpen(`game:card:${card}`, true); scrollToCard = card; state.tab = 'game'; if (window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches) showTab('game'); changed('inspector'); };
-    const dataRow = (icon: string, name: string, card: string) => h('button', { class: 'obj-item', onclick: () => toGame(card) }, h('span', { class: 'obj-icon' }, icon), h('span', { class: 'obj-name' }, name));
+    const objIcon = (o: ObjectDef) => o.sprite.shape === 'model' && o.sprite.model?.thumb
+      ? h('img', { class: 'obj-icon', src: o.sprite.model.thumb, alt: '', style: { objectFit: 'contain', background: 'transparent' } })
+      : h('span', { class: 'obj-icon', style: { background: o.sprite.shape === 'emoji' || o.sprite.shape === 'model' ? 'transparent' : o.sprite.color } }, o.sprite.shape === 'emoji' ? (o.sprite.emoji || '❓') : o.sprite.shape === 'image' ? '🖼️' : o.sprite.shape === 'sheet' ? '🧊' : o.sprite.shape === 'model' ? '🧍' : '');
     const rooms = roomsOf(p);
-    const sounds = p.assets.filter((a) => a.mime.startsWith('audio/'));
+    const kinds: TreeKind[] = [
+      { key: 'objects', title: '📦 Objects', open: true,
+        items: p.objects.map((o) => ({ id: o.id, label: o.name, icon: objIcon(o), count: String(room.scene.filter((i) => i.objectId === o.id).length), active: o.id === state.selectedObjectId,
+          onTap: () => { state.selectedObjectId = o.id; state.selectedInstanceId = null; state.openBlocks.clear(); changed('selection'); } })),
+        extra: sel ? h('button', { class: 'icon-btn', title: `Move ${sel.name} to a folder`, 'aria-label': 'Move the selected object to a folder',
+          onclick: () => pickFolder(p, 'objects', `📁 Move ${sel.name} to…`, folderOf(p, 'objects', sel.id), (f) => { setFolder(p, 'objects', sel.id, f); if (f) setOpen(`tree:objects:${f}`, true); changed('all'); }) }, '📁') : null },
+      { key: 'rooms', title: '🚪 Rooms',
+        items: rooms.map((r, i) => ({ id: r.id, label: `${i + 1}. ${r.name}`, icon: r.view3d?.on ? '🧊' : '🚪', count: String(r.scene.length), active: r.id === room.id,
+          onTap: () => { state.roomId = r.id; state.selectedInstanceId = null; changed('all'); } })) },
+      { key: 'sounds', title: '🔊 Sounds', items: p.assets.filter((a) => a.mime.startsWith('audio/')).map((a) => ({ id: a.id, label: a.name, icon: '🎵', onTap: () => toGame('🔊 Sounds & music') })) },
+      { key: 'images', title: '🖼 Images', items: p.assets.filter((a) => a.mime.startsWith('image/')).map((a) => ({ id: a.id, label: a.name, icon: h('img', { class: 'obj-icon', src: a.dataUrl, alt: '', style: { objectFit: 'contain' } }),
+        onTap: () => { const o = p.objects.find((x) => x.sprite.assetId === a.id); if (o) { state.selectedObjectId = o.id; changed('selection'); } else toast('No object uses this image yet'); } })) },
+      { key: 'tables', title: '🎲 Random tables', items: (p.tables ?? []).map((t) => ({ id: t.id, label: t.name, icon: '🎲', count: String(t.rows.length), onTap: () => toGame('🎲 Random tables') })) },
+      { key: 'shapes', title: '🧩 Shapes', items: (p.shapes ?? []).map((sh) => ({ id: sh.id, label: sh.name, icon: '🧩', onTap: () => toGame('🧩 Shapes') })) },
+      { key: 'stories', title: '💬 Stories', items: (p.stories ?? []).map((st) => ({ id: st.id, label: st.name, icon: '💬', count: String(st.lines.length), onTap: () => toGame('💬 Stories') })) },
+    ];
+    treeBox.replaceChildren(
+      assetTree(p, kinds, treeQuery, () => changed('all')),
+      ...(treeQuery ? [] : [h('button', { class: 'obj-item tree-link', onclick: () => toGame('🌍 Game variables') }, h('span', { class: 'obj-icon' }, '🌍'), h('span', { class: 'obj-name' }, `Game variables (${p.globals?.length ?? 0})`))]),
+    );
+  }
+  // 📂 THE ASSET TREE (GameMaker's asset browser): every kind of asset in folders of your own (assetTree.ts)
+  function renderLeft() {
+    drawTree();
+    const sel = selectedObject();
     mount(left,
       h('div', { class: 'panel-head' }, h('span', null, 'Assets'), h('button', { class: 'icon-btn', onclick: addObject, 'aria-label': 'New object', title: 'New object' }, '＋')),
-      h('div', { class: 'obj-list tree' },
-        group('objects', '📦 Objects', p.objects.length, () => [
-          ...folders.map((f) => group(`folder:${f}`, `📁 ${f}`, p.objects.filter((o) => o.folder === f).length, () => p.objects.filter((o) => o.folder === f).map(objRow), null, true, true)),
-          ...loose.map(objRow),
-          p.objects.length === 0 && h('p', { class: 'hint' }, 'Tap ＋ to make your first object.'),
-        ], sel ? h('button', {
-          class: 'icon-btn', title: `Put ${sel.name} in a folder`, 'aria-label': 'Put the selected object in a folder', onclick: () => {
-            const f = prompt(`📁 Folder for ${sel.name} (an existing one or a new name; empty: no folder):`, sel.folder ?? '')?.trim();
-            if (f === undefined) return;
-            if (f) sel.folder = f; else delete sel.folder;
-            changed('all');
-          },
-        }, '📁') : null, true),
-        group('rooms', '🚪 Rooms', rooms.length, () => rooms.map((r, i) => h('button', {
-          class: 'obj-item' + (r.id === room.id ? ' active' : ''), onclick: () => { state.roomId = r.id; state.selectedInstanceId = null; changed('all'); },
-        }, h('span', { class: 'obj-icon' }, r.view3d?.on ? '🧊' : '🚪'), h('span', { class: 'obj-name' }, `${i + 1}. ${r.name}`), h('span', { class: 'obj-count' }, String(r.scene.length))))),
-        group('sounds', '🔊 Sounds', sounds.length, () => sounds.length ? sounds.map((a) => dataRow('🎵', a.name, '🔊 Sounds & music')) : [dataRow('＋', 'Add a sound…', '🔊 Sounds & music')]),
-        group('data', '🎲 Data', (p.tables?.length ?? 0) + (p.shapes?.length ?? 0) + (p.stories?.length ?? 0) + (p.globals?.length ?? 0), () => [
-          dataRow('🌍', `Game variables (${p.globals?.length ?? 0})`, '🌍 Game variables'),
-          dataRow('🎲', `Random tables (${p.tables?.length ?? 0})`, '🎲 Random tables'),
-          dataRow('🧩', `Shapes (${p.shapes?.length ?? 0})`, '🧩 Shapes'),
-          dataRow('💬', `Stories (${p.stories?.length ?? 0})`, '💬 Stories'),
-        ]),
-      ),
+      h('div', { class: 'tree-search' }, treeFind),
+      treeBox,
       sel && h('div', { class: 'obj-actions' },
         h('button', { class: 'btn small', onclick: duplicateObject }, '⧉ Copy'),
         h('button', { class: 'btn small danger', onclick: deleteObject }, '🗑 Delete'),

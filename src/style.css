@@ -512,3 +512,17 @@ textarea.code { resize: vertical; border-radius: 0; }
   .layout.docks-build { grid-template-columns: 140px minmax(0, 1fr) minmax(230px, 28%); }
   .layout.docks-code { grid-template-columns: 130px minmax(0, 1fr) minmax(320px, 55%); }
 }
+
+.tree-extra { display: flex; }
+.folder-pick { display: flex; flex-direction: column; gap: 2px; }
+.folder-pick .btn { margin-top: 8px; align-self: flex-start; }
+
+.tree-search { padding: 4px 6px 0; }
+.tree-find { margin-bottom: 4px; padding: 7px 10px; }
+.tree-path { display: block; font-size: 10.5px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+.tree-held { outline: 2px solid var(--accent); background: rgba(61,139,255,0.18) !important; }
+.tree-drop { background: rgba(61,139,255,0.28); border-radius: 6px; outline: 2px dashed var(--accent); }
+.tree-ghost { position: fixed; z-index: 90; pointer-events: none; background: #2a2c34; border: 1px solid var(--accent); border-radius: 8px; padding: 5px 10px; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,0.5); }
+.tree .obj-item { touch-action: pan-y; -webkit-touch-callout: none; user-select: none; }
+.tree-toggle { touch-action: pan-y; -webkit-touch-callout: none; user-select: none; }
+.tree-link { margin-top: 6px; }

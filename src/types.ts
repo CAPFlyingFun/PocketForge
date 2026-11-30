@@ -210,8 +210,6 @@ export interface VarDef {
 export interface ObjectDef {
   id: string;
   name: string;
-  /** 📁 The folder it's kept in, in the asset tree (none: loose under Objects). The editor's alone: changes nothing in a game. */
-  folder?: string;
   sprite: Sprite;
   events: EventDef[];
   /** Its own variables and their starting values. */
@@ -470,6 +468,12 @@ export interface Project {
   tables?: RandomTable[];
   /** 🧩 Named shapes (shapes.ts): "XX/X." -- an X a filled cell, rows split by "/". */
   shapes?: { id: string; name: string; text: string }[];
+  /**
+   * 📂 The asset tree's folders (assetTree.ts), the editor's alone -- nothing in a game reads it. `folders[kind]`:
+   * folders kept even while empty; `at[kind][assetId]`: the folder an asset is in, by its stable ID. A path's
+   * sub-folder comes after a "/" ("Enemies/Flying"). Kinds: objects, rooms, sounds, images, tables, shapes, stories…
+   */
+  tree?: { folders: Record<string, string[]>; at: Record<string, Record<string, string>> };
   /** 💬 Stories (captions / dialogue) the game can play. */
   stories?: Story[];
   /** 🧱 The kinds of tile the rooms paint with. */
