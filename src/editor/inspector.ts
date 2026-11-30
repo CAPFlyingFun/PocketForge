@@ -7,7 +7,7 @@
 // ------------------------------------------------------------
 import { PART_NAMES } from '../partMotion';
 import { openSearch, withAutocomplete } from './codeHelp';
-import { sentence } from './chips';
+import { sentence, openKeyPicker, openActionPicker } from './chips';
 import { soundPicker, soundsCard } from './soundsPanel';
 import type { PartName } from '../types';
 import type { IdleMotion, Story } from '../types';
@@ -124,6 +124,44 @@ function deviceSides(): [number, number] {
   let lo = Math.min(window.screen.width, window.screen.height), hi = Math.max(window.screen.width, window.screen.height);
   if (hi > 1280) { lo = lo * 1280 / hi; hi = 1280; }
   return [Math.round(lo), Math.round(hi)];
+}
+
+/**
+ * 🎮 ACTIONS: named things a player does, each set off by any of its inputs -- keys, an on-screen UI button held, a
+ * tap on the screen -- so one game plays on a phone, a keyboard, or both. Events: "When action … starts".
+ */
+function actionsCard() {
+  const st = state.project.settings;
+  const acts = (st.actions ??= []);
+  const tidy = () => { if (!st.actions?.length) delete st.actions; };
+  const uiNames = [...new Set(roomsOf(state.project).flatMap((r) => (r.ui ?? []).flatMap(function names(n: any): string[] { return [n.name, ...(n.children ?? []).flatMap(names)]; })).filter(Boolean))] as string[];
+  const chip = (label: string, remove: () => void) => h('button', { class: 'btn small act-input', type: 'button', title: 'Tap to take it off', onclick: () => { remove(); changed('inspector'); } }, label, ' ✕');
+  return h('div', { class: 'card' },
+    h('div', { class: 'section-title' }, '🎮 Actions'),
+    h('p', { class: 'hint tiny' }, 'Things a player does — Fire, Jump, Dash — each set off by any of its inputs: keys, an on-screen button, a tap. Use them with “When action … starts” and “Only continue if action …”: the same game plays on a phone, a keyboard, or both.'),
+    acts.map((a, i) => h('div', { class: 'act-row' },
+      h('div', { class: 'row-btns' },
+        h('input', { class: 'act-name', value: a.name, 'aria-label': 'Action name', onchange: (e: Event) => {
+          const was = a.name, now = (e.target as HTMLInputElement).value.trim() || was;
+          a.name = now;
+          // (its events and blocks follow the new name)
+          for (const o of state.project.objects) for (const ev of o.events) { if (ev.type.startsWith('action') && ev.param === was) ev.param = now; for (const b of ev.actions) if (b.args.action === was) b.args.action = now; }
+          changed('all');
+        } }),
+        h('button', { class: 'icon-btn', 'aria-label': 'Delete action', onclick: () => { acts.splice(i, 1); tidy(); changed('inspector'); } }, '🗑')),
+      h('div', { class: 'shape-chips' },
+        ...(a.keys ?? []).map((k, j) => chip(`⌨ ${k}`, () => a.keys!.splice(j, 1))),
+        ...(a.ui ?? []).map((u, j) => chip(`📱 ${u}`, () => a.ui!.splice(j, 1))),
+        a.tap ? chip('👆 tap the screen', () => { delete a.tap; }) : null,
+        h('button', { class: 'btn small', type: 'button', onclick: () => openKeyPicker('', (k) => { (a.keys ??= []).includes(k) || a.keys!.push(k); changed('inspector'); }) }, '＋ ⌨ key'),
+        uiNames.length ? h('select', { class: 'btn small', 'aria-label': 'Add an on-screen button', onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v && !(a.ui ??= []).includes(v)) a.ui.push(v); changed('inspector'); } },
+          h('option', { value: '' }, '＋ 📱 button…'), uiNames.map((n) => h('option', { value: n }, n))) : null,
+        !a.tap ? h('button', { class: 'btn small', type: 'button', onclick: () => { a.tap = true; changed('inspector'); } }, '＋ 👆 tap') : null,
+      ))),
+    h('div', { class: 'row-btns' },
+      h('button', { class: 'btn small', onclick: () => { let n = acts.length + 1; while (acts.some((a) => a.name === `Action ${n}`)) n++; acts.push({ name: `Action ${n}`, keys: [] }); changed('inspector'); } }, '＋ Action'),
+      !acts.length && h('button', { class: 'btn small', title: 'Fire (Space, Enter) and Jump (W, Up, Z): change them as you like', onclick: () => { acts.push({ name: 'Fire', keys: ['Space', 'Enter'] }, { name: 'Jump', keys: ['W', 'Up', 'Z'] }); changed('inspector'); } }, '＋ Fire & Jump')),
+  );
 }
 
 /** A shape as a ratio people know: 16 : 9, 4 : 3, 19.5 : 9… (else its two numbers made small). */
@@ -594,6 +632,11 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
     paramEl = secondsBox(ev, ev.type === 'timer' ? '1' : '2');
   } else if (ev.type === 'fpsBelow' || ev.type === 'fpsAbove') {
     paramEl = h('input', { class: 'ev-param', type: 'number', step: '1', inputmode: 'numeric', value: ev.param ?? '30', onchange: (e: Event) => { ev.param = (e.target as HTMLInputElement).value; changed('inspector'); } });
+  } else if (EVENT_MAP[ev.type]?.param?.kind === 'key') {
+    // ⌨ a key: tap, then press it (or pick it)
+    paramEl = h('button', { class: 'ev-param key-btn', type: 'button', onclick: (e: Event) => { e.stopPropagation(); openKeyPicker(ev.param ?? 'Space', (k) => { ev.param = k; changed('inspector'); }); } }, `⌨ ${ev.param || 'Space'}`);
+  } else if (EVENT_MAP[ev.type]?.param?.kind === 'action') {
+    paramEl = h('button', { class: 'ev-param key-btn', type: 'button', onclick: (e: Event) => { e.stopPropagation(); openActionPicker(ev.param ?? '', (n) => { ev.param = n; changed('inspector'); }); } }, `🎮 ${ev.param || 'pick'}`);
   } else if (ev.type === 'swipe') {
     paramEl = h('select', { class: 'ev-param', onchange: (e: Event) => { ev.param = (e.target as HTMLSelectElement).value; changed('inspector'); } },
       [['up', '👆 up'], ['down', '👇 down'], ['left', '👈 left'], ['right', '👉 right'], ['any', 'any way']].map(([v, l]) => h('option', { value: v, selected: (ev.param ?? 'up') === v }, l)));
@@ -1124,11 +1167,12 @@ function renderGameTab(body: HTMLElement) {
     recipesCard(),
     currenciesCard(),
     shapesCard(),
+    actionsCard(),
     varsCard('🌍 Game variables', 'Shared by everything (game.vars.name — or just its name), carried from room to room, and set back to these when the game starts or restarts. 💾 = saved on this device: the next play starts at the value it had.', () => (p.globals ??= []), () => { if (!p.globals?.length) delete p.globals; }),
     h('p', { class: 'hint' }, `Tip: 800 × 400 fits an iPhone held sideways, 400 × 800 held upright (📱 Portrait). This game is ${st.height > st.width ? 'upright' : st.height === st.width ? 'square' : 'sideways'}: played on a phone held the other way, it shows a hint to turn it.`),
     h('p', { class: 'hint' }, `Objects: ${p.objects.length} · Rooms: ${roomsOf(p).length} · Placed: ${allPlaced(p).length} · Images: ${p.assets.filter((a) => a.mime.startsWith('image/')).length} · Sounds: ${p.assets.filter((a) => a.mime.startsWith('audio/')).length}`),
   );  // ▸ the cards fold (kept on this device): the game's own card starts open, a card in use starts open
-  foldCards(body, 'game', (t) => t.includes('Game & screen') || (t.includes('Random tables') && !!p.tables?.length) || (t.includes('Item types') && !!p.items?.length) || (t.includes('Recipes') && !!p.recipes?.length) || (t.includes('Currencies') && !!p.currencies?.length) || (t.includes('Shapes') && !!p.shapes?.length) || (t.includes('Game variables') && !!p.globals?.length) || (t.includes('Stories') && !!p.stories?.length));
+  foldCards(body, 'game', (t) => t.includes('Game & screen') || (t.includes('Random tables') && !!p.tables?.length) || (t.includes('Item types') && !!p.items?.length) || (t.includes('Recipes') && !!p.recipes?.length) || (t.includes('Currencies') && !!p.currencies?.length) || (t.includes('Shapes') && !!p.shapes?.length) || (t.includes('Game variables') && !!p.globals?.length) || (t.includes('Actions') && !!p.settings.actions?.length) || (t.includes('Stories') && !!p.stories?.length));
 }
 
 // ============================================================

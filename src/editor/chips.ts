@@ -124,6 +124,8 @@ export function openChip(action: Action, p: BlockParam, set: (v: string) => void
       h('button', { class: 'btn primary', type: 'button', onclick: () => use(box.value) }, 'Use')));
   };
 
+  if (p.key === 'key' && p.kind === 'text') { openKeyPicker(cur, use); return; }
+  if (p.key === 'action' && p.kind === 'text') { openActionPicker(cur, use); return; }
   if (isSpot(p)) {
     say(p.key === 'from' ? 'Measure from where?' : 'Measure to where?');
     const pickObj = (which: string, words: string) => {
@@ -217,4 +219,50 @@ function randomIn(cur: string, use: (v: string) => void) {
     h('div', { class: 'row2' }, h('label', { class: 'field' }, h('span', null, 'From'), min), h('label', { class: 'field' }, h('span', null, 'To'), max)),
     h('label', { class: 'field check' }, whole, h('span', null, 'Whole numbers only')),
     h('button', { class: 'btn primary', type: 'button', onclick: () => { close(); use(`${whole.checked ? 'irandom' : 'random'}(${Number(min.value) || 0}, ${Number(max.value) || 0})`); } }, 'Use it')));
+}
+
+// ============================================================
+// ⌨ KEYS AND 🎮 ACTIONS: a key by pressing it (or from the list), an action from the game's
+// ============================================================
+/** The keys a game most often wants, by the names PocketForge reads (game.keyHeld('W')). */
+export const COMMON_KEYS = ['Up', 'Down', 'Left', 'Right', 'W', 'A', 'S', 'D', 'Space', 'Enter', 'Shift', 'Escape', 'Z', 'X', 'C', 'Q', 'E', 'R', 'F', '1', '2', '3', 'Tab', 'Control'];
+/** A key's name as people say it, from what the browser calls it ('ArrowUp' → 'Up', ' ' → 'Space'). */
+export function keyLabel(key: string): string {
+  const k = key === ' ' ? 'Space' : key.replace(/^Arrow/, '');
+  return k.length === 1 ? k.toUpperCase() : k;
+}
+/** ⌨ Pick a key: press it (on a keyboard), or tap one of the list. */
+export function openKeyPicker(cur: string, set: (key: string) => void) {
+  let close = () => {};
+  const done = (k: string) => { window.removeEventListener('keydown', listen, true); set(k); close(); };
+  const listen = (e: KeyboardEvent) => { e.preventDefault(); e.stopPropagation(); done(keyLabel(e.key)); };
+  window.addEventListener('keydown', listen, true);
+  const typed = h('input', { placeholder: 'or type one: P, 9, Backspace…', autocapitalize: 'off', spellcheck: false, class: 'mono' }) as HTMLInputElement;
+  const body = h('div', { class: 'chip-sheet k-pick' },
+    h('p', { class: 'chip-hint' }, '⌨️ Press a key on a keyboard now — or tap one:'),
+    h('div', { class: 'chip-nums' }, COMMON_KEYS.map((k) => h('button', { class: 'btn small' + (k.toLowerCase() === cur.toLowerCase() ? ' on' : ''), type: 'button', onclick: () => done(k) },
+      ({ Up: '↑ Up', Down: '↓ Down', Left: '← Left', Right: '→ Right' } as Record<string, string>)[k] ?? k))),
+    h('div', { class: 'chip-type' }, h('label', { class: 'chip-type-label' }, 'Another key', typed), h('button', { class: 'btn primary', type: 'button', onclick: () => { if (typed.value.trim()) done(typed.value.trim()); } }, 'Use')),
+  );
+  // (typing in its own box is typing, not picking)
+  typed.addEventListener('keydown', (e) => e.stopPropagation(), true);
+  close = sheet('⌨️ Which key?', body);
+  const obs = new MutationObserver(() => { if (!body.isConnected) { window.removeEventListener('keydown', listen, true); obs.disconnect(); } });
+  obs.observe(document.body, { childList: true, subtree: true });
+}
+/** 🎮 Pick one of the game's actions (or make a new one, named). */
+export function openActionPicker(cur: string, set: (name: string) => void) {
+  const acts = (state.project.settings.actions ??= []);
+  let close = () => {};
+  const fresh = h('input', { placeholder: 'a new action: Fire, Jump, Dash…' }) as HTMLInputElement;
+  const body = h('div', { class: 'chip-sheet k-pick' },
+    h('p', { class: 'chip-hint' }, '🎮 An action is set off by any of its inputs — keys, an on-screen button, a tap — set up in the Game tab → Actions.'),
+    ...acts.map((a) => choice(a.name, [...(a.keys ?? []).map((k) => `⌨ ${k}`), ...(a.ui ?? []).map((u) => `📱 ${u}`), ...(a.tap ? ['👆 tap'] : [])].join(' · ') || 'no inputs yet', a.name === cur, () => { set(a.name); close(); })),
+    h('div', { class: 'chip-type' }, h('label', { class: 'chip-type-label' }, '＋ New action', fresh), h('button', { class: 'btn primary', type: 'button', onclick: () => {
+      const n = fresh.value.trim(); if (!n) return;
+      if (!acts.some((a) => a.name === n)) acts.push({ name: n, keys: [] });
+      set(n); close();
+    } }, 'Make it')),
+  );
+  close = sheet('🎮 Which action?', body);
 }

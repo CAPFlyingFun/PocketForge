@@ -259,6 +259,17 @@ export interface Asset {
   dataUrl: string;
 }
 
+/** 🎮 One action and what sets it off. */
+export interface GameAction {
+  name: string;
+  /** Keys by name: 'W', 'Space', 'Up', 'Enter', 'Shift'… */
+  keys?: string[];
+  /** 📱 Pieces of on-screen UI (by name) that set it off while held. */
+  ui?: string[];
+  /** 👆 A tap (or a mouse click) anywhere on the screen that isn't UI. */
+  tap?: boolean;
+}
+
 export interface ProjectSettings {
   width: number;
   height: number;
@@ -268,6 +279,11 @@ export interface ProjectSettings {
    * screen and trims what doesn't fit.
    */
   fit?: 'exact' | 'more' | 'crop' | 'ui';
+  /**
+   * 🎮 ACTIONS: named things a player does ("Fire", "Jump"), each set off by any of its inputs -- keys, a piece of
+   * on-screen UI held, a tap or click on the screen -- so one game plays on a phone, a keyboard or both.
+   */
+  actions?: GameAction[];
   /** 🔒 Width and height change together, keeping the shape. */
   lockShape?: boolean;
   background: string;

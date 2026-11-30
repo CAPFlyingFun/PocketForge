@@ -608,6 +608,23 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
     toCode: (a) => `if (!((self.vars[${str(a.name)}] ?? 0) <= ${ex(a.value)})) return; // stop here`,
   },
   {
+    // ⌨ / 🎮 a key or an action, as a gate (keyboard_check in GameMaker)
+    id: 'ifKey', category: 'Logic', label: 'Only continue if key {key} is {how}',
+    params: [
+      { key: 'key', label: 'Key (W, Space, Up, Enter, Shift…)', kind: 'text', default: 'Space' },
+      { key: 'how', label: 'Is', kind: 'choice', default: 'held', options: [['held', 'held'], ['pressed', 'just pressed'], ['released', 'just let go'], ['up', 'not held']] },
+    ],
+    toCode: (a) => { const k = str(a.key || 'Space'); return `if (!(${a.how === 'pressed' ? `game.keyPressed(${k})` : a.how === 'released' ? `game.keyReleased(${k})` : a.how === 'up' ? `!game.keyHeld(${k})` : `game.keyHeld(${k})`})) return; // stop here`; },
+  },
+  {
+    id: 'ifAction', category: 'Logic', label: 'Only continue if action {action} is {how}',
+    params: [
+      { key: 'action', label: 'Action (Game tab → Actions)', kind: 'text', default: 'Fire' },
+      { key: 'how', label: 'Is', kind: 'choice', default: 'held', options: [['held', 'held'], ['pressed', 'just started'], ['released', 'just stopped'], ['up', 'not held']] },
+    ],
+    toCode: (a) => { const k = str(a.action || 'Fire'); return `if (!(${a.how === 'pressed' ? `game.actionPressed(${k})` : a.how === 'released' ? `game.actionReleased(${k})` : a.how === 'up' ? `!game.action(${k})` : `game.action(${k})`})) return; // stop here`; },
+  },
+  {
     id: 'ifCode', category: 'Logic', label: 'Only continue if {condition}',
     params: [{ key: 'condition', label: 'Condition (code)', kind: 'expr', default: 'self.y > 100' }],
     toCode: (a) => `if (!(${ex(a.condition, 'true')})) return; // stop here`,
@@ -1606,7 +1623,7 @@ export interface EventTypeDef {
   label: string;
   icon: string;
   /** If the event needs a setting: what kind? */
-  param?: { kind: 'seconds' | 'object' | 'story' | 'alarm' | 'path' | 'fps' | 'ui' | 'name' | 'dir'; label: string; default: string };
+  param?: { kind: 'seconds' | 'object' | 'story' | 'alarm' | 'path' | 'fps' | 'ui' | 'name' | 'dir' | 'key' | 'action'; label: string; default: string };
 }
 
 export const EVENT_TYPES: EventTypeDef[] = [
@@ -1622,6 +1639,14 @@ export const EVENT_TYPES: EventTypeDef[] = [
   { type: 'tapSelf', label: 'When this is tapped', icon: '🎯' },
   // 👉 a quick swipe on the screen (or an arrow key / WASD on a keyboard)
   { type: 'swipe', label: 'When swiped …', icon: '👉', param: { kind: 'dir', label: 'Way', default: 'up' } },
+  // ⌨ a key (GameMaker's keyboard_check_pressed / keyboard_check / keyboard_check_released)
+  { type: 'keyPress', label: 'When key … is pressed', icon: '⌨️', param: { kind: 'key', label: 'Key', default: 'Space' } },
+  { type: 'keyHold', label: 'While key … is held (every frame)', icon: '⌨️', param: { kind: 'key', label: 'Key', default: 'Space' } },
+  { type: 'keyRelease', label: 'When key … is let go', icon: '⌨️', param: { kind: 'key', label: 'Key', default: 'Space' } },
+  // 🎮 an action (Game tab → Actions): any of its keys, its on-screen button, a tap -- one game on any device
+  { type: 'actionPress', label: 'When action … starts', icon: '🎮', param: { kind: 'action', label: 'Action', default: '' } },
+  { type: 'actionHold', label: 'While action … is held (every frame)', icon: '🎮', param: { kind: 'action', label: 'Action', default: '' } },
+  { type: 'actionRelease', label: 'When action … stops', icon: '🎮', param: { kind: 'action', label: 'Action', default: '' } },
   { type: 'collision', label: 'When touching …', icon: '💥', param: { kind: 'object', label: 'Object', default: '' } },
   { type: 'offscreen', label: 'When it leaves the screen', icon: '🚪' },
   { type: 'draw', label: 'Draw (in the room)', icon: '🖌' },
@@ -1683,6 +1708,8 @@ export function eventTitle(ev: EventDef): string {
   if (ev.type === 'fpsAbove') return `${def.icon} When FPS is back above ${ev.param || '30'}`;
   if (ev.type === 'storyEnd') return `${def.icon} When story ${ev.param ? `"${ev.param}"` : '(any)'} ends`;
   if (def.param?.kind === 'name') return `${def.icon} ${({ timerDone: 'Timer done', stateEnter: 'Enters', stateStep: 'Each frame in', stateExit: 'Leaves' } as Record<string, string>)[ev.type] ?? def.label} "${ev.param || '?'}"`;
+  if (def.param?.kind === 'key') return `${def.icon} ${def.label.replace('…', `[${ev.param || 'Space'}]`)}`;
+  if (def.param?.kind === 'action') return `${def.icon} ${def.label.replace('…', ev.param ? `"${ev.param}"` : '(pick an action)')}`;
   if (def.param?.kind === 'ui') return `${def.icon} ${def.label.replace('…', ev.param ? `"${ev.param}"` : '(pick a piece)')}`;
   return `${def.icon} ${def.label}`;
 }

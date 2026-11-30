@@ -61,6 +61,23 @@ interface CompiledEvent {
 }
 
 /** One live thing in the running game. In your block code this is `self` (or `other`). */
+/**
+ * ⌨ A key's name as the browser has it: 'W' → 'w', 'Space' → ' ', 'Up' → 'ArrowUp', 'Esc' → 'Escape'…
+ * (GameMaker's vk_ names too: vk_up, vk_space, vk_enter, vk_shift…)
+ */
+export function keyCode(name: string): string {
+  const n = String(name ?? '').trim().replace(/^vk_/i, '');
+  if (n.length === 1) return n.toLowerCase();
+  const k = n.toLowerCase();
+  const named: Record<string, string> = {
+    space: ' ', spacebar: ' ', up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight',
+    arrowup: 'ArrowUp', arrowdown: 'ArrowDown', arrowleft: 'ArrowLeft', arrowright: 'ArrowRight',
+    enter: 'Enter', return: 'Enter', shift: 'Shift', control: 'Control', ctrl: 'Control', alt: 'Alt', tab: 'Tab',
+    esc: 'Escape', escape: 'Escape', backspace: 'Backspace', delete: 'Delete',
+  };
+  return named[k] ?? n;
+}
+
 /** A place two things can be measured between: a copy (its middle), the finger, or a point. */
 export type Spot = { cx: number; cy: number } | { x: number; y: number };
 
@@ -871,6 +888,47 @@ export class Game {
   /** 🔊 Sounds and music (sound.ts). */
   readonly sound: GameSound;
   private keys = new Set<string>();
+  /** ⌨ Keys newly down / let go since the last frame (gathered), and this frame's (what events and checks see). */
+  private pressedIn = new Set<string>();
+  private releasedIn = new Set<string>();
+  private pressedNow = new Set<string>();
+  private releasedNow = new Set<string>();
+  /** 🎮 Which actions were held last frame and this one. */
+  private actionWas = new Set<string>();
+  /** (📱 UI pieces pressed since the last frame: a quick tap, down and up between two frames, still counts) */
+  private uiDownIn = new Set<string>();
+  /** (👆 the screen pressed since the last frame, off the UI) */
+  private tapDownIn = false;
+  private actionNow = new Set<string>();
+  /** ⌨ Is a key held down? By name: 'W', 'Space', 'Up', 'Enter', 'Shift'… */
+  keyHeld(key: string) { return this.keys.has(keyCode(key)); }
+  /** ⌨ Was a key pressed this frame (only the first frame)? */
+  keyPressed(key: string) { return this.pressedNow.has(keyCode(key)); }
+  /** ⌨ Was a key let go this frame? */
+  keyReleased(key: string) { return this.releasedNow.has(keyCode(key)); }
+  /** 🎮 Is an action held (any of its keys, its UI held, a tap)? */
+  action(name: string) { return this.actionNow.has(name); }
+  /** 🎮 Did an action just start this frame? */
+  actionPressed(name: string) { return this.actionNow.has(name) && !this.actionWas.has(name); }
+  /** 🎮 Did an action just stop this frame? */
+  actionReleased(name: string) { return !this.actionNow.has(name) && this.actionWas.has(name); }
+  /** (this frame's keys and actions, read once as the frame starts) */
+  private readInputs() {
+    this.pressedNow = this.pressedIn; this.pressedIn = new Set();
+    this.releasedNow = this.releasedIn; this.releasedIn = new Set();
+    this.actionWas = this.actionNow;
+    this.actionNow = new Set();
+    const held = this.uiPress && !this.uiPress.scrolling ? this.uiPress.lp.src.name : null;
+    const uiDown = this.uiDownIn; this.uiDownIn = new Set();
+    const tapDown = this.tapDownIn; this.tapDownIn = false;
+    for (const a of this.project.settings.actions ?? []) {
+      // (held now -- or pressed and let go again since the last frame: a quick tap of a key or a button still counts)
+      const on = (a.keys ?? []).some((k) => { const c = keyCode(k); return this.keys.has(c) || this.pressedNow.has(c); })
+        || (a.ui ?? []).some((u) => u === held || uiDown.has(u))
+        || (a.tap && ((this.pointer.down && !this.uiPress) || tapDown));
+      if (on) this.actionNow.add(a.name);
+    }
+  }
   private usesJoystick: boolean;
   /** (the objects whose events use the joystick: it shows while one of them is in the room -- or a child of one) */
   private joyObjects = new Set<string>();
@@ -2206,6 +2264,7 @@ export class Game {
     if (this.best > this.bestKept && Math.floor(this.time) !== Math.floor(this.time - this.dt)) this.keepBest();
     this.particles.step(this.dt);
     this.readKeys();
+    this.readInputs();
     const tap = this.tapped;
     this.tapped = null;
     const swiped = this.swiped;
@@ -2276,6 +2335,12 @@ export class Game {
           case 'tapScreen':
             if (tap) this.run(ev, inst, null);
             break;
+          case 'keyPress': if (ev.def.param && this.keyPressed(ev.def.param)) this.run(ev, inst, null); break;
+          case 'keyHold': if (ev.def.param && this.keyHeld(ev.def.param)) this.run(ev, inst, null); break;
+          case 'keyRelease': if (ev.def.param && this.keyReleased(ev.def.param)) this.run(ev, inst, null); break;
+          case 'actionPress': if (ev.def.param && this.actionPressed(ev.def.param)) this.run(ev, inst, null); break;
+          case 'actionHold': if (ev.def.param && this.action(ev.def.param)) this.run(ev, inst, null); break;
+          case 'actionRelease': if (ev.def.param && this.actionReleased(ev.def.param)) this.run(ev, inst, null); break;
           case 'swipe':
             if (swiped && (!ev.def.param || ev.def.param === 'any' || ev.def.param === swiped)) this.run(ev, inst, null);
             break;
@@ -2827,6 +2892,8 @@ export class Game {
     if (!this.uiListened) {
       this.uiListened = new Set();
       for (const o of this.project.objects) for (const e of o.events) if (e.type.startsWith('ui') && e.param) this.uiListened.add(e.param);
+      // (🎮 a piece that sets off an action takes a touch too)
+      for (const a of this.project.settings.actions ?? []) for (const u of a.ui ?? []) this.uiListened.add(u);
     }
     return this.uiListened;
   }
@@ -2880,6 +2947,7 @@ export class Game {
       while (taker && !this.takesTouch(taker)) taker = taker.parent ? byId.get(taker.parent) : undefined;
       if (!taker) continue;
       lp = taker;
+      this.uiDownIn.add(lp.src.name);
       this.uiPress = { lp, hit, sx: x, sy: y, scroll, scroll0: scroll ? this.uiScroll.get(`${hit.ev.key}:${scroll.id}`) ?? 0 : 0, scrolling: false };
       if (lp.node.kind === 'slider') this.sliderTo(hit, lp, x);
       if (this.listened().has(lp.src.name)) this.uiQueue.push({ type: 'uiPress', name: lp.src.name, inst: hit.inst, scope: lp.scope });
@@ -3338,7 +3406,7 @@ export class Game {
         this.press = { piece, sx: p.sx, sy: p.sy, gx: (scr ? p.sx : p.x) - piece.x, gy: (scr ? p.sy : p.y) - piece.y, screen: scr, dragging: false };
         return;
       }
-      this.tapped = p;
+      this.tapped = p; this.tapDownIn = true;
       // 🔲 a board's cell tapped
       for (const b of this.instances) {
         if (!b.alive || !b.grid || !this.hasEvent(b, 'cellTapped')) continue;
@@ -3446,8 +3514,15 @@ export class Game {
       // (an arrow key or WASD, newly pressed: a swipe that way)
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       if (!e.repeat && KEY_SWIPE[k] && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) this.swipeTo(KEY_SWIPE[k]);
-      this.sound.wake(); this.keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key); };
-    const ku = (e: KeyboardEvent) => typing(e) ? undefined : this.keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+      if (!e.repeat) this.pressedIn.add(k);
+      // (Space and the arrows don't scroll the page under a game)
+      if (k === ' ' || k.startsWith('Arrow')) e.preventDefault();
+      this.sound.wake(); this.keys.add(k); };
+    const ku = (e: KeyboardEvent) => {
+      if (typing(e)) return;
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      this.keys.delete(k); this.releasedIn.add(k);
+    };
 
     c.addEventListener('pointerdown', down);
     window.addEventListener('pointermove', move);

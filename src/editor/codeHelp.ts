@@ -81,6 +81,12 @@ export const BUILT_IN: HelpItem[] = [
   G('game.setState(', 'game.setState(self, state)', '🔀 Put a copy in a state (rings leave / enter)', "game.setState(self, 'attack')"),
   S('self.distanceTo(', 'self.distanceTo(name)', '📏 How far the nearest of an object is (Infinity: none)', "if (self.distanceTo('Rock') < 200) …"),
   S('self.find(', 'self.find(name, which?, range?)', "🔎 One copy: the 'nearest', 'farthest' or a 'random' one (null: none in range)", "const t = self.find('Rock', 'nearest', 250); if (t) t.destroy();"),
+  G('game.keyHeld(', 'game.keyHeld(key)', "⌨ Is a key held? ('W', 'Space', 'Up', 'Enter'…; vk_up works too)", "if (game.keyHeld('W')) self.y -= 3;"),
+  G('game.keyPressed(', 'game.keyPressed(key)', '⌨ Was a key just pressed (this frame only)?', "if (game.keyPressed('Space')) self.vspeed = -8;"),
+  G('game.keyReleased(', 'game.keyReleased(key)', '⌨ Was a key just let go?', "if (game.keyReleased('Space')) …"),
+  G('game.action(', 'game.action(name)', '🎮 Is an action held (its keys, its on-screen button, a tap)?', "if (game.action('Fire')) …"),
+  G('game.actionPressed(', 'game.actionPressed(name)', '🎮 Did an action just start?', "if (game.actionPressed('Jump')) self.vspeed = -8;"),
+  G('game.actionReleased(', 'game.actionReleased(name)', '🎮 Did an action just stop?', "if (game.actionReleased('Fire')) …"),
   G('game.dist(', 'game.dist(a, b)', '📏 How far apart two things are: copies, game.pointer, or {x, y}', "if (game.dist(self, game.pointer) < 100) …"),
   S('self.state', 'self.state', '🔀 Its state now (and self.stateTime: seconds in it)', "if (self.state === 'idle') …"),
   G('game.item(', 'game.item(name)', '🎒 An item type: .icon .rarity .tags .stats .next .shape .price', 'game.item(picked)?.rarity'),
@@ -315,6 +321,12 @@ const ALSO: Record<string, string> = {
   'game.nearest(': 'near nearest closest distance find target instance_nearest',
   'game.dist(': 'distance between near close far point_distance how',
   'game.count(': 'how many number count instance_number',
+  'game.keyHeld(': 'key keyboard keyboard_check held down vk_ ord',
+  'game.keyPressed(': 'key keyboard keyboard_check_pressed press vk_ ord',
+  'game.keyReleased(': 'key keyboard keyboard_check_released release vk_ ord',
+  'game.action(': 'action input button control held',
+  'game.actionPressed(': 'action input button control press',
+  'game.actionReleased(': 'action input button control release',
   'game.pointDistance(': 'distance between point_distance how far',
   'self.aimAtNearest(': 'aim face turn look near nearest target',
   'self.aimAt(': 'aim face turn look point_direction',
@@ -401,6 +413,7 @@ export function filledCall(it: HelpItem): { text: string; first: [number, number
   const room = roomsOf(state.project)[0]?.name ?? 'Room 1';
   const fill = (a: string): string => {
     const k = a.toLowerCase();
+    if (k === 'name' && it.insert.startsWith('game.action')) return `'${state.project.settings.actions?.[0]?.name ?? 'Fire'}'`;
     if (/^(name|obj|object|objectname|kind|what)$/.test(k)) return `'${other}'`;
     if (/room/.test(k)) return `'${room}'`;
     if (/^(from|inst|instance|who|target)$/.test(k)) return 'self';
