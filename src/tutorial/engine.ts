@@ -49,14 +49,14 @@ export const runningTutorial = () => runner?.tut ?? null;
  * Start a tutorial from its beginning. The maker's own project is put aside (it comes back when they leave), and
  * the tutorial's starting project is opened.
  */
-export async function startTutorial(tut: Tutorial) {
+export async function startTutorial(tut: Tutorial, mode: 'guided' | 'practice' = 'guided') {
   runner?.close();
   const r = records();
   const stashed = await stashMine(r.active?.stashed ?? false);
   const p = tut.start();
   p.tutorial = { id: tut.id, version: tut.version };
   setProject(p);
-  const run: Run = { tut: tut.id, version: tut.version, step: firstStep(tut), seen: {}, hints: 0, assisted: 0, startedAt: Date.now(), stashed };
+  const run: Run = { tut: tut.id, version: tut.version, step: firstStep(tut), seen: {}, hints: 0, assisted: 0, startedAt: Date.now(), stashed, mode };
   updateRecords((rr) => { rr.active = run; });
   runner = new Runner(tut, run);
 }
@@ -142,6 +142,9 @@ class Runner {
   private folded = false;
   private advanceAt = 0;
   private lastSeen = '';
+  /** ✍️ Practice: the ring shows only for a while after 🔎 Show me. */
+  private showUntil = 0;
+  private get practice() { return this.run.mode === 'practice'; }
 
   constructor(tut: Tutorial, run: Run) {
     this.tut = tut;
@@ -198,7 +201,8 @@ class Runner {
     if (step) {
       const seen = this.seen();
       if (seen.__plays === undefined) seen.__plays = playWatch.plays;
-      this.reveal(false);
+      // (✍️ practice: the maker finds it; 🔎 Show me is there)
+      if (!this.practice) this.reveal(false);
     }
     this.save();
     this.render();
@@ -232,7 +236,7 @@ class Runner {
     const c = this.ctx();
     // (its control moved somewhere else -- the object made, now its name: brought into view)
     const w = this.whereNow();
-    if (w !== this.lastWhere) { const was = this.lastWhere; this.lastWhere = w; if (was !== undefined && this.mode === 'doing') this.reveal(false); }
+    if (w !== this.lastWhere) { const was = this.lastWhere; this.lastWhere = w; if (was !== undefined && this.mode === 'doing' && !this.practice) this.reveal(false); }
     // (a play check's notes are kept with the progress, as they change)
     const seenNow = JSON.stringify(this.run.seen[step.id] ?? {});
     if (seenNow !== this.lastSeen) { this.lastSeen = seenNow; this.save(); }
@@ -273,7 +277,7 @@ class Runner {
     const t = this.findTarget();
     this.target = t;
     const r = t?.getBoundingClientRect();
-    const show = !!r && (this.mode === 'doing' || this.mode === 'review') && !this.folded;
+    const show = !!r && (this.mode === 'doing' || this.mode === 'review') && !this.folded && (!this.practice || performance.now() < this.showUntil);
     this.ring.classList.toggle('on', show);
     if (show && r) {
       // (scrolled into view once, when it first shows)
@@ -323,6 +327,7 @@ class Runner {
     // (inside a folded card or a folded event: opened)
     requestAnimationFrame(() => this.unfold());
     if (scroll) {
+      this.showUntil = performance.now() + 6000;
       this.shownFor = null;
       requestAnimationFrame(() => { const t = this.findTarget(); t?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }); this.ring.classList.remove('pulse'); void this.ring.offsetWidth; this.ring.classList.add('pulse'); });
     }
@@ -349,6 +354,8 @@ class Runner {
   // ---------- the card ----------
   private render() {
     this.draw();
+    const now = this.card.querySelector('.tut-goals .now') as HTMLElement | null;
+    if (now) { const list = now.parentElement!; list.scrollTop = Math.max(0, now.offsetTop - list.offsetTop - 30); }
     if (this.menu) { this.card.append(this.menu); }
   }
 
@@ -360,6 +367,7 @@ class Runner {
       h('span', { class: 'tut-title' }, `🎓 ${tut.title}`, h('span', { class: 'tut-sub' }, ` · ${title}`)),
       h('span', { class: 'tut-count' }, count),
       h('span', { class: 'tut-btns' },
+        h('button', { class: 'tut-ib mode', 'aria-label': this.practice ? 'Practice mode: switch to Guided' : 'Guided mode: switch to Practice', title: this.practice ? '✍️ Practice: a list of what to do, pointing only when you ask. Tap for 🎯 Guided.' : '🎯 Guided: every control pointed at. Tap for ✍️ Practice.', onclick: () => { this.run.mode = this.practice ? 'guided' : 'practice'; this.save(); if (!this.practice) this.reveal(false); this.render(); } }, this.practice ? '✍️' : '🎯'),
         h('button', { class: 'tut-ib', 'aria-label': 'Back a step', title: 'Back a step', disabled: this.i === 0, onclick: () => this.back() }, '◀'),
         h('button', { class: 'tut-ib', 'aria-label': 'Move this card', title: 'Move this card to the other end', onclick: () => { this.pinned = this.card.classList.contains('top') ? 'bottom' : 'top'; } }, '⇅'),
         h('button', { class: 'tut-ib', 'aria-label': this.folded ? 'Open the card' : 'Fold the card', title: this.folded ? 'Open' : 'Fold to one line', onclick: () => { this.folded = !this.folded; this.render(); } }, this.folded ? '▴' : '▾'),
@@ -403,10 +411,16 @@ class Runner {
     const passedish = this.mode === 'passed' || this.mode === 'done-for' || this.mode === 'review';
     let ok = false;
     try { ok = !!step.check?.(c); } catch { ok = false; }
+    // ✍️ practice: the lesson as a list of what to do, ticked as each is done
+    const goals = this.practice && h('ul', { class: 'tut-goals' }, s.lesson.steps.filter((x) => x.check).map((x) => {
+      let done = false;
+      try { done = !!x.check!(context(this.seen(x))); } catch { done = false; }
+      return h('li', { class: x === step ? 'now' : done ? 'done' : '' }, done ? '✓ ' : x === step ? '▸ ' : '◻ ', rich(x.say));
+    }));
     mount(this.card, 
-      head(sub, count),
-      h('div', { class: 'tut-say' }, this.mode === 'passed' ? h('span', { class: 'tut-tick' }, '✓ ') : '', rich(step.say)),
-      step.tip && h('p', { class: 'tut-tip' }, rich(step.tip)),
+      head(sub, this.practice ? `✍️ ${count}` : count),
+      goals || h('div', { class: 'tut-say' }, this.mode === 'passed' ? h('span', { class: 'tut-tick' }, '✓ ') : '', rich(step.say)),
+      step.tip && !this.practice && h('p', { class: 'tut-tip' }, rich(step.tip)),
       this.hintN > 0 && h('div', { class: 'tut-hints' }, hints.slice(0, this.hintN).map((t) => h('div', { class: 'tut-hint' }, '💡 ', rich(t)))),
       this.doneFor && h('div', { class: 'tut-did' }, '🪄 ', rich(this.doneFor)),
       h('div', { class: 'tut-foot' },

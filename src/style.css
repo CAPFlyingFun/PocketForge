@@ -617,3 +617,8 @@ body.play-only, body.play-only * { -webkit-user-select: none; user-select: none;
 .finder-body p { margin: 4px 0; }
 .finder-btn { margin-bottom: 8px; }
 .tut-card.show-me { max-width: 460px; }
+.tut-goals { list-style: none; margin: 4px 0; padding: 0; max-height: 24vh; overflow-y: auto; font-size: 13px; }
+.tut-goals li { padding: 3px 4px; border-radius: 6px; color: var(--dim); }
+.tut-goals li.done { color: var(--ok); }
+.tut-goals li.now { color: var(--text); background: #ffd54a14; }
+.tut-ib.mode { font-size: 14px; }

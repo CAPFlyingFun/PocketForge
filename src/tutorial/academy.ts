@@ -24,6 +24,8 @@ export interface Run {
   hints: number;
   assisted: number;
   startedAt: number;
+  /** 🎯 Guided (everything pointed at) or ✍️ Practice (a list of what to do; pointing only when asked). */
+  mode?: 'guided' | 'practice';
   /** ⏸ Put aside by the maker (the card is hidden until they carry on). */
   paused?: boolean;
   /** True while the maker's own project is put aside (it comes back when they leave the tutorial). */

@@ -54,6 +54,7 @@ export function openAcademy() {
           going
             ? h('button', { class: 'btn small primary', onclick: () => { close(); void resumeTutorial(); } }, '▶ Continue')
             : h('button', { class: 'btn small primary', 'data-tut': `academy-start:${tut.id}`, onclick: () => { close(); void startTutorial(tut); } }, fin ? '↺ Replay' : '▶ Start'),
+          !going && h('button', { class: 'btn small', title: 'A list of what to do, with less pointing: for remembering how', onclick: () => { close(); void startTutorial(tut, 'practice'); } }, '✍️ Practice'),
           going && h('button', { class: 'btn small', onclick: () => { if (confirm(`Start ${tut.title} again from the beginning? (Where you are now is kept until then.)`)) { close(); void startTutorial(tut); } } }, '↺ Start over'),
           fin && h('button', {
             class: 'btn small', title: 'Play the game you made, without the lessons',
