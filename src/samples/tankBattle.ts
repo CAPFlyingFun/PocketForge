@@ -3,7 +3,8 @@
 // 🛡 TANK BATTLE: a template to change, not a finished game -- every rule is a small block you can open.
 //   🚜 Your tank: 🚗 Steer with the LEFT stick (or WASD / arrows), tyre tracks behind it (👣 trail).
 //   🔫 Its turret 🔗 rides on it with its own aim: the RIGHT stick (or I J K L) turns it, 🔥 Fire shoots
-//      (Space, the 🔥 button, a controller's RT) -- ⏳ ready every 0.45 s.
+//      (Space, the 🔥 button, a controller's RT) -- ⏳ ready every 0.45 s. It follows the tank's turn until
+//      it's aimed, and turns back 1.5 s after; 🔐 R (or Y) locks it to the tank, and unlocks it.
 //   🛻 Enemy tanks patrol (🐜 wander) until you're close, then 🔀 attack: their turrets aim at you and fire
 //      every 2 s. Three hits each; you have eight.
 //   🪨 Rocks stop tanks and shells. More enemies roll in every few seconds.
@@ -24,7 +25,7 @@ export function tankBattle(): Project {
   const p = blankProject('Tank Battle');
   Object.assign(p.settings, {
     width: 800, height: 400, background: '#6b7a4a', showScore: false, minimap: 'tr', fit: 'more',
-    actions: [{ name: 'Fire', keys: ['Space', 'Pad RT', 'Pad A'], ui: ['FireButton'] }],
+    actions: [{ name: 'Fire', keys: ['Space', 'Pad RT', 'Pad A'], ui: ['FireButton'] }, { name: 'Lock', keys: ['R', 'Pad Y'] }],
   });
   p.objects = [
     // ---- 🚜 your tank ----
@@ -46,12 +47,15 @@ export function tankBattle(): Project {
     ], { playable: true, layer: 2, vars: [{ name: 'hp', value: 8 }] }),
     // ---- 🔫 its turret: rides on it, aims by the right stick ----
     node('turret', 'Turret', '🔫', 28, [
-      ev('create', [b('attachTo', { object: 'Body', ox: 0, oy: 0, turns: 'own', dies: 'yes' })]),
+      // (it follows the tank's turn until the right stick aims it, and turns back 1.5 s after)
+      ev('create', [b('attachTo', { object: 'Body', ox: 0, oy: 0, turns: 'follow', back: 1.5, dies: 'yes' })]),
       ev('step', [b('faceJoystick', { turn: 6, smooth: 0, stick: 'right' })]),
       ev('actionHold', [
         b('ifReady', { name: 'fire', seconds: 0.45 }),
         b('shootForward', { object: 'Shell', speed: 10, spread: 2, ahead: 22 }),
       ], 'Fire'),
+      // 🔐 R / a controller's Y: lock the turret to the tank (or unlock it)
+      ev('actionPress', [b('lockTurn', { how: 'toggle' }), code("game.message(self.attachLock ? '🔐 Turret locked' : '🔓 Turret free', 1);\n")], 'Lock'),
     ], { layer: 3 }),
     node('shell', 'Shell', '🟡', 8, [
       ev('offscreen', [b('destroySelf', {})]),
@@ -62,7 +66,7 @@ export function tankBattle(): Project {
       ev('create', [
         b('setVar', { name: 'hp', of: '', value: 3 }),
         b('setState', { state: 'patrol' }),
-        code("// its own turret, riding on it\ngame.spawn('EnemyTurret', self.x, self.y).attachTo(self, 0, 0);\n"),
+        code("// its own turret, riding on it (following its turn until it aims)\ngame.spawn('EnemyTurret', self.x, self.y).attachTo(self, 0, 0, 'follow', true, 1.5);\n"),
       ]),
       ev('stateStep', [
         b('wander', { speed: 1.2, turn: 3, stay: 'room', radius: 200, home: '' }),

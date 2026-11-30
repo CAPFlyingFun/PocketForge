@@ -281,6 +281,7 @@ export const BUILT_IN: HelpItem[] = [
   // ---- 🐜 wander, 🤲 carry, 🐦 flock, 🌊 smooth random ----
   S('self.attachTo(', 'self.attachTo(node, ahead?, left?, turns?, dies?)', '🔗 Ride on another copy (a turret on a tank): kept there as it moves and turns', 'self.attachTo(Body, 0, 0)'),
   S('self.detach(', 'self.detach()', '🔗 Get off what I ride on'),
+  S('self.lockTurn(', 'self.lockTurn(on)', '🔐 Lock my turn to what I ride on (true), 🔓 unlock (false), or \'toggle\'', "self.lockTurn('toggle')"),
   S('self.ready(', 'self.ready(name, seconds)', '⏳ True at most once every so many seconds (a reload)', "if (self.ready('fire', 0.5)) self.shoot('Shell', 9);"),
   S('self.trail(', 'self.trail(mark?, gap?, seconds?, size?)', '👣 Leave fading marks as I move (empty: tyre tracks)', "self.trail('🐾', 18, 4)"),
   S('self.heading', 'self.heading', 'Which way it points (its angle, or the way it moves)'),

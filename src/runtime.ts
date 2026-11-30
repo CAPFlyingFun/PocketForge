@@ -772,8 +772,17 @@ export class GameInstance {
   /** 🔗 What it rides on (null: nothing), where on it (px, in the carrier's own frame: x forward, y to its left), and how. */
   attachedTo: GameInstance | null = null;
   attachOff = { x: 0, y: 0 };
-  /** (turns with what it's on -- a hat -- or keeps its own aim -- a turret; is destroyed with it) */
-  attachTurns = false;
+  /**
+   * (how it turns on what it rides: 'with' it always (a hat), its 'own' aim (free), or 'follow': with it -- until
+   * something aims it, and back to it `attachBack` seconds after the aiming stops (0: stays aimed); and 🔐 locked:
+   * with it whatever aims it)
+   */
+  attachMode: 'own' | 'with' | 'follow' = 'own';
+  attachBack = 1.5;
+  attachLock = false;
+  /** (when it was last aimed by something else, and the angle the riding gave it last) */
+  attachAimed = -Infinity;
+  attachSet: number | null = null;
   attachDies = true;
   /** (its angle against the carrier's, when it turns with it) */
   attachAngle = 0;
@@ -782,19 +791,25 @@ export class GameInstance {
    * its left as it moves and turns. `turns`: turn with it (a hat) -- or keep my own aim (a turret, false).
    * `dies`: destroyed with it (true). Returns what it's on.
    */
-  attachTo(what: unknown, ox = 0, oy = 0, turns = false, dies = true): GameInstance | null {
+  attachTo(what: unknown, ox = 0, oy = 0, turns: boolean | 'own' | 'with' | 'follow' = false, dies = true, back = 1.5): GameInstance | null {
     const to = what instanceof GameInstance ? what : typeof what === 'string' && this.game.tags.get(what)?.alive ? this.game.tags.get(what)! : this.game.nearest(what, this);
     if (!to || to === this) return null;
     // (no rings: it can't ride on what rides on it)
     for (let p: GameInstance | null = to; p; p = p.attachedTo) if (p === this) return null;
-    this.attachedTo = to; this.attachOff = { x: Number(ox) || 0, y: Number(oy) || 0 }; this.attachTurns = !!turns; this.attachDies = dies !== false;
-    this.attachAngle = (this.angleUsed ? this.angle : 0) - to.heading;
+    this.attachedTo = to; this.attachOff = { x: Number(ox) || 0, y: Number(oy) || 0 }; this.attachDies = dies !== false;
+    this.attachMode = turns === true ? 'with' : turns === false ? 'own' : turns === 'with' || turns === 'follow' ? turns : 'own';
+    this.attachBack = Math.max(0, Number(back) || 0);
+    this.attachAimed = -Infinity; this.attachSet = null;
+    // (a hat keeps the turn it had against what it's on; a following turret lines up with it)
+    this.attachAngle = this.attachMode === 'with' ? (this.angleUsed ? this.angle : 0) - to.heading : 0;
     this.hspeed = this.vspeed = 0;
     this.game.placeAttached(this);
     return to;
   }
   /** 🔗 Get off what it rides on (it stays where it is). */
   detach() { this.attachedTo = null; }
+  /** 🔐 Lock its turn to what it rides on (true), 🔓 unlock it (false), or switch ('toggle'). Returns whether it's locked. */
+  lockTurn(on: boolean | 'toggle' = true) { this.attachLock = on === 'toggle' ? !this.attachLock : !!on; return this.attachLock; }
   /** Which way it points: its angle when its picture is turned, else the way it moves. */
   get heading() { return this.angleUsed ? this.angle : this.direction; }
 
@@ -1428,6 +1443,7 @@ export class Game {
     const one = (t: unknown) => (t == null ? me() : t);
     return {
       take_control: (w: unknown) => this.takeControl(w),
+      lock_turn: (on: boolean | 'toggle' = true) => me()?.lockTurn(on) ?? false,
       wobble: (min = -1, max = 1, speed = 1, lane = 0) => me()?.noise(min, max, speed, lane) ?? (min + max) / 2,
       control_next: () => this.controlNext(),
       control_previous: () => this.controlPrev(),
@@ -1608,7 +1624,18 @@ export class Game {
     const h = to.heading * Math.PI / 180, ox = i.attachOff.x, oy = i.attachOff.y;
     const cx = to.cx + Math.cos(h) * ox - Math.sin(h) * oy, cy = to.cy - Math.sin(h) * ox - Math.cos(h) * oy;
     i.x = cx - i.w / 2; i.y = cy - i.h / 2; i.hspeed = i.vspeed = 0;
-    if (i.attachTurns) i.angle = to.heading + i.attachAngle;
+    const want = to.heading + i.attachAngle;
+    if (i.attachMode === 'with' || i.attachLock) { i.angle = want; i.attachSet = i.angle; return; }
+    if (i.attachMode !== 'follow') return;
+    // (aimed by something else since the last frame -- a stick, Face the nearest: it keeps that aim for now)
+    const off = (a: number, b: number) => ((((a - b) % 360) + 540) % 360) - 180;
+    if (i.attachSet !== null && Math.abs(off(i.angle, i.attachSet)) > 0.01) i.attachAimed = this.time;
+    const back = i.attachSet === null || (i.attachBack > 0 && this.time - i.attachAimed >= i.attachBack) || i.attachAimed === -Infinity;
+    if (back) {
+      const d = off(want, i.angle), step = 6 * this.dt * 60;
+      i.angle = i.angle + Math.sign(d) * Math.min(Math.abs(d), step);
+    }
+    i.attachSet = i.angle;
   }
   /** 👣 Trail marks on the ground: where, which way, what, how big, when, how long. */
   readonly marks: { x: number; y: number; a: number; mark: string; size: number; born: number; life: number }[] = [];

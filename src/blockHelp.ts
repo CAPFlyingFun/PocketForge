@@ -76,8 +76,9 @@ const H: Record<string, BlockHelp> = {
   addHealth: { help: 'Changes health (−10 hurts); at 0, "When health runs out" rings.' },
   setHealth: { help: 'Sets health (game.healthMax: full).' },
   // ---- Variables ----
-  attachTo: { help: 'Rides on another node (its nearest copy) — a turret on a tank, a rider on a mount, a hat — kept where you say as it moves and turns. A turret keeps its own aim; a hat turns with it.', more: 'In code: self.attachTo(Body, 0, 0). Its carrier destroyed: it goes too (or stays, if you pick that).' },
+  attachTo: { help: 'Rides on another node (its nearest copy) — a turret on a tank, a rider on a mount, a hat — kept where you say as it moves and turns. Following: it turns with it until something aims it, and turns back after the seconds you set (0: stays aimed). Own aim: only its own. Always with it: a hat.', more: 'In code: self.attachTo(Body, 0, 0). Its carrier destroyed: it goes too (or stays, if you pick that).' },
   detach: { help: 'Gets off what it rides on, where it is.' },
+  lockTurn: { help: '🔐 Locks a rider’s turn to what it rides on (a turret always facing the tank’s way), 🔓 unlocks it so it can aim again, or switches between them.', more: 'In code: self.lockTurn(true), self.lockTurn(false), self.lockTurn(\'toggle\'); self.attachLock says which.' },
   ifReady: { help: 'Goes on at most once every so many seconds — a gun’s reload, a dash, a spell. Each copy has its own, by name.', more: 'In code: if (self.ready(\'fire\', 0.5)) … ; self.cooldownLeft(\'fire\', 0.5).' },
   trail: { help: 'Leaves marks behind as it moves, fading away: tyre tracks (empty), footprints 🐾, a scent trail. Drawn on the ground under everything.' },
   wander: { help: 'A searching walk: it turns a little this way and that by smooth random, at the speed you set. Stays in the room (turns back at the edges), near home, or goes anywhere.', more: 'Each copy wanders its own way. In code: self.wander(1, 4, \'room\').' },

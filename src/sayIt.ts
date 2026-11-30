@@ -428,6 +428,9 @@ const VERBS: Record<string, (k: VerbKit) => string | null> = {
   attach: (k) => { k.skipFiller(); if (k.peek() === 'on' || k.peek() === 'onto') k.take(); k.skipFiller(); const n = k.thingAt(); return n ? `self.attachTo(${n.code}, 0, 0);` : null; },
   ride: (k) => VERBS.attach(k), mount: (k) => VERBS.attach(k),
   detach: () => 'self.detach();', dismount: () => 'self.detach();',
+  // 🔐 "lock the turret", "unlock it"
+  lock: (k) => { k.skipFiller(); if (/^(turret|it|turn|aim)$/.test(k.peek())) k.take(); return 'self.lockTurn(true);'; },
+  unlock: (k) => { k.skipFiller(); if (/^(turret|it|turn|aim)$/.test(k.peek())) k.take(); return 'self.lockTurn(false);'; },
   leave: (k) => {
     k.skipFiller();
     if (/^(tracks|track|marks|tyre|tire)$/.test(k.peek())) { k.take(); return "self.trail('', 12, 4);"; }
