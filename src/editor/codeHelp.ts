@@ -278,6 +278,18 @@ export const BUILT_IN: HelpItem[] = [
   { insert: 'Math.cos(', label: 'Math.cos(radians)', desc: 'Cosine (radians)', kind: 'global' },
   { insert: 'Math.hypot(', label: 'Math.hypot(x, y)', desc: 'Length of a line across and down', kind: 'global' },
   { insert: 'Math.PI', label: 'Math.PI', desc: 'π (3.14159…)', kind: 'global' },
+  // ---- 🐜 wander, 🤲 carry, 🐦 flock, 🌊 smooth random ----
+  S('self.wander(', 'self.wander(speed, turn, stay?, radius?, home?)', '🐜 A searching walk: smooth random turns; stay \'room\', \'home\' or \'free\'', "self.wander(1, 4, 'room')"),
+  S('self.pickUp(', 'self.pickUp(node, range?, ahead?)', '🤲 Pick up the nearest one within range: it rides along with me', 'self.pickUp(Food, 30)'),
+  S('self.drop(', 'self.drop()', '🤲 Put down what I carry'),
+  S('self.deliver(', 'self.deliver()', '🤲 What I carry is used up (gone)'),
+  S('self.isCarrying(', 'self.isCarrying(node?)', '🤲 Am I carrying something (of this node)?', 'if (self.isCarrying(Food)) …'),
+  S('self.carrying', 'self.carrying', '🤲 What I carry (null: nothing)'),
+  S('self.flock(', 'self.flock(node, toward?, speed?, spread?)', '🐦 Move with the others of a node, kept apart, toward something (player, a node)', 'self.flock(Guard, player, 2, 24)'),
+  S('self.noise(', 'self.noise(min, max, speed?, lane?)', '🌊 Smooth random between min and max, drifting over time (Perlin-style)', 'self.speed = self.noise(1, 3, 0.5)'),
+  { insert: 'wobble(', label: 'wobble(min, max, speed?, lane?)', desc: '🌊 Smooth random for me, drifting over time (lane: another stream, so x and y differ)', kind: 'global', example: 'x = 200 + wobble(-50, 50, 0.3)' },
+  S('self.state', 'self.state', '🔀 Its state now (search, carry…)', "if (self.state === 'carry') …"),
+  G('game.setState(', 'game.setState(who, state)', '🔀 Put it in a state (its leave / enter events ring)', "game.setState(self, 'carry')"),
   // ---- 🏷️ nodes, IDs, 🌐 global and the finders (names.ts) ----
   { insert: 'global.', label: 'global.', desc: '🌐 The game’s variables, shared by everything (global.range)', kind: 'global', example: 'global.range += 10' },
   { insert: 'other.', label: 'other.', desc: 'The one I hit (or an If found): other.hp, other.x…', kind: 'global', example: 'other.hp -= 1' },

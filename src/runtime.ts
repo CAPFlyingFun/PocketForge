@@ -57,6 +57,16 @@ export const NODE = Symbol('node');
 /** A node or nodes: a name ("Rock", "Rock, Pebble"), a node (Rock), a copy, or a list ([Rock, Pebble]). */
 export type Names = string | unknown;
 /** GameMaker's vk_ keys, as names (keyboard_check(vk_left)). */
+/**
+ * 🌊 1D gradient noise (Perlin's, in one dimension): -1..1, smooth, the same for the same t. A lattice of random
+ * slopes (hashed from the whole number), eased between with Perlin's fade curve.
+ */
+export function noise1(t: number): number {
+  const i = Math.floor(t), f = t - i;
+  const g = (n: number) => { let h = (n | 0) * 374761393; h = (h ^ (h >>> 13)) * 1274126177; h ^= h >>> 16; return ((h & 0xffff) / 0x8000) - 1; };
+  const u = f * f * f * (f * (f * 6 - 15) + 10);
+  return Math.max(-1, Math.min(1, (g(i) * f * (1 - u) + g(i + 1) * (f - 1) * u) * 2));
+}
 /** (a stick at rest: what a playable copy not controlled reads) */
 const NO_STICK = Object.freeze({ x: 0, y: 0 });
 /** (events a copy not controlled doesn't run: the player's input always, and when it stands idle the rest) */
@@ -629,6 +639,133 @@ export class GameInstance {
     return b;
   }
 
+  // ============================================================
+  // 🌊 SMOOTH RANDOM (Perlin-style noise), 🐜 WANDER, 🤲 CARRY, 🐦 FLOCK
+  // ============================================================
+  /** (its own place in the noise: two copies never wobble alike) */
+  readonly noiseSeed = Math.random() * 1000;
+  /**
+   * 🌊 A smooth random number between min and max that drifts over time (Perlin-style noise): `speed` how fast
+   * it drifts (1: about once a second), `lane` another stream of it (x and y drifting apart).
+   */
+  noise(min = -1, max = 1, speed = 1, lane = 0) {
+    return min + (noise1(this.game.time * speed + this.noiseSeed + lane * 131.7) * 0.5 + 0.5) * (max - min);
+  }
+  /**
+   * 🐜 Wander: walk at `speed`, turning by smooth random up to `turn` degrees a frame (an ant's searching walk).
+   * `stay` 'room' turns it back from the room's edges; 'home' keeps it within `radius` px of where it started (or
+   * of a node / point given as `home`); 'free' goes anywhere.
+   */
+  wander(speed = 1, turn = 4, stay: 'room' | 'home' | 'free' = 'room', radius = 200, home?: unknown) {
+    const k = this.game.dt * 60;
+    if (this.speed < 0.01) this.direction = this.noise(0, 360, 0.05, 7);
+    let d = this.direction + this.noise(-turn, turn, 0.6, 3) * k;
+    const back = (tx: number, ty: number, how: number) => {
+      const want = this.game.pointDirection(this.cx, this.cy, tx, ty);
+      const diff = ((((want - d) % 360) + 540) % 360) - 180;
+      d += Math.sign(diff) * Math.min(Math.abs(diff), turn * 2 * how * k);
+    };
+    if (stay === 'room') {
+      const m = 30, g = this.game;
+      const near = Math.min(this.cx - 0, g.width - this.cx, this.cy - 0, g.height - this.cy);
+      if (near < m) back(g.width / 2, g.height / 2, 1 - Math.max(0, near) / m + 0.5);
+    } else if (stay === 'home') {
+      const h = home == null ? this.homeSpot : this.game.spotOf(home) ?? this.homeSpot;
+      const far = Math.hypot(this.cx - h.x, this.cy - h.y);
+      if (far > radius) back(h.x, h.y, Math.min(2, (far - radius) / 30 + 0.3));
+    }
+    this.speed = speed;
+    this.direction = d;
+  }
+  /** (where it was made: wander's 'home') */
+  private _home: { x: number; y: number } | null = null;
+  get homeSpot() { return (this._home ??= { x: this.cx, y: this.cy }); }
+
+  /** 🤲 What it carries now (null: nothing), and who carries it. */
+  carrying: GameInstance | null = null;
+  carriedBy: GameInstance | null = null;
+  /** (where what it carries rides: px ahead of its middle, the way it faces) */
+  carryAhead = 0;
+  /**
+   * 🤲 Pick up the nearest copy of a node (or a list) within `range` px that nobody carries: it rides along with
+   * me (`ahead` px in front) until I drop or deliver it. Returns it (null: none in reach, or my hands are full).
+   */
+  pickUp(what: unknown, range = 40, ahead?: number): GameInstance | null {
+    if (this.carrying && this.carrying.alive) return null;
+    let best: GameInstance | null = null, bd = Infinity;
+    for (const o of this.game.all(what)) {
+      if (o === this || o.carriedBy || o.carrying === this) continue;
+      const d = Math.hypot(o.cx - this.cx, o.cy - this.cy);
+      if (d <= range && d < bd) { bd = d; best = o; }
+    }
+    if (!best) return null;
+    this.carrying = best;
+    best.carriedBy = this;
+    best.hspeed = best.vspeed = 0;
+    this.carryAhead = ahead ?? Math.max(this.w, this.h) / 2;
+    return best;
+  }
+  /** 🤲 Put down what I carry (it stays where it is). Returns it. */
+  drop(): GameInstance | null {
+    const c = this.carrying;
+    this.carrying = null;
+    if (c) c.carriedBy = null;
+    return c;
+  }
+  /** 🤲 Deliver what I carry: it's gone (destroyed). Returns whether there was something. */
+  deliver(): boolean {
+    const c = this.drop();
+    if (c) c.destroy();
+    return !!c;
+  }
+  /** 🤲 Am I carrying something (of this node, or anything)? */
+  isCarrying(what?: unknown): boolean {
+    const c = this.carrying;
+    if (!c || !c.alive) return false;
+    return what == null || what === '' ? true : this.game.isA(c, what);
+  }
+
+  /**
+   * 🐦 Flock with the other copies of a node (birds, fish, a swarm of soldier ants): keep apart (`spread` px), go
+   * the way the ones near go, stay together -- and head for `target` (a node, a copy, player, a point) if given,
+   * each one drifting a little its own way.
+   */
+  flock(what: unknown, target?: unknown, speed = 2, spread = 24, turn = 6) {
+    const near = spread * 3;
+    let sx = 0, sy = 0, ax = 0, ay = 0, cx = 0, cy = 0, n = 0;
+    for (const o of this.game.all(what ?? this.name)) {
+      if (o === this) continue;
+      const dx = this.cx - o.cx, dy = this.cy - o.cy, d = Math.hypot(dx, dy);
+      if (d > near || d === 0) continue;
+      n++;
+      ax += o.hspeed; ay += o.vspeed; cx += o.cx; cy += o.cy;
+      if (d < spread) { sx += (dx / d) * (spread - d) / spread; sy += (dy / d) * (spread - d) / spread; }
+    }
+    let wx = 0, wy = 0;
+    if (n) {
+      const al = Math.hypot(ax, ay) || 1;
+      wx += (ax / al) * 0.6; wy += (ay / al) * 0.6;
+      const tx = cx / n - this.cx, ty = cy / n - this.cy, tl = Math.hypot(tx, ty) || 1;
+      wx += (tx / tl) * 0.4; wy += (ty / tl) * 0.4;
+      wx += sx * 2.2; wy += sy * 2.2;
+    }
+    const t = target == null || target === '' ? null : this.game.spotOf(target, this);
+    if (t) {
+      const dx = t.x - this.cx, dy = t.y - this.cy, dl = Math.hypot(dx, dy) || 1;
+      // (slows as it gets there: doesn't pile onto the target)
+      const pull = Math.min(1, dl / (spread * 2));
+      wx += (dx / dl) * 1.3 * pull; wy += (dy / dl) * 1.3 * pull;
+    }
+    // (its own drift: each one a little off)
+    wx += this.noise(-0.35, 0.35, 0.4, 11); wy += this.noise(-0.35, 0.35, 0.4, 12);
+    if (Math.hypot(wx, wy) < 0.05) { this.speed = Math.max(0, this.speed * 0.9); return; }
+    const want = this.game.pointDirection(0, 0, wx, wy);
+    if (this.speed < 0.01) this.direction = want;
+    this.turnDirToward(want, turn);
+    const close = t ? Math.hypot(t.x - this.cx, t.y - this.cy) : Infinity;
+    this.speed = t && close < spread ? speed * Math.max(0.2, close / spread) : speed;
+  }
+
   /** Remove this from the game (at the end of the frame). */
   destroy() { this.alive = false; }
 
@@ -892,8 +1029,17 @@ export class Game {
     ctx.lineWidth = 1 / this.cam.zoom;
     for (const i of this.instances) {
       if (!i.alive) continue;
-      ctx.strokeStyle = i === this.picked ? '#ffd166' : 'rgba(80,255,140,0.7)';
+      ctx.strokeStyle = this.isControlled(i) ? '#ff7ad9' : i === this.picked ? '#ffd166' : 'rgba(80,255,140,0.7)';
       ctx.strokeRect(i.x, i.y, i.w, i.h);
+      // (🔀 its state, 🤲 what it carries, 🎮 controlled: over its head)
+      const tags = [i.state ? `🔀${i.state}` : '', i.carrying ? `🤲${i.carrying.name}` : '', this.isControlled(i) ? '🎮' : ''].filter(Boolean).join(' ');
+      if (tags) {
+        const fs = 10 / this.cam.zoom;
+        ctx.font = `600 ${fs}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+        ctx.fillStyle = 'rgba(0,0,0,0.6)'; const tw = ctx.measureText(tags).width;
+        ctx.fillRect(i.cx - tw / 2 - 2 / this.cam.zoom, i.y - fs * 1.4, tw + 4 / this.cam.zoom, fs * 1.3);
+        ctx.fillStyle = '#ffe9a8'; ctx.fillText(tags, i.cx, i.y - fs * 0.2);
+      }
     }
     for (const p of this.rooms[this.roomIndex]?.paths ?? []) {
       ctx.strokeStyle = 'rgba(77,208,225,0.6)';
@@ -1179,7 +1325,7 @@ export class Game {
   private missingRef(id: string): unknown {
     let r = this.missing.get(id);
     if (r) return r;
-    const warn = () => this.warnOnce(`🏷️ ${id} isn't in this room (or is gone): nothing done`);
+    const warn = () => this.warnOnce(id === 'player' ? '🎮 player: nobody is controlled (tick 🎮 Playable on a node)' : `🏷️ ${id} isn't in this room (or is gone): nothing done`);
     r = new Proxy({}, {
       get(_t, k) { if (typeof k === 'symbol') return undefined; if (k === 'alive') return false; warn(); return k === 'alive' ? false : k === 'vars' ? {} : () => undefined; },
       set() { warn(); return true; },
@@ -1218,6 +1364,7 @@ export class Game {
     const one = (t: unknown) => (t == null ? me() : t);
     return {
       take_control: (w: unknown) => this.takeControl(w),
+      wobble: (min = -1, max = 1, speed = 1, lane = 0) => me()?.noise(min, max, speed, lane) ?? (min + max) / 2,
       control_next: () => this.controlNext(),
       control_previous: () => this.controlPrev(),
       is_controlled: (w?: unknown) => (w == null ? this.isControlled(me()) : w instanceof GameInstance ? this.isControlled(w) : this.all(w).some((i) => this.isControlled(i))),
@@ -1390,6 +1537,17 @@ export class Game {
     const pick = (want && (this.tags.get(want)?.alive ? this.tags.get(want)! : list.find((i) => i.name === want))) || list[0];
     this.takeControl(pick);
   }
+  /** A place to head for: a copy, an ID, player, a point {x, y}, or a node (its nearest copy to `from`). */
+  spotOf(what: unknown, from?: GameInstance | null): { x: number; y: number } | null {
+    if (what instanceof GameInstance) return what.alive ? { x: what.cx, y: what.cy } : null;
+    if (what && typeof what === 'object' && 'x' in (what as object) && 'y' in (what as object) && !(what as any)[NODE]) return { x: Number((what as any).x), y: Number((what as any).y) };
+    if (what === 'player' || what === '@player') { const c = this.controlled; return c ? { x: c.cx, y: c.cy } : null; }
+    if (typeof what === 'string' && this.tags.get(what)?.alive) { const t = this.tags.get(what)!; return { x: t.cx, y: t.cy }; }
+    const o = from ? this.nearest(what, from) : this.all(what)[0];
+    return o ? { x: o.cx, y: o.cy } : null;
+  }
+  /** 🌊 Smooth random noise for code: noise(t) is -1..1, drifting smoothly as t goes up. */
+  noise(t: number) { return noise1(t); }
   /** GameMaker's instance_nearest: the copy of a node nearest a point (x, y). */
   nearestTo(x: number, y: number, name: Names) {
     let best: GameInstance | null = null, bestD = Infinity;
@@ -2760,6 +2918,14 @@ export class Game {
       }
     }
 
+    // 🤲 what's carried rides in front of its carrier (a carrier gone: it's put down)
+    for (const i of this.instances) {
+      const c = i.carrying;
+      if (!c) continue;
+      if (!c.alive || !i.alive) { i.carrying = null; c.carriedBy = null; continue; }
+      const a = (i.angleUsed ? i.angle : i.direction) * Math.PI / 180;
+      c.x = i.cx + Math.cos(a) * i.carryAhead - c.w / 2; c.y = i.cy - Math.sin(a) * i.carryAhead - c.h / 2; c.hspeed = c.vspeed = 0;
+    }
     for (const i of this.instances) if (!i.alive) { this.masks.forget(i.id); if (i.tag && this.tags.get(i.tag) === i && !this.placedIds.has(i.tag)) { this.tags.delete(i.tag); this.nameSet.delete(i.tag); } }
     for (const i of this.instances) if (!i.alive && i.onGrid) this.takeOffGrid(i);
     this.instances = this.instances.filter((i) => i.alive);

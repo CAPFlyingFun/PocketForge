@@ -89,6 +89,7 @@ export function sayIt(text: string, world: SayWorld): SayGuess[] {
 function build(ts: Tok[], world: SayWorld, prefer: 'id' | 'node', target: 'subject' | 'self'): string {
   const names = namesTable(world).sort((a, b) => b.words.length - a.words.length || (a.thing.kind === prefer ? -1 : b.thing.kind === prefer ? 1 : 0));
   let i = 0;
+  let lastNode = '';
   const peek = (k = 0) => ts[i + k]?.w ?? '';
   const take = () => { const t = ts[i++]; if (t) t.used = true; return t; };
   // (not past "and" / "or": they join conditions, and things to do)
@@ -131,7 +132,7 @@ function build(ts: Tok[], world: SayWorld, prefer: 'id' | 'node', target: 'subje
   /** A node or ID by its words (the longest that fits; a trailing number of an ID may be left out). */
   const nameAt = (only?: 'node'): Thing | null => {
     // (typed as it is: Ship2, Player_Ship1)
-    for (const n of names) if ((!only || n.thing.kind === only) && peek() === n.thing.code.toLowerCase()) { take(); return n.thing; }
+    for (const n of names) if ((!only || n.thing.kind === only) && peek() === n.thing.code.toLowerCase()) { take(); if (n.thing.kind === 'node') lastNode = n.thing.code; return n.thing; }
     for (const n of names) {
       if (only && n.thing.kind !== only) continue;
       const need = n.words.length;
@@ -139,7 +140,7 @@ function build(ts: Tok[], world: SayWorld, prefer: 'id' | 'node', target: 'subje
       while (k < need && singular(ts[i + k]?.w ?? '') === singular(n.words[k])) k++;
       // ("player ship" for Player_Ship1: its number left out)
       const ok = k === need || (k > 0 && k === need - 1 && /^\d+$/.test(n.words[need - 1]) && n.thing.kind === 'id' && k >= 2);
-      if (ok && k > 0) { for (let q = 0; q < k; q++) take(); return n.thing; }
+      if (ok && k > 0) { for (let q = 0; q < k; q++) take(); if (n.thing.kind === 'node') lastNode = n.thing.code; return n.thing; }
     }
     return null;
   };
@@ -201,6 +202,34 @@ function build(ts: Tok[], world: SayWorld, prefer: 'id' | 'node', target: 'subje
     if ((peek() === 'is' || peek() === 'are') && /^(within|near|close|closer|nearby|touching|touches|hitting)$/.test(peek(1))) take();
     const prox = nearAt(th);
     if (prox) return prox;
+    // 🔀 "state is carry", "in state search", "my state is not home"
+    {
+      const back = i;
+      if (peek() === 'in') take();
+      if (peek() === 'state') {
+        take();
+        while (['is', 'am', 'equals'].includes(peek())) take();
+        const not = peek() === 'not' || peek() === "isn't";
+        if (not) take();
+        const st = take();
+        if (st) return `self.state ${not ? '!==' : '==='} '${st.raw.replace(/'/g, '')}'`;
+      }
+      i = back;
+    }
+    // 🤲 "I am carrying food", "not carrying anything", "holding a leaf"
+    {
+      const back = i;
+      while (['is', 'am', 'are'].includes(peek())) take();
+      const not = peek() === 'not' || peek() === "isn't";
+      if (not) take();
+      if (/^(carrying|holding|has)$/.test(peek())) {
+        take(); skipFiller();
+        if (peek() === 'anything' || peek() === 'something') take();
+        const n = nameAt('node');
+        return `${not ? '!' : ''}${th && th.kind !== 'self' ? th.code : 'self'}.isCarrying(${n ? n.code : ''})`;
+      }
+      i = back;
+    }
     // 🎮 "I am controlled", "Ship2 is not controlled", "the player controls me"
     {
       const back = i;
@@ -287,7 +316,7 @@ function build(ts: Tok[], world: SayWorld, prefer: 'id' | 'node', target: 'subje
     const verb = VERBS[w];
     if (!verb) return false;
     take();
-    const out = verb({ whoAt, valueAt, varAt, numAt, nameAt, thingAt, peek, take, skipFiller, varOn, world, it });
+    const out = verb({ whoAt, valueAt, varAt, numAt, nameAt, thingAt, peek, take, skipFiller, varOn, world, it, lastNode: () => lastNode });
     if (out) statements.push(out);
     return !!out;
   };
@@ -331,6 +360,8 @@ interface VerbKit {
   numAt: () => string | null; nameAt: (only?: 'node') => Thing | null; thingAt: () => Thing | null;
   peek: (k?: number) => string; take: () => Tok | undefined; skipFiller: () => void;
   varOn: (th: Thing, name: string, global?: boolean) => string; world: SayWorld; it: () => Thing;
+  /** (the node named last: "near food, pick it up") */
+  lastNode: () => string;
 }
 const destroy = (k: VerbKit) => { const t = k.whoAt(); return t.kind === 'self' ? 'instance_destroy();' : `instance_destroy(${t.code});`; };
 /** "add 10 to range of Ship", "give the ship 10 range", "increase hp by 2", "lose 1 life". */
@@ -340,9 +371,11 @@ const change = (sign: '+' | '-') => (k: VerbKit) => {
   k.skipFiller();
   // ("add 10 score" / "add 10 points")
   if (k.peek() === 'score' || k.peek() === 'points') { k.take(); return `game.score ${sign}= ${n ?? 1};`; }
-  let th: Thing | null = k.thingAt();
-  k.skipFiller();
+  // (a variable named first -- "add 1 to food" -- even when a node has that name too)
   let v = k.varAt();
+  let th: Thing | null = v ? null : k.thingAt();
+  k.skipFiller();
+  if (!v) v = k.varAt();
   if (!v && th) { k.skipFiller(); v = k.varAt(); }
   k.skipFiller();
   if (n === null) n = k.numAt();
@@ -362,6 +395,37 @@ const VERBS: Record<string, (k: VerbKit) => string | null> = {
   // 🎮 "take control of Ship2", "control the next one", "switch to the previous", "swap to the tank"
   take: (k) => (k.peek() === 'control' || k.peek() === 'over' ? (k.take(), control(k)) : change('-')(k)),
   control: (k) => control(k), switch: (k) => control(k), swap: (k) => control(k), possess: (k) => control(k),
+  // 🐜 "wander", "wander slowly near home", 🐦 "flock with ants toward the player", 🤲 "pick up food", "drop it", "deliver it"
+  wander: (k) => {
+    let speed = '1', stay = 'room';
+    for (let n = 0; n < 4; n++) {
+      const w = k.peek();
+      if (/^(slowly|slow)$/.test(w)) { k.take(); speed = '0.6'; } else if (/^(fast|quickly|quick)$/.test(w)) { k.take(); speed = '2'; }
+      else if (w === 'near' || w === 'around') { k.take(); if (k.peek() === 'home') k.take(); stay = 'home'; }
+      else if (w === 'anywhere') { k.take(); stay = 'free'; } else break;
+    }
+    return `self.wander(${speed}, 4, '${stay}', 200);`;
+  },
+  roam: (k) => VERBS.wander(k), search: (k) => VERBS.wander(k), explore: (k) => VERBS.wander(k),
+  flock: (k) => {
+    k.skipFiller();
+    if (k.peek() === 'with') k.take();
+    k.skipFiller();
+    const n = k.nameAt('node');
+    k.skipFiller();
+    if (k.peek() === 'toward' || k.peek() === 'towards') k.take();
+    k.skipFiller();
+    const t = k.peek() === 'player' ? (k.take(), { code: 'player' }) : k.thingAt();
+    return `self.flock(${n ? n.code : 'self.name'}, ${t ? t.code : 'null'}, 2, 24);`;
+  },
+  swarm: (k) => VERBS.flock(k),
+  pick: (k) => { if (k.peek() === 'up') k.take(); return pick(k); },
+  grab: (k) => pick(k), collect: (k) => pick(k), carry: (k) => pick(k), lift: (k) => pick(k),
+  drop: () => 'self.drop();',
+  put: (k) => { if (k.peek() === 'down' || k.peek() === 'it') { k.take(); if (k.peek() === 'down') k.take(); } return 'self.drop();'; },
+  deliver: () => 'self.deliver();',
+  state: (k) => { k.skipFiller(); const w = k.take(); return w ? `game.setState(self, '${w.raw.replace(/'/g, '')}');` : null; },
+  become: (k) => VERBS.state(k),
   set: (k) => {
     k.skipFiller();
     let th = k.thingAt();
@@ -395,6 +459,17 @@ const VERBS: Record<string, (k: VerbKit) => string | null> = {
   hide: (k) => { const t = k.whoAt(); return `${t.code}.visible = false;`; },
   log: (k) => { const rest: string[] = []; while (k.peek()) rest.push(k.take()!.raw); return `show_debug_message('${rest.join(' ')}');`; },
 };
+/** 🤲 "pick up the food (within 50)". */
+function pick(k: VerbKit): string {
+  k.skipFiller();
+  // ("pick it up": what was named last)
+  if (k.peek() === 'it' || k.peek() === 'them') { k.take(); if (k.peek() === 'up') k.take(); return `self.pickUp(${k.lastNode() || "''"}, 40);`; }
+  const n = k.nameAt('node');
+  k.skipFiller();
+  let range = '40';
+  if (k.peek() === 'within') { k.take(); range = k.numAt() ?? '40'; }
+  return `self.pickUp(${n ? n.code : "''"}, ${range});`;
+}
 /** 🎮 Who the player controls next: "of Ship2", "the next one", "previous", "the nearest tank", "me". */
 function control(k: VerbKit): string {
   k.skipFiller();

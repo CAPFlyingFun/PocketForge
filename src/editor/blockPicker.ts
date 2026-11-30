@@ -34,6 +34,7 @@ export const PICKER_HEADINGS: Heading[] = [
       ['Edges', ['bounceEdges', 'wrapEdges', 'keepInside']],
       ['Paths', ['followPath', 'stopPath']],
       ['👣 Walking', ['walkToward', 'walkDir', 'walkJoystick']],
+      ['🐜 Wander & 🐦 flock', ['wander', 'flock']],
       ['3D', ['jump3d', 'setZ']],
     ] },
     { cat: 'Looks', icon: '🎨', groups: [
@@ -55,6 +56,7 @@ export const PICKER_HEADINGS: Heading[] = [
       ['⏰ Alarms', ['setAlarm', 'cancelAlarm']],
       ['⏲ Timers', ['timerStart', 'timerControl', 'timerRead', 'ifTimer']],
       ['🔀 States', ['setState', 'ifState']],
+      ['🤲 Carrying', ['ifCarrying']],
     ] },
     { cat: 'Variables', icon: '🔢' },
     { cat: 'Score', icon: '❤️' },

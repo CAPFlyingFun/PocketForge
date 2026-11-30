@@ -31,7 +31,7 @@ export function chipKind(p: BlockParam): Kind {
   return 'txt';
 }
 // 📏 a place to measure from or to (me, the nearest Rock, the finger, a point)
-export const isSpot = (p: BlockParam) => p.kind === 'expr' && (p.key === 'from' || p.key === 'to');
+export const isSpot = (p: BlockParam) => p.kind === 'expr' && (p.key === 'from' || p.key === 'to' || p.key === 'toward');
 // 🔢 whose variable (me, other, global, a node, nearest('Ship'), an ID)
 export const isWho = (p: BlockParam) => (p.key === 'of' || p.key === 'target') && p.kind === 'expr';
 // (a condition: code, not a number)
@@ -56,6 +56,7 @@ export function chipText(p: BlockParam, v: unknown): string {
   if (s === 'self') return 'me';
   if (p.key === 'of' || p.key === 'target') return whoText(s);
   if (s === 'game.pointer') return 'the finger';
+  if (s === 'player') return '🎮 the player';
   const found = /^self\.find\('([^']+)'(?:, '(\w+)')?\)$/.exec(s);
   if (found) return `the ${found[2] === 'random' ? 'random' : found[2] || 'nearest'} ${found[1]}`;
   const pt = /^\(\{ x: (.+), y: (.+) \}\)$/.exec(s);
@@ -134,7 +135,7 @@ export function openChip(action: Action, p: BlockParam, set: (v: string) => void
   if (isWho(p)) { openWhoPicker(cur, use, p.key === 'target' ? (action.block === 'takeControl' ? 'take' : 'check') : 'var'); return; }
   if (p.key === 'action' && p.kind === 'text') { openActionPicker(cur, use); return; }
   if (isSpot(p)) {
-    say(p.key === 'from' ? 'Measure from where?' : 'Measure to where?');
+    say(p.key === 'from' ? 'Measure from where?' : p.key === 'toward' ? 'Head toward what?' : 'Measure to where?');
     const pickObj = (which: string, words: string) => {
       body.replaceChildren(h('p', { class: 'chip-hint' }, `${words}: of which node?`),
         ...others.map((o) => choice(`${o.sprite.emoji ?? ''} ${o.name}`.trim(), `${words} ${o.name}`, false, () => use(which === 'nearest' ? `self.find('${o.name}')` : `self.find('${o.name}', '${which}')`))));
@@ -144,6 +145,8 @@ export function openChip(action: Action, p: BlockParam, set: (v: string) => void
       choice('The nearest…', 'The closest copy of a node (Rock, Pebble…)', /^self\.find\('[^']+'\)$/.test(cur), () => pickObj('nearest', 'The nearest'), true),
       choice('The farthest…', 'The copy furthest away', /'farthest'\)$/.test(cur), () => pickObj('farthest', 'The farthest'), true),
       choice('A random one…', 'One at random, kept until it’s gone', /'random'\)$/.test(cur), () => pickObj('random', 'A random'), true),
+      choice('🎮 The player', 'The copy the player controls now', cur === 'player', () => use('player')),
+      ...(p.key === 'toward' ? [choice('Nowhere', 'Just stay together', !cur, () => use(''))] : []),
       choice('The finger / mouse', 'Where it touches the screen (or the mouse)', cur === 'game.pointer', () => use('game.pointer')),
       choice('A point (x, y)', 'A fixed spot in the room', /^\(\{ x:/.test(cur), () => {
         const m = /^\(\{ x: (.+), y: (.+) \}\)$/.exec(cur);
@@ -196,7 +199,19 @@ export function openChip(action: Action, p: BlockParam, set: (v: string) => void
       ...(state.project.objects.find((o) => o.id === state.selectedObjectId)?.vars ?? []).map((v) => ({ code: `self.vars.${v.name}`, name: v.name, who: 'this node' }))];
     for (const v of vars.slice(0, 6)) body.append(choice(`Variable: ${v.name}`, `Its value (${v.who})`, cur === v.code, () => use(v.code)));
     typeIt('a number, or code like irandom(1, 5)');
-  } else if (p.key === 'name' && p.kind === 'text' && /Var|Global|clampVar/.test(action.block)) {
+  } else if (p.key === 'state' && p.kind === 'text') {
+    // 🔀 a state: the ones this node already uses (its state events, its Go to state blocks)
+    say('Which state? (or type a new one)');
+    const node = state.project.objects.find((o) => o.id === state.selectedObjectId);
+    const names = new Set<string>();
+    for (const e of node?.events ?? []) {
+      if (/^state(Enter|Step|Exit)$/.test(e.type) && e.param) names.add(e.param);
+      for (const a of e.actions) if ((a.block === 'setState' || a.block === 'ifState') && a.args.state) names.add(String(a.args.state));
+    }
+    for (const n of names) body.append(choice(`🔀 ${n}`, cur === n ? 'chosen' : '', cur === n, () => use(n)));
+    if (!names.size) say('None yet: type a name (search, carry, home…).');
+    typeIt('a state: search, carry, home');
+  } else if (p.key === 'name' && p.kind === 'text' && /Var|Global|clampVar|setNoise/.test(action.block)) {
     // 🔢 a variable's name: the ones the game already uses (so a second one isn't made by a slip)
     const globalBlock = /Global/.test(action.block) || ['global', 'game'].includes(String(action.args.of ?? '').trim());
     say(globalBlock ? 'Which 🌐 global variable? (or type a new name)' : 'Which variable? (or type a new name)');

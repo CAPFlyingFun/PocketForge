@@ -1131,6 +1131,61 @@ if (name !== undefined && !game.spawnOnGrid(String(name), ${str(a.board)}, 0, 0,
     ],
     toCode: (a) => `${a.when === 'down' ? 'if (game.pointer.down) ' : ''}self.aimAt(game.pointer.x, game.pointer.y, ${ex(a.turn, '0')}${smoothArg(a.smooth)});`,
   },
+  // ---------- 🐜 Wander, 🐦 Flock, 🤲 Carry, 🌊 Smooth random ----------
+  {
+    id: 'wander', category: 'Move', label: '🐜 Wander, speed {speed}, turning up to {turn}° a frame, {stay}',
+    params: [
+      { key: 'speed', label: 'Speed (px a frame)', kind: 'expr', default: 1 },
+      { key: 'turn', label: 'Turning (degrees a frame at most)', kind: 'expr', default: 4 },
+      { key: 'stay', label: 'Stays', kind: 'choice', default: 'room', options: [['room', 'in the room (turns back at the edges)'], ['home', 'near home (where it started, or Home below)'], ['free', 'anywhere']] },
+      { key: 'radius', label: 'How far from home (px)', kind: 'expr', default: 200 },
+      { key: 'home', label: 'Home (a node, an ID, player; empty: where it started)', kind: 'expr', default: '' },
+    ],
+    toCode: (a) => `self.wander(${ex(a.speed, '1')}, ${ex(a.turn, '4')}, ${str(a.stay || 'room')}, ${ex(a.radius, '200')}${ex(a.home, '').trim() ? `, ${ex(a.home)}` : ''});`,
+  },
+  {
+    id: 'flock', category: 'Move', label: '🐦 Flock with {object} toward {toward}, speed {speed}, apart {spread} px',
+    params: [
+      { key: 'object', label: 'Flock with (its node, or others)', kind: 'object', default: '', blank: 'my own kind' },
+      { key: 'toward', label: 'Toward (a node, an ID, player; empty: just together)', kind: 'expr', default: 'player', blank: 'nowhere: together' },
+      { key: 'speed', label: 'Speed (px a frame)', kind: 'expr', default: 2 },
+      { key: 'spread', label: 'Keep apart (px)', kind: 'expr', default: 24 },
+      { key: 'turn', label: 'Turning (degrees a frame at most)', kind: 'expr', default: 6 },
+    ],
+    toCode: (a) => `self.flock(${a.object ? str(a.object) : 'self.name'}, ${ex(a.toward, '').trim() || 'null'}, ${ex(a.speed, '2')}, ${ex(a.spread, '24')}, ${ex(a.turn, '6')});`,
+  },
+  {
+    id: 'pickUp', category: 'Objects', label: '🤲 Pick up the nearest {object} within {range} px',
+    params: [
+      { key: 'object', label: 'What', kind: 'object', default: '' },
+      { key: 'range', label: 'Within (px)', kind: 'expr', default: 40 },
+      { key: 'ahead', label: 'Carried this far in front (px; empty: at my edge)', kind: 'expr', default: '' },
+    ],
+    toCode: (a) => `self.pickUp(${str(a.object)}, ${ex(a.range, '40')}${ex(a.ahead, '').trim() ? `, ${ex(a.ahead)}` : ''});`,
+  },
+  {
+    id: 'dropIt', category: 'Objects', label: '🤲 {how} what I carry',
+    params: [{ key: 'how', label: 'How', kind: 'choice', default: 'drop', options: [['drop', 'Drop (put it down here)'], ['deliver', 'Deliver (it’s used up: gone)']] }],
+    toCode: (a) => (a.how === 'deliver' ? 'self.deliver();' : 'self.drop();'),
+  },
+  {
+    id: 'ifCarrying', category: 'Logic', label: 'Only continue if I {is} carrying {object}',
+    params: [
+      { key: 'is', label: 'I', kind: 'choice', default: 'is', options: [['is', 'am'], ['not', 'am not']] },
+      { key: 'object', label: 'What', kind: 'object', default: '', blank: 'anything' },
+    ],
+    toCode: (a) => `if (${a.is === 'not' ? '' : '!'}self.isCarrying(${a.object ? str(a.object) : ''})) return; // stop here`,
+  },
+  {
+    id: 'setNoise', category: 'Variables', label: '🌊 Set {name} to smooth random {min} to {max}, drifting {speed}',
+    params: [
+      { key: 'name', label: 'Variable', kind: 'text', default: 'drift' },
+      { key: 'min', label: 'Min', kind: 'expr', default: -1 },
+      { key: 'max', label: 'Max', kind: 'expr', default: 1 },
+      { key: 'speed', label: 'Drifting (1: about once a second; 0.2 slow, 3 quick)', kind: 'expr', default: 1 },
+    ],
+    toCode: (a) => `self.vars[${str(a.name)}] = self.noise(${ex(a.min, '-1')}, ${ex(a.max, '1')}, ${ex(a.speed, '1')}, ${[...String(a.name ?? '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 997, 7)});`,
+  },
   {
     id: 'aimNearest', category: 'Move', label: '🎯 Face the {which} {object} (turn {turn}° a frame)',
     params: [
