@@ -31,8 +31,9 @@ export class GameSound {
   private _volume = 1;
   private _muted = false;
 
-  constructor(private assets: Asset[], private warn: (msg: string) => void = () => {}) {
-    playThroughSilentSwitch();
+  /** `throughSilent`: 🔔 the game's sound plays with the iPhone on Silent (the game's setting; on unless turned off). */
+  constructor(private assets: Asset[], private warn: (msg: string) => void = () => {}, private throughSilent = true) {
+    if (throughSilent) playThroughSilentSwitch();
     let ac: AudioContext | null = null;
     try { ac = new (window.AudioContext || (window as any).webkitAudioContext)(); } catch { /* no sound here */ }
     this.ac = ac;
@@ -48,7 +49,7 @@ export class GameSound {
   /** (a tap: iOS lets sound start now if it was made before one) */
   wake() {
     if (this.closed) return;
-    playThroughSilentSwitch();
+    if (this.throughSilent) playThroughSilentSwitch();
     if (this.ac?.state === 'suspended') void this.ac.resume().catch(() => {});
   }
 

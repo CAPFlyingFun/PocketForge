@@ -273,6 +273,8 @@ export interface ProjectSettings {
   saveRoom?: boolean;
   /** ⏱ Show the frames a second in a corner while playing. */
   showFps?: boolean;
+  /** 🔔 Its sound plays even with an iPhone's Silent switch on (left out: yes). The game's own mute always wins. */
+  silentSound?: boolean;
   /** ⏱ Automatic quality: when the frames a second stay under `autoQualityBelow` (40), particles and live 3D models get lighter until it recovers. */
   autoQuality?: boolean;
   autoQualityBelow?: number;

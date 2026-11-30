@@ -813,7 +813,7 @@ export class Game {
     this.joyObjects = new Set(project.objects.filter((o) => o.events.some((e) => e.actions.some(joyBlock))).map((o) => o.id));
     this.usesJoystick = this.joyObjects.size > 0;
 
-    this.sound = new GameSound(project.assets, (m) => this.warnOnce(m));
+    this.sound = new GameSound(project.assets, (m) => this.warnOnce(m), project.settings.silentSound !== false);
     this.tiles = tileDefs(project.tiles);
     this.loadImages();
     this.compile();
@@ -3150,20 +3150,52 @@ export class Game {
         }
       }
     };
+    // 📱 LET GO OF EVERYTHING HELD: a touch the phone took away (a call, the app switcher, a notification), the
+    // window losing focus, the game going to the background. Nothing is left pressed: the joystick centres, a held
+    // button stops ("held" no longer rings, and no "tapped" is made up), arrow keys are released, a dragged piece lands.
+    const letGo = () => {
+      if (this.uiPress) { this.uiPress = null; }
+      this.uiTouch = -1;
+      if (this.stick) { this.stick = null; this.joy.x = 0; this.joy.y = 0; }
+      this.keys.clear();
+      this.joy.x = 0; this.joy.y = 0;
+      const pr = this.press;
+      this.press = null;
+      if (pr?.dragging) this.gridQueue.push({ kind: 'drop', piece: pr.piece, x: this.pointer.x, y: this.pointer.y });
+      this.pointer.down = false;
+    };
+    const cancel = (e: PointerEvent) => {
+      if (e.pointerId === this.uiTouch || e.pointerId === this.stick?.id || this.pointer.down) letGo();
+    };
+    const hidden = () => { if (document.hidden) letGo(); };
+    // (no text selection, copy menu, magnifier or picture drag while a control is held: iOS)
+    const noMenu = (e: Event) => e.preventDefault();
     const kd = (e: KeyboardEvent) => { this.sound.wake(); this.keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key); };
     const ku = (e: KeyboardEvent) => this.keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key);
 
     c.addEventListener('pointerdown', down);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('blur', letGo);
+    window.addEventListener('pagehide', letGo);
+    document.addEventListener('visibilitychange', hidden);
+    c.addEventListener('contextmenu', noMenu);
+    c.addEventListener('selectstart', noMenu);
+    c.addEventListener('dragstart', noMenu);
     window.addEventListener('keydown', kd);
     window.addEventListener('keyup', ku);
     this.cleanup.push(() => {
       c.removeEventListener('pointerdown', down);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('blur', letGo);
+      window.removeEventListener('pagehide', letGo);
+      document.removeEventListener('visibilitychange', hidden);
+      c.removeEventListener('contextmenu', noMenu);
+      c.removeEventListener('selectstart', noMenu);
+      c.removeEventListener('dragstart', noMenu);
       window.removeEventListener('keydown', kd);
       window.removeEventListener('keyup', ku);
     });

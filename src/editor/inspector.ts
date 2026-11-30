@@ -917,6 +917,11 @@ function renderGameTab(body: HTMLElement) {
         h('input', { type: 'checkbox', checked: !!st.showFps, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) st.showFps = true; else delete st.showFps; changed('scene'); } }),
         h('span', null, '⏱ Show FPS while playing (now · average · slow moments)'),
       ),
+      // 🔔 the iPhone's Silent switch
+      h('label', { class: 'field check' },
+        h('input', { type: 'checkbox', checked: st.silentSound !== false, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) delete st.silentSound; else st.silentSound = false; changed('scene'); } }),
+        h('span', null, '🔔 Play sound even when an iPhone is on Silent (the game’s own 🔇 mute still wins)'),
+      ),
       h('label', { class: 'field check' },
         h('input', { type: 'checkbox', checked: !!st.autoQuality, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) st.autoQuality = true; else delete st.autoQuality; changed('all'); } }),
         h('span', null, `⏬ Automatic quality: when FPS stays under ${st.autoQualityBelow ?? 40}, particles and 3D models get lighter until it recovers (game.quality)`),

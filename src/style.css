@@ -603,3 +603,8 @@ textarea.code { resize: vertical; border-radius: 0; }
 .tut-pill.hello { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 12px; }
 .tut-hello-go { background: none; border: 0; color: #ffd54a; font-weight: 700; font-size: 13px; padding: 6px 2px; }
 .tut-hello-x { background: none; border: 0; color: var(--dim); min-width: 32px; min-height: 32px; }
+/* 📱 a game being played: no text selection, copy menu, magnifier or picture drag while a control is held (iOS) */
+.play-overlay, .play-overlay *, .play-canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.play-canvas { touch-action: none; }
+body.play-only, body.play-only * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.mute-btn { touch-action: manipulation; }

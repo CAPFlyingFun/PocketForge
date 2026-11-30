@@ -18,6 +18,8 @@ const app = document.getElementById('app')!;
 if (window.__POCKETFORGE_PLAY__) {
   // ---------- Play-only mode (exported .html game) ----------
   document.title = window.__POCKETFORGE_PLAY__.name;
+  // (the whole page is the game: no text selection, copy menu or magnifier anywhere on it -- iOS)
+  document.body.classList.add('play-only');
   const canvas = document.createElement('canvas');
   canvas.className = 'play-canvas standalone';
   app.appendChild(canvas);
