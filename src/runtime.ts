@@ -699,8 +699,9 @@ export class Game {
   width: number;
   height: number;
   /** The screen's size in game pixels (Game tab › Width × Height). */
-  readonly viewW: number;
-  readonly viewH: number;
+  /** The game's screen (game pixels): its size, or, showing more of the room (settings.fit 'more'), the screen's shape. */
+  viewW: number;
+  viewH: number;
   /**
    * 🎥 The camera: x, y its top-left in the room, zoom (1 the screen's size), what it follows. Read it, or use
    * game.camera.follow('Player'), .moveTo(x, y), .shake(strength, seconds), .zoom = 2.
@@ -1654,6 +1655,21 @@ export class Game {
     return true;
   }
 
+  /**
+   * 📐 The view made the screen's shape around the game's own size (never smaller than it either way); a room with
+   * no size of its own is the view's size, so wrapping and edges are the screen's edges.
+   */
+  private fitView(aspect: number) {
+    const W = this.project.settings.width, H = this.project.settings.height;
+    const vw = aspect > W / H ? Math.round(H * aspect) : W;
+    const vh = aspect > W / H ? H : Math.round(W / aspect);
+    if (vw === this.viewW && vh === this.viewH) return;
+    this.viewW = vw; this.viewH = vh;
+    const room = this.rooms[this.roomIndex];
+    this.width = Math.max(this.viewW, room?.width ?? this.viewW);
+    this.height = Math.max(this.viewH, room?.height ?? this.viewH);
+  }
+
   /** Show a message in the middle of the screen. */
   /** 📱 Played on a phone held the other way from the game's own shape: a hint to turn it (a few seconds, again on each turn). */
   private turnHint() {
@@ -2388,7 +2404,10 @@ export class Game {
       canvas.width = Math.round(cw * dpr);
       canvas.height = Math.round(ch * dpr);
     }
-    this.scale = Math.min(cw / this.viewW, ch / this.viewH);
+    // 📐 another shape of screen: show more of the room (the view takes the screen's shape), or fill and crop
+    const fit = this.project.settings.fit;
+    if (fit === 'more' && cw > 0 && ch > 0) this.fitView(cw / ch);
+    this.scale = fit === 'crop' ? Math.max(cw / this.viewW, ch / this.viewH) : Math.min(cw / this.viewW, ch / this.viewH);
     this.offX = (cw - this.viewW * this.scale) / 2;
     this.offY = (ch - this.viewH * this.scale) / 2;
 

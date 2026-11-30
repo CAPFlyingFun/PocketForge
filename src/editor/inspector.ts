@@ -116,6 +116,15 @@ export function objectPicker(val: string, set: (v: string) => void, blank = '(pi
   return sel;
 }
 
+/** A shape as a ratio people know: 16 : 9, 4 : 3, 19.5 : 9… (else its two numbers made small). */
+function ratioText(w: number, hh: number): string {
+  const lo = Math.min(w, hh), hi = Math.max(w, hh), r = hi / lo;
+  const known: [number, string][] = [[1, '1 : 1'], [4 / 3, '4 : 3'], [3 / 2, '3 : 2'], [16 / 10, '16 : 10'], [16 / 9, '16 : 9'], [2, '2 : 1'], [19.5 / 9, '19.5 : 9']];
+  const k = known.find(([v]) => Math.abs(v - r) < 0.02);
+  const t = k ? k[1] : `${(r).toFixed(2)} : 1`;
+  return w >= hh ? t : t.split(' : ').reverse().join(' : ');
+}
+
 /** A labeled input row. */
 export function field(label: string, input: HTMLElement) {
   return h('label', { class: 'field' }, h('span', null, label), input);
@@ -999,10 +1008,41 @@ function renderGameTab(body: HTMLElement) {
           h('button', { class: 'btn small' + (st.width === w && st.height === hh ? ' active' : ''), onclick: () => setShape(w, hh) }, label)),
         h('button', { class: 'btn small', title: 'Turn it: width and height swapped', onclick: () => setShape(st.height, st.width) }, '⇄ Turn'),
       )),
+      // 📱 by device: this screen as it is (in points: the game already draws at the screen's full sharpness), or a
+      // kind of device by its shape -- each the way the game is turned now
+      (() => {
+        const up = st.height >= st.width;
+        const turned = (a: number, b: number): [number, number] => { const lo = Math.min(a, b), hi = Math.max(a, b); return up ? [lo, hi] : [hi, lo]; };
+        const [dw, dh] = turned(Math.round(window.screen.width), Math.round(window.screen.height));
+        const kinds: [string, string, number, number][] = [
+          ['📱 This device', `${dw} × ${dh}`, dw, dh],
+          ['iPhone', '19.5 : 9', ...turned(430, 932)],
+          ['iPad', '4 : 3', ...turned(768, 1024)],
+          ['🖥 PC / TV', '16 : 9', ...turned(540, 960)],
+        ];
+        return field('By device', h('div', { class: 'shape-chips' }, kinds.map(([label, ratio, w, hh]) =>
+          h('button', { class: 'btn small' + (st.width === w && st.height === hh ? ' active' : ''), title: `${w} × ${hh}`, onclick: () => setShape(w, hh) },
+            label, h('span', { class: 'hint tiny', style: { marginLeft: '4px' } }, ratio)))));
+      })(),
       h('div', { class: 'row2' },
-        field('Width', h('input', { type: 'number', inputmode: 'numeric', value: st.width, onchange: (e: Event) => { st.width = Math.max(100, Number((e.target as HTMLInputElement).value) || 800); changed('scene'); } })),
-        field('Height', h('input', { type: 'number', inputmode: 'numeric', value: st.height, onchange: (e: Event) => { st.height = Math.max(100, Number((e.target as HTMLInputElement).value) || 400); changed('scene'); } })),
+        field('Width', h('input', { type: 'number', inputmode: 'numeric', value: st.width, onchange: (e: Event) => {
+          const w = Math.max(100, Number((e.target as HTMLInputElement).value) || 800);
+          // (🔒: the height follows, keeping the shape)
+          if (st.lockShape) st.height = Math.max(100, Math.round(w * st.height / st.width));
+          st.width = w; changed(st.lockShape ? 'all' : 'scene');
+        } })),
+        field('Height', h('input', { type: 'number', inputmode: 'numeric', value: st.height, onchange: (e: Event) => {
+          const hh = Math.max(100, Number((e.target as HTMLInputElement).value) || 400);
+          if (st.lockShape) st.width = Math.max(100, Math.round(hh * st.width / st.height));
+          st.height = hh; changed(st.lockShape ? 'all' : 'scene');
+        } })),
       ),
+      h('label', { class: 'field check' },
+        h('input', { type: 'checkbox', checked: !!st.lockShape, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) st.lockShape = true; else delete st.lockShape; changed('scene'); } }),
+        h('span', null, `🔒 Lock the shape (${ratioText(st.width, st.height)}): width and height change together`)),
+      field('On another shape of screen', h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value as 'exact' | 'more' | 'crop'; if (v === 'exact') delete st.fit; else st.fit = v; changed('scene'); } },
+        ([['exact', 'keep it exact (bars beside it)'], ['more', 'show more of the room (no bars)'], ['crop', 'fill the screen (trim the edges)']] as const)
+          .map(([v, l]) => h('option', { value: v, selected: (st.fit ?? 'exact') === v }, l)))),
       field('Background', h('input', { type: 'color', value: st.background, oninput: (e: Event) => { st.background = (e.target as HTMLInputElement).value; changed('scene'); } })),
       h('label', { class: 'field check' },
         h('input', { type: 'checkbox', checked: st.showScore, onchange: (e: Event) => { st.showScore = (e.target as HTMLInputElement).checked; changed('scene'); } }),

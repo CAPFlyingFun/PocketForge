@@ -262,6 +262,14 @@ export interface Asset {
 export interface ProjectSettings {
   width: number;
   height: number;
+  /**
+   * 📐 Played on a screen of another shape: 'exact' (the default) keeps the game's shape with bars beside it;
+   * 'more' shows more of the room instead (no bars: a taller phone sees more above and below); 'crop' fills the
+   * screen and trims what doesn't fit.
+   */
+  fit?: 'exact' | 'more' | 'crop';
+  /** 🔒 Width and height change together, keeping the shape. */
+  lockShape?: boolean;
   background: string;
   showScore: boolean;
   /** Draw every object's collision mask while playing (for tuning). */
