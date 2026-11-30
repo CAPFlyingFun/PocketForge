@@ -551,6 +551,21 @@ export class SceneView {
         ctx.setLineDash([6 / this.scale, 4 / this.scale]);
         ctx.strokeRect(inst.x - 3, inst.y - 3, w + 6, h + 6);
         ctx.setLineDash([]);
+        // 🏷️ its ID (code reaches this one copy by it)
+        if (inst.name) {
+          ctx.save();
+          const fs = 12 / this.scale;
+          ctx.font = `600 ${fs}px system-ui, sans-serif`;
+          // (under it: over it is where its own UI sits)
+          ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+          const tw = ctx.measureText('🏷️ ' + inst.name).width;
+          const ty = inst.y + h + 6 / this.scale;
+          ctx.fillStyle = 'rgba(20,24,34,0.85)';
+          ctx.fillRect(inst.x - 3, ty, tw + 8 / this.scale, fs * 1.4);
+          ctx.fillStyle = '#9cc4ff';
+          ctx.fillText('🏷️ ' + inst.name, inst.x - 3 + 4 / this.scale, ty + fs * 0.2);
+          ctx.restore();
+        }
         // its corner handle: drag it to resize
         if (state.tool !== 'place') {
           const r = 7 / this.scale;

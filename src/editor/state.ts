@@ -9,6 +9,7 @@ import { roomsOf } from '../rooms';
 import { bugCatcher } from '../sample';
 import { toast } from '../ui';
 import { historyMove, historyReset, historyTake } from './history';
+import { ensureIds } from '../names';
 
 export type Tool = 'move' | 'place' | 'scale' | 'tiles' | 'path' | 'terrain' | 'ui';
 export type InspectorTab = 'object' | 'code' | 'game';
@@ -64,6 +65,8 @@ export function onChange(fn: Listener) { listeners.push(fn); }
 let saveTimer = 0;
 /** Call after changing anything. Redraws and autosaves (half a second later). */
 export function changed(what: ChangeKind = 'all') {
+  // 🏷️ every placed copy has an ID (Ship1…): a new one gets one, a pasted one a new one (names.ts)
+  if (what === 'all' || what === 'scene' || what === 'objects') ensureIds(state.project);
   listeners.forEach((fn) => fn(what));
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(autosave, 500);

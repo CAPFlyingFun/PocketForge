@@ -30,6 +30,8 @@ import { uiSelected } from './uiEdit';
 import { newUiNode } from '../uiNodes';
 import { SceneView } from './sceneView';
 import { changed, editRoom, loadAutosave, onChange, selectedObject, setProject, state, undoRedo } from './state';
+// (handy for poking at the editor from a debugger, as pfGame is for the game)
+(window as any).pfEditor = { state, changed: (w?: Parameters<typeof changed>[0]) => changed(w) };
 import { openSearch } from './codeHelp';
 import { roomMusicSheet } from './soundsPanel';
 import { is3dViewOpen, toggle3dView } from './scene3dView';
@@ -99,7 +101,7 @@ export function startEditor(root: HTMLElement) {
     nameEl,
     h('span', { class: 'spacer' }),
     netEl,
-    h('button', { class: 'icon-btn undo-btn', 'aria-label': 'Search', title: 'Search functions, blocks, your objects (Ctrl/⌘+K)', onclick: () => openSearch() }, '🔍'),
+    h('button', { class: 'icon-btn undo-btn', 'aria-label': 'Search', title: 'Search functions, blocks, your nodes (Ctrl/⌘+K)', onclick: () => openSearch() }, '🔍'),
     undoBtn, redoBtn,
     layoutBtn,
     h('button', { class: 'btn play', 'data-tut': 'play', onclick: () => play() }, '▶ Play'),
@@ -125,7 +127,7 @@ export function startEditor(root: HTMLElement) {
   let sheetAt: SheetAt = kept.sheet ?? 'half';
   const keepUpright = () => { try { localStorage.setItem(UPRIGHT, JSON.stringify({ tab: ptTab, sheet: sheetAt })); } catch { /* not kept */ } };
   const ptBtn = (t: PtTab, icon: string, label: string) => h('button', { class: 'pt-tab', 'data-pt': t, onclick: () => showTab(t) }, h('span', { class: 'pt-ico' }, icon), h('span', null, label));
-  const tabs = h('nav', { class: 'portrait-tabs' }, ptBtn('room', '🚪', 'Room'), ptBtn('objects', '📦', 'Objects'), ptBtn('events', '🧩', 'Events'), ptBtn('game', '⚙️', 'Game'));
+  const tabs = h('nav', { class: 'portrait-tabs' }, ptBtn('room', '🚪', 'Room'), ptBtn('objects', '🔷', 'Nodes'), ptBtn('events', '🧩', 'Events'), ptBtn('game', '⚙️', 'Game'));
   // the sheet's handle: what is selected, and a bar to pull it up or down (a tap: peek → half → full → peek)
   const handleName = h('span', { class: 'sheet-name' });
   const handle = h('div', { class: 'sheet-handle', role: 'button', 'aria-label': 'Pull the inspector up or down' }, h('span', { class: 'sheet-grip' }), handleName);
@@ -214,17 +216,17 @@ export function startEditor(root: HTMLElement) {
       : h('span', { class: 'obj-icon', style: { background: o.sprite.shape === 'emoji' || o.sprite.shape === 'model' ? 'transparent' : o.sprite.color } }, o.sprite.shape === 'emoji' ? (o.sprite.emoji || '❓') : o.sprite.shape === 'image' ? '🖼️' : o.sprite.shape === 'sheet' ? '🧊' : o.sprite.shape === 'model' ? '🧍' : '');
     const rooms = roomsOf(p);
     const kinds: TreeKind[] = [
-      { key: 'objects', title: '📦 Objects', open: true,
-        items: p.objects.map((o) => ({ id: o.id, label: o.name, icon: objIcon(o), count: String(room.scene.filter((i) => i.objectId === o.id).length), active: o.id === state.selectedObjectId,
+      { key: 'objects', title: '🔷 Nodes', open: true,
+        items: p.objects.map((o) => ({ id: o.id, label: o.playable ? `${o.name} 🎮` : o.name, icon: objIcon(o), count: String(room.scene.filter((i) => i.objectId === o.id).length), active: o.id === state.selectedObjectId,
           onTap: () => { state.selectedObjectId = o.id; state.selectedInstanceId = null; state.openBlocks.clear(); changed('selection'); } })),
-        extra: sel ? h('button', { class: 'icon-btn', title: `Move ${sel.name} to a folder`, 'aria-label': 'Move the selected object to a folder',
+        extra: sel ? h('button', { class: 'icon-btn', title: `Move ${sel.name} to a folder`, 'aria-label': 'Move the selected node to a folder',
           onclick: () => pickFolder(p, 'objects', `📁 Move ${sel.name} to…`, folderOf(p, 'objects', sel.id), (f) => { setFolder(p, 'objects', sel.id, f); if (f) setOpen(`tree:objects:${f}`, true); changed('all'); }) }, '📁') : null },
       { key: 'rooms', title: '🚪 Rooms',
         items: rooms.map((r, i) => ({ id: r.id, label: `${i + 1}. ${r.name}`, icon: r.view3d?.on ? '🧊' : '🚪', count: String(r.scene.length), active: r.id === room.id,
           onTap: () => { state.roomId = r.id; state.selectedInstanceId = null; changed('all'); } })) },
       { key: 'sounds', title: '🔊 Sounds', items: p.assets.filter((a) => a.mime.startsWith('audio/')).map((a) => ({ id: a.id, label: a.name, icon: '🎵', onTap: () => toGame('🔊 Sounds & music') })) },
       { key: 'images', title: '🖼 Images', items: p.assets.filter((a) => a.mime.startsWith('image/')).map((a) => ({ id: a.id, label: a.name, icon: h('img', { class: 'obj-icon', src: a.dataUrl, alt: '', style: { objectFit: 'contain' } }),
-        onTap: () => { const o = p.objects.find((x) => x.sprite.assetId === a.id); if (o) { state.selectedObjectId = o.id; changed('selection'); } else toast('No object uses this image yet'); } })) },
+        onTap: () => { const o = p.objects.find((x) => x.sprite.assetId === a.id); if (o) { state.selectedObjectId = o.id; changed('selection'); } else toast('No node uses this image yet'); } })) },
       { key: 'items', title: '🎒 Item types', items: (p.items ?? []).map((it) => ({ id: it.id, label: it.name, icon: it.icon || '🎒', onTap: () => toGame('🎒 Item types') })) },
       { key: 'recipes', title: '⚗️ Recipes', items: (p.recipes ?? []).map((r) => ({ id: r.id, label: r.name, icon: r.merge ? '⚗️' : '🔨', onTap: () => toGame('⚗️ Recipes') })) },
       { key: 'currencies', title: '💰 Currencies', items: (p.currencies ?? []).map((c) => ({ id: c.id, label: c.name, icon: c.icon || '💰', count: String(c.start), onTap: () => toGame('💰 Currencies') })) },
@@ -242,7 +244,7 @@ export function startEditor(root: HTMLElement) {
     drawTree();
     const sel = selectedObject();
     mount(left,
-      h('div', { class: 'panel-head' }, h('span', null, 'Assets'), h('button', { class: 'icon-btn', 'data-tut': 'new-object', onclick: addObject, 'aria-label': 'New object', title: 'New object' }, '＋')),
+      h('div', { class: 'panel-head' }, h('span', null, 'Assets'), h('button', { class: 'icon-btn', 'data-tut': 'new-object', onclick: addObject, 'aria-label': 'New node', title: 'New node' }, '＋')),
       h('div', { class: 'tree-search' }, treeFind),
       treeBox,
       sel && h('div', { class: 'obj-actions' },
@@ -458,10 +460,10 @@ export function startEditor(root: HTMLElement) {
     const p = state.project;
     const emojis = ['🙂', '⭐', '🐞', '🪨', '🍎', '🚀', '🐸', '💎'];
     let n = p.objects.length + 1;
-    while (p.objects.some((o) => o.name === `Object${n}`)) n++;
+    while (p.objects.some((o) => o.name === `Node${n}`)) n++;
     const obj: ObjectDef = {
       id: uid(),
-      name: `Object${n}`,
+      name: `Node${n}`,
       sprite: { shape: 'emoji', emoji: emojis[p.objects.length % emojis.length], color: '#4da3ff', w: 40, h: 40 },
       events: [],
     };
@@ -530,7 +532,7 @@ export function startEditor(root: HTMLElement) {
 
   function viewMenu(anchor: HTMLElement) {
     menu(anchor, [
-      { label: (state.showLeft ? '✓ ' : '　') + 'Objects panel', action: () => { state.showLeft = !state.showLeft; changed('selection'); } },
+      { label: (state.showLeft ? '✓ ' : '　') + 'Nodes panel', action: () => { state.showLeft = !state.showLeft; changed('selection'); } },
       { label: (state.showRight ? '✓ ' : '　') + 'Inspector panel', action: () => { state.showRight = !state.showRight; changed('selection'); } },
       { label: '⛶ Scene only', action: () => { state.showLeft = false; state.showRight = false; changed('selection'); } },
       { label: '▤ Show everything', action: () => { state.showLeft = true; state.showRight = true; changed('selection'); } },
@@ -649,10 +651,10 @@ export function startEditor(root: HTMLElement) {
   function showHelp() {
     sheet('How PocketForge works', h('div', { class: 'help' },
       h('p', null, h('b', null, 'Objects'), ' are the things in your game (Player, Bug, Wall). Make one with ＋ on the left.'),
-      h('p', null, h('b', null, 'Events'), ' say WHEN something happens: every frame, every few seconds, when tapped, when touching another object…'),
+      h('p', null, h('b', null, 'Events'), ' say WHEN something happens: every frame, every few seconds, when tapped, when touching another node…'),
       h('p', null, h('b', null, 'Blocks'), ' say WHAT happens: move, create, add score, beep, game over. Tap a block to change its numbers.'),
       h('p', null, h('b', null, 'Code: '), 'every block is real JavaScript. See it in the </> Code tab, use a Custom code block, or turn a whole event into code.'),
-      h('p', null, h('b', null, 'Scene: '), 'use ➕ Place to drop objects in, ✋ Move to drag them around. Then ▶ Play!'),
+      h('p', null, h('b', null, 'Scene: '), 'use ➕ Place to drop nodes in, ✋ Move to drag them around. Then ▶ Play!'),
       h('p', null, h('b', null, 'Saving: '), 'File › Save project makes a .zip in Files › Downloads. That zip is your real save — open it later, or share it.'),
       h('p', { class: 'hint tiny' }, `PocketForge ${__PF_VERSION__}`),
       h('p', null, h('b', null, 'Offline: '), 'add PocketForge to your Home Screen while online and it works with no signal. Or File › Download PocketForge.html and open it in Edge from Files.'),
@@ -686,7 +688,7 @@ function room3dSheet(room: Room) {
       oninput: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); out.textContent = ` ${n}`; if (n === def) delete v[key]; else v[key] = n; save(); } }));
   };
   sheet(`🧊 "${room.name}" in 3D`, h('div', null,
-    h('p', { class: 'hint tiny' }, 'The same room and its rules, seen in 3D: the floor is the room, solid tiles stand up as walls, every object is a standing card of its picture (a live 3D model moves on its card). Its camera follows what the room’s camera follows (📐 Size & camera). Look round it with 🎬 3D in the scene toolbar.'),
+    h('p', { class: 'hint tiny' }, 'The same room and its rules, seen in 3D: the floor is the room, solid tiles stand up as walls, every node is a standing card of its picture (a live 3D model moves on its card). Its camera follows what the room’s camera follows (📐 Size & camera). Look round it with 🎬 3D in the scene toolbar.'),
     h('label', { class: 'field check' }, h('input', { type: 'checkbox', checked: !!v.on, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) v.on = true; else delete v.on; save(); } }),
       h('span', null, '🎬 Play this room in 3D')),
     num('Camera turn (°)', 'yaw', 0, -180, 180, 5),
@@ -713,7 +715,7 @@ function tileSheet(t: TileDef, after: () => void) {
     h('label', { class: 'field' }, h('span', null, 'Image (fills the cell)'), h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) t.assetId = v; else delete t.assetId; save(); } },
       h('option', { value: '' }, '(none)'), images.map((a) => h('option', { value: a.id, selected: t.assetId === a.id }, a.name)))),
     h('label', { class: 'field check' }, h('input', { type: 'checkbox', checked: !!t.solid, onchange: (e: Event) => { t.solid = (e.target as HTMLInputElement).checked || undefined; save(); } }),
-      h('span', null, 'Solid — objects set to "Stops at solid tiles" can’t go into it (walls, floors)')),
+      h('span', null, 'Solid — nodes set to "Stops at solid tiles" can’t go into it (walls, floors)')),
     h('div', { class: 'section-title small' }, '🧊 In a 3D room'),
     h('div', { class: 'row2' },
       h('label', { class: 'field' }, h('span', null, 'Height (tiles; blank: a wall)'), h('input', { type: 'number', inputmode: 'decimal', step: 0.25, min: 0, max: 8, value: t.height ?? '', placeholder: t.solid ? 'wall' : '0',
@@ -760,6 +762,7 @@ function roomCameraSheet(room: Room) {
     h('div', { class: 'row-btns' }, preset(2), preset(3), preset(4), h('button', { class: 'btn small', onclick: () => { delete room.width; delete room.height; save(); close(); roomCameraSheet(room); } }, 'Screen size')),
     h('label', { class: 'field' }, h('span', null, '🎥 Camera follows'), h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) cam.follow = v; else delete cam.follow; save(); } },
       h('option', { value: '' }, '(nothing: it stays put)'),
+      h('option', { value: '@player', selected: cam.follow === '@player' }, '🎮 the one the player controls'),
       state.project.objects.map((o) => h('option', { value: o.name, selected: cam.follow === o.name }, o.name)))),
     h('div', { class: 'row2' },
       num('Zoom (1 = screen)', cam.zoom ?? 1, (n) => { if (n && n !== 1) cam.zoom = Math.max(0.25, Math.min(4, n)); else delete cam.zoom; }, { min: 0.25, max: 4, step: 0.25 }),

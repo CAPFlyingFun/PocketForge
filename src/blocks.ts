@@ -86,6 +86,26 @@ export const CATEGORY_COLORS: Record<Category, string> = {
 const ex = (v: string | undefined, fallback = '0') => (v === undefined || String(v).trim() === '' ? fallback : String(v).replace(/[\u201c\u201d\u201e\u201f]/g, '"').replace(/[\u2018\u2019\u201a\u201b]/g, "'"));
 /** A text value becomes a proper "quoted string". */
 const str = (v: string | undefined) => JSON.stringify(v ?? '');
+/**
+ * 🔢 Whose variable a block sets: me (left empty), other, 🌐 global, a node's copies (Ship: every one), one copy
+ * (nearest('Ship'), Player_Ship1), or a list of nodes. names.ts
+ */
+const OF: ParamDef = { key: 'of', label: 'Whose (me, other, global, Ship, nearest(\'Ship\'), an ID)', kind: 'expr', default: '', blank: 'me' };
+/** 🎮 Who a control block means: me (left empty), or code (other, Ship, Player_Ship1), or the next / previous one. */
+function controlTarget(t: string | undefined): string {
+  const v = ex(t, '').trim();
+  if (!v || v === 'me' || v === 'self') return 'self';
+  if (v === 'next' || v === 'previous') return `'${v}'`;
+  return v;
+}
+function varTo(of: string | undefined, name: string | undefined, value: string, add: boolean): string {
+  const who = ex(of, '').trim();
+  const n = str(name);
+  const at = (vars: string) => `${vars}[${n}] = ${add ? `(${vars}[${n}] ?? 0) + ${value}` : value};`;
+  if (!who || who === 'self' || who === 'me') return at('self.vars');
+  if (who === 'global' || who === 'game') return at('game.vars');
+  return `game.setVarOn(${who}, ${n}, ${value}, ${add});`;
+}
 /** Which character a Character block changes: blank = this object; an object's name = every one of it. */
 /** 🎬 How a room is gone into: '' = the room's own (Room menu › Transition). */
 /** Alarms 0 to 9 (GameMaker's ten). */
@@ -348,20 +368,22 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
     toCode: (a) => `game.score = ${ex(a.value)};`,
   },
   {
-    id: 'setVar', category: 'Variables', label: 'Set {name} to {value}',
+    id: 'setVar', category: 'Variables', label: 'Set {name} of {of} to {value}',
     params: [
       { key: 'name', label: 'Variable', kind: 'text', default: 'hp' },
+      OF,
       { key: 'value', label: 'Value', kind: 'expr', default: 3 },
     ],
-    toCode: (a) => `self.vars[${str(a.name)}] = ${ex(a.value)};`,
+    toCode: (a) => varTo(a.of, a.name, ex(a.value), false),
   },
   {
-    id: 'addVar', category: 'Variables', label: 'Add {amount} to {name}',
+    id: 'addVar', category: 'Variables', label: 'Add {amount} to {name} of {of}',
     params: [
       { key: 'name', label: 'Variable', kind: 'text', default: 'hp' },
+      OF,
       { key: 'amount', label: 'Amount', kind: 'expr', default: -1 },
     ],
-    toCode: (a) => `self.vars[${str(a.name)}] = (self.vars[${str(a.name)}] ?? 0) + ${ex(a.amount, '1')};`,
+    toCode: (a) => varTo(a.of, a.name, ex(a.amount, '1'), true),
   },
 
   // ---------------- Variables ----------------
@@ -377,7 +399,7 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
     toCode: (a) => `self.vars[${str(a.name)}] = ${a.whole === 'any' ? 'random' : 'irandom'}(${ex(a.min)}, ${ex(a.max, '1')});`,
   },
   {
-    id: 'setGlobal', category: 'Variables', label: 'Set game variable {name} to {value}',
+    id: 'setGlobal', category: 'Variables', label: 'Set 🌐 global {name} to {value}',
     params: [
       { key: 'name', label: 'Game variable', kind: 'text', default: 'level' },
       { key: 'value', label: 'Value', kind: 'expr', default: 1 },
@@ -385,7 +407,7 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
     toCode: (a) => `game.vars[${str(a.name)}] = ${ex(a.value)};`,
   },
   {
-    id: 'addGlobal', category: 'Variables', label: 'Add {amount} to game variable {name}',
+    id: 'addGlobal', category: 'Variables', label: 'Add {amount} to 🌐 global {name}',
     params: [
       { key: 'name', label: 'Game variable', kind: 'text', default: 'level' },
       { key: 'amount', label: 'Amount', kind: 'expr', default: 1 },
@@ -548,7 +570,7 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
     id: 'ifNearThen', category: 'Logic', label: 'If the {which} {object} is within {px} px of {from}',
     params: [
       { key: 'which', label: 'Which one', kind: 'choice', default: 'nearest', options: [['nearest', 'nearest'], ['farthest', 'farthest'], ['random', 'random one (kept until it’s gone)']] },
-      { key: 'object', label: 'Object (or several: ⋯ Several…)', kind: 'object', default: '' },
+      { key: 'object', label: 'Node (or several: ⋯ Several…)', kind: 'object', default: '' },
       { key: 'px', label: 'Within (px, middle to middle)', kind: 'expr', default: 250 },
       { key: 'from', label: 'Of (who it’s measured from)', kind: 'object', default: '', blank: 'me' },
     ],
@@ -623,6 +645,25 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
       { key: 'how', label: 'Is', kind: 'choice', default: 'held', options: [['held', 'held'], ['pressed', 'just started'], ['released', 'just stopped'], ['up', 'not held']] },
     ],
     toCode: (a) => { const k = str(a.action || 'Fire'); return `if (!(${a.how === 'pressed' ? `game.actionPressed(${k})` : a.how === 'released' ? `game.actionReleased(${k})` : a.how === 'up' ? `!game.action(${k})` : `game.action(${k})`})) return; // stop here`; },
+  },
+  {
+    // 🎮 PLAYER CONTROL (runtime.ts: takeControl): one playable copy at a time gets the player's input
+    id: 'takeControl', category: 'Logic', label: '🎮 Take control of {target}',
+    params: [{ key: 'target', label: 'Who (me, other, the next / previous playable, a node, an ID)', kind: 'expr', default: '', blank: 'me' }],
+    toCode: (a) => `game.takeControl(${controlTarget(a.target)});`,
+  },
+  {
+    id: 'controlStep', category: 'Logic', label: '🎮 Switch control to the {dir} playable',
+    params: [{ key: 'dir', label: 'Which', kind: 'choice', default: 'next', options: [['next', 'next'], ['previous', 'previous']] }],
+    toCode: (a) => `game.controlStep(${a.dir === 'previous' ? -1 : 1});`,
+  },
+  {
+    id: 'ifControlled', category: 'Logic', label: 'Only continue if {target} {is} controlled by the player',
+    params: [
+      { key: 'target', label: 'Who (me, other, a node, an ID)', kind: 'expr', default: '', blank: 'me' },
+      { key: 'is', label: 'It', kind: 'choice', default: 'is', options: [['is', 'is'], ['not', 'is not']] },
+    ],
+    toCode: (a) => `if (${a.is === 'not' ? '' : '!'}game.gml.is_controlled(${controlTarget(a.target) === 'self' ? 'self' : controlTarget(a.target)})) return; // stop here`,
   },
   {
     id: 'ifCode', category: 'Logic', label: 'Only continue if {condition}',
@@ -942,7 +983,7 @@ game.camera.pitch = ${a.pitch};` : ''}`,
   },
   {
     id: 'tableSpawn', category: 'Lists', label: '🎲 Make what {table} picks at x {x} y {y}',
-    params: [{ key: 'table', label: 'Table (of object names)', kind: 'table', default: '' }, { key: 'x', label: 'x', kind: 'expr', default: 'self.x' }, { key: 'y', label: 'y', kind: 'expr', default: 'self.y' }],
+    params: [{ key: 'table', label: 'Table (of node names)', kind: 'table', default: '' }, { key: 'x', label: 'x', kind: 'expr', default: 'self.x' }, { key: 'y', label: 'y', kind: 'expr', default: 'self.y' }],
     toCode: (a) => `const name = game.pickFrom(${str(a.table)});\nif (name !== undefined) game.spawn(String(name), ${ex(a.x)}, ${ex(a.y)});`,
   },
   {
@@ -998,7 +1039,7 @@ game.setVarNamed(${str(a.into || 'piece')}, game.shape(game.pick(names.length ? 
     id: 'gridSpawn', category: 'Grids', label: 'Make {object} on {board} {where}, shape {shape}',
     params: [
       { key: 'object', label: 'Object', kind: 'object', default: '' },
-      { key: 'board', label: 'Board (an object with a 🔲 Grid)', kind: 'object', default: '' },
+      { key: 'board', label: 'Board (a node with a 🔲 Grid)', kind: 'object', default: '' },
       { key: 'where', label: 'Where', kind: 'choice', default: 'random', options: [['random', 'in a random free spot'], ['first', 'in the first free spot'], ['', 'at the column and row below']] },
       { key: 'shape', label: 'Shape (blank: its own)', kind: 'shape', default: '', blank: 'its own' },
       { key: 'col', label: 'Column (0 the first)', kind: 'expr', default: 0 },
@@ -1009,7 +1050,7 @@ game.setVarNamed(${str(a.into || 'piece')}, game.shape(game.pick(names.length ? 
   {
     id: 'gridSpawnFrom', category: 'Grids', label: '🎲 Make what {table} picks on {board} ({where})',
     params: [
-      { key: 'table', label: 'Table (of object names)', kind: 'table', default: '' },
+      { key: 'table', label: 'Table (of node names)', kind: 'table', default: '' },
       { key: 'board', label: 'Board', kind: 'object', default: '' },
       { key: 'where', label: 'Where', kind: 'choice', default: 'random', options: [['random', 'a random free spot'], ['first', 'the first free spot']] },
       { key: 'full', label: 'When it’s full', kind: 'text', default: 'No room!', blank: 'say nothing' },
@@ -1093,7 +1134,7 @@ if (name !== undefined && !game.spawnOnGrid(String(name), ${str(a.board)}, 0, 0,
   {
     id: 'aimNearest', category: 'Move', label: '🎯 Face the {which} {object} (turn {turn}° a frame)',
     params: [
-      { key: 'object', label: 'Object (or several: ⋯ Several…)', kind: 'object', default: '' },
+      { key: 'object', label: 'Node (or several: ⋯ Several…)', kind: 'object', default: '' },
       { key: 'which', label: 'Which one', kind: 'choice', default: 'nearest', options: [['nearest', 'nearest'], ['farthest', 'farthest'], ['random', 'a random one (kept until it’s gone)']] },
       { key: 'turn', label: 'Turn speed (° a frame; 0 = at once)', kind: 'expr', default: 6 },
       { key: 'range', label: 'Range in pixels (0 = any distance)', kind: 'expr', default: 0 },
@@ -1115,7 +1156,7 @@ if (name !== undefined && !game.spawnOnGrid(String(name), ${str(a.board)}, 0, 0,
   {
     id: 'shootForward', category: 'Move', label: '🔫 Shoot {object} where I face, speed {speed}',
     params: [
-      { key: 'object', label: 'Object to shoot (a bullet, an arrow…)', kind: 'object', default: '' },
+      { key: 'object', label: 'Node to shoot (a bullet, an arrow…)', kind: 'object', default: '' },
       { key: 'speed', label: 'Speed', kind: 'expr', default: 8 },
       { key: 'spread', label: 'Spread (± degrees, random)', kind: 'expr', default: 0 },
       { key: 'ahead', label: 'Start this far ahead of my middle (px)', kind: 'expr', default: 0 },
@@ -1390,7 +1431,7 @@ if (name !== undefined && !game.spawnOnGrid(String(name), ${str(a.board)}, 0, 0,
     id: 'itemInfo', category: 'Items', label: '🎒 {into} = item {item}’s {what}',
     params: [
       { key: 'item', label: 'Item (its name in "quotes", or a variable)', kind: 'expr', default: 'picked' },
-      { key: 'what', label: 'What', kind: 'choice', default: 'icon', options: [['icon', 'emoji / picture'], ['rarity', 'rarity'], ['shape', 'shape (on a grid)'], ['next', 'what two of it merge into'], ['object', 'its object']] },
+      { key: 'what', label: 'What', kind: 'choice', default: 'icon', options: [['icon', 'emoji / picture'], ['rarity', 'rarity'], ['shape', 'shape (on a grid)'], ['next', 'what two of it merge into'], ['object', 'its node']] },
       { key: 'into', label: 'Keep it in (a variable’s name)', kind: 'text', default: 'icon' },
     ],
     toCode: (a) => `game.setVarNamed(${str(a.into || 'value')}, ${a.what === 'icon' || !a.what ? `game.itemIcon(${ex(a.item, "''")})` : `game.item(${ex(a.item, "''")})?.${a.what} ?? ''`}, self);`,
@@ -1492,7 +1533,7 @@ if (name !== undefined && !game.spawnOnGrid(String(name), ${str(a.board)}, 0, 0,
     params: [
       { key: 'how', label: 'Do', kind: 'choice', default: 'show', options: [['show', 'Show'], ['hide', 'Hide'], ['toggle', 'Show / hide (toggle)']] },
       { key: 'name', label: 'The piece’s name (from the 🖼 UI tool)', kind: 'text', default: 'Panel 1' },
-      { key: 'whose', label: 'Whose', kind: 'choice', default: 'room', options: [['room', 'the room’s (📌 / 🗺)'], ['mine', 'this object’s own (🔗)']] },
+      { key: 'whose', label: 'Whose', kind: 'choice', default: 'room', options: [['room', 'the room’s (📌 / 🗺)'], ['mine', 'this node’s own (🔗)']] },
     ],
     toCode: (a) => `game.ui(${str(a.name)}${a.whose === 'mine' ? ', self' : ''}).${a.how === 'hide' ? 'hide' : a.how === 'toggle' ? 'toggle' : 'show'}();`,
   },
@@ -1502,7 +1543,7 @@ if (name !== undefined && !game.spawnOnGrid(String(name), ${str(a.board)}, 0, 0,
       { key: 'name', label: 'The piece’s name', kind: 'text', default: 'Text 1' },
       { key: 'setting', label: 'Setting', kind: 'choice', default: 'text', options: [['text', 'text'], ['colour', 'colour'], ['alpha', 'how solid (0..1)'], ['value', 'bar value (code)'], ['max', 'bar out of (code)'], ['image', 'picture'], ['size', 'text size'], ['x', 'x'], ['y', 'y'], ['w', 'width'], ['h', 'height']] },
       { key: 'value', label: 'To (code: \'Lv \' + level, a number, "#ff0000")', kind: 'expr', default: '"Hello"' },
-      { key: 'whose', label: 'Whose', kind: 'choice', default: 'room', options: [['room', 'the room’s (📌 / 🗺)'], ['mine', 'this object’s own (🔗)']] },
+      { key: 'whose', label: 'Whose', kind: 'choice', default: 'room', options: [['room', 'the room’s (📌 / 🗺)'], ['mine', 'this node’s own (🔗)']] },
     ],
     toCode: (a) => `game.ui(${str(a.name)}${a.whose === 'mine' ? ', self' : ''}).set(${str(a.setting || 'text')}, ${ex(a.value, "''")});`,
   },
@@ -1629,6 +1670,8 @@ export interface EventTypeDef {
 export const EVENT_TYPES: EventTypeDef[] = [
   { type: 'create', label: 'When created', icon: '✨' },
   { type: 'roomStart', label: 'When a room starts', icon: '🚪' },
+  { type: 'gotControl', label: 'When the player takes control of me', icon: '🎮' },
+  { type: 'lostControl', label: 'When the player stops controlling me', icon: '🎮' },
   { type: 'storyEnd', label: 'When a story ends', icon: '💬', param: { kind: 'story', label: 'Story', default: '' } },
   { type: 'step', label: 'Every frame', icon: '🔁' },
   { type: 'timer', label: 'Every … seconds', icon: '⏱️', param: { kind: 'seconds', label: 'Seconds', default: '1' } },
@@ -1647,7 +1690,7 @@ export const EVENT_TYPES: EventTypeDef[] = [
   { type: 'actionPress', label: 'When action … starts', icon: '🎮', param: { kind: 'action', label: 'Action', default: '' } },
   { type: 'actionHold', label: 'While action … is held (every frame)', icon: '🎮', param: { kind: 'action', label: 'Action', default: '' } },
   { type: 'actionRelease', label: 'When action … stops', icon: '🎮', param: { kind: 'action', label: 'Action', default: '' } },
-  { type: 'collision', label: 'When touching …', icon: '💥', param: { kind: 'object', label: 'Object', default: '' } },
+  { type: 'collision', label: 'When touching …', icon: '💥', param: { kind: 'object', label: 'Node', default: '' } },
   { type: 'offscreen', label: 'When it leaves the screen', icon: '🚪' },
   { type: 'draw', label: 'Draw (in the room)', icon: '🖌' },
   { type: 'drawGui', label: 'Draw (on the screen)', icon: '🖼' },
@@ -1702,7 +1745,7 @@ export function eventTitle(ev: EventDef): string {
   if (ev.type === 'atTime') { const [a, b] = secondsRange(ev.param, 2); return `${def.icon} Once, ${secondsText(ev.param, 2)} s after it’s made${a !== b ? ', random' : ''}`; }
   if (ev.type === 'alarm') return `${def.icon} When alarm ${ev.param || '0'} rings`;
   if (ev.type === 'pathEnd') return `${def.icon} When path ${ev.param ? `"${ev.param}"` : '(any)'} ends`;
-  if (ev.type === 'collision') return `${def.icon} When touching ${ev.param || '(pick object)'}`;
+  if (ev.type === 'collision') return `${def.icon} When touching ${ev.param || '(pick node)'}`;
   if (ev.type === 'swipe') return `${({ up: '👆', down: '👇', left: '👈', right: '👉' } as Record<string, string>)[ev.param ?? ''] ?? '👉'} When swiped ${ev.param && ev.param !== 'any' ? ev.param : '(any way)'}`;
   if (ev.type === 'fpsBelow') return `${def.icon} When FPS drops below ${ev.param || '30'}`;
   if (ev.type === 'fpsAbove') return `${def.icon} When FPS is back above ${ev.param || '30'}`;
@@ -1718,7 +1761,7 @@ export function eventTitle(ev: EventDef): string {
 export function defaultArgs(block: BlockDef, firstObjectName = ''): Action['args'] {
   const args: Action['args'] = {};
   for (const p of block.params) args[p.key] = p.kind === 'object' && p.blank === undefined ? firstObjectName : p.default;
-  // Animation boxes start on the object's first animation (filled in by the editor).
+  // Animation boxes start on the node's first animation (filled in by the editor).
   return args;
 }
 

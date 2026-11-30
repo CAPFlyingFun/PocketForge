@@ -8,6 +8,7 @@
 import { PART_NAMES } from '../partMotion';
 import { openSearch, withAutocomplete } from './codeHelp';
 import { sentence, openKeyPicker, openActionPicker } from './chips';
+import { sayItBar } from './sayItBar';
 import { soundPicker, soundsCard } from './soundsPanel';
 import type { PartName } from '../types';
 import type { IdleMotion, Story } from '../types';
@@ -39,6 +40,7 @@ import { gridCells } from '../grids';
 import { h, mount, pickFile, sheet, toast } from '../ui';
 import { changed, editRoom, selectedObject, state } from './state';
 import { allPlaced, roomsOf } from '../rooms';
+import { allIds, codeName, isIdName, nameClashes, renameInCode, retagNode } from '../names';
 
 /** Whether an object's parent chain reaches this object id (a parent can't be its own child). */
 function descendsFrom(o: ObjectDef, id: string): boolean {
@@ -49,7 +51,7 @@ function descendsFrom(o: ObjectDef, id: string): boolean {
 
 export function renderInspector(root: HTMLElement) {
   const tabs = h('div', { class: 'tabs' },
-    tabBtn('object', '🧩 Object'),
+    tabBtn('object', '🔷 Node'),
     tabBtn('code', '</> Code'),
     tabBtn('game', '⚙️ Game'),
   );
@@ -57,7 +59,7 @@ export function renderInspector(root: HTMLElement) {
   const obj = selectedObject();
   if (state.tab === 'game') renderGameTab(body);
   else if (state.tool === 'ui' && state.tab === 'object') renderUiPanel(body);
-  else if (!obj) mount(body, h('p', { class: 'hint' }, 'Pick an object on the left, or tap ＋ to make one.'));
+  else if (!obj) mount(body, h('p', { class: 'hint' }, 'Pick a node on the left, or tap ＋ to make one.'));
   else if (state.tab === 'code') renderCodeTab(body, obj);
   else renderObjectTab(body, obj);
   // Drawn again after a change (a number typed, a block moved): kept where it was scrolled to, not thrown back to the
@@ -102,7 +104,7 @@ export function objectPicker(val: string, set: (v: string) => void, blank = '(pi
       const boxes = names.map((n) => h('label', { class: 'field check' },
         h('input', { type: 'checkbox', checked: chosen.has(n), onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) chosen.add(n); else chosen.delete(n); } }),
         h('span', null, n)));
-      const close = sheet('⋯ Several objects', h('div', null,
+      const close = sheet('⋯ Several nodes', h('div', null,
         h('p', { class: 'hint' }, 'Tick each one. Touching, aiming, “the nearest” and counting take any of them; Create makes one of them at random.'),
         boxes,
         h('button', { class: 'btn primary', onclick: () => { const v = names.filter((n) => chosen.has(n)).join(', '); close(); if (v) set(v); } }, 'Use these')));
@@ -196,6 +198,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
         const name = (e.target as HTMLInputElement).value.trim() || old;
         obj.name = name;
         renameObjectReferences(old, name);
+        renameInCode(state.project, codeName(old), codeName(name));
         changed('all');
       },
     })),
@@ -236,6 +239,15 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
       onchange: (e: Event) => { const v = Math.round(Number((e.target as HTMLInputElement).value) || 0); if (v) obj.layer = v; else delete obj.layer; changed('scene'); },
     })),
     h('label', { class: 'field check' },
+      h('input', { type: 'checkbox', 'data-tut': 'obj-playable', checked: !!obj.playable, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) obj.playable = true; else { delete obj.playable; delete obj.uncontrolled; } changed('all'); } }),
+      h('span', null, '🎮 Playable: the player can control it (one at a time; switch with 🎮 Take control)')),
+    obj.playable && field('🎮 When not controlled', h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v === 'idle') obj.uncontrolled = 'idle'; else delete obj.uncontrolled; changed('scene'); } },
+      h('option', { value: 'events', selected: obj.uncontrolled !== 'idle' }, 'runs its events, no player input (AI)'),
+      h('option', { value: 'idle', selected: obj.uncontrolled === 'idle' }, 'stands idle'))),
+    h('label', { class: 'field check' },
+      h('input', { type: 'checkbox', 'data-tut': 'obj-prefix', checked: !!obj.playerPrefix, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) obj.playerPrefix = true; else delete obj.playerPrefix; retagNode(state.project, obj.id); changed('all'); } }),
+      h('span', null, `🏷️ IDs start with Player_ (Player_${codeName(obj.name)}1) — a name only`)),
+    h('label', { class: 'field check' },
       h('input', { type: 'checkbox', checked: !!obj.persistent, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) obj.persistent = true; else delete obj.persistent; changed('scene'); } }),
       h('span', null, '🔁 Keeps going between rooms (persistent)')),
     field('🗺 On the minimap', h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value as 'icon' | 'dot' | 'hide'; if (v === 'icon') delete obj.minimap; else obj.minimap = v; changed('scene'); } },
@@ -262,8 +274,10 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
   const events = obj.events.map((ev, ei) => renderEvent(obj, ev, ei));
 
   mount(body,
+    idCard(obj),
     look,
-    varsCard('📦 Variables', `Each ${obj.name} starts with these (self.vars.name, or just its name). 💾 = saved on this device. Other objects read them with game.varOf("${obj.name}", "name") — the starting value if there's no ${obj.name} yet.`, () => (obj.vars ??= []), () => { if (!obj.vars?.length) delete obj.vars; }),
+    varsCard('📦 Variables', `Each ${obj.name} starts with these (its own: just its name, or self.name). 💾 = saved on this device. Others reach them as ${codeName(obj.name)}.name (every ${obj.name}), nearest(${codeName(obj.name)}).name, or by a copy's 🏷️ ID.`, () => (obj.vars ??= []), () => { if (!obj.vars?.length) delete obj.vars; }),
+    clashNote(obj.name),
     gridCard(obj),
     collisionCard(obj),
     h('div', { class: 'section-title events-title' }, 'Events',
@@ -274,7 +288,58 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
     h('button', { class: 'btn add-event', 'data-tut': 'add-event', onclick: () => openEventPicker(obj) }, '＋ Add event'),
   );
   // ▸ the cards fold (kept on this device): Name & look starts open, and a card in use (variables, a grid)
-  foldCards(body, obj.id, (t) => t.includes('Name & look') || (t.includes('Variables') && !!obj.vars?.length) || (t.includes('Grid') && !!obj.grid));
+  foldCards(body, obj.id, (t) => t.includes('Name & look') || t.includes('ID') || (t.includes('Variables') && !!obj.vars?.length) || (t.includes('Grid') && !!obj.grid));
+}
+
+/** 🎮 Player control: which nodes are playable, and who the player controls as the game starts. */
+function controlCard(): HTMLElement {
+  const p = state.project;
+  const playable = p.objects.filter((o) => o.playable);
+  const ids = roomsOf(p).flatMap((r) => r.scene).filter((i) => i.name && playable.some((o) => o.id === i.objectId)).map((i) => i.name!);
+  const cur = p.settings.startControl ?? '';
+  return h('div', { class: 'card' },
+    h('div', { class: 'section-title' }, '🎮 Player control'),
+    h('p', { class: 'hint tiny' }, 'Tick 🎮 Playable on a node (🧩 Name & look) and the player can control it — one copy at a time. The one controlled gets the joysticks, keys, actions and a controller; the camera can follow it (📐 Size & camera › 🎮 the one the player controls), and UI shows it as {player.hp}. Switch with the 🎮 blocks, or in code: game.takeControl(Player_Ship1), game.controlStep(1), self.isControlled, player.hp.'),
+    playable.length
+      ? h('p', { class: 'hint tiny' }, `Playable: ${playable.map((o) => `${o.sprite.emoji ?? ''} ${o.name}`).join(', ')}`)
+      : h('p', { class: 'hint tiny warn' }, 'No node is playable yet: then every node hears the player, as before.'),
+    playable.length > 0 && field('Controls first', h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) p.settings.startControl = v; else delete p.settings.startControl; changed('scene'); } },
+      h('option', { value: '', selected: !cur }, 'the first playable copy placed'),
+      ...playable.map((o) => h('option', { value: o.name, selected: cur === o.name }, `a ${o.name}`)),
+      ...ids.map((id) => h('option', { value: id, selected: cur === id }, `🏷️ ${id}`)))),
+  );
+}
+
+/** 🏷️ The selected copy's ID (Ship1): code reaches that one copy by it. Renaming it changes the code that uses it. */
+function idCard(obj: ObjectDef): HTMLElement | null {
+  const inst = editRoom().scene.find((i) => i.id === state.selectedInstanceId && i.objectId === obj.id);
+  if (!inst) return null;
+  const msg = h('p', { class: 'hint tiny' }, `In code: ${inst.name}.x, ${inst.name}.hp… — just this copy. ${codeName(obj.name)}.hp is every ${obj.name}.`);
+  const box = h('input', {
+    class: 'mono', value: inst.name ?? '', spellcheck: false, autocapitalize: 'off', autocorrect: 'off', 'aria-label': 'ID',
+    onchange: (e: Event) => {
+      const input = e.target as HTMLInputElement;
+      const want = input.value.trim().replace(/[^\w$]+/g, '_');
+      const was = inst.name ?? '';
+      if (want === was) return;
+      const taken = allIds(state.project);
+      taken.delete(was);
+      const nodes = new Set(state.project.objects.map((o) => codeName(o.name)));
+      if (!isIdName(want)) { msg.textContent = '⚠️ Letters, numbers and _ only, not starting with a number (Player_Ship1).'; input.value = was; return; }
+      if (taken.has(want) || nodes.has(want)) { msg.textContent = `⚠️ ${want} is already taken${nodes.has(want) ? ' (a node’s name)' : ''}.`; input.value = was; return; }
+      inst.name = want;
+      renameInCode(state.project, was, want);
+      toast(`🏷️ ${was} is now ${want} (and in your code)`, 1600);
+      changed('all');
+    },
+  });
+  return h('div', { class: 'card id-card' }, h('div', { class: 'section-title' }, '🏷️ This copy’s ID'), box, msg);
+}
+/** ⚠️ This node's own variables that hide a 🌐 global of the same name. */
+function clashNote(node: string): HTMLElement | null {
+  const c = nameClashes(state.project).filter((x) => x.node === node);
+  if (!c.length) return null;
+  return h('p', { class: 'hint warn clash-note' }, ...c.map((x) => `⚠️ ${node} has its own ${x.name}, and there's a 🌐 global ${x.name}: in ${node}'s code, ${x.name} means its own. Write global.${x.name} for the shared one (or use one of them only). `));
 }
 
 /** An event's fold key: its object, its kind and setting, and which of that kind it is. */
@@ -328,7 +393,7 @@ function tablesCard() {
           h('button', { class: 'icon-btn', 'aria-label': 'Delete table', onclick: () => { if (confirm(`Delete the table “${t.name}”?`)) { tables.splice(ti, 1); tidy(); changed('inspector'); } } }, '🗑'),
         ),
         t.rows.map((r, ri) => h('div', { class: 'var-row rtable-row' },
-          h('input', { class: 'mono var-name', value: r.value, placeholder: 'entry (text, number, an object’s name)', onchange: (e: Event) => { r.value = (e.target as HTMLInputElement).value; changed('scene'); } }),
+          h('input', { class: 'mono var-name', value: r.value, placeholder: 'entry (text, number, a node’s name)', onchange: (e: Event) => { r.value = (e.target as HTMLInputElement).value; changed('scene'); } }),
           h('input', { class: 'mono rtable-w', type: 'number', inputmode: 'decimal', min: 0, step: 'any', value: r.weight, title: 'Weight', onchange: (e: Event) => { r.weight = Math.max(0, Number((e.target as HTMLInputElement).value) || 0); changed('inspector'); } }),
           h('span', { class: 'hint tiny rtable-pct' }, `${Math.round((Math.max(0, r.weight) / total) * 1000) / 10}%`),
           h('button', { class: 'icon-btn', 'aria-label': 'Delete entry', onclick: () => { t.rows.splice(ri, 1); changed('inspector'); } }, '✕'),
@@ -380,7 +445,7 @@ function gridCard(obj: ObjectDef) {
     h('datalist', { id: 'shape-names' }, [...new Set([...(state.project.shapes ?? []).map((x) => x.name), ...Object.keys(STARTER_SHAPES)])].map((n) => h('option', { value: n }))),
     h('label', { class: 'field check' },
       h('input', { type: 'checkbox', checked: !!g, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) { obj.grid = { cols: 4, rows: 4, cell: 56 }; fit(); } else delete obj.grid; changed('all'); } }),
-      h('span', null, 'Make it a board: a grid of cells that pieces (any objects) sit on — a bag, a shelf, a farm plot, a puzzle board')),
+      h('span', null, 'Make it a board: a grid of cells that pieces (any nodes) sit on — a bag, a shelf, a farm plot, a puzzle board')),
     g ? [
       h('div', { class: 'row2' }, num('Columns', 'cols', 1, 30), num('Rows', 'rows', 1, 30)),
       h('div', { class: 'row2' }, num('Cell size (px)', 'cell', 8, 200), num('Gap', 'gap', 0, 40)),
@@ -392,7 +457,7 @@ function gridCard(obj: ObjectDef) {
       check('Pieces can be dragged (snapping to cells, a green or red outline where they’d land)', 'drag', true),
       check('A piece dropped on another swaps places with it (unless its "When dropped on another piece" event moves one)', 'swap', true),
       check('A tap turns a piece', 'tapTurn', false),
-      h('p', { class: 'hint tiny' }, 'Put pieces on it with 🔲 Grids blocks (Make … on a board). A piece is any object: its color fills its shape’s cells, its picture sits in the middle. Events: on a piece — picked up, dropped, dropped on another piece, a drop that didn’t fit; on this board — a piece lands, a cell is tapped; on anything — a piece is dropped on this (a trash can). 📌 Stays on the screen keeps a board (and its pieces) where it is on the screen.'),
+      h('p', { class: 'hint tiny' }, 'Put pieces on it with 🔲 Grids blocks (Make … on a board). A piece is any node: its color fills its shape’s cells, its picture sits in the middle. Events: on a piece — picked up, dropped, dropped on another piece, a drop that didn’t fit; on this board — a piece lands, a cell is tapped; on anything — a piece is dropped on this (a trash can). 📌 Stays on the screen keeps a board (and its pieces) where it is on the screen.'),
     ] : null,
   );
 }
@@ -803,7 +868,9 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
           input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
             (p.options ?? []).map(([v, label]) => h('option', { value: v, selected: v === (val || String(p.default)) }, label)));
         } else if (p.kind === 'code') {
-          input = withAutocomplete(h('textarea', { class: 'code', rows: 6, spellcheck: false, autocapitalize: 'off', autocorrect: 'off', value: val, oninput: (e: Event) => set((e.target as HTMLTextAreaElement).value) }) as HTMLTextAreaElement);
+          const code = withAutocomplete(h('textarea', { class: 'code', rows: 6, spellcheck: false, autocapitalize: 'off', autocorrect: 'off', value: val, oninput: (e: Event) => set((e.target as HTMLTextAreaElement).value) }) as HTMLTextAreaElement);
+          // 💬 plain words in, code out
+          input = h('div', { class: 'with-say' }, sayItBar(code, (v) => { code.value = v; set(v); }), code);
         } else if (p.key === 'condition') {
           // (a condition is code that can run long: a box that wraps and grows to show all of it, and no 🎲 --
           // a random number isn't a condition)
@@ -817,7 +884,7 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
           }) as HTMLTextAreaElement;
           withAutocomplete(box);
           requestAnimationFrame(() => grow(box));
-          input = box;
+          input = h('div', { class: 'with-say' }, box, sayItBar(box, (v) => { box.value = v; grow(box); set(v); }, true));
         } else {
           const box = h('input', {
             value: val,
@@ -966,11 +1033,14 @@ function renderCodeTab(body: HTMLElement, obj: ObjectDef) {
           }, 'Turn into code'),
         ),
         onlyCode
-          ? withAutocomplete(h('textarea', {
-            class: 'code', rows: 10, spellcheck: false, autocapitalize: 'off', autocorrect: 'off',
-            value: String(ev.actions[0].args.code ?? ''),
-            oninput: (e: Event) => { ev.actions[0].args.code = (e.target as HTMLTextAreaElement).value; changed('scene'); },
-          }) as HTMLTextAreaElement)
+          ? (() => {
+            const box = withAutocomplete(h('textarea', {
+              class: 'code', rows: 10, spellcheck: false, autocapitalize: 'off', autocorrect: 'off',
+              value: String(ev.actions[0].args.code ?? ''),
+              oninput: (e: Event) => { ev.actions[0].args.code = (e.target as HTMLTextAreaElement).value; changed('scene'); },
+            }) as HTMLTextAreaElement);
+            return h('div', { class: 'with-say' }, sayItBar(box, (v) => { box.value = v; ev.actions[0].args.code = v; changed('scene'); }), box);
+          })()
           : h('pre', { class: 'code' }, code),
       );
     }),
@@ -1003,7 +1073,7 @@ self.flash(0.3)
 game.score, game.vars.level
 game.hud = "Wave 2"              your own line at the top
 self.vars.hp                      this one's variable
-game.varOf("Player", "hp")        another object's (its start value if none)
+game.varOf("Player", "hp")        another node's (its start value if none)
 game.setVarOf("Bug", "speed", 2)  set it on every Bug
 irandom(1, 6)  random(0, 1)       random whole / any number
 self.layer = 3                    draw on top of lower layers
@@ -1035,6 +1105,31 @@ game.pointDirection(x1, y1, x2, y2)
 game.pointDistance(x1, y1, x2, y2)
 game.lengthdirX(len, dir), game.lengthdirY(len, dir)
 random(min, max)
+
+🏷️ Nodes, IDs and 🌐 global
+range                      my own variable (or self.range)
+global.range += 10         the game's, shared by everything
+Ship.range += 10           every Ship (reading: the first one's)
+nearest(Ship).range        the nearest Ship's (farthest, randomOne)
+Player_Ship1.hp            one placed copy, by its ID (Room › select it)
+other.hp -= 1              the one I hit
+global.debris = [Rock, Pebble]   a list of nodes…
+nearest(global.debris)           …goes anywhere a node does
+
+🎮 Player control (tick 🎮 Playable on a node)
+player.hp                  the copy the player controls now
+game.takeControl(Ship2)    control it (a node: its nearest; 'next')
+game.controlStep(1)        the next playable (-1: previous)
+self.isControlled          am I the one controlled?
+
+GameMaker words that work as written
+x, y, speed, direction, image_angle, visible
+instance_destroy(), instance_exists(Ship), instance_number(Rock)
+instance_nearest(x, y, Rock), instance_create_layer(x, y, 'Instances', Bullet)
+place_meeting(x, y, Wall), distance_to_object(Rock)
+point_distance, point_direction, lengthdir_x / _y
+keyboard_check(vk_left), keyboard_check_pressed(ord('W'))
+random_range, irandom_range, choose, clamp, lerp, show_debug_message
 
 GameMaker → PocketForge
 image_angle = direction   →  self.angle = self.direction
@@ -1168,9 +1263,11 @@ function renderGameTab(body: HTMLElement) {
     currenciesCard(),
     shapesCard(),
     actionsCard(),
-    varsCard('🌍 Game variables', 'Shared by everything (game.vars.name — or just its name), carried from room to room, and set back to these when the game starts or restarts. 💾 = saved on this device: the next play starts at the value it had.', () => (p.globals ??= []), () => { if (!p.globals?.length) delete p.globals; }),
+    controlCard(),
+    varsCard('🌐 Global variables', 'Shared by everything (global.name — or just its name), carried from room to room, and set back to these when the game starts or restarts. A list holds nodes too: [Rock, Pebble]. 💾 = saved on this device: the next play starts at the value it had.', () => (p.globals ??= []), () => { if (!p.globals?.length) delete p.globals; }),
+    ...[...new Set(nameClashes(p).map((c) => c.node))].map((n) => clashNote(n)),
     h('p', { class: 'hint' }, `Tip: 800 × 400 fits an iPhone held sideways, 400 × 800 held upright (📱 Portrait). This game is ${st.height > st.width ? 'upright' : st.height === st.width ? 'square' : 'sideways'}: played on a phone held the other way, it shows a hint to turn it.`),
-    h('p', { class: 'hint' }, `Objects: ${p.objects.length} · Rooms: ${roomsOf(p).length} · Placed: ${allPlaced(p).length} · Images: ${p.assets.filter((a) => a.mime.startsWith('image/')).length} · Sounds: ${p.assets.filter((a) => a.mime.startsWith('audio/')).length}`),
+    h('p', { class: 'hint' }, `Nodes: ${p.objects.length} · Rooms: ${roomsOf(p).length} · Placed: ${allPlaced(p).length} · Images: ${p.assets.filter((a) => a.mime.startsWith('image/')).length} · Sounds: ${p.assets.filter((a) => a.mime.startsWith('audio/')).length}`),
   );  // ▸ the cards fold (kept on this device): the game's own card starts open, a card in use starts open
   foldCards(body, 'game', (t) => t.includes('Game & screen') || (t.includes('Random tables') && !!p.tables?.length) || (t.includes('Item types') && !!p.items?.length) || (t.includes('Recipes') && !!p.recipes?.length) || (t.includes('Currencies') && !!p.currencies?.length) || (t.includes('Shapes') && !!p.shapes?.length) || (t.includes('Game variables') && !!p.globals?.length) || (t.includes('Actions') && !!p.settings.actions?.length) || (t.includes('Stories') && !!p.stories?.length));
 }
@@ -1292,7 +1389,7 @@ export function idleFields(target: { idle?: IdleMotion; closeUp?: number }, mode
       const out = h('span', { class: 'hint tiny' }, ` ${Math.round(v * 100)}%`);
       return h('label', { class: 'field' }, h('span', null, 'Close-up', out), h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: v, oninput: (e: Event) => { target.closeUp = Number((e.target as HTMLInputElement).value); out.textContent = ` ${Math.round(target.closeUp * 100)}%`; changed('scene'); } }));
     })(),
-    h('div', { class: 'hint tiny' }, mode === 'close' ? '🧍 Idle motion for this line (left at 0: the object’s own):' : '🧍 Idle motion while it stands still (eases out as it moves):'),
+    h('div', { class: 'hint tiny' }, mode === 'close' ? '🧍 Idle motion for this line (left at 0: the node’s own):' : '🧍 Idle motion while it stands still (eases out as it moves):'),
     slider('Sway', 'sway'), slider('Bob', 'bob'), slider('Breathe', 'breathe'), slider('Lean', 'lean'), slider('Look around', 'look'),
     slider('Speed', 'speed', 3, 0.1, '×', 1),
   );

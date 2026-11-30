@@ -322,7 +322,7 @@ export async function openModelImport(file: File | null, existing?: ObjectDef) {
   });
 
   const status = h('div', { class: 'hint' });
-  const go = h('button', { class: 'btn play' }, existing ? '🔄 Re-render sprites' : '✨ Create object');
+  const go = h('button', { class: 'btn play' }, existing ? '🔄 Re-render sprites' : '✨ Create node');
 
   const body = h('div', { class: 'model-import' },
     h('div', { class: 'model-left' },

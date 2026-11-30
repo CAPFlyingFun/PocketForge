@@ -45,7 +45,7 @@ export const FLAPPY_BUG: Tutorial = {
           say: '🐞 Let’s make **Flappy Bug**: tap to flap, fly through the gaps, grab the stars.',
           tip: 'New here: tap events, box shapes, and working out a number once to use it three times.',
         },
-        newObject('f1-new', 'Bug', '🐞', 'Make a new object (**＋** by Assets) and name it **Bug**.'),
+        newObject('f1-new', 'Bug', '🐞', 'Make a new node (**＋** by Assets) and name it **Bug**.'),
         setEmoji('f1-emoji', 'Bug', '🐞'),
         place('f1-place', 'Bug', 1, [[160, 180]], 'Place the Bug on the **left**, half-way up.'),
         addEvent('f1-created', 'Bug', 'create', 'Add **✨ When created** to the Bug…'),
@@ -64,7 +64,7 @@ export const FLAPPY_BUG: Tutorial = {
       id: 'pipes', title: 'Pipes',
       learned: ['A **⬛ Box** look in any colour and size: no picture needed.', '**Set speed → -3** slides it left; **Destroy this** when it leaves the screen.'],
       steps: [
-        newObject('f2-pipe', 'Pipe', '🟩', 'Make an object named **Pipe**.'),
+        newObject('f2-pipe', 'Pipe', '🟩', 'Make a node named **Pipe**.'),
         lookBox('f2-look', 'Pipe', '#3cb043', 'Make its **Look** a **⬛ Box**, and its **Color** green.'),
         sizeStep('f2-size', 'Pipe', 60, 300, 'A tall pipe: **Width 60**, **Height 300**.'),
         addEvent('f2-created', 'Pipe', 'create', 'Add **✨ When created** to Pipe…'),

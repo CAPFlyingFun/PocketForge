@@ -50,6 +50,7 @@ export const PICKER_HEADINGS: Heading[] = [
     { cat: 'Logic', icon: '🔀', groups: [
       ['If', ['ifThen', 'ifNearThen', 'ifDistThen', 'elseThen', 'endIf', 'ifCompare', 'ifCode']],
       ['Keys & actions', ['ifKey', 'ifAction']],
+      ['🎮 Player control', ['takeControl', 'controlStep', 'ifControlled']],
       ['Only continue if…', ['ifChance', 'ifNear', 'ifScore', 'ifVar', 'ifOnGround', 'ifCount', 'capCopies', 'ifFps', 'ifSlot']],
       ['⏰ Alarms', ['setAlarm', 'cancelAlarm']],
       ['⏲ Timers', ['timerStart', 'timerControl', 'timerRead', 'ifTimer']],
@@ -69,7 +70,7 @@ export const PICKER_HEADINGS: Heading[] = [
     ] },
   ] },
   { name: 'World', sections: [
-    { cat: 'Objects', icon: '📦' },
+    { cat: 'Objects', icon: '🔷' },
     { cat: 'Shapes', icon: '🧩' },
     { cat: 'Grids', icon: '🔲', groups: [
       ['Pieces', ['gridSpawn', 'gridSpawnFrom', 'ifGridRoom', 'gridMoveMe', 'gridTurnMe', 'gridShapeMe', 'gridTakeOff', 'forEachTouching']],
@@ -214,7 +215,7 @@ export function openBlockPicker(onPick: (b: BlockDef) => void, info: (id: string
     const body = h('div', { class: 'bp-sec-body', hidden: !k.open.includes(section.cat) },
       groups.map(([g, bs]) => [g ? h('div', { class: 'bp-group' }, g) : null, ...bs.map(row)]));
     const head = h('button', { class: 'bp-sec-head', style: { '--cat': CATEGORY_COLORS[section.cat] } as any, onclick: () => setOpen(section.cat, body.hidden) },
-      h('span', { class: 'bp-ico' }, section.icon), h('span', { class: 'bp-sec-name' }, section.cat), h('span', { class: 'bp-count' }, String(count)), h('span', { class: 'bp-chev' }, '›'));
+      h('span', { class: 'bp-ico' }, section.icon), h('span', { class: 'bp-sec-name' }, section.cat === 'Objects' ? 'Nodes' : section.cat), h('span', { class: 'bp-count' }, String(count)), h('span', { class: 'bp-chev' }, '›'));
     const el = h('div', { class: `bp-sec${k.open.includes(section.cat) ? ' open' : ''}`, 'data-cat': section.cat }, head, body);
     secEls.push({ cat: section.cat, el, body, head });
     list.append(el);

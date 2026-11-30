@@ -24,14 +24,14 @@ const eventPickerOpen = () => !!document.querySelector('[data-tut^="event-type:"
 export function newObject(id: string, name: string, emoji: string, say?: string): Step {
   return {
     id, where: (c) => (c.p.objects.some((o) => /^Object\d+$/.test(o.name)) ? 'inspector' : 'assets'),
-    say: say ?? `Make a new object: tap **＋** by Assets, then name it **${name}**.`,
+    say: say ?? `Make a new node: tap **＋** by Assets, then name it **${name}**.`,
     target: (c) => (c.p.objects.some((o) => /^Object\d+$/.test(o.name)) ? '[data-tut="obj-name"]' : '[data-tut="new-object"]'),
     hints: [
-      'The **＋** is at the top of the Assets list (held upright: the 📦 Objects tab).',
+      'The **＋** is at the top of the Assets list (held upright: the 🔷 Nodes tab).',
       `It makes "Object1" and selects it. Then in **Name**, type ${name} and tap away (or Enter).`,
     ],
     check: (c) => !!c.obj(name),
-    doIt: () => { ensureObject(name, emoji); return `I made an object called **${name}** and selected it.`; },
+    doIt: () => { ensureObject(name, emoji); return `I made a node called **${name}** and selected it.`; },
   };
 }
 
@@ -54,7 +54,7 @@ export function addEvent(id: string, name: string, type: string, say?: string, p
     say: say ?? `With **${name}** selected, tap **＋ Add event** and choose **${eventName(type)}**.`,
     target: () => (eventPickerOpen() ? `[data-tut="event-type:${type}"]` : '[data-tut="add-event"]'),
     hints: [
-      'Events say **when** blocks run. **＋ Add event** is at the bottom of the object’s settings.',
+      'Events say **when** blocks run. **＋ Add event** is at the bottom of the node’s settings.',
       `In the list, it’s **${eventName(type)}**.`,
     ],
     check: (c) => !!c.ev(name, type, param),
@@ -124,7 +124,7 @@ export function place(id: string, name: string, n: number, spots: [number, numbe
     say: say ?? (n === 1 ? `Put ${name} in the room: tap **➕ Place ${name}**, then tap the room.` : `Put **${n}** ${name}s in the room: tap **➕ Place ${name}**, then tap ${n} spots.`),
     target: () => (state.tool === 'place' && state.project.objects.find((o) => o.id === state.selectedObjectId)?.name === name ? '[data-tut="scene"]' : '[data-tut="tool-place"]'),
     hints: [
-      `**➕ Place** is in the bar over the room (held upright: the 🚪 Room tab). It places the selected object.`,
+      `**➕ Place** is in the bar over the room (held upright: the 🚪 Room tab). It places the selected node.`,
       `Make sure ${name} is selected, then tap where it should go. ✋ Move drags one that’s placed.`,
     ],
     check: (c) => c.placed(name) >= n,

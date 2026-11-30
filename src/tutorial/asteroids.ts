@@ -38,14 +38,14 @@ export const ASTEROIDS: Tutorial = {
   lessons: [
     {
       id: 'ship', title: 'Your ship',
-      learned: ['An **object** is a kind of thing in your game.', 'Its **look** can be an emoji, a picture or a 3D model.', '**➕ Place** puts copies of it in the room.', '**▶ Play** tries the game; **■** comes back.'],
+      learned: ['An **node** is a kind of thing in your game.', 'Its **look** can be an emoji, a picture or a 3D model.', '**➕ Place** puts copies of it in the room.', '**▶ Play** tries the game; **■** comes back.'],
       steps: [
         {
           id: 'a1-welcome',
           say: '👋 Welcome! You’re going to build **Asteroids**: a ship that flies, shoots, and breaks rocks into pebbles. All with blocks, no code.',
           tip: 'Each step lights up what to tap. Stuck? **💡 Hint** or **🪄 Do it for me** — they never cost anything. **⇅** moves this card, **▾** folds it, **◀** goes back.',
         },
-        newObject('a1-new', 'Ship', '🚀', 'First, the ship. Tap **＋** by Assets to make a new object, then name it **Ship**.'),
+        newObject('a1-new', 'Ship', '🚀', 'First, the ship. Tap **＋** by Assets to make a new node, then name it **Ship**.'),
         setEmoji('a1-emoji', 'Ship', '🚀'),
         {
           id: 'a1-facing', where: 'inspector', obj: 'Ship',
@@ -84,9 +84,9 @@ export const ASTEROIDS: Tutorial = {
     },
     {
       id: 'rocks', title: 'Rocks',
-      learned: ['**✨ When created** runs once, as each copy appears.', '**random(0, 360)** gives a new number every time: each rock goes its own way.', 'Every copy of an object follows the same events.'],
+      learned: ['**✨ When created** runs once, as each copy appears.', '**random(0, 360)** gives a new number every time: each rock goes its own way.', 'Every copy of a node follows the same events.'],
       steps: [
-        newObject('a3-new', 'Rock', '🪨', 'Now the rocks. Make a new object (**＋** by Assets) and name it **Rock**.'),
+        newObject('a3-new', 'Rock', '🪨', 'Now the rocks. Make a new node (**＋** by Assets) and name it **Rock**.'),
         setEmoji('a3-emoji', 'Rock', '🪨'),
         addEvent('a3-created', 'Rock', 'create', 'Add **✨ When created** to Rock: its blocks run once, as each rock appears.'),
         addBlock('a3-dir', 'Rock', 'create', 'setDirSpeed', { find: 'direction', say: 'Add **Set direction …° speed …** to it.' }),
@@ -109,7 +109,7 @@ export const ASTEROIDS: Tutorial = {
       id: 'shoot', title: 'Shoot',
       learned: ['**⏱️ Every … seconds** repeats on its own, like a clock.', '**🔫 Shoot … where I face** makes a bullet and sends it off.', '**🚪 When it leaves the screen** + **Destroy this** tidies up what flew away.'],
       steps: [
-        newObject('a4-new', 'Bullet', '🟡', 'Make a new object named **Bullet**.'),
+        newObject('a4-new', 'Bullet', '🟡', 'Make a new node named **Bullet**.'),
         setEmoji('a4-emoji', 'Bullet', '🟡'),
         size('a4-size', 'Bullet', 20, 14, 'Make it small: set its **Width** and **Height** to **14**.'),
         addEvent('a4-off', 'Bullet', 'offscreen', 'Bullets that fly off the screen should vanish: add **🚪 When it leaves the screen**…'),
@@ -118,7 +118,7 @@ export const ASTEROIDS: Tutorial = {
         setEventParam('a4-secs', 'Ship', 'timer', (v) => Number(v) > 0 && Number(v) <= 0.6, '0.4', 'Set its seconds to **0.4** (the box beside the event’s name): two and a half shots a second.'),
         addBlock('a4-shoot', 'Ship', 'timer', 'shootForward', { find: 'shoot', say: 'Add **🔫 Shoot … where I face** to that event.' }),
         setArg('a4-what', 'Ship', 'timer', 'shootForward', 'object', (v) => v === 'Bullet', 'Bullet', {
-          say: 'Open the 🔫 block and set **Object to shoot** to **Bullet**.',
+          say: 'Open the 🔫 block and set **Node to shoot** to **Bullet**.',
           hints: ['Tap the 🔫 block to open it.', 'The first box: choose **Bullet**.'],
         }),
         pressPlay('a4-play', '▶ **Play**: fly around and fire!'),
@@ -147,7 +147,7 @@ export const ASTEROIDS: Tutorial = {
     },
     {
       id: 'danger', title: 'Danger and pebbles',
-      learned: ['**⧉ Copy** makes a new object from one you have, events and all.', '**Create … at x y** makes a new copy while the game runs (self.x, self.y: right here).', '**Game over** ends the game; ↻ starts it again.'],
+      learned: ['**⧉ Copy** makes a new node from one you have, events and all.', '**Create … at x y** makes a new copy while the game runs (self.x, self.y: right here).', '**Game over** ends the game; ↻ starts it again.'],
       steps: [
         addEvent('a6-crash', 'Ship', 'collision', 'Rocks are dangerous! Select **Ship** and add **💥 When touching …**.'),
         setEventParam('a6-rock', 'Ship', 'collision', (v) => v === 'Rock', 'Rock', 'Set what it touches to **Rock**.'),
@@ -173,7 +173,7 @@ export const ASTEROIDS: Tutorial = {
         size('a6-small', 'Pebble', 28, 24, 'Pebbles are small: set its **Width** and **Height** to **24**.'),
         addBlock('a6-spawn', 'Rock', 'collision', 'spawn', { param: 'Bullet', find: 'create', say: 'Back to **Rock**: in its 💥 When touching Bullet event, add **Create … at x … y …**.' }),
         setArg('a6-pebble', 'Rock', 'collision', 'spawn', 'object', (v) => v === 'Pebble', 'Pebble', {
-          param: 'Bullet', say: 'Open it and set **Object** to **Pebble**. (x self.x, y self.y: right where the rock was.)',
+          param: 'Bullet', say: 'Open it and set **Node** to **Pebble**. (x self.x, y self.y: right where the rock was.)',
         }),
         {
           id: 'a6-two', where: 'inspector', obj: 'Rock', optional: true,
@@ -198,7 +198,7 @@ export const ASTEROIDS: Tutorial = {
     },
   ],
   recap: [
-    'You made a whole game: **objects**, **events**, **blocks**, **▶ Play**.',
+    'You made a whole game: **nodes**, **events**, **blocks**, **▶ Play**.',
     'Movement: joystick, facing, wrapping; spawning, shooting, collisions, score and game over.',
     'Try next: make Pebbles dangerous too (Ship: 💥 When touching Pebble → Game over), or a ⏱️ timer that makes new rocks with **Create … at a random spot**.',
   ],

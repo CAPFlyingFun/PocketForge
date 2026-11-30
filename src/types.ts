@@ -225,6 +225,13 @@ export interface ObjectDef {
    * becomes where the carried one stands.
    */
   persistent?: boolean;
+  /** 🎮 Playable: the player can control a copy of it (one at a time: game.controlled; switch with Take control). */
+  playable?: boolean;
+  /** 🎮 A playable copy the player isn't controlling: 'events' (the default) runs its events with no player input
+   *  -- AI, or nothing -- and 'idle' stands still (its every-frame, timed and input events don't run). */
+  uncontrolled?: 'events' | 'idle';
+  /** 🏷️ Its copies' IDs start with Player_ (Player_Ship1): a name only, nothing to do with control. */
+  playerPrefix?: boolean;
   /** 🗺 How it shows on the minimap: its own picture (the default), a dot in its colour, or not at all. */
   minimap?: 'icon' | 'dot' | 'hide';
   /** 📌 It stays on the screen, over the room (GameMaker's Draw GUI): its x, y are on the screen, the camera doesn't move it -- buttons, a score panel. */
@@ -243,6 +250,8 @@ export interface ObjectDef {
 export interface Instance {
   id: string;
   objectId: string;
+  /** 🏷️ Its ID in code: its node's name and a number (Ship1), or a name of your own (Player_Ship1). names.ts */
+  name?: string;
   x: number;
   y: number;
   /** Its size in this scene, as a share of its object's (GameMaker's image_xscale / image_yscale in the room). 1 when left out. */
@@ -271,6 +280,8 @@ export interface GameAction {
 }
 
 export interface ProjectSettings {
+  /** 🎮 Who the player controls as the game starts: a copy's ID or a node's name (left out: the first playable copy). */
+  startControl?: string;
   width: number;
   height: number;
   /**

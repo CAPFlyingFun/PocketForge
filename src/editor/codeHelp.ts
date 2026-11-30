@@ -14,8 +14,9 @@ import { roomsOf } from '../rooms';
 import { PARTICLE_LOOKS } from '../particles';
 import { h, sheet, toast } from '../ui';
 import { state } from './state';
+import { codeName, knownVars } from '../names';
 
-export type HelpKind = 'self' | 'game' | 'global' | 'object' | 'variable' | 'room' | 'story' | 'sound' | 'path' | 'tile' | 'particle' | 'block' | 'event' | 'keyword';
+export type HelpKind = 'self' | 'game' | 'global' | 'gml' | 'node' | 'id' | 'object' | 'variable' | 'room' | 'story' | 'sound' | 'path' | 'tile' | 'particle' | 'block' | 'event' | 'keyword';
 
 export interface HelpItem {
   /** What is put in the code (a function's "(" included). */
@@ -58,7 +59,7 @@ export const BUILT_IN: HelpItem[] = [
   S('self.xprevious', 'self.xprevious', 'Its x at the start of this frame'),
   S('self.yprevious', 'self.yprevious', 'Its y at the start of this frame'),
   S('self.vars', 'self.vars', 'Its own variables (or just the name: hp)', 'self.vars.hp -= 1'),
-  S('self.name', 'self.name', 'Its object\'s name (read only)', "if (other.name === 'Bug') …"),
+  S('self.name', 'self.name', 'Its node\'s name (read only)', "if (other.name === 'Bug') …"),
   S('self.color', 'self.color', 'Its colour (a box or circle)', "self.color = '#ff4444'"),
   S('self.emoji', 'self.emoji', 'Its emoji', "self.emoji = '💥'"),
   S('self.visible', 'self.visible', 'Shown or hidden', 'self.visible = false'),
@@ -79,7 +80,7 @@ export const BUILT_IN: HelpItem[] = [
   G('game.best', 'game.best', '🏆 The best score on this device (Game tab: Keep a best score)', 'game.best'),
   G('game.timer(', 'game.timer(name, self?)', '⏲ A timer: .start(s, { repeat, offline }) .pause() .resume() .reset() .stop() · .progress .left .running .done', "game.timer('Build').start(30)"),
   G('game.setState(', 'game.setState(self, state)', '🔀 Put a copy in a state (rings leave / enter)', "game.setState(self, 'attack')"),
-  S('self.distanceTo(', 'self.distanceTo(name)', '📏 How far the nearest of an object is (Infinity: none)', "if (self.distanceTo('Rock') < 200) …"),
+  S('self.distanceTo(', 'self.distanceTo(name)', '📏 How far the nearest of a node is (Infinity: none)', "if (self.distanceTo('Rock') < 200) …"),
   S('self.find(', 'self.find(name, which?, range?)', "🔎 One copy: the 'nearest', 'farthest' or a 'random' one (null: none in range)", "const t = self.find('Rock', 'nearest', 250); if (t) t.destroy();"),
   G('game.keyHeld(', 'game.keyHeld(key)', "⌨ Is a key held? ('W', 'Space', 'Up', 'Enter'…; vk_up works too)", "if (game.keyHeld('W')) self.y -= 3;"),
   G('game.keyPressed(', 'game.keyPressed(key)', '⌨ Was a key just pressed (this frame only)?', "if (game.keyPressed('Space')) self.vspeed = -8;"),
@@ -100,9 +101,9 @@ export const BUILT_IN: HelpItem[] = [
   G('game.lerp(', 'game.lerp(a, b, t)', 'From a toward b by t (0 a, 1 b, 0.5 half-way) — GameMaker’s lerp', 'self.x = game.lerp(self.x, target.x, 0.1)'),
   G('game.lerpAngle(', 'game.lerpAngle(a, b, t)', '🎯 A lerp for angles, the short way round (a smooth turn)', 'self.angle = game.lerpAngle(self.angle, want, 0.15)'),
   G('game.angleDifference(', 'game.angleDifference(a, b)', 'The shortest turn from angle b to a (-180..180) — angle_difference', ''),
-  S('self.aimAtNearest(', 'self.aimAtNearest(name, maxTurn?, range?, smooth?)', '🎯 Turn its picture toward the nearest of an object in range; hands it back', "const t = self.aimAtNearest('Enemy', 6, 250)"),
+  S('self.aimAtNearest(', 'self.aimAtNearest(name, maxTurn?, range?, smooth?)', '🎯 Turn its picture toward the nearest of a node in range; hands it back', "const t = self.aimAtNearest('Enemy', 6, 250)"),
   S('self.aimOff(', 'self.aimOff(x, y)', '🎯 How many degrees its picture points away from a point', 'if (self.aimOff(t.cx, t.cy) < 10) self.shoot("Bullet")'),
-  S('self.shoot(', 'self.shoot(name, speed?, spread?, ahead?)', '🔫 Shoot a copy of an object where its picture points', "self.shoot('Bullet', 9, 0, 30)"),
+  S('self.shoot(', 'self.shoot(name, speed?, spread?, ahead?)', '🔫 Shoot a copy of a node where its picture points', "self.shoot('Bullet', 9, 0, 30)"),
   S('self.turnToward(', 'self.turnToward(angle, maxTurn?, smooth?)', '🔄 Turn its picture toward an angle, at most maxTurn ° a frame (smooth 0..1: a lerp)', 'self.turnToward(90, 4)'),
   S('self.faceStick(', "self.faceStick(which, maxTurn?, smooth?)", "🕹 Face the way a joystick points ('left' or 'right'), turning as fast as you say", "self.faceStick('left', 5)"),
   S('self.stickMove(', "self.stickMove(which, facing?)", "🕹 A joystick's push {x, y}: on the screen, or turned to where it faces (up = ahead, left/right = sidestep)", "const j = self.stickMove('left', true); self.x += j.x * 3"),
@@ -114,7 +115,7 @@ export const BUILT_IN: HelpItem[] = [
   G('game.pointer', 'game.pointer', 'The mouse / finger in the room: .x, .y (the last tap stays), .down', 'game.pointer.x'),
   S('self.walkSpeed', 'self.walkSpeed', '👣 How fast it walks by its own legs (px a frame): its stride × its steps a second', 'self.moveToward(x, y, self.walkSpeed)'),
   S('self.runSpeed', 'self.runSpeed', '👣 How fast it runs by its own legs (px a frame)', ''),
-  S('self.walkToward(', "self.walkToward(name, 'walk' | 'run')", '👣 Walk toward the nearest of an object at its own pace (feet never slide)', "self.walkToward('Food', 'walk')"),
+  S('self.walkToward(', "self.walkToward(name, 'walk' | 'run')", '👣 Walk toward the nearest of a node at its own pace (feet never slide)', "self.walkToward('Food', 'walk')"),
   S('self.walkTo(', "self.walkTo(x, y, 'walk' | 'run')", '👣 Walk toward a point at its own pace', "self.walkTo(400, 200)"),
   S('self.walkDir(', "self.walkDir(degrees, 'walk' | 'run')", '👣 Walk a way (0 right, 90 up) at its own pace', "self.walkDir(0, 'run')"),
   S('self.walkJoystick(', "self.walkJoystick('walk' | 'run', sideOnly?)", '👣 Walk by the joystick at its own pace', "self.walkJoystick('walk')"),
@@ -133,7 +134,7 @@ export const BUILT_IN: HelpItem[] = [
   S('self.burst(', 'self.burst(kind, count?, colour?)', '✨ Particles from its middle: sparks, smoke, confetti, hearts, stars, explosion, dust, bubbles, splash, leaves — or any emoji', "self.burst('confetti')"),
   S('self.followPath(', 'self.followPath(name, speed?, mode?)', '🛤 Follow a path of this room (path_start); mode \'once\', \'loop\' or \'back\'', "self.followPath('Path 1', 2, 'loop')"),
   S('self.stopPath()', 'self.stopPath()', '🛤 Stop following its path (path_end)'),
-  S('self.onGround', 'self.onGround', '🧱 Standing on a solid tile this frame (its object: "Stops at solid tiles")', 'if (self.onGround && game.pointer.down) self.vspeed = -9'),
+  S('self.onGround', 'self.onGround', '🧱 Standing on a solid tile this frame (its node: "Stops at solid tiles")', 'if (self.onGround && game.pointer.down) self.vspeed = -9'),
   S('self.onWall', 'self.onWall', '🧱 Against a solid tile\'s side this frame'),
   S('self.onCeiling', 'self.onCeiling', '🧱 Its head hit a solid tile this frame'),
   S('self.z', 'self.z', '🧊 Its height off the floor (3D rooms)'),
@@ -162,13 +163,13 @@ export const BUILT_IN: HelpItem[] = [
   G('game.joy', 'game.joy', 'The joystick: .x and .y from -1 to 1'),
   G('game.room', 'game.room', 'This room\'s name'),
   G('game.roomNumber', 'game.roomNumber', 'This room\'s number (1 the first)'),
-  G('game.spawn(', 'game.spawn(name, x, y)', 'Make a new copy of an object (instance_create)', "game.spawn('Bug', 100, 50)"),
-  G('game.all(', 'game.all(name)', 'Every copy of an object, as a list', "for (const b of game.all('Bug')) b.destroy()"),
-  G('game.count(', 'game.count(name)', 'How many copies of an object there are (instance_number)', "if (game.count('Bug') === 0) game.nextRoom()"),
-  G('game.nearest(', 'game.nearest(name, from)', 'The nearest copy of an object (instance_nearest)', "const e = game.nearest('Enemy', self)"),
-  G('game.destroyAll(', 'game.destroyAll(name)', 'Remove every copy of an object'),
-  G('game.varOf(', 'game.varOf(object, name)', 'Another object\'s variable', "game.varOf('Player', 'hp')"),
-  G('game.setVarOf(', 'game.setVarOf(object, name, value)', 'Set a variable on every copy of an object', "game.setVarOf('Bug', 'speed', 2)"),
+  G('game.spawn(', 'game.spawn(name, x, y)', 'Make a new copy of a node (instance_create)', "game.spawn('Bug', 100, 50)"),
+  G('game.all(', 'game.all(name)', 'Every copy of a node, as a list', "for (const b of game.all('Bug')) b.destroy()"),
+  G('game.count(', 'game.count(name)', 'How many copies of a node there are (instance_number)', "if (game.count('Bug') === 0) game.nextRoom()"),
+  G('game.nearest(', 'game.nearest(name, from)', 'The nearest copy of a node (instance_nearest)', "const e = game.nearest('Enemy', self)"),
+  G('game.destroyAll(', 'game.destroyAll(name)', 'Remove every copy of a node'),
+  G('game.varOf(', 'game.varOf(node, name)', 'Another node\'s variable', "game.varOf('Player', 'hp')"),
+  G('game.setVarOf(', 'game.setVarOf(node, name, value)', 'Set a variable on every copy of a node', "game.setVarOf('Bug', 'speed', 2)"),
   G('game.message(', 'game.message(text, seconds?)', 'Show a message for a moment', "game.message('Level up!', 2)"),
   G('game.beep(', 'game.beep(pitch?, length?)', 'A beep (pitch in Hz, length in seconds)', 'game.beep(880, 0.08)'),
   G('game.playSound(', 'game.playSound(name, volume?, pitch?)', '🔊 Play one of your sounds (audio_play_sound); volume 0–1, pitch 1 its own', "game.playSound('Coin')"),
@@ -182,13 +183,13 @@ export const BUILT_IN: HelpItem[] = [
   G('game.tileAt(', 'game.tileAt(x, y)', '🧱 The tile at a place: its name (\'\' none) (tilemap_get_at_pixel)', "if (game.tileAt(self.cx, self.y + self.h + 1) === 'Lava') …"),
   G('game.solidAt(', 'game.solidAt(x, y)', '🧱 Whether the tile at a place is solid'),
   G('game.setTile(', 'game.setTile(x, y, name)', '🧱 Paint a tile there (\'\' rubs it out) — this play only', "game.setTile(self.cx, self.cy, '')"),
-  G('game.isA(', 'game.isA(copy, name)', '🧩 Whether a copy is that object or its child (object_is_ancestor)', "if (game.isA(other, 'Enemy')) …"),
+  G('game.isA(', 'game.isA(copy, name)', '🧩 Whether a copy is that node or its child (object_is_ancestor)', "if (game.isA(other, 'Enemy')) …"),
   G('game.debug', 'game.debug', '🐞 The debug view on or off (the 🐞 button while playing)'),
   G('game.groundAt(', 'game.groundAt(x, y)', '🧊 The ground\'s height at a place in a 3D room (a tile\'s top, a ramp)'),
   G('game.camera.yaw', 'game.camera.yaw', '🧊 A 3D room\'s camera turn round (degrees); .pitch its tilt down, .distance how far', 'game.camera.yaw += 1'),
   G('game.groundKind(', 'game.groundKind(x, y)', '⛰ The ground painted there: \'grass\', \'sand\', \'water\', \'lava\'… (\'\' the floor)', "if (game.groundKind(self.cx, self.cy) === 'water') self.hspeed *= 0.9"),
   G('game.is3d', 'game.is3d', '🧊 Whether this room is played in 3D'),
-  G('game.camera.follow(', 'game.camera.follow(who, smooth?)', '🎥 The camera follows an object (its name, or self); smooth 0 snaps, 0.9 drifts', "game.camera.follow('Player')"),
+  G('game.camera.follow(', 'game.camera.follow(who, smooth?)', '🎥 The camera follows a node (its name, or self); smooth 0 snaps, 0.9 drifts', "game.camera.follow('Player')"),
   G('game.camera.moveTo(', 'game.camera.moveTo(x, y)', '🎥 The camera to a place (its top-left in the room), following nothing', 'game.camera.moveTo(0, 0)'),
   G('game.camera.shake(', 'game.camera.shake(strength?, seconds?)', '🎥 Shake the screen', 'game.camera.shake(10, 0.3)'),
   G('game.camera.zoom', 'game.camera.zoom', '🎥 How close: 1 the screen\'s size, 2 twice as close', 'game.camera.zoom = 1.5'),
@@ -212,7 +213,7 @@ export const BUILT_IN: HelpItem[] = [
   G('game.random(', 'game.random(min, max)', 'Any number between (also just random)'),
   G('game.irandom(', 'game.irandom(min, max)', 'A whole number between, both included (also just irandom)'),
   // ---- also there ----
-  G('game.spawnOnGrid(', "game.spawnOnGrid(object, board, col, row, shape?, 'random' | 'first' | '')", '🔲 Make a copy on a board (null when there’s no room)', "game.spawnOnGrid('Ant', 'Bag', 0, 0, 'X/X', 'random')"),
+  G('game.spawnOnGrid(', "game.spawnOnGrid(node, board, col, row, shape?, 'random' | 'first' | '')", '🔲 Make a copy on a board (null when there’s no room)', "game.spawnOnGrid('Ant', 'Bag', 0, 0, 'X/X', 'random')"),
   G('game.placeOnGrid(', 'game.placeOnGrid(piece, board, col, row, shape?)', '🔲 Put a piece on a board, if it fits (true when it did)', "game.placeOnGrid(self, 'Bag', 2, 1)"),
   G('game.takeOffGrid(', 'game.takeOffGrid(piece)', '🔲 Take a piece off its grid', 'game.takeOffGrid(self)'),
   G('game.turnPiece(', 'game.turnPiece(piece, turns)', '🔲 Turn a piece on its grid, if it fits', 'game.turnPiece(self, 1)'),
@@ -247,7 +248,7 @@ export const BUILT_IN: HelpItem[] = [
   G('game.fpsAverage', 'game.fpsAverage', '⏱ Frames a second over the last 3 seconds', 'game.hud = Math.round(game.fpsAverage) + " fps"'),
   G('game.fpsLow', 'game.fpsLow', '⏱ The slow moments: the worst 5% of the last 3 seconds', ''),
   G('game.quality', 'game.quality', "⏬ 'high' or 'low' (lighter particles and 3D models); Automatic quality sets it", "if (game.quality === 'low') return"),
-  G('game.countIs(', 'game.countIs(name, cmp, n)', 'How many of an object, compared', "if (game.countIs('Ant', '<', 30)) game.spawn('Ant', 100, 100)"),
+  G('game.countIs(', 'game.countIs(name, cmp, n)', 'How many of a node, compared', "if (game.countIs('Ant', '<', 30)) game.spawn('Ant', 100, 100)"),
   G('game.lives', 'game.lives', '❤️ Lives left (hearts at the top)', 'game.lives -= 1'),
   G('game.health', 'game.health', '💚 Health, 0..game.healthMax', 'game.health -= 10'),
   G('game.ask(', 'game.ask(question, variable)', '⌨️ Ask the player to type something; the answer goes in game.vars[variable]', "game.ask('Your name?', 'playerName')"),
@@ -259,13 +260,13 @@ export const BUILT_IN: HelpItem[] = [
   { insert: 'draw.line(', label: 'draw.line(x1, y1, x2, y2, colour, width?)', desc: '🖌 A line (in a Draw event)', kind: 'global', example: "draw.line(self.cx, self.cy, game.pointer.x, game.pointer.y, '#fff')" },
   { insert: 'draw.text(', label: 'draw.text(text, x, y, colour?, size?, align?)', desc: '🖌 Text (in a Draw event)', kind: 'global', example: "draw.text('HP ' + hp, self.x, self.y - 20)" },
   { insert: 'draw.bar(', label: 'draw.bar(x, y, w, h, value, max, colour?, back?)', desc: '🖌 A bar: health, stamina, a timer (in a Draw event)', kind: 'global', example: 'draw.bar(self.x, self.y - 10, self.w, 6, hp, 100)' },
-  { insert: 'draw.sprite(', label: 'draw.sprite(objectName, x, y, w?, h?)', desc: '🖌 An object\'s picture (in a Draw event)', kind: 'global', example: "draw.sprite('Coin', 20, 60, 24, 24)" },
+  { insert: 'draw.sprite(', label: 'draw.sprite(objectName, x, y, w?, h?)', desc: '🖌 A node\'s picture (in a Draw event)', kind: 'global', example: "draw.sprite('Coin', 20, 60, 24, 24)" },
   { insert: 'draw.alpha', label: 'draw.alpha', desc: '🖌 See-through from here on (1 solid)', kind: 'global', example: 'draw.alpha = 0.5' },
   { insert: 'random(', label: 'random(min, max)', desc: 'Any number between (random_range)', kind: 'global', example: 'self.x = random(0, game.width)' },
   { insert: 'irandom(', label: 'irandom(min, max)', desc: 'A whole number between, both included (irandom_range)', kind: 'global', example: 'irandom(1, 6)' },
   { insert: 'dt', label: 'dt', desc: 'Seconds since the last frame', kind: 'global', example: 'self.x += 60 * dt' },
   { insert: 'other', label: 'other', desc: 'The thing touched (in "When touching"); has the same .x, .destroy()…', kind: 'global', example: 'other.destroy()' },
-  { insert: 'self', label: 'self', desc: 'This object (its copy running the code)', kind: 'global' },
+  { insert: 'self', label: 'self', desc: 'This node (its copy running the code)', kind: 'global' },
   { insert: 'game', label: 'game', desc: 'The whole game: score, rooms, spawning…', kind: 'global' },
   { insert: 'Math.', label: 'Math.', desc: 'Maths: Math.abs, Math.floor, Math.min, Math.max, Math.sin…', kind: 'global' },
   { insert: 'Math.abs(', label: 'Math.abs(n)', desc: 'Without its minus sign (abs)', kind: 'global' },
@@ -277,9 +278,48 @@ export const BUILT_IN: HelpItem[] = [
   { insert: 'Math.cos(', label: 'Math.cos(radians)', desc: 'Cosine (radians)', kind: 'global' },
   { insert: 'Math.hypot(', label: 'Math.hypot(x, y)', desc: 'Length of a line across and down', kind: 'global' },
   { insert: 'Math.PI', label: 'Math.PI', desc: 'π (3.14159…)', kind: 'global' },
+  // ---- 🏷️ nodes, IDs, 🌐 global and the finders (names.ts) ----
+  { insert: 'global.', label: 'global.', desc: '🌐 The game’s variables, shared by everything (global.range)', kind: 'global', example: 'global.range += 10' },
+  { insert: 'other.', label: 'other.', desc: 'The one I hit (or an If found): other.hp, other.x…', kind: 'global', example: 'other.hp -= 1' },
+  { insert: 'player', label: 'player', desc: '🎮 The copy the player controls now (player.hp, player.x) — in UI too: {player.hp}', kind: 'global', example: 'if (player.hp < 1) game.controlStep(1);' },
+  { insert: 'game.takeControl(', label: 'game.takeControl(who)', desc: '🎮 The player controls it now: a copy, an ID, a node (its nearest), or \'next\' / \'previous\'', kind: 'game', example: 'game.takeControl(Player_Ship1)' },
+  { insert: 'game.controlStep(', label: 'game.controlStep(by)', desc: '🎮 Control the next (1) or previous (-1) playable copy', kind: 'game', example: 'game.controlStep(1)' },
+  { insert: 'game.controlled', label: 'game.controlled', desc: '🎮 The copy the player controls now (or null)', kind: 'game' },
+  { insert: 'game.players', label: 'game.players', desc: '🎮 Every playable copy (nodes ticked 🎮 Playable)', kind: 'game', example: 'for (const p of game.players) p.hp += 1;' },
+  { insert: 'self.isControlled', label: 'self.isControlled', desc: '🎮 Is the player controlling me now?', kind: 'self', example: 'if (!self.isControlled) { /* AI */ }' },
+  { insert: 'nearest(', label: 'nearest(node, range?)', desc: 'The nearest copy of a node (or a list: nearest(global.debris))', kind: 'global', example: 'nearest(Rock).hp -= 1' },
+  { insert: 'farthest(', label: 'farthest(node, range?)', desc: 'The copy furthest from me', kind: 'global', example: 'farthest(Rock)' },
+  { insert: 'randomOne(', label: 'randomOne(node, range?)', desc: 'One copy at random', kind: 'global', example: 'randomOne(Rock).destroy()' },
+  // ---- 🟢 GameMaker's own words (they work as written) ----
+  { insert: 'instance_destroy(', label: 'instance_destroy(who?)', desc: 'GML: destroy me (or who: other, Ship1, a node: every copy)', kind: 'gml', example: 'if (hp < 1) instance_destroy();' },
+  { insert: 'instance_exists(', label: 'instance_exists(node)', desc: 'GML: is there one (a node, or an ID still there)?', kind: 'gml', example: 'if (instance_exists(Player_Ship1)) …' },
+  { insert: 'instance_number(', label: 'instance_number(node)', desc: 'GML: how many copies', kind: 'gml', example: 'if (instance_number(Rock) == 0) room_restart();' },
+  { insert: 'instance_nearest(', label: 'instance_nearest(x, y, node)', desc: 'GML: the copy nearest a point', kind: 'gml', example: 'instance_nearest(x, y, Rock)' },
+  { insert: 'instance_furthest(', label: 'instance_furthest(x, y, node)', desc: 'GML: the copy furthest from a point', kind: 'gml' },
+  { insert: 'instance_create_layer(', label: 'instance_create_layer(x, y, layer, node)', desc: 'GML: make a copy (the layer is left as it is)', kind: 'gml', example: "instance_create_layer(x, y, 'Instances', Bullet)" },
+  { insert: 'instance_place(', label: 'instance_place(x, y, node)', desc: 'GML: the copy I’d touch if I were at x, y', kind: 'gml' },
+  { insert: 'place_meeting(', label: 'place_meeting(x, y, node)', desc: 'GML: would I touch one at x, y?', kind: 'gml', example: 'if (!place_meeting(x + 4, y, Wall)) x += 4;' },
+  { insert: 'distance_to_object(', label: 'distance_to_object(node)', desc: 'GML: how far to the nearest one', kind: 'gml', example: 'if (distance_to_object(Rock) < range) …' },
+  { insert: 'distance_to_point(', label: 'distance_to_point(x, y)', desc: 'GML: how far to a point', kind: 'gml' },
+  { insert: 'point_distance(', label: 'point_distance(x1, y1, x2, y2)', desc: 'GML: how far apart two points are', kind: 'gml' },
+  { insert: 'point_direction(', label: 'point_direction(x1, y1, x2, y2)', desc: 'GML: the angle from one point to another', kind: 'gml' },
+  { insert: 'lengthdir_x(', label: 'lengthdir_x(len, dir)', desc: 'GML: how far across, going len at dir', kind: 'gml' },
+  { insert: 'lengthdir_y(', label: 'lengthdir_y(len, dir)', desc: 'GML: how far down, going len at dir', kind: 'gml' },
+  { insert: 'keyboard_check(', label: 'keyboard_check(key)', desc: 'GML: is a key held? (vk_left, ord("W"))', kind: 'gml', example: 'if (keyboard_check(vk_left)) x -= 4;' },
+  { insert: 'keyboard_check_pressed(', label: 'keyboard_check_pressed(key)', desc: 'GML: was a key just pressed?', kind: 'gml', example: 'if (keyboard_check_pressed(vk_space)) …' },
+  { insert: 'keyboard_check_released(', label: 'keyboard_check_released(key)', desc: 'GML: was a key just let go?', kind: 'gml' },
+  { insert: 'random_range(', label: 'random_range(min, max)', desc: 'GML: a random number', kind: 'gml' },
+  { insert: 'irandom_range(', label: 'irandom_range(min, max)', desc: 'GML: a random whole number', kind: 'gml' },
+  { insert: 'choose(', label: 'choose(a, b, c…)', desc: 'GML: one of these at random', kind: 'gml', example: "choose('Rock', 'Pebble')" },
+  { insert: 'clamp(', label: 'clamp(value, min, max)', desc: 'GML: kept between min and max', kind: 'gml' },
+  { insert: 'lerp(', label: 'lerp(a, b, amount)', desc: 'GML: part of the way from a to b', kind: 'gml' },
+  { insert: 'show_debug_message(', label: 'show_debug_message(text)', desc: 'GML: write to the 🐞 log', kind: 'gml' },
+  { insert: 'room_restart(', label: 'room_restart()', desc: 'GML: start this room again', kind: 'gml' },
+  { insert: 'room_goto_next(', label: 'room_goto_next()', desc: 'GML: go to the next room', kind: 'gml' },
+  { insert: 'game_restart(', label: 'game_restart()', desc: 'GML: start the game again', kind: 'gml' },
   { insert: 'if () {\n  \n}', label: 'if (…) { }', desc: 'Do it only when something is true', kind: 'keyword', example: 'if (self.vars.hp <= 0) self.destroy()' },
   { insert: 'else {\n  \n}', label: 'else { }', desc: 'Otherwise', kind: 'keyword' },
-  { insert: 'for (const it of game.all(\'\')) {\n  \n}', label: 'for (const it of game.all(…))', desc: 'Do it for every copy of an object (with)', kind: 'keyword' },
+  { insert: 'for (const it of game.all(\'\')) {\n  \n}', label: 'for (const it of game.all(…))', desc: 'Do it for every copy of a node (with)', kind: 'keyword' },
   { insert: 'for (let i = 0; i < 10; i++) {\n  \n}', label: 'for (let i = 0; i < 10; i++)', desc: 'Do it a number of times (repeat)', kind: 'keyword' },
   { insert: 'const ', label: 'const name = …', desc: 'A name for a value inside this event (var)', kind: 'keyword' },
   { insert: 'let ', label: 'let name = …', desc: 'A name for a value that can change, inside this event', kind: 'keyword' },
@@ -290,21 +330,58 @@ export const BUILT_IN: HelpItem[] = [
 function projectItems(): HelpItem[] {
   const p = state.project;
   const out: HelpItem[] = [];
-  for (const o of p.objects) out.push({ insert: o.name, label: o.name, desc: `Your object ${o.sprite.emoji ?? ''}`.trim(), kind: 'object', example: `game.spawn('${o.name}', 100, 100)` });
-  const sel = p.objects.find((o) => o.id === state.selectedObjectId);
-  const seen = new Set<string>();
-  for (const v of p.globals ?? []) if (!seen.has('g' + v.name)) { seen.add('g' + v.name); out.push({ insert: v.name, label: v.name, desc: `Game variable (game.vars.${v.name}), starts ${JSON.stringify(v.value)}`, kind: 'variable' }); }
-  for (const o of p.objects) for (const v of o.vars ?? []) {
-    if (seen.has(o.id + v.name)) continue;
-    seen.add(o.id + v.name);
-    out.push({ insert: v.name, label: v.name, desc: `${o.name}'s variable${o === sel ? ' (self.vars.' + v.name + ')' : ''}, starts ${JSON.stringify(v.value)}`, kind: 'variable' });
+  for (const o of p.objects) out.push({ insert: o.name, label: o.name, desc: `Your node ${o.sprite.emoji ?? ''}`.trim(), kind: 'object', example: `game.spawn('${o.name}', 100, 100)` });
+  // 🔷 nodes and 🏷️ IDs, typed as they are (no quotes): Ship.range, Player_Ship1.hp, [Rock, Pebble]
+  for (const o of p.objects) out.push({ insert: codeName(o.name), label: codeName(o.name), desc: `${o.sprite.emoji ?? '🔷'} Node: all its copies (${codeName(o.name)}.x…)`, kind: 'node', example: `nearest(${codeName(o.name)})` });
+  for (const r of roomsOf(p)) for (const i of r.scene) if (i.name) {
+    const o = p.objects.find((n) => n.id === i.objectId);
+    out.push({ insert: i.name, label: i.name, desc: `🏷️ One ${o?.name ?? 'copy'}, placed in ${r.name}`, kind: 'id', example: `${i.name}.x` });
   }
+  out.push(...varItems());
   for (const r of roomsOf(p)) out.push({ insert: r.name, label: r.name, desc: 'Your room', kind: 'room', example: `game.gotoRoom('${r.name}')` });
   for (const a of p.assets) if (a.mime.startsWith('audio/')) out.push({ insert: a.name, label: a.name, desc: 'Your sound 🔊', kind: 'sound', example: `game.playSound('${a.name}')` });
   for (const n of new Set(roomsOf(p).flatMap((r) => (r.paths ?? []).map((x) => x.name)))) out.push({ insert: n, label: n, desc: 'Your path 🛤', kind: 'path', example: `self.followPath('${n}', 2)` });
   for (const t of p.tiles ?? []) out.push({ insert: t.name, label: t.name, desc: `Your tile ${t.emoji ?? ''}${t.solid ? ' (solid)' : ''}`, kind: 'tile', example: `game.tileAt(self.cx, self.cy) === '${t.name}'` });
   for (const id of Object.keys(PARTICLE_LOOKS)) out.push({ insert: id, label: id, desc: `Particles: ${PARTICLE_LOOKS[id].label}`, kind: 'particle', example: `self.burst('${id}')` });
   for (const s of p.stories ?? []) out.push({ insert: s.name, label: s.name, desc: 'Your story', kind: 'story', example: `game.playStory('${s.name}')` });
+  return out;
+}
+
+/** 🔢 Every variable the game uses, with whose it is (and ⚠️ an own one that hides a global of the same name). */
+function varItems(): HelpItem[] {
+  const p = state.project;
+  const sel = p.objects.find((o) => o.id === state.selectedObjectId);
+  const vs = knownVars(p);
+  const globals = new Set(vs.filter((v) => v.global).map((v) => v.name));
+  const start = (v: { start?: unknown }) => (v.start === undefined ? '' : `, starts ${JSON.stringify(v.start)}`);
+  const out: HelpItem[] = [];
+  for (const v of vs) {
+    if (v.global) {
+      const hidden = vs.some((o) => !o.global && o.name === v.name && o.node === sel?.name);
+      out.push({ insert: hidden ? `global.${v.name}` : v.name, label: `global.${v.name}`, desc: `🌐 global: everyone’s${start(v)}`, kind: 'variable', example: `global.${v.name} += 1` });
+    } else {
+      const node = p.objects.find((o) => o.name === v.node);
+      const mine = node === sel;
+      const clash = globals.has(v.name) ? ` ⚠️ hides 🌐 global.${v.name} in ${v.node}’s code` : '';
+      out.push({ insert: mine ? v.name : `${codeName(v.node ?? '')}.${v.name}`, label: mine ? v.name : `${codeName(v.node ?? '')}.${v.name}`, desc: `${node?.sprite.emoji ?? '🔷'} ${v.node}’s own${mine ? ' (self)' : ''}${start(v)}${clash}`, kind: 'variable' });
+    }
+  }
+  return out;
+}
+/** After a dot: what that one has (global.: the game's variables; Ship., Ship1., other., self.: a node's). */
+function dotItems(base: string): HelpItem[] {
+  const p = state.project;
+  const vs = knownVars(p);
+  if (base === 'global') return vs.filter((v) => v.global).map((v) => ({ insert: `global.${v.name}`, label: `global.${v.name}`, desc: `🌐 global${v.start === undefined ? '' : `, starts ${JSON.stringify(v.start)}`}`, kind: 'variable' as HelpKind }));
+  const sel = p.objects.find((o) => o.id === state.selectedObjectId);
+  let node = base === 'self' ? sel : p.objects.find((o) => codeName(o.name) === base);
+  if (!node) { const inst = roomsOf(p).flatMap((r) => r.scene).find((i) => i.name === base); node = p.objects.find((o) => o.id === inst?.objectId); }
+  const own = base === 'other' ? vs.filter((v) => !v.global) : vs.filter((v) => !v.global && v.node === node?.name);
+  const seen = new Set<string>();
+  const out: HelpItem[] = [];
+  for (const v of own) if (!seen.has(v.name)) { seen.add(v.name); out.push({ insert: `${base}.${v.name}`, label: `${base}.${v.name}`, desc: `${v.node}’s own${v.start === undefined ? '' : `, starts ${JSON.stringify(v.start)}`}`, kind: 'variable' }); }
+  if (base !== 'self') for (const k of ['x', 'y', 'speed', 'direction', 'angle', 'visible']) out.push({ insert: `${base}.${k}`, label: `${base}.${k}`, desc: BUILT_IN.find((b) => b.insert === `self.${k}`)?.desc ?? 'Built in', kind: 'self' });
+  if (base !== 'self' && base !== 'other') out.push({ insert: `${base}.count`, label: `${base}.count`, desc: 'How many copies there are', kind: 'self' });
   return out;
 }
 
@@ -371,10 +448,13 @@ function matchesFor(word: string, quoted: boolean, before: string): HelpItem[] {
     const kinds: HelpKind[] = /room/i.test(fn) ? ['room'] : /story/i.test(fn) ? ['story'] : /sound|music/i.test(fn) ? ['sound'] : /path/i.test(fn) ? ['path'] : /tile/i.test(fn) ? ['tile'] : /burst/i.test(fn) ? ['particle'] : fn ? ['object'] : ['object', 'room', 'story', 'sound', 'path', 'tile'];
     return projectItems().filter((i) => kinds.includes(i.kind) && i.insert.toLowerCase().startsWith(q)).slice(0, 6);
   }
-  if (q.length < 1) return [];
-  const all = [...BUILT_IN.filter((i) => i.kind !== 'keyword' || !q.includes('.')), ...projectItems().filter((i) => i.kind === 'variable' && !q.includes('.'))];
-  // after "self." or "game." only that one's
+  // (in a list -- [Rock, | -- your nodes, before anything is typed)
+  if (q.length < 1) return /\[[^\]]*$/.test(before) && /[[,]\s*$/.test(before) ? projectItems().filter((i) => i.kind === 'node').slice(0, 8) : [];
   const dot = q.lastIndexOf('.');
+  const base = dot > 0 ? word.slice(0, dot) : '';
+  const own = base && base !== 'game' && !base.includes('.') && base !== 'Math' ? dotItems(base) : [];
+  const all = [...BUILT_IN.filter((i) => i.kind !== 'keyword' || !q.includes('.')), ...own, ...projectItems().filter((i) => (i.kind === 'variable' || i.kind === 'node' || i.kind === 'id') && !q.includes('.'))];
+  // after "self." or "game." only that one's
   const pool = dot > 0 ? all.filter((i) => i.insert.toLowerCase().startsWith(q.slice(0, dot + 1))) : all;
   return pool
     .map((i) => ({ i, s: dot > 0 ? (i.insert.toLowerCase().startsWith(q) ? 100 - i.insert.length / 100 : 0) : score(i, q) }))
@@ -414,6 +494,7 @@ export function filledCall(it: HelpItem): { text: string; first: [number, number
   const fill = (a: string): string => {
     const k = a.toLowerCase();
     if (k === 'name' && it.insert.startsWith('game.action')) return `'${state.project.settings.actions?.[0]?.name ?? 'Fire'}'`;
+    if (k === 'node' || k === 'who') return codeName(other);
     if (/^(name|obj|object|objectname|kind|what)$/.test(k)) return `'${other}'`;
     if (/room/.test(k)) return `'${room}'`;
     if (/^(from|inst|instance|who|target)$/.test(k)) return 'self';
@@ -427,8 +508,10 @@ export function filledCall(it: HelpItem): { text: string; first: [number, number
     if (/^(r|radius|size)$/.test(k)) return '16';
     if (k === 'min') return '1';
     if (k === 'max') return '10';
-    if (k === 'a') return 'self';
-    if (k === 'b') return `self.find('${other}')`;
+    if (k === 'a') return it.insert === 'game.dist(' ? 'self' : '0';
+    if (k === 'b') return it.insert === 'game.dist(' ? `self.find('${other}')` : '10';
+    if (k === 'layer') return "'Instances'";
+    if (k === 'len') return '32';
     if (k === 'which') return "'left'";
     if (/^(facing|reverse)$/.test(k)) return 'true';
     if (k === 'maxturn' || k === 'turn') return '4';
@@ -464,7 +547,7 @@ export function withAutocomplete<T extends HTMLTextAreaElement | HTMLInputElemen
   const list = h('div', { class: 'ac-list', hidden: true });
   let items: HelpItem[] = [], pick = -1, range = { start: 0, end: 0 }, quote = '';
   const hide = () => { list.hidden = true; list.remove(); items = []; pick = -1; };
-  const accept = (i: number) => {
+  const accept = (i: number, byTap = true) => {
     const it = items[i];
     if (!it) return;
     // (a name in quotes: its closing quote too, and the caret after it)
@@ -484,7 +567,7 @@ export function withAutocomplete<T extends HTMLTextAreaElement | HTMLInputElemen
       hide(); pick();
       // the finger lifting lands on the box under the list (the list is gone) and puts the caret at
       // the end: pick its first box again once that has happened
-      afterTap(pick);
+      if (byTap) afterTap(pick);
       return;
     }
     putIn(box, it.insert + close, range.start, range.end);
@@ -498,7 +581,7 @@ export function withAutocomplete<T extends HTMLTextAreaElement | HTMLInputElemen
     const place = () => { box.focus(); box.setSelectionRange(c, c); };
     hide(); place();
     // (the finger lifting lands on the box under the list, which is gone, and would put the caret there)
-    afterTap(place);
+    if (byTap) afterTap(place);
   };
   const show = () => {
     const at = box.selectionStart ?? box.value.length;
@@ -535,7 +618,7 @@ export function withAutocomplete<T extends HTMLTextAreaElement | HTMLInputElemen
     if (list.hidden) return;
     if (k.key === 'ArrowDown') { pick = (pick + 1) % items.length; mark(); k.preventDefault(); }
     else if (k.key === 'ArrowUp') { pick = (pick - 1 + items.length) % items.length; mark(); k.preventDefault(); }
-    else if (k.key === 'Tab' || (k.key === 'Enter' && pick >= 0)) { accept(Math.max(0, pick)); k.preventDefault(); }
+    else if (k.key === 'Tab' || (k.key === 'Enter' && pick >= 0)) { accept(Math.max(0, pick), false); k.preventDefault(); }
     else if (k.key === 'Escape') { hide(); k.preventDefault(); }
   });
   return box;
@@ -545,7 +628,7 @@ export function withAutocomplete<T extends HTMLTextAreaElement | HTMLInputElemen
 // 🔍 SEARCH over everything
 // ============================================================
 const KIND_LABEL: Record<HelpKind, string> = {
-  self: 'this object', game: 'game', global: 'code', keyword: 'code', object: 'your object', variable: 'your variable',
+  self: 'this node', game: 'game', global: 'code', gml: 'GameMaker', node: 'your node', id: '🏷️ placed copy', keyword: 'code', object: 'your node', variable: 'your variable',
   room: 'your room', story: 'your story', sound: 'your sound', path: 'your path', tile: 'your tile', particle: 'particles', block: 'block', event: 'event',
 };
 
@@ -563,7 +646,7 @@ function blockItems(): HelpItem[] {
 /** Open the 🔍 search. */
 export function openSearch() {
   const target = lastBox && lastBox.isConnected ? lastBox : null;
-  const box = h('input', { class: 'search-box', type: 'search', placeholder: 'Search functions, blocks, your objects…', spellcheck: false, autocapitalize: 'off', autocorrect: 'off' }) as HTMLInputElement;
+  const box = h('input', { class: 'search-box', type: 'search', placeholder: 'Search functions, blocks, your nodes…', spellcheck: false, autocapitalize: 'off', autocorrect: 'off' }) as HTMLInputElement;
   const results = h('div', { class: 'search-results' });
   const all = [...BUILT_IN, ...projectItems(), ...blockItems()];
   const draw = () => {

@@ -71,7 +71,7 @@ export function renderUiPanel(body: HTMLElement) {
   const got = uiSelected(p, room, state.uiSel);
   const parts: (HTMLElement | null)[] = [];
   if (state.uiTpl) { const t = (p.uiTemplates ?? []).find((x) => x.id === state.uiTpl); if (t) parts.push(h('div', { class: 'card tpl-editing' }, h('b', null, `⭐ Editing the template “${t.name}”`), h('p', { class: 'hint tiny' }, 'Every place it’s used changes with it. ＋ adds to it. Its inputs show as ‹name›.'), h('button', { class: 'btn small primary', onclick: () => { state.uiTpl = null; state.uiSel = null; rebuild(); } }, '✓ Done editing'))); }
-  parts.push(h('p', { class: 'hint' }, '🖼 UI: ＋ in the toolbar adds to 📌 the screen, 🗺 the room or 🔗 the selected object (on every copy of it). Tap a piece to select it, drag it, pull its corner to resize. A ▭ panel selected: ＋ puts the new piece inside it.'));
+  parts.push(h('p', { class: 'hint' }, '🖼 UI: ＋ in the toolbar adds to 📌 the screen, 🗺 the room or 🔗 the selected node (on every copy of it). Tap a piece to select it, drag it, pull its corner to resize. A ▭ panel selected: ＋ puts the new piece inside it.'));
   if (got) parts.push(pieceSettings(got.node, got.list, state.uiSel!.owner));
   parts.push(pieceList(room.ui ?? [], 'room', `📌 🗺 ${room.name}'s UI`));
   if (obj) parts.push(pieceList(obj.ui ?? [], obj.id, `🔗 ${obj.name}'s own UI (on every copy)`));
@@ -95,7 +95,7 @@ function pieceSettings(n: UiNode, list: UiNode[], owner: string): HTMLElement {
     class: 'pin-btn' + ((n.pin ?? 'tl') === a ? ' active' : ''), title: label, onclick: () => { n.pin = a; rebuild(); },
   }, label.split(' ')[0])))));
   sections.push(
-    h('p', { class: 'hint tiny' }, n.parent ? 'x / y: from its parent’s top left.' : space === 'screen' ? 'x / y: how far in from the corner it’s pinned to.' : space === 'follow' ? 'x / y: moved from just over the middle of the object (0, 0: centred over its head).' : 'x / y: its place in the room.'),
+    h('p', { class: 'hint tiny' }, n.parent ? 'x / y: from its parent’s top left.' : space === 'screen' ? 'x / y: how far in from the corner it’s pinned to.' : space === 'follow' ? 'x / y: moved from just over the middle of the node (0, 0: centred over its head).' : 'x / y: its place in the room.'),
     h('div', { class: 'row2' }, field('x', num(n, 'x')), field('y', num(n, 'y'))),
     h('div', { class: 'row2' }, field('Width', num(n, 'w')), field('Height', num(n, 'h'))),
     field('Inside (parent)', choose(() => n.parent ?? '', (v) => {

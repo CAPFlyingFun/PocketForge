@@ -50,6 +50,39 @@ import { eventToCode, secondsRange } from './blocks';
 import type { LiveModels, LiveDraw, Cell } from './live3d';
 import { modelBytes } from './modelBytes';
 import { Masks } from './collision';
+import { allIds, codeName, idBase } from './names';
+
+/** 🏷️ (what a node is, in code: Rock in [Rock, Pebble] knows its name by this) */
+export const NODE = Symbol('node');
+/** A node or nodes: a name ("Rock", "Rock, Pebble"), a node (Rock), a copy, or a list ([Rock, Pebble]). */
+export type Names = string | unknown;
+/** GameMaker's vk_ keys, as names (keyboard_check(vk_left)). */
+/** (a stick at rest: what a playable copy not controlled reads) */
+const NO_STICK = Object.freeze({ x: 0, y: 0 });
+/** (events a copy not controlled doesn't run: the player's input always, and when it stands idle the rest) */
+const INPUT_EVENTS = new Set(['keyPress', 'keyHold', 'keyRelease', 'actionPress', 'actionHold', 'actionRelease', 'tapScreen', 'swipe']);
+const IDLE_SKIPS = new Set([...INPUT_EVENTS, 'step', 'timer', 'atTime', 'alarm', 'stateStep']);
+const GML_KEYS: Record<string, string> = {
+  vk_left: 'Left', vk_right: 'Right', vk_up: 'Up', vk_down: 'Down', vk_space: 'Space', vk_enter: 'Enter', vk_shift: 'Shift',
+  vk_control: 'Control', vk_alt: 'Alt', vk_escape: 'Escape', vk_tab: 'Tab', vk_backspace: 'Backspace',
+};
+/** GameMaker's own words for a copy's built-in values, as bare names (x += 4; image_angle = direction). */
+const GML_SELF: Record<string, string> = {
+  x: 'x', y: 'y', speed: 'speed', direction: 'direction', hspeed: 'hspeed', vspeed: 'vspeed', gravity: 'gravity',
+  image_angle: 'angle', image_alpha: 'alpha', visible: 'visible', image_index: 'imageIndex', image_speed: 'imageSpeed',
+  xprevious: 'xprevious', yprevious: 'yprevious', id: 'tag', object_index: 'name',
+};
+/** (the variables' names made into properties of every copy: self.range is self.vars.range) */
+const accessorsMade = new Set<string>();
+function varAccessor(inst: object, n: string) {
+  if (accessorsMade.has(n) || n in inst) return;
+  accessorsMade.add(n);
+  Object.defineProperty(GameInstance.prototype, n, {
+    get(this: { vars: Record<string, unknown> }) { return this.vars[n]; },
+    set(this: { vars: Record<string, unknown> }, v: unknown) { this.vars[n] = v; },
+    configurable: true,
+  });
+}
 
 /** A compiled event: the code from the blocks, turned into a real function. */
 type EventFn = (self: GameInstance, game: Game, other: GameInstance | null) => void;
@@ -126,6 +159,12 @@ export class GameInstance {
   /** Your own variables: self.vars.hp, self.vars.ammo ... */
   vars: Record<string, any> = {};
   alive = true;
+  /** 🏷️ Its ID in code (Ship1, Player_Ship1): a placed copy's from the room, a made one's its node's name + #. */
+  tag = '';
+  /** 🎮 Is the player controlling it now? */
+  get isControlled() { return this.game.isControlled(this); }
+  /** 🎮 Hand the player's control to it. */
+  takeControl() { return this.game.takeControl(this); }
 
   // Engine bookkeeping
   timers = new Map<CompiledEvent, number>();
@@ -558,7 +597,8 @@ export class GameInstance {
   /** 🎯 Its target among the copies of an object (or "Rock, Pebble"): the nearest, the farthest, or one at random
    *  (kept until it's gone or out of range) -- within `range` px (0: any distance). */
   private target: GameInstance | null = null;
-  pickTarget(name: string, which: 'nearest' | 'farthest' | 'random' = 'nearest', range = 0): GameInstance | null {
+  pickTarget(name: Names, which: 'nearest' | 'farthest' | 'random' = 'nearest', range = 0): GameInstance | null {
+    name = this.game.namesOf(name);
     const d = (o: GameInstance) => Math.hypot(o.cx - this.cx, o.cy - this.cy);
     const ok = (o: GameInstance) => o !== this && (range <= 0 || d(o) <= range);
     if (which === 'nearest') { const t = this.game.nearest(name, this); return t && ok(t) ? t : null; }
@@ -594,15 +634,16 @@ export class GameInstance {
 
   /** 📏 How far (px, middle to middle) the nearest of an object is (Infinity: there's none). self.distanceTo('Rock') */
   /** How far (px, middle to middle) to the nearest copy of an object (or "Rock, Pebble"), or to a thing or a point. */
-  distanceTo(what: string | Spot | null | undefined) {
+  distanceTo(what: string | Spot | Names | null | undefined) {
+    if (what != null && !(what instanceof GameInstance) && (typeof what === 'string' || Array.isArray(what) || (what as any)[NODE])) what = this.game.namesOf(what);
     if (typeof what === 'string') { const t = this.game.nearest(what, this); return t ? Math.hypot(t.cx - this.cx, t.cy - this.cy) : Infinity; }
-    return this.game.dist(this, what);
+    return this.game.dist(this, what as Spot | null | undefined);
   }
   /**
    * 🔎 One copy of an object (or "Rock, Pebble"): the nearest, the farthest, or a random one (kept until it's
    * gone), within `range` px (0: any distance). null if there's none.
    */
-  find(name: string, which: 'nearest' | 'farthest' | 'random' = 'nearest', range = 0): GameInstance | null {
+  find(name: Names, which: 'nearest' | 'farthest' | 'random' = 'nearest', range = 0): GameInstance | null {
     return this.pickTarget(name, which, range);
   }
 
@@ -731,6 +772,8 @@ export class Game {
    */
   readonly camera = ((game: Game) => ({
     follow: (who: string | GameInstance | null, smooth?: number) => {
+      // ('@player', or game.controlled: always the one the player controls, through every switch)
+      if (who === '@player') { game.cam.follow = game.controlled; game.cam.followName = '@player'; if (smooth !== undefined) game.cam.smooth = Math.max(0, Math.min(0.98, smooth)); return; }
       game.cam.follow = who === null ? null : typeof who === 'string' ? (game.instances.find((i) => i.alive && i.name === who) ?? null) : who;
       game.cam.followName = typeof who === 'string' ? who : who?.name ?? '';
       if (smooth !== undefined) game.cam.smooth = Math.max(0, Math.min(0.98, smooth));
@@ -764,10 +807,13 @@ export class Game {
   pointer = { x: 0, y: 0, down: false };
   /** A line of your own shown at the top of the screen (game.hud = "Wave 3"). */
   hud = '';
-  /** Joystick direction from -1 to 1 (on-screen stick, arrow keys or WASD). */
-  joy = { x: 0, y: 0 };
+  /** Joystick direction from -1 to 1 (on-screen stick, arrow keys or WASD). (🎮 still, to a playable copy not controlled now) */
+  get joy() { return this.inputOk() ? this.joyIn : NO_STICK; }
   /** 🕹 The RIGHT joystick (the right of the screen; I J K L on a keyboard), when a game uses one: aim a turret, turn. */
-  joy2 = { x: 0, y: 0 };
+  get joy2() { return this.inputOk() ? this.joy2In : NO_STICK; }
+  /** (the sticks as the player holds them) */
+  joyIn = { x: 0, y: 0 };
+  joy2In = { x: 0, y: 0 };
   /** A joystick by side: 'left' (game.joy) or 'right' (game.joy2). */
   stick(which: string = 'left') { return which === 'right' ? this.joy2 : this.joy; }
 
@@ -907,17 +953,17 @@ export class Game {
   private tapDownIn = false;
   private actionNow = new Set<string>();
   /** ⌨ Is a key held down? By name: 'W', 'Space', 'Up', 'Enter', 'Shift'… */
-  keyHeld(key: string) { return this.keys.has(keyCode(key)); }
+  keyHeld(key: string) { return this.inputOk() && this.keys.has(keyCode(key)); }
   /** ⌨ Was a key pressed this frame (only the first frame)? */
-  keyPressed(key: string) { return this.pressedNow.has(keyCode(key)); }
+  keyPressed(key: string) { return this.inputOk() && this.pressedNow.has(keyCode(key)); }
   /** ⌨ Was a key let go this frame? */
-  keyReleased(key: string) { return this.releasedNow.has(keyCode(key)); }
+  keyReleased(key: string) { return this.inputOk() && this.releasedNow.has(keyCode(key)); }
   /** 🎮 Is an action held (any of its keys, its UI held, a tap)? */
-  action(name: string) { return this.actionNow.has(name); }
+  action(name: string) { return this.inputOk() && this.actionNow.has(name); }
   /** 🎮 Did an action just start this frame? */
-  actionPressed(name: string) { return this.actionNow.has(name) && !this.actionWas.has(name); }
+  actionPressed(name: string) { return this.inputOk() && this.actionNow.has(name) && !this.actionWas.has(name); }
   /** 🎮 Did an action just stop this frame? */
-  actionReleased(name: string) { return !this.actionNow.has(name) && this.actionWas.has(name); }
+  actionReleased(name: string) { return this.inputOk() && !this.actionNow.has(name) && this.actionWas.has(name); }
   /** (this frame's keys and actions, read once as the frame starts) */
   private readInputs() {
     this.pressedNow = this.pressedIn; this.pressedIn = new Set();
@@ -1070,11 +1116,12 @@ export class Game {
   }
 
   /** Create a new instance of an object by name. Returns it (or null). */
-  spawn(name: string, x: number, y: number): GameInstance | null {
+  spawn(names: Names, x: number, y: number): GameInstance | null {
+    let name = this.namesOf(names);
     // ("Rock, Pebble": one of these, at random)
     if (name.includes(',')) { const names = name.split(',').map((n) => n.trim()).filter(Boolean); name = names[Math.floor(Math.random() * names.length)] ?? name; }
     const obj = this.project.objects.find((o) => o.name === name);
-    if (!obj) { this.log(`spawn: no object named "${name}"`, 'error'); return null; }
+    if (!obj) { this.log(`spawn: no node named "${name}"`, 'error'); return null; }
     const inst = this.addInstance(obj, x, y);
     // 🚪 made off the screen (a pipe coming in from the right): "When it leaves the screen" waits until it has
     // been on the screen, so it isn't destroyed the moment it's made
@@ -1083,7 +1130,176 @@ export class Game {
   }
 
   /** All live instances of an object. */
-  all(name: string) { return this.instances.filter((i) => i.alive && this.isA(i, name)); }
+  all(name: Names) { const n = this.namesOf(name); return this.instances.filter((i) => i.alive && this.isA(i, n)); }
+
+  // ============================================================
+  // 🏷️ NAMES IN CODE (names.ts): a node's name is all its copies (Ship.range += 10), an ID one copy
+  // (Player_Ship1.hp), global the game's variables; a list of nodes ([Rock, Pebble]) goes anywhere a node's
+  // name does.
+  // ============================================================
+  /** "Rock, Pebble" from a node's name, a node (Rock), a copy, or a list of them ([Rock, Pebble], ['Rock', 'Pebble']). */
+  namesOf(what: unknown): string {
+    if (typeof what === 'string') return what;
+    if (what == null) return '';
+    if (Array.isArray(what)) return what.map((w) => this.namesOf(w)).filter(Boolean).join(', ');
+    if (what instanceof GameInstance) return what.name;
+    const node = (what as { [NODE]?: string })[NODE];
+    if (typeof node === 'string') return node;
+    return String(what);
+  }
+  /** 🏷️ Live copies by ID. */
+  readonly tags = new Map<string, GameInstance>();
+  /** The names code can type for nodes and IDs (what `names` answers for). */
+  private readonly nameSet = new Set<string>(['global', 'player']);
+  private nodeRefs = new Map<string, unknown>();
+  private missing = new Map<string, unknown>();
+  /** A node in code: reading gives its first copy's, setting sets every copy's; a method runs on each. */
+  nodeRef(name: string): unknown {
+    let r = this.nodeRefs.get(name);
+    if (r) return r;
+    const game = this;
+    r = new Proxy({}, {
+      get(_t, k) {
+        if (k === NODE) return name;
+        if (k === Symbol.toPrimitive || k === 'toString' || k === 'valueOf') return () => name;
+        if (typeof k === 'symbol') return undefined;
+        if (k === 'count') return game.count(name);
+        const list = game.all(name);
+        const first = list[0];
+        const v = first ? (first as any)[k] : game.varOf(name, k);
+        if (typeof v === 'function') return (...args: unknown[]) => { let out; for (const i of list) out = (i as any)[k](...args); return out; };
+        return v;
+      },
+      set(_t, k, v) { if (typeof k === 'string') for (const i of game.all(name)) (i as any)[k] = v; return true; },
+    });
+    this.nodeRefs.set(name, r);
+    return r;
+  }
+  /** An ID that isn't in the game now: reads nothing, sets nothing, and says so once. */
+  private missingRef(id: string): unknown {
+    let r = this.missing.get(id);
+    if (r) return r;
+    const warn = () => this.warnOnce(`🏷️ ${id} isn't in this room (or is gone): nothing done`);
+    r = new Proxy({}, {
+      get(_t, k) { if (typeof k === 'symbol') return undefined; if (k === 'alive') return false; warn(); return k === 'alive' ? false : k === 'vars' ? {} : () => undefined; },
+      set() { warn(); return true; },
+    });
+    this.missing.set(id, r);
+    return r;
+  }
+  /**
+   * The outermost scope of every bit of code: `global`, node names and IDs, and GameMaker's vk_ keys. Asked
+   * only for names that aren't a variable (its own or the game's): those come first.
+   */
+  readonly names: object = new Proxy({}, {
+    has: (_t, k) => typeof k === 'string' && (this.nameSet.has(k) || k in GML_KEYS || k in this.gml || (k in GML_SELF && !!this.curSelf)),
+    get: (_t, k) => {
+      if (typeof k !== 'string') return undefined;
+      if (k === 'global') return this.vars;
+      if (k === 'player') return this.controlled ?? this.missingRef('player');
+      if (k in GML_KEYS) return GML_KEYS[k];
+      if (k in this.gml) return this.gml[k];
+      if (k in GML_SELF && this.curSelf) return (this.curSelf as any)[GML_SELF[k]];
+      const t = this.tags.get(k);
+      if (t) return t.alive ? t : this.missingRef(k);
+      const node = this.nodeNames.get(k);
+      if (node !== undefined) return this.nodeRef(node);
+      return this.missingRef(k);
+    },
+    // (GameMaker's x += 4, speed = 2, image_angle = 90: about the copy whose code is running)
+    set: (_t, k, v) => { if (typeof k === 'string' && k in GML_SELF && this.curSelf) (this.curSelf as any)[GML_SELF[k]] = v; return true; },
+  });
+  /**
+   * 🟢 GameMaker's own words in code, and the finders (nearest('Rock'), nearest(global.debris)): about the copy
+   * whose code is running. A variable of yours with the same name comes first.
+   */
+  readonly gml: Record<string, (...a: any[]) => any> = (() => {
+    const me = () => this.curSelf;
+    const one = (t: unknown) => (t == null ? me() : t);
+    return {
+      take_control: (w: unknown) => this.takeControl(w),
+      control_next: () => this.controlNext(),
+      control_previous: () => this.controlPrev(),
+      is_controlled: (w?: unknown) => (w == null ? this.isControlled(me()) : w instanceof GameInstance ? this.isControlled(w) : this.all(w).some((i) => this.isControlled(i))),
+      nearest: (w: unknown, range = 0) => me()?.find(w, 'nearest', range) ?? null,
+      farthest: (w: unknown, range = 0) => me()?.find(w, 'farthest', range) ?? null,
+      randomOne: (w: unknown, range = 0) => me()?.find(w, 'random', range) ?? null,
+      instance_destroy: (t?: unknown) => { const x = one(t); if (x instanceof GameInstance) x.destroy(); else if (x && (x as any).alive !== false) this.destroyAll(x); },
+      instance_exists: (t: unknown) => (t instanceof GameInstance ? t.alive : t == null || (t as any).alive === false ? false : this.count(t) > 0),
+      instance_number: (t: unknown) => this.count(t),
+      instance_nearest: (x: number, y: number, t: unknown) => this.nearestTo(x, y, t),
+      instance_furthest: (x: number, y: number, t: unknown) => { let b: GameInstance | null = null, bd = -1; for (const i of this.all(t)) { const d = Math.hypot(i.cx - x, i.cy - y); if (d > bd) { bd = d; b = i; } } return b; },
+      instance_create_layer: (x: number, y: number, _layer: unknown, t: unknown) => this.spawn(t, x, y),
+      instance_create_depth: (x: number, y: number, _depth: unknown, t: unknown) => this.spawn(t, x, y),
+      instance_place: (x: number, y: number, t: unknown) => { const m = me(); if (!m) return null; const ox = m.x, oy = m.y; m.x = x; m.y = y; const hit = this.all(t).find((i) => i !== m && m.touches(i)) ?? null; m.x = ox; m.y = oy; return hit; },
+      place_meeting: (x: number, y: number, t: unknown) => !!(this.gml.instance_place(x, y, t)),
+      distance_to_object: (t: unknown) => me()?.distanceTo(t as any) ?? Infinity,
+      distance_to_point: (x: number, y: number) => { const m = me(); return m ? Math.hypot(x - m.cx, y - m.cy) : Infinity; },
+      point_distance: (x1: number, y1: number, x2: number, y2: number) => Math.hypot(x2 - x1, y2 - y1),
+      point_direction: (x1: number, y1: number, x2: number, y2: number) => this.pointDirection(x1, y1, x2, y2),
+      lengthdir_x: (l: number, d: number) => this.lengthdirX(l, d),
+      lengthdir_y: (l: number, d: number) => this.lengthdirY(l, d),
+      angle_difference: (a: number, b: number) => this.angleDifference(a, b),
+      random_range: (a: number, b: number) => this.random(a, b),
+      irandom_range: (a: number, b: number) => this.irandom(a, b),
+      choose: (...a: unknown[]) => a[Math.floor(Math.random() * a.length)],
+      clamp: (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)),
+      lerp: (a: number, b: number, t: number) => a + (b - a) * t,
+      abs: Math.abs, sign: Math.sign, round: Math.round, floor: Math.floor, ceil: Math.ceil, sqrt: Math.sqrt, min: Math.min, max: Math.max, power: Math.pow,
+      sqr: (v: number) => v * v,
+      dsin: (d: number) => Math.sin((d * Math.PI) / 180), dcos: (d: number) => Math.cos((d * Math.PI) / 180),
+      keyboard_check: (k: unknown) => this.keyHeld(String(k)),
+      keyboard_check_pressed: (k: unknown) => this.keyPressed(String(k)),
+      keyboard_check_released: (k: unknown) => this.keyReleased(String(k)),
+      ord: (c: unknown) => String(c),
+      string: (v: unknown) => String(v),
+      real: (v: unknown) => Number(v),
+      show_debug_message: (...m: unknown[]) => this.log(m.map(String).join(' '), 'info'),
+      array_length: (a: unknown[]) => (Array.isArray(a) ? a.length : 0),
+      array_push: (a: unknown[], ...v: unknown[]) => { if (Array.isArray(a)) a.push(...v); },
+      room_restart: () => this.restartRoom(),
+      room_goto_next: () => this.nextRoom(),
+      game_restart: () => this.restart(),
+    };
+  })();
+  /** (a node's name as code types it → its name: Big_Rock → "Big Rock") */
+  private nodeNames = new Map<string, string>();
+  /** Know the project's node names, IDs and variables' names (before playing). */
+  private learnNames() {
+    for (const o of this.project.objects) { const c = codeName(o.name); if (!this.nodeNames.has(c)) this.nodeNames.set(c, o.name); this.nameSet.add(c); }
+    for (const id of allIds(this.project)) { this.nameSet.add(id); this.placedIds.add(id); }
+    // (a variable's name typed after a dot -- self.range, other.hp, Ship.range -- reads and sets that variable)
+    const used = new Set<string>();
+    const scan = (v: unknown, key = ''): void => {
+      if (typeof v === 'string') {
+        if (/^(name|list|into|item)$/.test(key) && /^[A-Za-z_$][\w$]*$/.test(v)) used.add(v);
+        for (const m of v.matchAll(/\.\s*([A-Za-z_$][\w$]*)/g)) used.add(m[1]);
+      } else if (Array.isArray(v)) v.forEach((x) => scan(x));
+      else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) scan(x, k);
+    };
+    for (const o of this.project.objects) { scan(o.events); scan(o.ui); for (const v of o.vars ?? []) used.add(v.name); }
+    for (const v of this.project.globals ?? []) used.add(v.name);
+    this.varNames = [...used];
+  }
+  private varNames: string[] = [];
+  /** (the IDs placed in the project's rooms; and the next number for a made copy of each node) */
+  private placedIds = new Set<string>();
+  private tagNext = new Map<string, number>();
+  /** A copy's ID: a placed one keeps the room's; a made one gets its node's name + the next free number. */
+  private tagCopy(inst: GameInstance, id?: string) {
+    if (!id || this.tags.get(id)?.alive) {
+      const b = idBase(inst.obj);
+      let n = this.tagNext.get(b) ?? 1;
+      while (this.tags.has(b + n) || this.nameSet.has(b + n)) n++;
+      id = b + n;
+      this.tagNext.set(b, n + 1);
+    }
+    inst.tag = id;
+    this.tags.set(id, inst);
+    this.nameSet.add(id);
+    if (this.varNames.length) { for (const n of this.varNames) varAccessor(inst, n); this.varNames = []; }
+  }
+
   /** 🧩 Whether a copy is of this object, or of an object whose parent (or its parent…) is it. */
   /**
    * 📏 How far apart two things are (px): a copy (its middle), the finger / mouse (game.pointer), or a point
@@ -1096,7 +1312,8 @@ export class Game {
   }
   /** (a copy, or not: a point or the finger) */
   isThing(v: unknown): v is GameInstance { return v instanceof GameInstance; }
-  isA(i: GameInstance, name: string): boolean {
+  isA(i: GameInstance, names: Names): boolean {
+    const name = typeof names === 'string' ? names : this.namesOf(names);
     // ("Rock, Pebble": any of these)
     if (name.includes(',')) return name.split(',').some((n) => { const t = n.trim(); return !!t && this.isA(i, t); });
     return i.name === name || (this.kinds.get(i.obj.id)?.has(name) ?? false);
@@ -1105,10 +1322,97 @@ export class Game {
   private kinds = new Map<string, Set<string>>();
 
   /** How many of an object are alive. */
-  count(name: string) { return this.all(name).length; }
+  count(name: Names) { return this.all(name).length; }
+  // ============================================================
+  // 🎮 PLAYER CONTROL: which playable copy the player drives. A node ticked "🎮 Playable" can be controlled;
+  // the one controlled now gets the input (sticks, keys, actions, a controller) -- every other playable copy
+  // reads none (its events run as normal: AI, or idle). Switching moves the camera with it, and `player` in
+  // code and UI ({player.hp}) means the controlled one. One player now: slots are kept for more later.
+  // ============================================================
+  /** Who each player controls (slot 0: the player; more slots, later: multiplayer, more controllers). */
+  readonly control: (GameInstance | null)[] = [null];
+  /** 🎮 The copy the player controls now (null: none). */
+  get controlled(): GameInstance | null { const c = this.control[0]; return c && c.alive ? c : null; }
+  /** 🎮 Every copy that can be played (its node is ticked Playable), in a steady order. */
+  get players(): GameInstance[] { return this.instances.filter((i) => i.alive && i.obj.playable).sort((a, b) => a.id - b.id); }
+  /** Is this copy controlled by a player (slot 0 by default)? */
+  isControlled(i: GameInstance | null | undefined, slot = 0): boolean { return !!i && this.control[slot] === i && i.alive; }
+  /**
+   * 🎮 Take control of a copy: itself, its ID, a node (its first copy -- or the nearest to the one controlled
+   * now), or 'next' / 'previous' (round the playable ones). Returns the copy now controlled.
+   */
+  takeControl(who: unknown, slot = 0): GameInstance | null {
+    let to: GameInstance | null = null;
+    if (who === 'next' || who === 'previous' || who === 'prev') return this.controlStep(who === 'next' ? 1 : -1, slot);
+    if (who instanceof GameInstance) to = who;
+    else if (typeof who === 'string' && this.tags.get(who)?.alive) to = this.tags.get(who)!;
+    else if (who != null) {
+      const list = this.all(who).filter((i) => i.obj.playable);
+      const from = this.control[slot];
+      to = from ? list.sort((a, b) => Math.hypot(a.cx - from.cx, a.cy - from.cy) - Math.hypot(b.cx - from.cx, b.cy - from.cy))[0] ?? null : list[0] ?? null;
+    }
+    if (!to || !to.alive) return this.control[slot] ?? null;
+    if (!to.obj.playable) { this.warnOnce(`🎮 ${to.tag || to.name} isn't playable: tick 🎮 Playable on ${to.name} first`); return this.control[slot] ?? null; }
+    const from = this.control[slot];
+    if (from === to) return to;
+    this.control[slot] = to;
+    // 🎥 the camera goes with it (when it was following the one controlled before, or the player)
+    if (slot === 0 && (this.cam.followName === '@player' || (from && this.cam.follow === from))) { this.cam.follow = to; if (this.cam.followName !== '@player') this.cam.followName = to.name; }
+    // (its events: "When I lose control" on the one before, "When I get control" on this one)
+    if (from && from.alive) for (const ev of this.events.get(from.obj.id) ?? []) if (ev.def.type === 'lostControl') this.run(ev, from, to);
+    for (const ev of this.events.get(to.obj.id) ?? []) if (ev.def.type === 'gotControl') this.run(ev, to, from);
+    return to;
+  }
+  /** 🎮 Control the next (1) or previous (-1) playable copy. */
+  controlStep(by: number, slot = 0): GameInstance | null {
+    const list = this.players;
+    if (!list.length) return null;
+    const at = list.indexOf(this.control[slot] as GameInstance);
+    return this.takeControl(list[((at < 0 ? (by > 0 ? -1 : 0) : at) + by + list.length) % list.length], slot);
+  }
+  controlNext() { return this.controlStep(1); }
+  controlPrev() { return this.controlStep(-1); }
+  /** (the code running now may read the player's input: not a playable copy that isn't controlled) */
+  inputOk(): boolean { return this.takesInput(this.curSelf); }
+  /** Does this copy get the player's input? (Any copy, when it's not playable; a playable one only while controlled.) */
+  takesInput(i: GameInstance | null): boolean { return !i || !i.obj.playable || this.inputSlots.includes(i); }
+  /** (who hears the input this frame: control as the frame began -- a switch this frame takes effect next frame, so
+   *  the copy just handed control doesn't read the same key press and hand it straight back) */
+  private inputSlots: (GameInstance | null)[] = [null];
+  /** 🎮 Who's controlled as a room starts: the game's choice (an ID or a node), else the first playable copy placed. */
+  private startControl() {
+    const now = this.control[0];
+    if (now && now.alive) return;
+    this.control[0] = null;
+    const want = this.project.settings.startControl;
+    const list = this.players;
+    if (!list.length) return;
+    const pick = (want && (this.tags.get(want)?.alive ? this.tags.get(want)! : list.find((i) => i.name === want))) || list[0];
+    this.takeControl(pick);
+  }
+  /** GameMaker's instance_nearest: the copy of a node nearest a point (x, y). */
+  nearestTo(x: number, y: number, name: Names) {
+    let best: GameInstance | null = null, bestD = Infinity;
+    for (const i of this.all(name)) { const d = Math.hypot(i.cx - x, i.cy - y); if (d < bestD) { bestD = d; best = i; } }
+    return best;
+  }
+  /**
+   * 🔢 Set (or add to) a variable of someone: me, other, a copy, an ID, a node (every copy), a list of nodes, or
+   * 'global'. The variable blocks' "of" box.
+   */
+  setVarOn(who: unknown, name: string, value: unknown, add = false) {
+    const put = (vars: Record<string, any>) => { vars[name] = add ? (Number(vars[name]) || 0) + (Number(value) || 0) : value; };
+    if (who === 'global' || who === this.vars) return put(this.vars);
+    if (who instanceof GameInstance) return put(who.vars);
+    if (who == null || who === '') return;
+    if (typeof who === 'string' && this.tags.has(who)) { const t = this.tags.get(who)!; if (t.alive) put(t.vars); return; }
+    for (const i of this.all(who)) put(i.vars);
+  }
+
 
   /** The closest instance of an object to `from`. */
-  nearest(name: string, from: GameInstance) {
+  nearest(name: Names, from: GameInstance) {
+    name = this.namesOf(name);
     let best: GameInstance | null = null;
     let bestD = Infinity;
     for (const i of this.all(name)) {
@@ -1120,7 +1424,7 @@ export class Game {
   }
 
   /** Destroy every instance of an object. */
-  destroyAll(name: string) { this.all(name).forEach((i) => i.destroy()); }
+  destroyAll(name: Names) { this.all(name).forEach((i) => i.destroy()); }
 
   // ⏱ FRAMES A SECOND (perf.ts)
   readonly frames = new FrameRate();
@@ -1221,7 +1525,7 @@ export class Game {
   /** Make a copy of an object on a board: at (col, row), or the first / a random place its shape fits. Null when there's no room. */
   spawnOnGrid(name: string, board: GameInstance | string | null, col: number, row: number, shape?: unknown, where: '' | 'first' | 'random' = ''): GameInstance | null {
     const b = this.boardOf(board);
-    if (!b?.grid) { this.warnOnce(`No board called “${board}” (an object with a 🔲 Grid) in this room`); return null; }
+    if (!b?.grid) { this.warnOnce(`No board called “${board}” (a node with a 🔲 Grid) in this room`); return null; }
     const def = this.project.objects.find((o) => o.name === name);
     const sh = this.shape(shape !== undefined && shape !== '' ? shape : def?.pieceShape || '1x1');
     const at = where ? b.grid.freeSpot(sh, where === 'random') : b.grid.fits(sh, Math.round(col), Math.round(row)) ? { col: Math.round(col), row: Math.round(row) } : null;
@@ -1666,7 +1970,7 @@ export class Game {
       copies: this.instances.filter((i) => i.alive).map((i) => ({
         o: i.obj.name, x: i.x, y: i.y, w: i.w, h: i.h, hs: i.hspeed, vs: i.vspeed, g: i.gravity, z: i.z, zs: i.zspeed,
         a: i.angle, au: i.angleUsed, fx: i.flipX, fy: i.flipY, an: i.anim, is: i.imageSpeed, v: i.vars, vis: i.visible, al: i.alpha,
-        l: i.layer, c: i.color, e: i.emoji, ag: i.age, alarms: i.alarms,
+        l: i.layer, c: i.color, e: i.emoji, ag: i.age, alarms: i.alarms, tg: i.tag, ...(this.control[0] === i ? { ctl: 1 } : {}),
         // 🔲 a board's cells, a piece's spot (its board by the copy it was)
         id: i.id, gc: i.grid?.cellsText, on: i.onGrid ? { b: (i.onGrid.board.owner as GameInstance).id, c: i.onGrid.col, r: i.onGrid.row, s: i.onGrid.shape.text } : undefined,
       })),
@@ -1692,6 +1996,7 @@ export class Game {
     this.score = Number(data.score) || 0; this.vars = data.vars ?? {}; this._lives = data.lives ?? 0; this._health = data.health ?? this.healthMax;
     this.time = Number(data.time) || 0; this.hud = data.hud ?? ''; this.overText = null; this.going = null; this.messages = [];
     this.instances = [];
+    this.tags.clear(); this.control.fill(null);
     const byOld = new Map<number, GameInstance>();
     for (const c of data.copies ?? []) {
       const obj = this.project.objects.find((o) => o.name === c.o);
@@ -1700,6 +2005,8 @@ export class Game {
       Object.assign(i, { w: c.w, h: c.h, hspeed: c.hs, vspeed: c.vs, gravity: c.g, z: c.z ?? 0, zspeed: c.zs ?? 0, angleUsed: c.au, flipX: c.fx, flipY: c.fy, anim: c.an ?? '', imageSpeed: c.is ?? 0, vars: c.v ?? {}, visible: c.vis !== false, alpha: c.al ?? 1, layer: c.l ?? 0, color: c.c, emoji: c.e ?? '', age: c.ag ?? 0 });
       if (c.au) i.angle = c.a;
       if (Array.isArray(c.alarms)) i.alarms = c.alarms.slice(0, 10);
+      this.tagCopy(i, typeof c.tg === 'string' ? c.tg : undefined);
+      if (c.ctl) this.control[0] = i;
       if (i.grid && typeof c.gc === 'string') i.grid.cellsText = c.gc;
       this.instances.push(i);
       byOld.set(c.id, i);
@@ -1711,6 +2018,7 @@ export class Game {
       const piece = byOld.get(c.id), board = byOld.get(c.on.b);
       if (piece && board) this.placeOnGrid(piece, board, c.on.c, c.on.r, c.on.s);
     });
+    this.startControl();
     const rc = r?.camera ?? {};
     Object.assign(this.cam, { zoom: Math.max(0.25, Math.min(4, rc.zoom ?? 1)), shakeT: 0, sx: 0, sy: 0, x: data.cam?.x ?? 0, y: data.cam?.y ?? 0 });
     this.camera.follow(rc.follow ? rc.follow : null);
@@ -1977,6 +2285,8 @@ export class Game {
     const carried = this.instances.filter((i) => i.alive && i.obj.persistent);
     this.instances = carried;
     this.messages = [];
+    this.tags.clear();
+    for (const c of carried) if (c.tag) this.tags.set(c.tag, c);
     const used = new Set<GameInstance>();
     const made: GameInstance[] = [];
     for (const placed of room?.scene ?? []) {
@@ -1986,11 +2296,14 @@ export class Game {
       if (mine) { used.add(mine); mine.x = mine.xprevious = placed.x; mine.y = mine.yprevious = placed.y; continue; }
       // (its size in the scene: ⤢ Scale in the editor)
       const sx = placed.sx ?? 1, sy = placed.sy ?? 1;
+      this.nextTag = placed.name;
       made.push(sx === 1 && sy === 1 ? this.addInstance(obj, placed.x, placed.y) : this.addInstanceSized(obj, placed.x, placed.y, sx, sy));
     }
     // 🎥 its camera, straight onto what it follows (no drift in from the last room)
     const rc = room?.camera ?? {};
     Object.assign(this.cam, { zoom: Math.max(0.25, Math.min(4, rc.zoom ?? 1)), smooth: Math.max(0, Math.min(0.98, rc.smooth ?? 0.85)), shakeT: 0, sx: 0, sy: 0, x: rc.x ?? 0, y: rc.y ?? 0 });
+    // 🎮 who the player controls (before the camera: it may follow them)
+    this.startControl();
     this.camera.follow(rc.follow ? rc.follow : null);
     this.stepCamera(0, true);
     // 🎵 its music (left out: what was playing goes on)
@@ -2132,8 +2445,11 @@ export class Game {
   }
 
   /** A scene copy made at its own size (before its Create event runs, so the event sees its size). */
+  /** (the ID the next copy made takes: a placed copy's, from the room) */
+  private nextTag: string | undefined;
   private addInstanceSized(obj: ObjectDef, x: number, y: number, sx: number, sy: number) {
     const inst = new GameInstance(this.nextId++, obj, x, y, this);
+    this.tagCopy(inst, this.nextTag); this.nextTag = undefined;
     inst.w = Math.max(1, Math.round(obj.sprite.w * sx));
     inst.h = Math.max(1, Math.round(obj.sprite.h * sy));
     this.instances.push(inst);
@@ -2143,6 +2459,7 @@ export class Game {
 
   private addInstance(obj: ObjectDef, x: number, y: number) {
     const inst = new GameInstance(this.nextId++, obj, x, y, this);
+    this.tagCopy(inst, this.nextTag); this.nextTag = undefined;
     this.instances.push(inst);
     for (const ev of this.events.get(obj.id) ?? []) if (ev.def.type === 'create') this.run(ev, inst, null);
     return inst;
@@ -2181,13 +2498,14 @@ export class Game {
 
   /** Turn every event's blocks into a JavaScript function, once, before playing. */
   private compile() {
+    this.learnNames();
     for (const obj of this.project.objects) {
       const list: CompiledEvent[] = [];
       obj.events.forEach((def, i) => {
         const key = `${obj.name} › ${def.type}${def.param ? ' ' + def.param : ''} #${i + 1}`;
         // These two helpers are available in all block code.
         // (like GameMaker, a variable's name alone means it: Belly is self.vars.Belly, level is game.vars.level)
-        const body = `const random = (a, b) => game.random(a, b);\nconst irandom = (a, b) => game.irandom(a, b);\nconst pick = (list) => game.pick(list);\nconst shuffle = (list) => game.shuffle(list);\nconst pickFrom = (table) => game.pickFrom(table);\nconst dt = game.dt;\nconst draw = game.draw;\nwith (game.vars) with (self.vars) {\n${eventToCode(def)}\n}`;
+        const body = `const random = (a, b) => game.random(a, b);\nconst irandom = (a, b) => game.irandom(a, b);\nconst pick = (list) => game.pick(list);\nconst shuffle = (list) => game.shuffle(list);\nconst pickFrom = (table) => game.pickFrom(table);\nconst dt = game.dt;\nconst draw = game.draw;\nwith (game.names) with (game.vars) with (self.vars) {\n${eventToCode(def)}\n}`;
         let fn: EventFn | null = null;
         try {
           fn = new Function('self', 'game', 'other', body) as EventFn;
@@ -2217,6 +2535,8 @@ export class Game {
   /** Run one event safely — a bug in your code shows an error instead of crashing. */
   private run(ev: CompiledEvent, self: GameInstance, other: GameInstance | null) {
     if (!ev.fn || !self.alive) return;
+    const was = this.curSelf, wasOther = this.curOther;
+    this.curSelf = self; this.curOther = other;
     try {
       ev.fn(self, this, other);
     } catch (err) {
@@ -2224,8 +2544,11 @@ export class Game {
         this.reported.add(ev.key);
         this.log(`Error in ${ev.key}: ${(err as Error).message}`, 'error');
       }
-    }
+    } finally { this.curSelf = was; this.curOther = wasOther; }
   }
+  /** (who the code running now is about: GameMaker's functions act on it) */
+  curSelf: GameInstance | null = null;
+  curOther: GameInstance | null = null;
 
   private update() {
     // ⌨️ asking the player: the game waits for the answer
@@ -2271,6 +2594,7 @@ export class Game {
     this.particles.step(this.dt);
     this.readKeys();
     this.readInputs();
+    this.inputSlots = this.control.slice();
     const tap = this.tapped;
     this.tapped = null;
     const swiped = this.swiped;
@@ -2293,7 +2617,11 @@ export class Game {
       inst.stepGlides(this.dt);
       let rang = 0;
       for (let a = 0; a < 10; a++) if (inst.alarms[a] >= 0) { inst.alarms[a] -= this.dt; if (inst.alarms[a] <= 0) { inst.alarms[a] = -1; rang |= 1 << a; } }
+      // 🎮 a playable copy not controlled: no player input; "Stands idle" also skips its every-frame and timed events
+      const hears = this.takesInput(inst);
+      const idle = !hears && inst.obj.uncontrolled === 'idle';
       for (const ev of this.events.get(inst.obj.id) ?? []) {
+        if (!hears && IDLE_SKIPS.has(ev.def.type) && (idle || INPUT_EVENTS.has(ev.def.type))) continue;
         switch (ev.def.type) {
           case 'alarm':
             if (rang & (1 << (Number(ev.def.param) || 0))) this.run(ev, inst, null);
@@ -2432,7 +2760,7 @@ export class Game {
       }
     }
 
-    for (const i of this.instances) if (!i.alive) this.masks.forget(i.id);
+    for (const i of this.instances) if (!i.alive) { this.masks.forget(i.id); if (i.tag && this.tags.get(i.tag) === i && !this.placedIds.has(i.tag)) { this.tags.delete(i.tag); this.nameSet.delete(i.tag); } }
     for (const i of this.instances) if (!i.alive && i.onGrid) this.takeOffGrid(i);
     this.instances = this.instances.filter((i) => i.alive);
     this.messages = this.messages.filter((m) => m.until > this.time);
@@ -2442,7 +2770,8 @@ export class Game {
   private stepCamera(dt: number, snap = false) {
     const c = this.cam;
     // (what it followed is gone, or a new copy of it came: the first copy of that object)
-    if (c.followName && (!c.follow || !c.follow.alive)) c.follow = this.instances.find((i) => i.alive && i.name === c.followName) ?? null;
+    if (c.followName === '@player') c.follow = this.controlled;
+    else if (c.followName && (!c.follow || !c.follow.alive)) c.follow = this.instances.find((i) => i.alive && i.name === c.followName) ?? null;
     if (c.follow) {
       const tx = c.follow.cx - this.viewW / c.zoom / 2, ty = c.follow.cy - this.viewH / c.zoom / 2;
       const k = snap ? 1 : 1 - Math.pow(c.smooth, dt * 60);
@@ -2821,15 +3150,19 @@ export class Game {
     if (/^-?\d+(\.\d+)?$/.test(src)) return Number(src);
     let fn = this.uiFns.get(src);
     if (!fn) {
-      try { fn = new Function('game', 'self', '$in', `with (game.vars) with (self.vars) with ($in) { return (${src}); }`) as any; }
+      try { fn = new Function('game', 'self', '$in', `with (game.names) with (game.vars) with (self.vars) with ($in) { return (${src}); }`) as any; }
       catch { fn = () => fallback; }
       this.uiFns.set(src, fn!);
     }
-    try { const v = fn!(this, self ?? { vars: {} }, scope ?? {}); return v === undefined || (typeof v === 'number' && !isFinite(v)) ? fallback : v; } catch { return fallback; }
+    const was = this.curSelf;
+    this.curSelf = self;
+    try { const v = fn!(this, self ?? { vars: {} }, scope ?? {}); return v === undefined || (typeof v === 'number' && !isFinite(v)) ? fallback : v; } catch { return fallback; } finally { this.curSelf = was; }
   }
   /** A UI text's {name}s: an input or item, a copy's variable, the game's, or the score, lives and health. */
   uiText(t: string, self: GameInstance | null, scope?: Record<string, unknown>): string {
-    return String(t).replace(/\{(\w+)\}/g, (_, n: string) => {
+    return String(t).replace(/\{([\w$.]+)\}/g, (_, n: string) => {
+      // ({global.range}: the game's; {Player_Ship1.hp}, {Ship.range}: another's -- any bit of code with a dot)
+      if (n.includes('.')) { const v = this.uiVal(n, self, '', scope); return typeof v === 'number' ? String(Math.round(v * 100) / 100) : Array.isArray(v) ? v.join(' ') : String(v ?? ''); }
       const v = scope && n in scope ? scope[n] : self && n in self.vars ? self.vars[n] : n in this.vars ? this.vars[n] : n === 'score' ? Math.floor(this.score) : n === 'lives' ? this.lives : n === 'health' ? this.health : n === 'room' ? this.room : '';
       return typeof v === 'number' ? String(Math.round(v * 100) / 100) : Array.isArray(v) ? v.join(' ') : String(v ?? '');
     });
@@ -3277,8 +3610,8 @@ export class Game {
     };
     const cw = this.canvas.getBoundingClientRect().width;
     // (🎮 a controller in play: the on-screen sticks step aside)
-    if (this.leftStickHere && !this.padActive) pad(this.stickL, 80, ch - 80, this.joy);
-    if (this.joystickHere && this.rightStickHere && !this.padActive) pad(this.stickR, cw - 80, ch - 80, this.joy2);
+    if (this.leftStickHere && !this.padActive) pad(this.stickL, 80, ch - 80, this.joyIn);
+    if (this.joystickHere && this.rightStickHere && !this.padActive) pad(this.stickR, cw - 80, ch - 80, this.joy2In);
     // 🎬 the old room going away, over everything
     this.drawSnap(ctx);
   }
@@ -3385,16 +3718,16 @@ export class Game {
     const k = this.keys;
     // (the right stick: I J K L)
     if (!this.stickR) {
-      this.joy2.x = (k.has('l') ? 1 : 0) - (k.has('j') ? 1 : 0);
-      this.joy2.y = (k.has('k') ? 1 : 0) - (k.has('i') ? 1 : 0);
-      if (this.padStick2) { this.joy2.x = this.padStick2.x; this.joy2.y = this.padStick2.y; }
+      this.joy2In.x = (k.has('l') ? 1 : 0) - (k.has('j') ? 1 : 0);
+      this.joy2In.y = (k.has('k') ? 1 : 0) - (k.has('i') ? 1 : 0);
+      if (this.padStick2) { this.joy2In.x = this.padStick2.x; this.joy2In.y = this.padStick2.y; }
     }
     if (this.stickL) return;
     const x = (k.has('ArrowRight') || k.has('d') || k.has('Pad Right') ? 1 : 0) - (k.has('ArrowLeft') || k.has('a') || k.has('Pad Left') ? 1 : 0);
     const y = (k.has('ArrowDown') || k.has('s') || k.has('Pad Down') ? 1 : 0) - (k.has('ArrowUp') || k.has('w') || k.has('Pad Up') ? 1 : 0);
-    this.joy.x = x;
-    this.joy.y = y;
-    if (this.padStick) { this.joy.x = this.padStick.x; this.joy.y = this.padStick.y; }
+    this.joyIn.x = x;
+    this.joyIn.y = y;
+    if (this.padStick) { this.joyIn.x = this.padStick.x; this.joyIn.y = this.padStick.y; }
   }
 
   private toGame(clientX: number, clientY: number) {
@@ -3463,8 +3796,8 @@ export class Game {
         let dy = (e.clientY - r.top - this.stickR.oy) / 40;
         const len = Math.hypot(dx, dy);
         if (len > 1) { dx /= len; dy /= len; }
-        this.joy2.x = dx;
-        this.joy2.y = dy;
+        this.joy2In.x = dx;
+        this.joy2In.y = dy;
         return;
       }
       if (this.stickL && e.pointerId === this.stickL.id) {
@@ -3473,8 +3806,8 @@ export class Game {
         let dy = (e.clientY - r.top - this.stickL.oy) / 40;
         const len = Math.hypot(dx, dy);
         if (len > 1) { dx /= len; dy /= len; }
-        this.joy.x = dx;
-        this.joy.y = dy;
+        this.joyIn.x = dx;
+        this.joyIn.y = dy;
         return;
       }
       if (this.pointer.down) {
@@ -3496,14 +3829,14 @@ export class Game {
       if (this.uiTouch === e.pointerId) { this.uiTouch = -1; this.pointer.down = false; if (this.uiPress) this.uiUp(this.toGame(e.clientX, e.clientY)); return; }
       if (this.stickL && e.pointerId === this.stickL.id) {
         this.stickL = null;
-        this.joy.x = 0;
-        this.joy.y = 0;
+        this.joyIn.x = 0;
+        this.joyIn.y = 0;
         return;
       }
       if (this.stickR && e.pointerId === this.stickR.id) {
         this.stickR = null;
-        this.joy2.x = 0;
-        this.joy2.y = 0;
+        this.joy2In.x = 0;
+        this.joy2In.y = 0;
         return;
       }
       this.pointer.down = false;
@@ -3532,10 +3865,10 @@ export class Game {
     const letGo = () => {
       if (this.uiPress) { this.uiPress = null; }
       this.uiTouch = -1;
-      if (this.stickL) { this.stickL = null; this.joy.x = 0; this.joy.y = 0; }
-      this.stickR = null; this.joy2.x = 0; this.joy2.y = 0;
+      if (this.stickL) { this.stickL = null; this.joyIn.x = 0; this.joyIn.y = 0; }
+      this.stickR = null; this.joy2In.x = 0; this.joy2In.y = 0;
       this.keys.clear();
-      this.joy.x = 0; this.joy.y = 0;
+      this.joyIn.x = 0; this.joyIn.y = 0;
       const pr = this.press;
       this.press = null;
       if (pr?.dragging) this.gridQueue.push({ kind: 'drop', piece: pr.piece, x: this.pointer.x, y: this.pointer.y });

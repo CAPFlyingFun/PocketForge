@@ -52,14 +52,14 @@ export const SNAKE: Tutorial = {
   lessons: [
     {
       id: 'head', title: 'The head',
-      learned: ['A **variable** is a named number an object keeps: **dx** and **dy** say which way the head goes.', '**Set … to …** gives a variable its value; a box can use it by its name.'],
+      learned: ['A **variable** is a named number a node keeps: **dx** and **dy** say which way the head goes.', '**Set … to …** gives a variable its value; a box can use it by its name.'],
       steps: [
         {
           id: 's1-welcome',
           say: '🐍 Let’s build **Snake**: a head that moves in steps, turns when you swipe, and grows a tail as it eats.',
           tip: 'New in this one: **variables**, **swipes**, and putting blocks **in order**. 💡 Hint and 🪄 Do it for me are on every step.',
         },
-        newObject('s1-new', 'Head', '🟢', 'Make a new object (**＋** by Assets) and name it **Head**.'),
+        newObject('s1-new', 'Head', '🟢', 'Make a new node (**＋** by Assets) and name it **Head**.'),
         setEmoji('s1-emoji', 'Head', '🟢'),
         size('s1-size', 'Head', 18, 'Snake moves on a grid of 20: make the Head **18** wide and **18** high (a little gap between squares).'),
         place('s1-place', 'Head', 1, [[400, 200]], 'Put the Head in the middle of the room: **➕ Place Head**, then tap the middle.'),
@@ -126,13 +126,13 @@ export const SNAKE: Tutorial = {
     },
     {
       id: 'grow', title: 'Apples and a tail',
-      learned: ['A **game variable** (here **tail**) belongs to the whole game: any object reads it.', '**Order matters**: the tail piece is made where the head was, so it comes before Move by.', '**⏰ Alarms** ring later: each tail piece lives tail × 0.15 seconds.'],
+      learned: ['A **game variable** (here **tail**) belongs to the whole game: any node reads it.', '**Order matters**: the tail piece is made where the head was, so it comes before Move by.', '**⏰ Alarms** ring later: each tail piece lives tail × 0.15 seconds.'],
       steps: [
-        newObject('s4-apple', 'Apple', '🍎', 'Make an object named **Apple**.'),
+        newObject('s4-apple', 'Apple', '🍎', 'Make a node named **Apple**.'),
         setEmoji('s4-apple-e', 'Apple', '🍎'),
         size('s4-apple-s', 'Apple', 18, 'Make it **18** × **18** too.'),
         place('s4-apple-p', 'Apple', 1, [[620, 120]], 'Place one Apple in the room.'),
-        newObject('s4-tail', 'Tail', '🟩', 'Make an object named **Tail** — one square of the snake’s body.'),
+        newObject('s4-tail', 'Tail', '🟩', 'Make a node named **Tail** — one square of the snake’s body.'),
         setEmoji('s4-tail-e', 'Tail', '🟩'),
         size('s4-tail-s', 'Tail', 18, 'And **18** × **18**.'),
         blockWith('s4-len', 'Head', 'create', 'setGlobal', { name: 'tail', value: 3 }, {
