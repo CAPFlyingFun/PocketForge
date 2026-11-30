@@ -16,7 +16,7 @@ import { changed, editRoom, selectedObject, state } from './state';
 import { field } from './inspector';
 import { tidyUi, uiListOf, uiSelected } from './uiEdit';
 
-export const KIND_ICON: Record<UiNode['kind'], string> = { text: '🔤', bar: '📊', panel: '▭', image: '🖼', group: '⬚', slider: '🎚', check: '☑', dropdown: '▾', scroll: '📜', use: '⭐', stick: '🕹' };
+export const KIND_ICON: Record<UiNode['kind'], string> = { text: '🔤', bar: '📊', panel: '▭', image: '🖼', group: '⬚', slider: '🎚', check: '☑', dropdown: '▾', scroll: '📜', use: '⭐', stick: '🕹', button: '🔘' };
 const CONTAINER = new Set<UiNode['kind']>(['panel', 'group', 'scroll']);
 const SPACE_ICON = { screen: '📌', room: '🗺', follow: '🔗' } as const;
 
@@ -40,6 +40,27 @@ function check(label: string, get: () => boolean, set: (v: boolean) => void, aga
 function choose<T extends string>(get: () => T | undefined, set: (v: T) => void, options: [T, string][], again = false) {
   return h('select', { onchange: (e: Event) => { set((e.target as HTMLSelectElement).value as T); again ? rebuild() : redraw(); } },
     options.map(([v, l]) => h('option', { value: v, selected: (get() ?? options[0][0]) === v }, l)));
+}
+
+/** 🔘 A button's settings: its label and look, and its job (no event needed). */
+export const BUTTON_JOBS: [NonNullable<UiNode['does']>['job'], string][] = [
+  ['action', '🎮 holds an action while pressed'], ['camTurn', '🧭 camera: North up ⇄ Node up'], ['zoomIn', '🔍 camera: zoom in'], ['zoomOut', '🔎 camera: zoom out'],
+  ['recentre', '🎯 camera: back on what it follows'], ['nextPlayer', '🎮 switch to the next playable node'], ['pause', '⏸ pause / go on'], ['restart', '🔄 restart the game'], ['mute', '🔇 sound off / on'],
+];
+function buttonSettings(n: UiNode): HTMLElement {
+  const d = (n.does ??= { job: 'action', name: '' });
+  const actions = (state.project.settings.actions ?? []).map((a) => a.name);
+  return h('div', null,
+    h('div', { class: 'section-title small' }, '🔘 Button'),
+    field('Label (an emoji, words, or {variable})', txt(() => n.text, (v) => { n.text = v; }, '🔥')),
+    h('div', { class: 'row2' }, field('Label size', num(n, 'size')), field('Label colour', colour(() => n.colour, (v) => { n.colour = v; }))),
+    h('div', { class: 'row2' }, field('Colour', colour(() => n.fill, (v) => { n.fill = v; }, '#3d5a80')), field('Roundness', num(n, 'round'))),
+    field('Or a picture (its name)', txt(() => n.image, (v) => { n.image = v || undefined; }, 'Button')),
+    field('🔘 What it does', choose(() => d.job, (v) => { d.job = v; }, BUTTON_JOBS, true)),
+    d.job === 'action' && field('Action', h('select', { onchange: (e: Event) => { d.name = (e.target as HTMLSelectElement).value; redraw(); } },
+      h('option', { value: '' }, actions.length ? '(pick an action)' : '(none yet: Game tab › 🎮 Actions)'), [...new Set([...actions, ...(d.name ? [d.name] : [])])].map((a) => h('option', { value: a, selected: a === d.name }, a)))),
+    h('p', { class: 'hint tiny' }, 'It does its job by itself: no event needed. Its 👆 events below still ring too, for anything more.'),
+  );
 }
 
 /** 🕹 A joystick's settings: which stick, fixed or floating, what up on it means, and its 🎛 assignments (up to 8). */
@@ -214,6 +235,7 @@ function pieceSettings(n: UiNode, list: UiNode[], owner: string): HTMLElement {
     h('p', { class: 'hint tiny' }, `As it plays, a tap sets the variable, and “🎚 When UI “${n.name}” changes” rings.`),
   );
   if (n.kind === 'stick') sections.push(stickSettings(n));
+  if (n.kind === 'button') sections.push(buttonSettings(n));
   if (n.kind === 'scroll') sections.push(
     h('div', { class: 'section-title small' }, '📜 Scroll box'),
     h('p', { class: 'hint tiny' }, 'What’s inside it scrolls up and down (drag), and shows only inside it.'),
@@ -292,7 +314,7 @@ export function addUiPiece(kind: UiNode['kind'], make: (kind: UiNode['kind'], sp
   const to = stickOnly ? 'screen' : into ? (into.node.space ?? 'screen') : tpl ? 'room' : state.uiAddTo === 'follow' && !obj ? 'screen' : state.uiAddTo;
   const owner = into ? state.uiSel!.owner : tpl ? `tpl:${tpl.id}` : to === 'follow' ? obj!.id : 'room';
   const list = uiListOf(p, room, owner)!;
-  const label = { text: 'Text', bar: 'Bar', panel: 'Panel', image: 'Picture', group: 'Group', slider: 'Slider', check: 'Checkbox', dropdown: 'Dropdown', scroll: 'Scroll box', use: 'Template', stick: 'Joystick' }[kind];
+  const label = { text: 'Text', bar: 'Bar', panel: 'Panel', image: 'Picture', group: 'Group', slider: 'Slider', check: 'Checkbox', dropdown: 'Dropdown', scroll: 'Scroll box', use: 'Template', stick: 'Joystick', button: 'Button' }[kind];
   let k = 1; while (list.some((x) => x.name === `${label} ${k}`)) k++;
   const n = make(kind, to, uid(), `${label} ${k}`);
   if (into) { n.parent = into.node.id; n.x = 10; n.y = 10; delete n.pin; if (n.w > into.node.w - 20) n.w = Math.max(20, into.node.w - 20); }

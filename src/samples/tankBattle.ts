@@ -28,7 +28,7 @@ export function tankBattle(): Project {
   const p = blankProject('Tank Battle');
   Object.assign(p.settings, {
     width: 800, height: 400, background: '#6b7a4a', showScore: false, minimap: 'tr', fit: 'more',
-    actions: [{ name: 'Fire', keys: ['Space', 'Pad RT', 'Pad A'], ui: ['FireButton'] }, { name: 'Lock', keys: ['R', 'Pad Y'] }, { name: 'Camera', keys: ['C', 'Pad Back'], ui: ['CameraButton'] }],
+    actions: [{ name: 'Fire', keys: ['Space', 'Pad RT', 'Pad A'] }, { name: 'Lock', keys: ['R', 'Pad Y'] }, { name: 'Camera', keys: ['C', 'Pad Back'] }],
   });
   p.objects = [
     // ---- 🚜 your tank ----
@@ -124,18 +124,18 @@ export function tankBattle(): Project {
   const panel = uid(), camBtn = uid();
   p.rooms = [{
     id: uid(), name: 'Battlefield', width: 1400, height: 800, scene,
-    camera: { follow: '@player', smooth: 0.85 },
+    camera: { follow: '@player', smooth: 0.85, ahead: 20, zoomMin: 0.6, zoomMax: 2, pinch: true, look: true },
     ui: [
       { id: uid(), name: 'Status', kind: 'text', space: 'screen', x: 0, y: 6, w: 260, h: 28, pin: 'tc', text: '❤️ {player.hp}   ⭐ {score}', size: 18, colour: '#ffffff', font: 'rounded', align: 'center', valign: 'middle', shadow: true } as any,
       // 🕹 the two joysticks: pieces of UI to move, resize and set (🖼 UI tool). Left: up the screen (North up: point
       // where to go; the camera Node up: tank controls). Right: from the tank's front -- the turret aims as the tank turns.
       { id: uid(), name: 'MoveStick', kind: 'stick', space: 'screen', x: 52, y: 22, w: 130, h: 130, pin: 'bl', fill: '#ffffff', colour: '#ffffff', stick: { name: 'left', mode: 'fixed', show: 'always', up: 'screen', dead: 0.15 } } as any,
       { id: uid(), name: 'AimStick', kind: 'stick', space: 'screen', x: 52, y: 22, w: 130, h: 130, pin: 'br', fill: '#ffffff', colour: '#ffffff', stick: { name: 'right', mode: 'fixed', show: 'always', up: 'node', dead: 0.15 } } as any,
-      { id: panel, name: 'FireButton', kind: 'panel', space: 'screen', x: 80, y: 172, w: 76, h: 76, pin: 'br', fill: '#e05d6f', round: 38 } as any,
+      // 🔘 buttons that do their job by themselves: 🔥 holds Fire; 🧭 turns the camera North up ⇄ tank up; 🎯 re-centres it
+      { id: panel, name: 'FireButton', kind: 'button', space: 'screen', x: 80, y: 172, w: 76, h: 76, pin: 'br', fill: '#e05d6f', round: 38, text: '🔥', size: 30, colour: '#ffffff', does: { job: 'action', name: 'Fire' } } as any,
       // (in from the corner: clear of a phone's notch held sideways)
-      { id: camBtn, name: 'CameraButton', kind: 'panel', space: 'screen', x: 56, y: 14, w: 54, h: 54, pin: 'tl', fill: '#3d5a80', round: 27 } as any,
-      { id: uid(), name: 'CameraLabel', kind: 'text', space: 'screen', parent: camBtn, x: 0, y: 0, w: 54, h: 54, text: '🧭', size: 24, colour: '#ffffff', align: 'center', valign: 'middle' } as any,
-      { id: uid(), name: 'FireLabel', kind: 'text', space: 'screen', parent: panel, x: 0, y: 0, w: 76, h: 76, text: '🔥', size: 30, colour: '#ffffff', align: 'center', valign: 'middle' } as any,
+      { id: camBtn, name: 'CameraButton', kind: 'button', space: 'screen', x: 56, y: 14, w: 54, h: 54, pin: 'tl', fill: '#3d5a80', round: 27, text: '🧭', size: 24, colour: '#ffffff', does: { job: 'camTurn' } } as any,
+      { id: uid(), name: 'RecentreButton', kind: 'button', space: 'screen', x: 120, y: 14, w: 54, h: 54, pin: 'tl', fill: '#3d5a80', round: 27, text: '🎯', size: 24, colour: '#ffffff', does: { job: 'recentre' } } as any,
     ],
   }];
   delete p.scene;

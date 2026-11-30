@@ -38,6 +38,8 @@ export interface UiEval {
   /** How far each 📜 scroll box is scrolled, and which ▾ dropdown is open (by live id). */
   scroll?: Map<string, number>;
   open?: string | null;
+  /** 🔘 Is a piece held down now (by its live id)? */
+  pressed?(liveId: string): boolean;
   /** 🕹 A joystick piece's state as it plays: where it's held (on), its push (-1..1). */
   stick?(n: UiNode, liveId: string): { on: boolean; ox: number; oy: number; x: number; y: number } | null;
   /** In the editor: preview values, hidden pieces drawn faint, nothing skipped for its showIf. */
@@ -252,6 +254,13 @@ export function drawUi(draw: DrawApi, nodes: UiNode[], base: UiBase, e: UiEval):
         drawLabel(draw, String(widgetValue(n, e, sc) ?? '—'), { ...b, x: b.x + 10, w: b.w - 34 }, { ...n, align: 'left', valign: 'middle' }, colour);
         draw.text('▾', b.x + b.w - 12, b.y + b.h / 2, { size: (n.size ?? 18), colour: '#fff', align: 'center', valign: 'middle', outline: '' });
         if (e.open === `${e.key}:${lp.id}`) dropdown = lp;
+      } else if (n.kind === 'button') {
+        // 🔘 a button: its panel (a little darker while held) and its label in the middle
+        const down = !!e.pressed?.(lp.id), a1 = draw.alpha;
+        if (down) draw.alpha = a1 * 0.7;
+        draw.panel(b.x, b.y, b.w, b.h, { fill: colour ?? n.fill ?? '#3d5a80', round: n.round ?? Math.min(b.w, b.h) / 2, border: n.border, borderW: n.borderW, image: image || undefined, slice: n.slice });
+        draw.alpha = a1;
+        drawLabel(draw, e.text(n.text ?? '', sc), b, { ...n, align: 'center', valign: 'middle', colour: n.colour ?? '#ffffff' });
       } else if (n.kind === 'stick') {
         // 🕹 a joystick: its base, and its knob pushed as far as the stick is (in the editor: at rest, its name on it)
         const st = n.stick ?? {}, now = e.stick?.(n, lp.id) ?? null, floating = st.mode === 'floating';
@@ -337,6 +346,7 @@ export function newUiNode(kind: UiNode['kind'], space: NonNullable<UiNode['space
   if (kind === 'check') return { ...base, w: 180, h: 30, varName: 'sound', text: 'Sound on', size: 18, colour: '#4fc3f7' };
   if (kind === 'dropdown') return { ...base, w: 180, h: 34, varName: 'level', options: 'Easy, Normal, Hard', size: 17 };
   if (kind === 'use') return { ...base, w: 64, h: 16 };
+  if (kind === 'button') return { ...base, ...(space === 'screen' ? { pin: 'br' as const, x: 40, y: 40 } : {}), w: 72, h: 72, fill: '#3d5a80', round: 36, text: '🔘', size: 28, colour: '#ffffff', does: { job: 'action', name: '' } };
   if (kind === 'stick') return { ...base, ...(space === 'screen' ? { pin: 'bl' as const, x: 30, y: 30 } : {}), w: 120, h: 120, fill: '#ffffff', colour: '#ffffff', stick: { name: 'left', mode: 'fixed', show: 'always', up: 'screen', dead: 0.15, back: true } };
   return { ...base, w: 40, h: 40, image: '⭐' };
 }

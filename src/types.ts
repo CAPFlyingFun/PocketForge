@@ -460,7 +460,7 @@ export interface UiNode {
   name: string;
   /** text, bar, panel, picture; 'group' (an unseen box that holds and lays out pieces); the widgets: 'slider',
    *  'check' (a checkbox), 'dropdown', 'scroll' (a box its pieces scroll in); 'use' (a ⭐ template, placed). */
-  kind: 'text' | 'bar' | 'panel' | 'image' | 'group' | 'slider' | 'check' | 'dropdown' | 'scroll' | 'use' | 'stick';
+  kind: 'text' | 'bar' | 'panel' | 'image' | 'group' | 'slider' | 'check' | 'dropdown' | 'scroll' | 'use' | 'stick' | 'button';
   space?: 'screen' | 'room' | 'follow';
   pin?: 'tl' | 'tc' | 'tr' | 'ml' | 'mc' | 'mr' | 'bl' | 'bc' | 'br';
   x: number;
@@ -527,6 +527,8 @@ export interface UiNode {
   step?: number;
   /** A dropdown's choices: "Easy, Normal, Hard" (or code giving a list, after "=": =levels). */
   options?: string;
+  // ---- 🔘 a button that does a job by itself (no event needed) ----
+  does?: ButtonJob;
   // ---- 🕹 a joystick ----
   stick?: StickSettings;
   // ---- 👆 touches ----
@@ -556,6 +558,13 @@ export interface StickSettings {
   size?: number;
   /** 🎛 Up to 8 things it does by itself: a part of it (a way it's pushed) sets a variable or holds an action. */
   binds?: StickBind[];
+}
+/** 🔘 What a button does by itself: holds an action while pressed, or (tapped) turns / zooms / re-centres the camera,
+ *  switches who the player controls, pauses, restarts, or mutes. */
+export interface ButtonJob {
+  job: 'action' | 'camTurn' | 'zoomIn' | 'zoomOut' | 'recentre' | 'nextPlayer' | 'pause' | 'restart' | 'mute';
+  /** (an action's name) */
+  name?: string;
 }
 /** 🎛 One of a joystick's assignments. */
 export interface StickBind {
@@ -666,6 +675,16 @@ export interface RoomCamera {
   smooth?: number;
   /** 🧭 'node': turned so what it follows points up the screen (left out: north up). */
   turn?: 'north' | 'node';
+  /** Kept inside the room's edges (false: it can show past them). */
+  edges?: boolean;
+  /** 👀 Look-ahead: leads where what it follows is going (how many frames ahead, 0: none). */
+  ahead?: number;
+  /** 🔍 The closest and farthest a player (pinch) or a block can zoom. */
+  zoomMin?: number;
+  zoomMax?: number;
+  /** 🤏 The player pinches to zoom; ✌️ drags two fingers to look round (it eases back when let go, if it follows). */
+  pinch?: boolean;
+  look?: boolean;
 }
 
 /** A whole game project. */

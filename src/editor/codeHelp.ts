@@ -282,6 +282,7 @@ export const BUILT_IN: HelpItem[] = [
   S('self.tankDrive(', 'self.tankDrive(stick?, speed?, turn?, mode?)', '🛡 Turn on the spot and drive: \'point\' where to go, \'tank\' controls, or \'auto\'', "self.tankDrive('left', 2, 3, 'auto')"),
   G('game.stick(', "game.stick('name')", "🕹 A joystick's push {x, y} (-1..1): 'left', 'right', or a 🕹 joystick piece's own name", "const a = game.stick('Aim');"),
   S('self.stickMove(', 'self.stickMove(stick?, up?)', "🧭 A stick's push as a way in the room: up the 'screen' (false), the 'room', where it faces (true) -- or the joystick's own setting", "const j = self.stickMove('left');"),
+  G('game.camera.recentre(', 'game.camera.recentre()', '🎯 The camera straight back on what it follows (a two-finger look, the look-ahead let go of)', 'game.camera.recentre();'),
   G('game.camera.turn', 'game.camera.turn', "🧭 'north' (north up) or 'node' (turned so what it follows points up)", "game.camera.turn = 'node'"),
   S('self.attachTo(', 'self.attachTo(node, ahead?, left?, turns?, dies?)', '🔗 Ride on another copy (a turret on a tank): kept there as it moves and turns', 'self.attachTo(Body, 0, 0)'),
   S('self.detach(', 'self.detach()', '🔗 Get off what I ride on'),

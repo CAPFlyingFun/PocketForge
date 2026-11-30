@@ -31,6 +31,7 @@ import { assetTree, folderOf, pickFolder, setFolder, type TreeKind } from './ass
 import { addUiPiece, placeTemplate } from './uiPanel';
 import { uiSelected } from './uiEdit';
 import { newUiNode } from '../uiNodes';
+import { roomCameraFields, roomSheets } from './roomCard';
 import { SceneView } from './sceneView';
 import { changed, editRoom, loadAutosave, onChange, selectedObject, setProject, state, undoRedo } from './state';
 // (handy for poking at the editor from a debugger, as pfGame is for the game)
@@ -145,6 +146,7 @@ export function startEditor(root: HTMLElement) {
     if (want !== state.tab && window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches) { state.tab = want; changed('inspector'); }
     keepUpright();
   }
+  roomSheets.toRoom = () => { if (window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches) showTab('room'); };
   function setSheet(at: SheetAt) {
     sheetAt = at;
     inspSheet.style.removeProperty('--sheet-px');
@@ -314,6 +316,7 @@ export function startEditor(root: HTMLElement) {
       h('button', { class: 'tool', onclick: () => addUiPiece('panel', newUiNode) }, '＋ ▭ Panel'),
       h('button', { class: 'tool', onclick: () => addUiPiece('image', newUiNode) }, '＋ 🖼 Picture'),
       h('button', { class: 'tool', onclick: () => addUiPiece('stick', newUiNode) }, '＋ 🕹 Joystick'),
+      h('button', { class: 'tool', onclick: () => addUiPiece('button', newUiNode) }, '＋ 🔘 Button'),
       (() => { const b: HTMLButtonElement = h('button', { class: 'tool', onclick: () => menu(b, [
         { label: '⬚ Group (holds and lays out pieces)', action: () => addUiPiece('group', newUiNode) },
         { label: '📜 Scroll box', action: () => addUiPiece('scroll', newUiNode) },
@@ -751,39 +754,16 @@ function renamePathReferences(from: string, to: string) {
   }
 }
 
-/** 📐 A room's size (bigger than the screen: the camera shows a part of it) and 🎥 its camera as it starts. */
+/** 📐 A room's size (bigger than the screen: the camera shows a part of it) and 🎥 its camera (roomCard.ts: the Game tab has the same). */
 function roomCameraSheet(room: Room) {
-  const st = state.project.settings;
-  const cam = (room.camera ??= {});
-  const save = () => { if (!Object.keys(cam).length) delete room.camera; changed('scene'); };
-  const num = (label: string, v: number, set: (n: number) => void, opts: { min?: number; max?: number; step?: number } = {}) => h('label', { class: 'field' }, h('span', null, label),
-    h('input', { type: 'number', inputmode: 'decimal', step: opts.step ?? 1, min: opts.min ?? 0, max: opts.max, value: v, onchange: (e: Event) => { set(Number((e.target as HTMLInputElement).value)); save(); } }));
-  const preset = (k: number) => h('button', { class: 'btn small', onclick: () => { room.width = st.width * k; room.height = st.height * (k > 2 ? 2 : 1); save(); close(); roomCameraSheet(room); } }, `${k}× wide`);
-  const close = sheet(`📐 "${room.name}": size & camera`, h('div', null,
-    h('p', { class: 'hint tiny' }, `The screen is ${st.width} × ${st.height} (Game tab). A room bigger than it scrolls: the camera shows a part of it, following what you pick. In the scene, the yellow dashed box is what the screen shows as the room starts.`),
-    h('div', { class: 'row2' },
-      num('Room width', room.width ?? st.width, (n) => { if (n > st.width) room.width = Math.round(n); else delete room.width; }, { min: st.width, step: 10 }),
-      num('Room height', room.height ?? st.height, (n) => { if (n > st.height) room.height = Math.round(n); else delete room.height; }, { min: st.height, step: 10 }),
-    ),
-    h('div', { class: 'row-btns' }, preset(2), preset(3), preset(4), h('button', { class: 'btn small', onclick: () => { delete room.width; delete room.height; save(); close(); roomCameraSheet(room); } }, 'Screen size')),
-    h('label', { class: 'field' }, h('span', null, '🎥 Camera follows'), h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) cam.follow = v; else delete cam.follow; save(); } },
-      h('option', { value: '' }, '(nothing: it stays put)'),
-      h('option', { value: '@player', selected: cam.follow === '@player' }, '🎮 the one the player controls'),
-      state.project.objects.map((o) => h('option', { value: o.name, selected: cam.follow === o.name }, o.name)))),
-    h('label', { class: 'field' }, h('span', null, '🧭 Camera turns'), h('select', { onchange: (e: Event) => { if ((e.target as HTMLSelectElement).value === 'node') cam.turn = 'node'; else delete cam.turn; save(); } },
-      h('option', { value: 'north', selected: cam.turn !== 'node' }, 'North up (the room stays as it is)'),
-      h('option', { value: 'node', selected: cam.turn === 'node' }, 'Node up (turns so what it follows points up)'))),
-    h('div', { class: 'row2' },
-      num('Zoom (1 = screen)', cam.zoom ?? 1, (n) => { if (n && n !== 1) cam.zoom = Math.max(0.25, Math.min(4, n)); else delete cam.zoom; }, { min: 0.25, max: 4, step: 0.25 }),
-      num('Smooth (0 snaps – 0.95)', cam.smooth ?? 0.85, (n) => { if (n !== 0.85) cam.smooth = Math.max(0, Math.min(0.98, n)); else delete cam.smooth; }, { min: 0, max: 0.98, step: 0.05 }),
-    ),
-    h('div', { class: 'row2' },
-      num('Starts at x (not following)', cam.x ?? 0, (n) => { if (n) cam.x = n; else delete cam.x; }, { step: 10 }),
-      num('y', cam.y ?? 0, (n) => { if (n) cam.y = n; else delete cam.y; }, { step: 10 }),
-    ),
-    h('p', { class: 'hint tiny' }, 'Blocks change it while playing: Camera follows, Camera to, Shake the screen, Camera zoom (the Camera blocks). Code: game.camera.follow("Player").'),
-  ));
+  const body = h('div', null);
+  const fill = () => body.replaceChildren(roomCameraFields(room, fill));
+  fill();
+  sheet(`📐 "${room.name}": size & camera`, body);
 }
+roomSheets.transition = (r) => transitionSheet(r);
+roomSheets.music = (r) => roomMusicSheet(r.id);
+roomSheets.threeD = (r) => room3dSheet(r);
 
 /** 🎬 How the game goes into a room: its kind, way, colour, time and hold. */
 function transitionSheet(room: Room) {

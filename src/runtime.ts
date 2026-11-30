@@ -1061,7 +1061,9 @@ export class Game {
     get x() { return game.cam.x; },
     get y() { return game.cam.y; },
     get zoom() { return game.cam.zoom; },
-    set zoom(z: number) { game.cam.zoom = Math.max(0.25, Math.min(4, Number(z) || 1)); game.clampCam(); },
+    set zoom(z: number) { game.zoomTo(z); },
+    /** 🎯 Back on what it follows (a two-finger look let go of at once). */
+    recentre: () => { game.cam.lx = 0; game.cam.ly = 0; game.cam.ax = 0; game.cam.ay = 0; game.stepCamera(0, true); },
     /** 🎬 In a 3D room: its turn round, its tilt down and its distance (left alone: the room's own). */
     get yaw() { return game.cam3d.yaw ?? view3dOf(game.rooms[game.roomIndex]).yaw; },
     set yaw(v: number) { game.cam3d.yaw = Number(v) || 0; },
@@ -1080,7 +1082,26 @@ export class Game {
     /** 🧭 'north': north up (the room as it is); 'node': turned so what it follows points up the screen. */
     turn: 'north' as 'north' | 'node',
     /** (the turn now, degrees: a way in the room is this much more than the same way on the screen) */
-    rot: 0 };
+    rot: 0,
+    /** Kept inside the room; 👀 look-ahead (frames); 🔍 its zoom's range; 🤏 pinch, ✌️ look (the room's camera settings). */
+    edges: true, ahead: 0, zoomMin: 0.25, zoomMax: 4, pinch: false, look: false,
+    /** (the look-ahead's lead now, and how far two fingers have moved it to look round) */
+    ax: 0, ay: 0, lx: 0, ly: 0 };
+  /** 🔍 A zoom kept within the camera's range. */
+  private zoomIn(z: number) { return Math.max(this.cam.zoomMin, Math.min(this.cam.zoomMax, Number(z) || 1)); }
+  /** 🔍 Zoomed to z about the middle of the view (what's in the middle stays there). */
+  zoomTo(z: number) {
+    const c = this.cam, mx = c.x + this.viewW / c.zoom / 2, my = c.y + this.viewH / c.zoom / 2;
+    c.zoom = this.zoomIn(z);
+    c.x = mx - this.viewW / c.zoom / 2; c.y = my - this.viewH / c.zoom / 2;
+    this.clampCam();
+  }
+  /** 🎥 A room's camera settings onto the camera as the room starts. */
+  private camFrom(rc: NonNullable<Room['camera']>) {
+    const lo = Math.max(0.1, Math.min(4, rc.zoomMin ?? 0.25)), hi = Math.max(lo, Math.min(8, rc.zoomMax ?? 4));
+    Object.assign(this.cam, { edges: rc.edges !== false, ahead: Math.max(0, Math.min(120, rc.ahead ?? 0)), zoomMin: lo, zoomMax: hi, pinch: !!rc.pinch, look: !!rc.look, ax: 0, ay: 0, lx: 0, ly: 0 });
+    this.cam.zoom = this.zoomIn(rc.zoom ?? 1);
+  }
   /** 🧭 How far the camera is turned (degrees): a way on the screen + this is that way in the room. 0: north up. */
   get camRot() { return this.cam.rot; }
   /** 🕹 A screen-way push (a stick's) turned into the room's way, with the camera's turn. */
@@ -1278,6 +1299,11 @@ export class Game {
     const tapDown = this.tapDownIn; this.tapDownIn = false;
     // 🎛 a joystick's assignments (its variables set; the actions it holds)
     for (const a of this.stickBinds()) this.actionNow.add(a);
+    // 🔘 a button holding an action (pressed now, or tapped since the last frame)
+    const bp = this.uiPress && !this.uiPress.scrolling ? this.uiPress.lp.node : null;
+    if (bp?.kind === 'button' && bp.does?.job === 'action' && bp.does.name) this.actionNow.add(bp.does.name);
+    for (const a of this.buttonActsIn) this.actionNow.add(a);
+    this.buttonActsIn = new Set();
     for (const a of this.project.settings.actions ?? []) {
       // (held now -- or pressed and let go again since the last frame: a quick tap of a key or a button still counts)
       const on = (a.keys ?? []).some((k) => { const c = keyCode(k); return this.keys.has(c) || this.pressedNow.has(c); })
@@ -1368,6 +1394,43 @@ export class Game {
     this.stickTouch.delete(id);
     if (t.node.stick?.back === false) this.stickKept.add(t.name);
     else this.stickSet(t.name, 0, 0);
+    return true;
+  }
+  // ---------- 🤏 PINCH TO ZOOM, ✌️ TWO FINGERS TO LOOK ROUND ----------
+  /** Fingers on the game itself (not on UI or a stick), by touch: where they are on the screen. */
+  private freeTouch = new Map<number, { x: number; y: number }>();
+  /** Two fingers held: their ids, how far apart they began, the zoom then, and their middle (screen px). */
+  private gesture: { a: number; b: number; d0: number; z0: number; mx: number; my: number } | null = null;
+  /** (a finger of a pinch that's still down: its lift isn't a tap) */
+  private gestureLeft = new Set<number>();
+  private gestureStart() {
+    const c = this.cam;
+    if (this.gesture || this.freeTouch.size !== 2 || !(c.pinch || c.look) || this.stopped) return false;
+    const [[a, pa], [b, pb]] = [...this.freeTouch.entries()];
+    this.gesture = { a, b, d0: Math.max(10, Math.hypot(pa.x - pb.x, pa.y - pb.y)), z0: c.zoom, mx: (pa.x + pb.x) / 2, my: (pa.y + pb.y) / 2 };
+    // (the first finger's press is no tap, drag or swipe now)
+    this.pointer.down = false; this.tapped = null; this.tapDownIn = false; this.swipeFrom = null;
+    if (this.press && !this.press.dragging) this.press = null;
+    return true;
+  }
+  private gestureMove() {
+    const g = this.gesture!, c = this.cam, pa = this.freeTouch.get(g.a), pb = this.freeTouch.get(g.b);
+    if (!pa || !pb) return;
+    if (c.pinch) this.zoomTo(g.z0 * Math.hypot(pa.x - pb.x, pa.y - pb.y) / g.d0);
+    const mx = (pa.x + pb.x) / 2, my = (pa.y + pb.y) / 2;
+    if (c.look) {
+      // (the room moves with the fingers: the camera the other way, turned as the view is)
+      const k = 1 / Math.max(0.01, this.scale * c.zoom), w = this.toRoomWay(-(mx - g.mx) * k, -(my - g.my) * k);
+      if (c.follow) { c.lx += w.x; c.ly += w.y; } else { c.x += w.x; c.y += w.y; this.clampCam(); }
+    }
+    g.mx = mx; g.my = my;
+  }
+  private gestureEnd(id: number) {
+    const g = this.gesture;
+    this.freeTouch.delete(id);
+    if (!g || (id !== g.a && id !== g.b)) return false;
+    this.gesture = null;
+    this.gestureLeft.add(id === g.a ? g.b : g.a);
     return true;
   }
   /** 🧭 What up on a stick means: its piece's setting (no piece: up the screen). */
@@ -2470,7 +2533,8 @@ export class Game {
     });
     this.startControl();
     const rc = r?.camera ?? {};
-    Object.assign(this.cam, { zoom: Math.max(0.25, Math.min(4, rc.zoom ?? 1)), shakeT: 0, sx: 0, sy: 0, x: data.cam?.x ?? 0, y: data.cam?.y ?? 0, turn: rc.turn === 'node' ? 'node' : 'north', rot: 0 });
+    Object.assign(this.cam, { shakeT: 0, sx: 0, sy: 0, x: data.cam?.x ?? 0, y: data.cam?.y ?? 0, turn: rc.turn === 'node' ? 'node' : 'north', rot: 0 });
+    this.camFrom(rc);
     this.camera.follow(rc.follow ? rc.follow : null);
     this.stepCamera(0, true);
     this.message('💾 Loaded', 1);
@@ -2751,7 +2815,8 @@ export class Game {
     }
     // 🎥 its camera, straight onto what it follows (no drift in from the last room)
     const rc = room?.camera ?? {};
-    Object.assign(this.cam, { zoom: Math.max(0.25, Math.min(4, rc.zoom ?? 1)), smooth: Math.max(0, Math.min(0.98, rc.smooth ?? 0.85)), shakeT: 0, sx: 0, sy: 0, x: rc.x ?? 0, y: rc.y ?? 0, turn: rc.turn === 'node' ? 'node' : 'north', rot: 0 });
+    Object.assign(this.cam, { smooth: Math.max(0, Math.min(0.98, rc.smooth ?? 0.85)), shakeT: 0, sx: 0, sy: 0, x: rc.x ?? 0, y: rc.y ?? 0, turn: rc.turn === 'node' ? 'node' : 'north', rot: 0 });
+    this.camFrom(rc);
     // 🎮 who the player controls (before the camera: it may follow them)
     this.startControl();
     this.camera.follow(rc.follow ? rc.follow : null);
@@ -3233,13 +3298,21 @@ export class Game {
   }
 
   /** 🎥 The camera after what it follows (smoothly), kept in the room, and its shake. */
-  private stepCamera(dt: number, snap = false) {
+  stepCamera(dt: number, snap = false) {
     const c = this.cam;
     // (what it followed is gone, or a new copy of it came: the first copy of that object)
     if (c.followName === '@player') c.follow = this.controlled;
     else if (c.followName && (!c.follow || !c.follow.alive)) c.follow = this.instances.find((i) => i.alive && i.name === c.followName) ?? null;
+    // 👀 look-ahead: led toward where it's going (its move this frame, so many frames on), eased
+    const f = c.follow;
+    const lead = (v: number) => Math.max(-this.viewW / c.zoom / 3, Math.min(this.viewW / c.zoom / 3, v * c.ahead));
+    const ease = snap ? 1 : 1 - Math.pow(0.92, dt * 60);
+    if (f && c.ahead > 0) { c.ax += (lead(f.x - f.xprevious) - c.ax) * ease; c.ay += (lead(f.y - f.yprevious) - c.ay) * ease; }
+    else { c.ax = 0; c.ay = 0; }
+    // ✌️ a two-finger look let go of: eases back to what it follows
+    if (f && !this.gesture) { const back = snap ? 1 : 1 - Math.pow(0.9, dt * 60); c.lx -= c.lx * back; c.ly -= c.ly * back; }
     if (c.follow) {
-      const tx = c.follow.cx - this.viewW / c.zoom / 2, ty = c.follow.cy - this.viewH / c.zoom / 2;
+      const tx = c.follow.cx + c.ax + c.lx - this.viewW / c.zoom / 2, ty = c.follow.cy + c.ay + c.ly - this.viewH / c.zoom / 2;
       const k = snap ? 1 : 1 - Math.pow(c.smooth, dt * 60);
       c.x += (tx - c.x) * k;
       c.y += (ty - c.y) * k;
@@ -3259,6 +3332,7 @@ export class Game {
   /** The camera kept inside the room (a room smaller than its view: in its middle). */
   clampCam() {
     const c = this.cam, vw = this.viewW / c.zoom, vh = this.viewH / c.zoom;
+    if (!c.edges) return;
     c.x = this.width <= vw ? (this.width - vw) / 2 : Math.max(0, Math.min(this.width - vw, c.x));
     c.y = this.height <= vh ? (this.height - vh) / 2 : Math.max(0, Math.min(this.height - vh, c.y));
   }
@@ -3660,6 +3734,7 @@ export class Game {
       templates: this.project.uiTemplates,
       scroll: this.uiScroll,
       open: this.uiOpen,
+      pressed: (liveId) => !!this.uiPress && !this.uiPress.scrolling && this.uiPress.lp.id === liveId && this.uiPress.hit.ev.key === (self ? String(self.id) : 'room'),
       stick: (n, liveId) => {
         const name = stickName(n);
         for (const t of this.stickTouch.values()) if (t.liveId === liveId && t.name === name) { const j = this.stick(name); return { on: true, ox: t.ox, oy: t.oy, x: j.x, y: j.y }; }
@@ -3727,10 +3802,11 @@ export class Game {
   /** Is a piece one that takes a touch: a widget, a scroll box, one some event listens to, or a menu (modal)? */
   private takesTouch(lp: LivePiece) {
     const n = lp.node;
-    return n.kind === 'slider' || n.kind === 'check' || n.kind === 'dropdown' || n.kind === 'scroll' || n.modal || this.listened().has(lp.src.name);
+    return n.kind === 'slider' || n.kind === 'check' || n.kind === 'dropdown' || n.kind === 'scroll' || n.kind === 'button' || n.modal || this.listened().has(lp.src.name);
   }
   /** Is any piece showing that pauses the game (a pause menu, a shop)? */
   get uiPausing(): boolean {
+    if (this.buttonPaused) return true;
     for (const h of this.uiHits) for (const l of h.live) if (l.node.pauses && l.box.shown) return true;
     return false;
   }
@@ -3777,6 +3853,8 @@ export class Game {
       this.uiDownIn.add(lp.src.name);
       this.uiPress = { lp, hit, sx: x, sy: y, scroll, scroll0: scroll ? this.uiScroll.get(`${hit.ev.key}:${scroll.id}`) ?? 0 : 0, scrolling: false };
       if (lp.node.kind === 'slider') this.sliderTo(hit, lp, x);
+      // 🔘 a button holding an action: held from now (a quick tap still counts)
+      if (lp.node.kind === 'button' && lp.node.does?.job === 'action' && lp.node.does.name) this.buttonActsIn.add(lp.node.does.name);
       if (this.listened().has(lp.src.name)) this.uiQueue.push({ type: 'uiPress', name: lp.src.name, inst: hit.inst, scope: lp.scope });
       return true;
     }
@@ -3805,7 +3883,27 @@ export class Game {
     const n = pr.lp.node;
     if (n.kind === 'check') this.uiWrite(pr.hit, pr.lp, !widgetValue(n, pr.hit.ev, pr.lp.scope));
     if (n.kind === 'dropdown') this.uiOpen = `${pr.hit.ev.key}:${pr.lp.id}`;
+    if (n.kind === 'button' && n.does) this.buttonJob(n.does);
     if (this.listened().has(pr.lp.src.name)) this.uiQueue.push({ type: 'uiRelease', name: pr.lp.src.name, inst: pr.hit.inst, scope: pr.lp.scope });
+  }
+  /** ⏸ Paused by a 🔘 pause button (only the UI goes on). */
+  private buttonPaused = false;
+  /** (actions a 🔘 button was pressed for since the last frame) */
+  private buttonActsIn = new Set<string>();
+  /** 🔘 A button's job, tapped. */
+  private buttonJob(d: NonNullable<UiNode['does']>) {
+    const c = this.cam;
+    switch (d.job) {
+      case 'camTurn': c.turn = c.turn === 'node' ? 'north' : 'node'; this.message(c.turn === 'node' ? '🧭 Node up' : '🧭 North up', 1); break;
+      case 'zoomIn': this.zoomTo(c.zoom * 1.25); break;
+      case 'zoomOut': this.zoomTo(c.zoom / 1.25); break;
+      case 'recentre': this.camera.recentre(); break;
+      case 'nextPlayer': this.controlStep(1); break;
+      case 'pause': this.buttonPaused = !this.buttonPaused; this.message(this.buttonPaused ? '⏸ Paused' : '▶ Go', 1); break;
+      case 'restart': this.buttonPaused = false; this.restart(); break;
+      case 'mute': this.sound.muted = !this.sound.muted; this.message(this.sound.muted ? '🔇 Muted' : '🔊 Sound on', 1); break;
+      default: break;
+    }
   }
   /** Ring the UI events waiting (and ✊ "held" while a press lasts). */
   private runUiQueue() {
@@ -4267,6 +4365,9 @@ export class Game {
         this.stickR = { id: e.pointerId, ox: localX, oy: e.clientY - r.top, x: 0, y: 0 };
         return;
       }
+      // 🤏 a second finger on the game: a pinch / a look round (if the camera lets the player)
+      this.freeTouch.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.gestureStart()) return;
       const p = this.toGame(e.clientX, e.clientY);
       this.pointer = { x: p.x, y: p.y, down: true };
       this.pointerScreen = { x: p.sx, y: p.sy };
@@ -4290,6 +4391,10 @@ export class Game {
       if (this.uiPress && e.pointerId === this.uiTouch) { this.uiMove(this.toGame(e.clientX, e.clientY)); return; }
       const st = this.stickTouch.get(e.pointerId);
       if (st) { const q = this.toGame(e.clientX, e.clientY); this.stickTo(st, q.sx, q.sy); return; }
+      const ft = this.freeTouch.get(e.pointerId);
+      if (ft) { ft.x = e.clientX; ft.y = e.clientY; }
+      if (this.gesture) { if (ft) this.gestureMove(); return; }
+      if (this.gestureLeft.has(e.pointerId)) return;
       if (this.stickR && e.pointerId === this.stickR.id) {
         const r = c.getBoundingClientRect();
         let dx = (e.clientX - r.left - this.stickR.ox) / 40;
@@ -4328,6 +4433,8 @@ export class Game {
     const up = (e: PointerEvent) => {
       if (this.uiTouch === e.pointerId) { this.uiTouch = -1; this.pointer.down = false; if (this.uiPress) this.uiUp(this.toGame(e.clientX, e.clientY)); return; }
       if (this.stickUp(e.pointerId)) return;
+      if (this.gestureEnd(e.pointerId)) return;
+      if (this.gestureLeft.delete(e.pointerId)) return;
       if (this.stickL && e.pointerId === this.stickL.id) {
         this.stickL = null;
         this.joyIn.x = 0;
@@ -4369,6 +4476,7 @@ export class Game {
       if (this.stickL) { this.stickL = null; this.joyIn.x = 0; this.joyIn.y = 0; }
       this.stickR = null; this.joy2In.x = 0; this.joy2In.y = 0;
       this.stickTouch.clear(); this.stickKept.clear();
+      this.freeTouch.clear(); this.gesture = null; this.gestureLeft.clear();
       for (const j of this.stickIn.values()) { j.x = 0; j.y = 0; }
       this.keys.clear();
       this.joyIn.x = 0; this.joyIn.y = 0;
