@@ -2796,7 +2796,7 @@ export class Game {
         }
         list.push({ def, fn, key });
         if (def.type === 'fpsBelow' || def.type === 'fpsAbove') this.frames.watch(Number(def.param) || 30);
-        if (def.type === 'draw' || def.type === 'drawGui') this.drawers.add(def.type);
+        if (def.type === 'draw' || def.type === 'drawGui' || def.type === 'drawUnder') this.drawers.add(def.type);
       });
       this.events.set(obj.id, list);
     }
@@ -3141,8 +3141,9 @@ export class Game {
     // ⛰ its terrain's grounds, then 🧱 its tiles, under the objects
     drawTerrain2D(ctx, this.rooms[this.roomIndex]?.terrain, vx, vy, vw, vh);
     drawTiles(ctx, this.rooms[this.roomIndex]?.tiles, this.tiles, this.images, vx, vy, vw, vh, !!this.project.settings.showMasks);
-    // 👣 trails on the ground, under everything
+    // 👣 trails on the ground, under everything; then 🖌 Draw (under everything) events -- a road, a board's lines
     this.drawMarks(ctx);
+    this.runDraws(ctx, 'drawUnder', null);
 
     // Live 3D models: every one on screen is drawn into the 3D canvas first, then copied in draw order below.
     let cells: Map<number, Cell> | null = null;
@@ -3376,7 +3377,7 @@ export class Game {
     return (inst.ownLook ?? inst.obj.sprite.model)?.bug?.on ? { jaws: inst.jaws, feeding: inst.feeding, biteAt: inst.biteAt, bites: inst.bites, now: this.time } : undefined;
   }
   /** 🖌 Every copy's Draw events of a kind (in layer order). `mapOf`: in a 3D room, how a copy's room places reach the screen. */
-  private runDraws(ctx: CanvasRenderingContext2D, kind: 'draw' | 'drawGui', mapOf: ((inst: GameInstance) => (x: number, y: number) => { sx: number; sy: number; k: number } | null) | null) {
+  private runDraws(ctx: CanvasRenderingContext2D, kind: 'draw' | 'drawGui' | 'drawUnder', mapOf: ((inst: GameInstance) => (x: number, y: number) => { sx: number; sy: number; k: number } | null) | null) {
     if (!this.drawers.has(kind)) return;
     // (what styled drawing needs: pictures by name, the screen and its safe edges, this frame's time)
     this.draw.imageOf = (name) => { const a = this.project.assets.find((x) => x.name === name && x.mime.startsWith('image/')); return a ? this.images.get(a.id) ?? null : null; };

@@ -22,6 +22,7 @@ import { featureDemos } from '../samples/features';
 import { antFarm } from '../samples/antFarm';
 import { antTrail } from '../samples/antTrail';
 import { tankBattle } from '../samples/tankBattle';
+import { TEMPLATES } from '../samples/templates';
 import { downloadEditorHtml, exportGameHtml, openProjectFile, openSpriteFile, saveProject } from '../files';
 import { h, menu, mount, pickFile, sheet, toast } from '../ui';
 import { renderInspector } from './inspector';
@@ -528,7 +529,7 @@ export function startEditor(root: HTMLElement) {
       { label: '🐜 Load sample: Bug Catcher', action: () => { if (confirm('Load the Bug Catcher sample? (Save first if you want to keep this one.)')) setProject(bugCatcher()); } },
       { label: '🐜 Load sample: Ant Bag Battle (merge & defend)', action: () => { if (confirm('Load the Ant Bag Battle sample? (Save first if you want to keep this one.)')) setProject(antBag()); } },
       { label: '🧪 Load sample: Feature demos (sounds, alarms, paths, parents, tiles, camera, 3D, stories)', action: () => { if (confirm('Load the feature demos? (Save first if you want to keep this one.)')) setProject(featureDemos()); } },
-      { label: '🛡 New from template: Tank battle (turret riding the tank, two sticks, enemy tanks, tracks)', action: () => { if (confirm('Start a Tank battle from the template? (Save first if you want to keep this one.)')) setProject(tankBattle()); } },
+      { label: '🧩 New from template… (tank, platformer, racer, tower defense, match-3, runner, twin-stick)', action: () => openTemplates() },
       { label: '🐜 Load sample: Ant Trail (wander, carry, states, 🎮 a playable queen, flocking guards, smooth random)', action: () => { if (confirm('Load the Ant Trail sample? (Save first if you want to keep this one.)')) setProject(antTrail()); } },
       { label: '🐜 Load sample: Ant Farm (3D ants walked by Bug motion, a queen raising workers)', action: () => { if (confirm('Load the Ant Farm? (Save first if you want to keep this one.)')) setProject(antFarm()); } },
     ]);
@@ -832,4 +833,16 @@ function unshift() {
   if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
   const se = document.scrollingElement as HTMLElement | null;
   if (se && se.scrollTop) se.scrollTop = 0;
+}
+
+/** 🧩 New from template: a small working game to change (samples/templates.ts, tankBattle.ts). */
+function openTemplates() {
+  const all = [{ icon: '🛡', name: 'Tank battle', about: 'Steer the tank with the left stick, aim its turret with the right; enemy tanks patrol and attack.', make: tankBattle }, ...TEMPLATES];
+  let close = () => {};
+  const body = h('div', { class: 'tpl-list' },
+    h('p', { class: 'hint' }, 'A small working game to change: every rule is a block you can open. (Save first if you want to keep what you have.)'),
+    ...all.map((t) => h('button', { class: 'tpl-card', type: 'button', 'data-tpl': t.name, onclick: () => { close(); setProject(t.make()); toast(`${t.icon} ${t.name}: tap ▶ Play`, 1800); } },
+      h('span', { class: 'tpl-icon' }, t.icon), h('span', { class: 'tpl-text' }, h('b', null, t.name), h('span', null, t.about)))),
+  );
+  close = sheet('🧩 New from template', body);
 }

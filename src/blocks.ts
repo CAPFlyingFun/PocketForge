@@ -1784,6 +1784,7 @@ export const EVENT_TYPES: EventTypeDef[] = [
   { type: 'collision', label: 'When touching …', icon: '💥', param: { kind: 'object', label: 'Node', default: '' } },
   { type: 'offscreen', label: 'When it leaves the screen', icon: '🚪' },
   { type: 'draw', label: 'Draw (in the room)', icon: '🖌' },
+  { type: 'drawUnder', label: 'Draw (in the room, under everything)', icon: '🖌' },
   { type: 'drawGui', label: 'Draw (on the screen)', icon: '🖼' },
   { type: 'fpsBelow', label: 'When FPS drops below …', icon: '🐢', param: { kind: 'fps', label: 'FPS', default: '30' } },
   { type: 'fpsAbove', label: 'When FPS is back above …', icon: '🐇', param: { kind: 'fps', label: 'FPS', default: '30' } },
