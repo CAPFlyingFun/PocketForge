@@ -86,6 +86,35 @@ function animNamesOf(obj: ObjectDef): string[] {
   return (obj.sprite.sheet?.anims ?? []).map((a) => a.name);
 }
 
+/**
+ * An object's name -- or several ("Rock, Pebble": ⋯ Several… ticks them): any of them for touching, aiming, the
+ * nearest, counting; one of them at random for Create.
+ */
+export function objectPicker(val: string, set: (v: string) => void, blank = '(pick)'): HTMLSelectElement {
+  const names = state.project.objects.map((o) => o.name);
+  const several = val.includes(',');
+  const sel = h('select', {
+    onchange: () => {
+      if (sel.value !== '__several') { set(sel.value); return; }
+      sel.value = val;
+      const chosen = new Set(val.split(',').map((n) => n.trim()).filter(Boolean));
+      const boxes = names.map((n) => h('label', { class: 'field check' },
+        h('input', { type: 'checkbox', checked: chosen.has(n), onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) chosen.add(n); else chosen.delete(n); } }),
+        h('span', null, n)));
+      const close = sheet('⋯ Several objects', h('div', null,
+        h('p', { class: 'hint' }, 'Tick each one. Touching, aiming, “the nearest” and counting take any of them; Create makes one of them at random.'),
+        boxes,
+        h('button', { class: 'btn primary', onclick: () => { const v = names.filter((n) => chosen.has(n)).join(', '); close(); if (v) set(v); } }, 'Use these')));
+    },
+  },
+    h('option', { value: '' }, blank),
+    names.map((n) => h('option', { value: n, selected: n === val }, n)),
+    several && h('option', { value: val, selected: true }, val),
+    h('option', { value: '__several' }, '⋯ Several…'),
+  ) as HTMLSelectElement;
+  return sel;
+}
+
 /** A labeled input row. */
 export function field(label: string, input: HTMLElement) {
   return h('label', { class: 'field' }, h('span', null, label), input);
@@ -545,10 +574,9 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
       h('option', { value: '' }, '(pick)'),
       names.map((n) => h('option', { value: n, selected: ev.param === n }, n)));
   } else if (ev.type === 'collision') {
-    paramEl = h('select', { class: 'ev-param', onchange: (e: Event) => { ev.param = (e.target as HTMLSelectElement).value; changed('inspector'); } },
-      h('option', { value: '' }, '(pick)'),
-      objNames.map((n) => h('option', { value: n, selected: ev.param === n }, n)),
-    );
+    void objNames;
+    paramEl = objectPicker(ev.param ?? '', (v) => { ev.param = v; changed('inspector'); }, '(pick)');
+    paramEl.classList.add('ev-param');
   }
 
   const moveEvent = (dir: -1 | 1) => {
@@ -663,10 +691,7 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
             roomsOf(state.project).map((r) => h('option', { value: r.name, selected: r.name === val }, r.name)),
           );
         } else if (p.kind === 'object') {
-          input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
-            h('option', { value: '' }, p.blank ? `(${p.blank})` : '(pick)'),
-            state.project.objects.map((o) => h('option', { value: o.name, selected: o.name === val }, o.name)),
-          );
+          input = objectPicker(val, (v) => { set(v); changed('inspector'); }, p.blank ? `(${p.blank})` : '(pick)');
         } else if (p.kind === 'color') {
           input = h('input', { type: 'color', value: val || '#ffffff', oninput: (e: Event) => set((e.target as HTMLInputElement).value) });
         } else if (p.kind === 'outfit') {
@@ -767,6 +792,16 @@ function openPalette(obj: ObjectDef, ev: EventDef) {
   const firstOther = state.project.objects.find((o) => o.id !== obj.id)?.name ?? obj.name;
   openBlockPicker((b) => {
     const args = defaultArgs(b, firstOther);
+    // 🧠 filled in for you: an object box starts on what you chose last time in this block (anywhere in the
+    // project), or a good guess -- shooting picks something named like a bullet
+    b.params.forEach((p) => {
+      if (p.kind !== 'object') return;
+      const used = state.project.objects.flatMap((o) => o.events.flatMap((e) => e.actions)).filter((a) => a.block === b.id && a.args[p.key]).map((a) => String(a.args[p.key]));
+      const last = used[used.length - 1];
+      const guess = /shoot/i.test(b.id) ? state.project.objects.find((o) => /bullet|shot|laser|arrow|missile|bolt|ball/i.test(o.name))?.name : undefined;
+      if (last && state.project.objects.some((o) => last.split(',').map((n) => n.trim()).includes(o.name))) args[p.key] = last;
+      else if (guess) args[p.key] = guess;
+    });
     // Animation boxes start on this object's first animation
     // (smart picks: a "walk"/"run" animation for moving, a "still"/"idle" one for standing)
     const anims = animNamesOf(obj);

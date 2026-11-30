@@ -1024,14 +1024,15 @@ if (name !== undefined && !game.spawnOnGrid(String(name), ${str(a.board)}, 0, 0,
     toCode: (a) => `${a.when === 'down' ? 'if (game.pointer.down) ' : ''}self.aimAt(game.pointer.x, game.pointer.y, ${ex(a.turn, '0')}${smoothArg(a.smooth)});`,
   },
   {
-    id: 'aimNearest', category: 'Move', label: '🎯 Face the nearest {object} (turn {turn}° a frame)',
+    id: 'aimNearest', category: 'Move', label: '🎯 Face the {which} {object} (turn {turn}° a frame)',
     params: [
-      { key: 'object', label: 'Object', kind: 'object', default: '' },
+      { key: 'object', label: 'Object (or several: ⋯ Several…)', kind: 'object', default: '' },
+      { key: 'which', label: 'Which one', kind: 'choice', default: 'nearest', options: [['nearest', 'nearest'], ['farthest', 'farthest'], ['random', 'a random one (kept until it’s gone)']] },
       { key: 'turn', label: 'Turn speed (° a frame; 0 = at once)', kind: 'expr', default: 6 },
       { key: 'range', label: 'Range in pixels (0 = any distance)', kind: 'expr', default: 0 },
       { key: 'smooth', label: 'Smooth (lerp %: each frame closes this much of the gap; 0 = off)', kind: 'expr', default: 0 },
     ],
-    toCode: (a) => `self.aimAtNearest(${str(a.object)}, ${ex(a.turn, '0')}, ${ex(a.range, '0')}${smoothArg(a.smooth)});`,
+    toCode: (a) => `self.aimAtNearest(${str(a.object)}, ${ex(a.turn, '0')}, ${ex(a.range, '0')}, ${ex(a.smooth, '0')} / 100, ${str(a.which || 'nearest')});`,
   },
   {
     id: 'ifAimed', category: 'Move', label: '🎯 Only continue if aimed at {target} (within {deg}°)',

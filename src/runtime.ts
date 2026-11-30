@@ -468,16 +468,33 @@ export class GameInstance {
     return Math.abs(turn - step);
   }
   /** Aim at the nearest of an object within `range` pixels (0: any distance); the one it aims at (null: none). */
-  aimAtNearest(name: string, maxTurn = 0, range = 0, smooth = 0): GameInstance | null {
-    const t = this.game.nearest(name, this);
-    if (!t || (range > 0 && Math.hypot(t.cx - this.cx, t.cy - this.cy) > range)) return null;
+  aimAtNearest(name: string, maxTurn = 0, range = 0, smooth = 0, which: 'nearest' | 'farthest' | 'random' = 'nearest'): GameInstance | null {
+    const t = this.pickTarget(name, which, range);
+    if (!t) return null;
     this.aimAt(t.cx, t.cy, maxTurn, smooth);
     return t;
+  }
+  /** 🎯 Its target among the copies of an object (or "Rock, Pebble"): the nearest, the farthest, or one at random
+   *  (kept until it's gone or out of range) -- within `range` px (0: any distance). */
+  private target: GameInstance | null = null;
+  pickTarget(name: string, which: 'nearest' | 'farthest' | 'random' = 'nearest', range = 0): GameInstance | null {
+    const d = (o: GameInstance) => Math.hypot(o.cx - this.cx, o.cy - this.cy);
+    const ok = (o: GameInstance) => o !== this && (range <= 0 || d(o) <= range);
+    if (which === 'nearest') { const t = this.game.nearest(name, this); return t && ok(t) ? t : null; }
+    if (which === 'random') {
+      const t = this.target;
+      if (t && t.alive && this.game.isA(t, name) && ok(t)) return t;
+      const all = this.game.all(name).filter(ok);
+      return (this.target = all[Math.floor(Math.random() * all.length)] ?? null);
+    }
+    let best: GameInstance | null = null;
+    for (const o of this.game.all(name)) if (ok(o) && (!best || d(o) > d(best))) best = o;
+    return best;
   }
   /** How far off (degrees) its picture points from a point. */
   aimOff(x: number, y: number) {
     const want = this.directionTo(x, y);
-    return Math.abs(((((want - (this.angleUsed ? this.angle : 0)) % 360) + 540) % 360) - 180);
+    return Math.abs(((((want - (this.angleUsed ? this.angle : (this.facing ?? this.obj.sprite.facing ?? 0))) % 360) + 540) % 360) - 180);
   }
   /** Shoot a copy of an object out of its middle, where its picture points (± a random spread), at `speed`. */
   shoot(name: string, speed = 8, spread = 0, ahead = 0): GameInstance | null {
@@ -831,7 +848,7 @@ export class Game {
 
     // Show the on-screen joystick only if the game actually uses it -- and only in a room with something that does
     // (in a room without, it would catch taps on the left of the screen for nothing).
-    const joyBlock = (a: { block: string; args: Record<string, unknown> }) => a.block === 'joystick' || a.block === 'joySpeed' || a.block === 'walkJoystick' || (a.block === 'code' && (String(a.args.code).includes('game.joy') || String(a.args.code).includes('walkJoystick')));
+    const joyBlock = (a: { block: string; args: Record<string, unknown> }) => ['joystick', 'joySpeed', 'walkJoystick', 'thrustJoystick', 'faceJoystick'].includes(a.block) || (a.block === 'code' && (String(a.args.code).includes('game.joy') || String(a.args.code).includes('walkJoystick')));
     this.joyObjects = new Set(project.objects.filter((o) => o.events.some((e) => e.actions.some(joyBlock))).map((o) => o.id));
     this.usesJoystick = this.joyObjects.size > 0;
 
@@ -899,6 +916,8 @@ export class Game {
 
   /** Create a new instance of an object by name. Returns it (or null). */
   spawn(name: string, x: number, y: number): GameInstance | null {
+    // ("Rock, Pebble": one of these, at random)
+    if (name.includes(',')) { const names = name.split(',').map((n) => n.trim()).filter(Boolean); name = names[Math.floor(Math.random() * names.length)] ?? name; }
     const obj = this.project.objects.find((o) => o.name === name);
     if (!obj) { this.log(`spawn: no object named "${name}"`, 'error'); return null; }
     const inst = this.addInstance(obj, x, y);
@@ -911,7 +930,11 @@ export class Game {
   /** All live instances of an object. */
   all(name: string) { return this.instances.filter((i) => i.alive && this.isA(i, name)); }
   /** 🧩 Whether a copy is of this object, or of an object whose parent (or its parent…) is it. */
-  isA(i: GameInstance, name: string): boolean { return i.name === name || (this.kinds.get(i.obj.id)?.has(name) ?? false); }
+  isA(i: GameInstance, name: string): boolean {
+    // ("Rock, Pebble": any of these)
+    if (name.includes(',')) return name.split(',').some((n) => { const t = n.trim(); return !!t && this.isA(i, t); });
+    return i.name === name || (this.kinds.get(i.obj.id)?.has(name) ?? false);
+  }
   /** (each object's parents' names, for isA) */
   private kinds = new Map<string, Set<string>>();
 
