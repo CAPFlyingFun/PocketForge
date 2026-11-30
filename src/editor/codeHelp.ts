@@ -279,6 +279,11 @@ export const BUILT_IN: HelpItem[] = [
   { insert: 'Math.hypot(', label: 'Math.hypot(x, y)', desc: 'Length of a line across and down', kind: 'global' },
   { insert: 'Math.PI', label: 'Math.PI', desc: 'π (3.14159…)', kind: 'global' },
   // ---- 🐜 wander, 🤲 carry, 🐦 flock, 🌊 smooth random ----
+  S('self.attachTo(', 'self.attachTo(node, ahead?, left?, turns?, dies?)', '🔗 Ride on another copy (a turret on a tank): kept there as it moves and turns', 'self.attachTo(Body, 0, 0)'),
+  S('self.detach(', 'self.detach()', '🔗 Get off what I ride on'),
+  S('self.ready(', 'self.ready(name, seconds)', '⏳ True at most once every so many seconds (a reload)', "if (self.ready('fire', 0.5)) self.shoot('Shell', 9);"),
+  S('self.trail(', 'self.trail(mark?, gap?, seconds?, size?)', '👣 Leave fading marks as I move (empty: tyre tracks)', "self.trail('🐾', 18, 4)"),
+  S('self.heading', 'self.heading', 'Which way it points (its angle, or the way it moves)'),
   S('self.wander(', 'self.wander(speed, turn, stay?, radius?, home?)', '🐜 A searching walk: smooth random turns; stay \'room\', \'home\' or \'free\'', "self.wander(1, 4, 'room')"),
   S('self.pickUp(', 'self.pickUp(node, range?, ahead?)', '🤲 Pick up the nearest one within range: it rides along with me', 'self.pickUp(Food, 30)'),
   S('self.drop(', 'self.drop()', '🤲 Put down what I carry'),

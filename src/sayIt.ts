@@ -424,6 +424,16 @@ const VERBS: Record<string, (k: VerbKit) => string | null> = {
   drop: () => 'self.drop();',
   put: (k) => { if (k.peek() === 'down' || k.peek() === 'it') { k.take(); if (k.peek() === 'down') k.take(); } return 'self.drop();'; },
   deliver: () => 'self.deliver();',
+  // 🔗 "attach to the body", "ride on the tank", 👣 "leave tracks", "leave a trail of 🐾"
+  attach: (k) => { k.skipFiller(); if (k.peek() === 'on' || k.peek() === 'onto') k.take(); k.skipFiller(); const n = k.thingAt(); return n ? `self.attachTo(${n.code}, 0, 0);` : null; },
+  ride: (k) => VERBS.attach(k), mount: (k) => VERBS.attach(k),
+  detach: () => 'self.detach();', dismount: () => 'self.detach();',
+  leave: (k) => {
+    k.skipFiller();
+    if (/^(tracks|track|marks|tyre|tire)$/.test(k.peek())) { k.take(); return "self.trail('', 12, 4);"; }
+    if (k.peek() === 'trail') { k.take(); k.skipFiller(); const m = k.peek() && !/^(and|,)$/.test(k.peek()) ? k.take()!.raw : ''; return `self.trail('${m.replace(/'/g, '')}', 14, 3);`; }
+    return null;
+  },
   state: (k) => { k.skipFiller(); const w = k.take(); return w ? `game.setState(self, '${w.raw.replace(/'/g, '')}');` : null; },
   become: (k) => VERBS.state(k),
   set: (k) => {

@@ -21,6 +21,7 @@ import { antBag } from '../samples/antBag';
 import { featureDemos } from '../samples/features';
 import { antFarm } from '../samples/antFarm';
 import { antTrail } from '../samples/antTrail';
+import { tankBattle } from '../samples/tankBattle';
 import { downloadEditorHtml, exportGameHtml, openProjectFile, openSpriteFile, saveProject } from '../files';
 import { h, menu, mount, pickFile, sheet, toast } from '../ui';
 import { renderInspector } from './inspector';
@@ -527,6 +528,7 @@ export function startEditor(root: HTMLElement) {
       { label: '🐜 Load sample: Bug Catcher', action: () => { if (confirm('Load the Bug Catcher sample? (Save first if you want to keep this one.)')) setProject(bugCatcher()); } },
       { label: '🐜 Load sample: Ant Bag Battle (merge & defend)', action: () => { if (confirm('Load the Ant Bag Battle sample? (Save first if you want to keep this one.)')) setProject(antBag()); } },
       { label: '🧪 Load sample: Feature demos (sounds, alarms, paths, parents, tiles, camera, 3D, stories)', action: () => { if (confirm('Load the feature demos? (Save first if you want to keep this one.)')) setProject(featureDemos()); } },
+      { label: '🛡 New from template: Tank battle (turret riding the tank, two sticks, enemy tanks, tracks)', action: () => { if (confirm('Start a Tank battle from the template? (Save first if you want to keep this one.)')) setProject(tankBattle()); } },
       { label: '🐜 Load sample: Ant Trail (wander, carry, states, 🎮 a playable queen, flocking guards, smooth random)', action: () => { if (confirm('Load the Ant Trail sample? (Save first if you want to keep this one.)')) setProject(antTrail()); } },
       { label: '🐜 Load sample: Ant Farm (3D ants walked by Bug motion, a queen raising workers)', action: () => { if (confirm('Load the Ant Farm? (Save first if you want to keep this one.)')) setProject(antFarm()); } },
     ]);

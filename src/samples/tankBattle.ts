@@ -1,0 +1,126 @@
+// samples/tankBattle.ts
+// ------------------------------------------------------------
+// 🛡 TANK BATTLE: a template to change, not a finished game -- every rule is a small block you can open.
+//   🚜 Your tank: 🚗 Steer with the LEFT stick (or WASD / arrows), tyre tracks behind it (👣 trail).
+//   🔫 Its turret 🔗 rides on it with its own aim: the RIGHT stick (or I J K L) turns it, 🔥 Fire shoots
+//      (Space, the 🔥 button, a controller's RT) -- ⏳ ready every 0.45 s.
+//   🛻 Enemy tanks patrol (🐜 wander) until you're close, then 🔀 attack: their turrets aim at you and fire
+//      every 2 s. Three hits each; you have eight.
+//   🪨 Rocks stop tanks and shells. More enemies roll in every few seconds.
+// ------------------------------------------------------------
+import type { Action, EventDef, ObjectDef, Project } from '../types';
+import { blankProject, uid } from '../sample';
+
+const b = (block: string, args: Record<string, string | number> = {}): Action => ({ block, args });
+const code = (text: string): Action => ({ block: 'code', args: { code: text } });
+const ev = (type: string, actions: Action[], param?: string): EventDef => ({ type, actions, ...(param !== undefined ? { param } : {}) });
+const node = (id: string, name: string, e: string, size: number, events: EventDef[], extra: Partial<ObjectDef> = {}, facing = 180): ObjectDef =>
+  ({ id, name, sprite: { shape: 'emoji', emoji: e, color: '#ffffff', w: size, h: size, facing }, events, ...extra });
+const at = (objectId: string, x: number, y: number) => ({ id: uid(), objectId, x, y });
+/** (a tank against a rock: back where it was) */
+const blocked = code('// a rock: back to where it was this frame, stopped\nself.x = self.xprevious; self.y = self.yprevious; self.speed = 0;\n');
+
+export function tankBattle(): Project {
+  const p = blankProject('Tank Battle');
+  Object.assign(p.settings, {
+    width: 800, height: 400, background: '#6b7a4a', showScore: false, minimap: 'tr', fit: 'more',
+    actions: [{ name: 'Fire', keys: ['Space', 'Pad RT', 'Pad A'], ui: ['FireButton'] }],
+  });
+  p.objects = [
+    // ---- 🚜 your tank ----
+    node('body', 'Body', '🚜', 40, [
+      ev('create', [b('setVar', { name: 'hp', of: '', value: 8 })]),
+      ev('step', [
+        b('steerJoystick', { turn: 3, power: 0.12, friction: 0.06, max: 3, reverse: 'yes', stick: 'left' }),
+        b('trail', { mark: '', gap: 12, seconds: 4, size: 0 }),
+        code('// stay in the room\nself.keepInside();\n'),
+      ]),
+      ev('collision', [blocked], 'Rock'),
+      ev('collision', [
+        b('destroyOther', {}),
+        b('addVar', { name: 'hp', of: '', amount: -1 }),
+        b('burst', { kind: 'sparks', emoji: '', count: '', where: '' }),
+        b('cameraShake', { strength: 6, seconds: 0.25 }),
+        code("if (hp <= 0) game.gameOver('💥 Your tank is out!');\n"),
+      ], 'EnemyShell'),
+    ], { playable: true, layer: 2, vars: [{ name: 'hp', value: 8 }] }),
+    // ---- 🔫 its turret: rides on it, aims by the right stick ----
+    node('turret', 'Turret', '🔫', 28, [
+      ev('create', [b('attachTo', { object: 'Body', ox: 0, oy: 0, turns: 'own', dies: 'yes' })]),
+      ev('step', [b('faceJoystick', { turn: 6, smooth: 0, stick: 'right' })]),
+      ev('actionHold', [
+        b('ifReady', { name: 'fire', seconds: 0.45 }),
+        b('shootForward', { object: 'Shell', speed: 10, spread: 2, ahead: 22 }),
+      ], 'Fire'),
+    ], { layer: 3 }),
+    node('shell', 'Shell', '🟡', 8, [
+      ev('offscreen', [b('destroySelf', {})]),
+      ev('collision', [b('burst', { kind: 'dust', emoji: '', count: '', where: '' }), b('destroySelf', {})], 'Rock'),
+    ], { layer: 4, minimap: 'hide' }, 0),
+    // ---- 🛻 enemy tanks: patrol, then attack when you're close ----
+    node('ebody', 'EnemyBody', '🛻', 40, [
+      ev('create', [
+        b('setVar', { name: 'hp', of: '', value: 3 }),
+        b('setState', { state: 'patrol' }),
+        code("// its own turret, riding on it\ngame.spawn('EnemyTurret', self.x, self.y).attachTo(self, 0, 0);\n"),
+      ]),
+      ev('stateStep', [
+        b('wander', { speed: 1.2, turn: 3, stay: 'room', radius: 200, home: '' }),
+        b('angleFromDir', {}),
+        b('trail', { mark: '', gap: 12, seconds: 4, size: 0 }),
+        b('ifNear', { object: 'Body', px: 320 }),
+        b('setState', { state: 'attack' }),
+      ], 'patrol'),
+      ev('stateStep', [
+        code("// close in on the player, stop at shooting range, give up when they get away\nconst p = player;\nif (!p) return;\nconst d = self.distanceTo(p);\nself.turnDirToward(self.directionTo(p.cx, p.cy), 2);\nself.speed = d > 220 ? 1.4 : 0;\nif (d > 460) game.setState(self, 'patrol');\n"),
+        b('angleFromDir', {}),
+        b('trail', { mark: '', gap: 12, seconds: 4, size: 0 }),
+      ], 'attack'),
+      ev('collision', [blocked], 'Rock'),
+      ev('collision', [
+        b('destroyOther', {}),
+        b('addVar', { name: 'hp', of: '', amount: -1 }),
+        b('flash', { seconds: 0.2 }),
+        code("if (hp <= 0) {\n  self.burst('explosion');\n  game.score += 100;\n  self.destroy();\n}\n"),
+      ], 'Shell'),
+    ], { layer: 2, vars: [{ name: 'hp', value: 3 }] }),
+    node('eturret', 'EnemyTurret', '🔫', 28, [
+      ev('step', [
+        b('aimNearest', { object: 'Body', which: 'nearest', turn: 2.5, range: 380, smooth: 0 }),
+        b('ifNear', { object: 'Body', px: 380 }),
+        b('ifReady', { name: 'fire', seconds: 2 }),
+        b('shootForward', { object: 'EnemyShell', speed: 6, spread: 8, ahead: 22 }),
+      ]),
+    ], { layer: 3 }),
+    node('eshell', 'EnemyShell', '🔴', 8, [
+      ev('offscreen', [b('destroySelf', {})]),
+      ev('collision', [b('burst', { kind: 'dust', emoji: '', count: '', where: '' }), b('destroySelf', {})], 'Rock'),
+    ], { layer: 4, minimap: 'hide' }, 0),
+    node('rock', 'Rock', '🪨', 48, [], { layer: 1 }, 0),
+    // ---- 🎬 more enemies roll in ----
+    { id: 'spawner', name: 'Spawner', sprite: { shape: 'none', color: '#ffffff', w: 32, h: 32 }, events: [
+      ev('timer', [
+        b('capCopies', { n: 4, object: 'EnemyBody' }),
+        code("// from a random edge of the room\nconst top = choose(true, false);\ngame.spawn('EnemyBody', random(40, game.width - 80), top ? 20 : game.height - 60);\n"),
+      ], '6-9'),
+    ] },
+  ];
+  const scene = [
+    at('body', 380, 380), at('turret', 386, 386),
+    at('ebody', 1100, 160), at('ebody', 200, 640),
+    at('rock', 600, 300), at('rock', 900, 520), at('rock', 300, 200), at('rock', 1200, 600), at('rock', 700, 650), at('rock', 1050, 330),
+    at('spawner', 10, 10),
+  ];
+  const panel = uid();
+  p.rooms = [{
+    id: uid(), name: 'Battlefield', width: 1400, height: 800, scene,
+    camera: { follow: '@player', smooth: 0.85 },
+    ui: [
+      { id: uid(), name: 'Status', kind: 'text', space: 'screen', x: 0, y: 6, w: 260, h: 28, pin: 'tc', text: '❤️ {player.hp}   ⭐ {score}', size: 18, colour: '#ffffff', font: 'rounded', align: 'center', valign: 'middle', shadow: true } as any,
+      { id: panel, name: 'FireButton', kind: 'panel', space: 'screen', x: 46, y: 150, w: 76, h: 76, pin: 'br', fill: '#e05d6f', round: 38 } as any,
+      { id: uid(), name: 'FireLabel', kind: 'text', space: 'screen', parent: panel, x: 0, y: 0, w: 76, h: 76, text: '🔥', size: 30, colour: '#ffffff', align: 'center', valign: 'middle' } as any,
+    ],
+  }];
+  delete p.scene;
+  return p;
+}

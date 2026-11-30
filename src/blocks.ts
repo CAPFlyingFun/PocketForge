@@ -1155,6 +1155,36 @@ if (name !== undefined && !game.spawnOnGrid(String(name), ${str(a.board)}, 0, 0,
     toCode: (a) => `self.flock(${a.object ? str(a.object) : 'self.name'}, ${ex(a.toward, '').trim() || 'null'}, ${ex(a.speed, '2')}, ${ex(a.spread, '24')}, ${ex(a.turn, '6')});`,
   },
   {
+    id: 'attachTo', category: 'Objects', label: '🔗 Ride on the nearest {object}, {ox} px ahead, {oy} px to its left, {turns}',
+    params: [
+      { key: 'object', label: 'On (its nearest copy)', kind: 'object', default: '' },
+      { key: 'ox', label: 'Ahead of its middle (px; minus: behind)', kind: 'expr', default: 0 },
+      { key: 'oy', label: 'To its left (px; minus: right)', kind: 'expr', default: 0 },
+      { key: 'turns', label: 'Turning', kind: 'choice', default: 'own', options: [['own', 'keeping my own aim (a turret)'], ['with', 'turning with it (a hat, a rider)']] },
+      { key: 'dies', label: 'When it’s destroyed', kind: 'choice', default: 'yes', options: [['yes', 'I’m destroyed too'], ['no', 'I stay (let go)']] },
+    ],
+    toCode: (a) => `self.attachTo(${str(a.object)}, ${ex(a.ox, '0')}, ${ex(a.oy, '0')}, ${a.turns === 'with'}, ${a.dies !== 'no'});`,
+  },
+  { id: 'detach', category: 'Objects', label: '🔗 Get off what I ride on', params: [], toCode: () => 'self.detach();' },
+  {
+    id: 'ifReady', category: 'Logic', label: 'Only continue if ⏳ {name} is ready (every {seconds} s)',
+    params: [
+      { key: 'name', label: 'Cooldown (its name: fire, dash…)', kind: 'text', default: 'fire' },
+      { key: 'seconds', label: 'Every (seconds)', kind: 'expr', default: 0.5 },
+    ],
+    toCode: (a) => `if (!self.ready(${str(a.name || 'fire')}, ${ex(a.seconds, '0.5')})) return; // ⏳ not ready yet`,
+  },
+  {
+    id: 'trail', category: 'Looks', label: '👣 Leave a trail of {mark} every {gap} px, fading in {seconds} s',
+    params: [
+      { key: 'mark', label: 'Mark (an emoji; empty: tyre tracks)', kind: 'text', default: '', blank: 'tracks' },
+      { key: 'gap', label: 'Every (px moved)', kind: 'expr', default: 14 },
+      { key: 'seconds', label: 'Fading in (seconds)', kind: 'expr', default: 3 },
+      { key: 'size', label: 'Size (px; 0: from mine)', kind: 'expr', default: 0 },
+    ],
+    toCode: (a) => `self.trail(${str(a.mark ?? '')}, ${ex(a.gap, '14')}, ${ex(a.seconds, '3')}, ${ex(a.size, '0')});`,
+  },
+  {
     id: 'pickUp', category: 'Objects', label: '🤲 Pick up the nearest {object} within {range} px',
     params: [
       { key: 'object', label: 'What', kind: 'object', default: '' },

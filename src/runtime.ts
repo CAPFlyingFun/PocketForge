@@ -766,6 +766,70 @@ export class GameInstance {
     this.speed = t && close < spread ? speed * Math.max(0.2, close / spread) : speed;
   }
 
+  // ============================================================
+  // 🔗 ATTACH (a turret on a tank, a rider on a mount), ⏳ COOLDOWNS, 👣 TRAILS
+  // ============================================================
+  /** 🔗 What it rides on (null: nothing), where on it (px, in the carrier's own frame: x forward, y to its left), and how. */
+  attachedTo: GameInstance | null = null;
+  attachOff = { x: 0, y: 0 };
+  /** (turns with what it's on -- a hat -- or keeps its own aim -- a turret; is destroyed with it) */
+  attachTurns = false;
+  attachDies = true;
+  /** (its angle against the carrier's, when it turns with it) */
+  attachAngle = 0;
+  /**
+   * 🔗 Ride on another copy (a node: its nearest; an ID; a copy): kept `ox` px ahead of its middle and `oy` px to
+   * its left as it moves and turns. `turns`: turn with it (a hat) -- or keep my own aim (a turret, false).
+   * `dies`: destroyed with it (true). Returns what it's on.
+   */
+  attachTo(what: unknown, ox = 0, oy = 0, turns = false, dies = true): GameInstance | null {
+    const to = what instanceof GameInstance ? what : typeof what === 'string' && this.game.tags.get(what)?.alive ? this.game.tags.get(what)! : this.game.nearest(what, this);
+    if (!to || to === this) return null;
+    // (no rings: it can't ride on what rides on it)
+    for (let p: GameInstance | null = to; p; p = p.attachedTo) if (p === this) return null;
+    this.attachedTo = to; this.attachOff = { x: Number(ox) || 0, y: Number(oy) || 0 }; this.attachTurns = !!turns; this.attachDies = dies !== false;
+    this.attachAngle = (this.angleUsed ? this.angle : 0) - to.heading;
+    this.hspeed = this.vspeed = 0;
+    this.game.placeAttached(this);
+    return to;
+  }
+  /** 🔗 Get off what it rides on (it stays where it is). */
+  detach() { this.attachedTo = null; }
+  /** Which way it points: its angle when its picture is turned, else the way it moves. */
+  get heading() { return this.angleUsed ? this.angle : this.direction; }
+
+  /** (when each cooldown was last used) */
+  private cooldowns = new Map<string, number>();
+  /**
+   * ⏳ Ready again? True at most once every `seconds` (and marks it used): a gun's reload, a dash, a spell.
+   * Each copy and each name its own. self.ready('fire', 0.5)
+   */
+  ready(name = 'fire', seconds = 0.5): boolean {
+    const last = this.cooldowns.get(name);
+    if (last !== undefined && this.game.time - last < seconds) return false;
+    this.cooldowns.set(name, this.game.time);
+    return true;
+  }
+  /** ⏳ Seconds until a cooldown is ready (0: ready now). */
+  cooldownLeft(name = 'fire', seconds = 0.5) {
+    const last = this.cooldowns.get(name);
+    return last === undefined ? 0 : Math.max(0, seconds - (this.game.time - last));
+  }
+
+  /** (where its last trail mark was left) */
+  private trailAt: { x: number; y: number } | null = null;
+  /**
+   * 👣 Leave a trail as it moves: a mark (an emoji, or '' for a dark smudge) every `gap` px, fading over `seconds`,
+   * drawn under everything and turned the way it goes -- tyre tracks, footprints, an ant's scent trail.
+   */
+  trail(mark = '', gap = 14, seconds = 3, size = 0) {
+    const at = this.trailAt;
+    if (at && Math.hypot(this.cx - at.x, this.cy - at.y) < gap) return;
+    this.trailAt = { x: this.cx, y: this.cy };
+    if (!at) return;
+    this.game.addMark(this.cx, this.cy, this.game.pointDirection(at.x, at.y, this.cx, this.cy), String(mark ?? ''), size || Math.max(6, Math.min(this.w, this.h) * 0.8), seconds);
+  }
+
   /** Remove this from the game (at the end of the frame). */
   destroy() { this.alive = false; }
 
@@ -1537,6 +1601,39 @@ export class Game {
     const pick = (want && (this.tags.get(want)?.alive ? this.tags.get(want)! : list.find((i) => i.name === want))) || list[0];
     this.takeControl(pick);
   }
+  /** 🔗 Put a rider where it rides on its carrier (and turned with it, if it turns with it). */
+  placeAttached(i: GameInstance) {
+    const to = i.attachedTo;
+    if (!to) return;
+    const h = to.heading * Math.PI / 180, ox = i.attachOff.x, oy = i.attachOff.y;
+    const cx = to.cx + Math.cos(h) * ox - Math.sin(h) * oy, cy = to.cy - Math.sin(h) * ox - Math.cos(h) * oy;
+    i.x = cx - i.w / 2; i.y = cy - i.h / 2; i.hspeed = i.vspeed = 0;
+    if (i.attachTurns) i.angle = to.heading + i.attachAngle;
+  }
+  /** 👣 Trail marks on the ground: where, which way, what, how big, when, how long. */
+  readonly marks: { x: number; y: number; a: number; mark: string; size: number; born: number; life: number }[] = [];
+  addMark(x: number, y: number, a: number, mark: string, size: number, life: number) {
+    this.marks.push({ x, y, a, mark, size, born: this.time, life: Math.max(0.1, life) });
+    if (this.marks.length > 800) this.marks.splice(0, this.marks.length - 800);
+  }
+  private drawMarks(ctx: CanvasRenderingContext2D) {
+    if (!this.marks.length) return;
+    let gone = 0;
+    while (gone < this.marks.length && this.time - this.marks[gone].born > this.marks[gone].life) gone++;
+    if (gone) this.marks.splice(0, gone);
+    ctx.save();
+    for (const m of this.marks) {
+      const left = 1 - (this.time - m.born) / m.life;
+      if (left <= 0) continue;
+      ctx.globalAlpha = Math.min(1, left) * 0.7;
+      ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(-m.a * Math.PI / 180);
+      if (m.mark) { ctx.font = `${m.size}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(m.mark, 0, 0); }
+      // (no mark named: two tread lines, as a tank or a car leaves)
+      else { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(-m.size * 0.25, -m.size * 0.5, m.size * 0.5, m.size * 0.18); ctx.fillRect(-m.size * 0.25, m.size * 0.32, m.size * 0.5, m.size * 0.18); }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
   /** A place to head for: a copy, an ID, player, a point {x, y}, or a node (its nearest copy to `from`). */
   spotOf(what: unknown, from?: GameInstance | null): { x: number; y: number } | null {
     if (what instanceof GameInstance) return what.alive ? { x: what.cx, y: what.cy } : null;
@@ -2150,7 +2247,7 @@ export class Game {
     const r = this.rooms[this.roomIndex];
     this.width = Math.max(this.viewW, r?.width ?? this.viewW);
     this.height = Math.max(this.viewH, r?.height ?? this.viewH);
-    this.particles.clear();
+    this.particles.clear(); this.marks.length = 0;
     this.score = Number(data.score) || 0; this.vars = data.vars ?? {}; this._lives = data.lives ?? 0; this._health = data.health ?? this.healthMax;
     this.time = Number(data.time) || 0; this.hud = data.hud ?? ''; this.overText = null; this.going = null; this.messages = [];
     this.instances = [];
@@ -2435,7 +2532,7 @@ export class Game {
   private placeRoom(index: number) {
     this.roomIndex = index;
     const room = this.rooms[index];
-    this.particles.clear();
+    this.particles.clear(); this.marks.length = 0;
     this.cam3d = {};
     // 📐 its size, 🎥 its camera
     this.width = Math.max(this.viewW, room?.width ?? this.viewW);
@@ -2918,6 +3015,14 @@ export class Game {
       }
     }
 
+    // 🔗 what rides on something: placed on it (riders on riders after what they ride); its carrier gone: destroyed
+    // with it, or let go
+    for (let pass = 0; pass < 3; pass++) for (const i of this.instances) {
+      const to = i.attachedTo;
+      if (!to) continue;
+      if (!to.alive) { i.attachedTo = null; if (i.attachDies) i.destroy(); continue; }
+      this.placeAttached(i);
+    }
     // 🤲 what's carried rides in front of its carrier (a carrier gone: it's put down)
     for (const i of this.instances) {
       const c = i.carrying;
@@ -3009,6 +3114,8 @@ export class Game {
     // ⛰ its terrain's grounds, then 🧱 its tiles, under the objects
     drawTerrain2D(ctx, this.rooms[this.roomIndex]?.terrain, vx, vy, vw, vh);
     drawTiles(ctx, this.rooms[this.roomIndex]?.tiles, this.tiles, this.images, vx, vy, vw, vh, !!this.project.settings.showMasks);
+    // 👣 trails on the ground, under everything
+    this.drawMarks(ctx);
 
     // Live 3D models: every one on screen is drawn into the 3D canvas first, then copied in draw order below.
     let cells: Map<number, Cell> | null = null;

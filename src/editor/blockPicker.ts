@@ -40,6 +40,7 @@ export const PICKER_HEADINGS: Heading[] = [
     { cat: 'Looks', icon: '🎨', groups: [
       ['Facing', ['angleFromDir', 'angleFromDirUpright', 'flipToMove', 'faceJoystick', 'setAngle', 'rotateBy']],
       ['Look', ['setColor', 'setSize', 'setEmoji', 'setAlpha', 'setLayer']],
+      ['👣 Trails', ['trail']],
       ['Effects', ['flash', 'burst']],
     ] },
     { cat: 'Animate', icon: '🎞' },
@@ -57,6 +58,7 @@ export const PICKER_HEADINGS: Heading[] = [
       ['⏲ Timers', ['timerStart', 'timerControl', 'timerRead', 'ifTimer']],
       ['🔀 States', ['setState', 'ifState']],
       ['🤲 Carrying', ['ifCarrying']],
+      ['⏳ Cooldowns', ['ifReady']],
     ] },
     { cat: 'Variables', icon: '🔢' },
     { cat: 'Score', icon: '❤️' },
