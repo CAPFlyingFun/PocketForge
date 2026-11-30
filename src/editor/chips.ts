@@ -14,6 +14,7 @@
 import type { Action } from '../types';
 import { BLOCK_MAP, type ParamDef as BlockParam } from '../blocks';
 import { allPlaced } from '../rooms';
+import { PAD_BUTTONS } from '../runtime';
 import { h, sheet } from '../ui';
 import { state } from './state';
 import { withAutocomplete } from './codeHelp';
@@ -237,16 +238,32 @@ export function openKeyPicker(cur: string, set: (key: string) => void) {
   const done = (k: string) => { window.removeEventListener('keydown', listen, true); set(k); close(); };
   const listen = (e: KeyboardEvent) => { e.preventDefault(); e.stopPropagation(); done(keyLabel(e.key)); };
   window.addEventListener('keydown', listen, true);
+  // 🎮 a controller's button pressed picks it too (watched while this is open)
+  const was = new Set<number>();
+  try { for (const p of navigator.getGamepads?.() ?? []) p?.buttons.forEach((b, i) => { if (b.pressed) was.add(i); }); } catch { /* none */ }
+  const watch = () => {
+    if (!body.isConnected) return;
+    try {
+      for (const p of navigator.getGamepads?.() ?? []) {
+        const i = p?.buttons.findIndex((b, j) => b.pressed && !was.has(j)) ?? -1;
+        if (i >= 0 && PAD_BUTTONS[i]) { done(`Pad ${PAD_BUTTONS[i]}`); return; }
+      }
+    } catch { /* none */ }
+    requestAnimationFrame(watch);
+  };
   const typed = h('input', { placeholder: 'or type one: P, 9, Backspace…', autocapitalize: 'off', spellcheck: false, class: 'mono' }) as HTMLInputElement;
   const body = h('div', { class: 'chip-sheet k-pick' },
     h('p', { class: 'chip-hint' }, '⌨️ Press a key on a keyboard now — or tap one:'),
     h('div', { class: 'chip-nums' }, COMMON_KEYS.map((k) => h('button', { class: 'btn small' + (k.toLowerCase() === cur.toLowerCase() ? ' on' : ''), type: 'button', onclick: () => done(k) },
       ({ Up: '↑ Up', Down: '↓ Down', Left: '← Left', Right: '→ Right' } as Record<string, string>)[k] ?? k))),
+    h('p', { class: 'chip-hint' }, '🎮 A controller: press its button now — or tap one (Xbox names; PlayStation ✕ = A, ○ = B, □ = X, △ = Y):'),
+    h('div', { class: 'chip-nums' }, PAD_BUTTONS.map((b) => h('button', { class: 'btn small' + (`pad ${b}`.toLowerCase() === cur.toLowerCase() ? ' on' : ''), type: 'button', onclick: () => done(`Pad ${b}`) }, `🎮 ${b}`))),
     h('div', { class: 'chip-type' }, h('label', { class: 'chip-type-label' }, 'Another key', typed), h('button', { class: 'btn primary', type: 'button', onclick: () => { if (typed.value.trim()) done(typed.value.trim()); } }, 'Use')),
   );
   // (typing in its own box is typing, not picking)
   typed.addEventListener('keydown', (e) => e.stopPropagation(), true);
-  close = sheet('⌨️ Which key?', body);
+  close = sheet('⌨️ Which key or button?', body);
+  requestAnimationFrame(watch);
   const obs = new MutationObserver(() => { if (!body.isConnected) { window.removeEventListener('keydown', listen, true); obs.disconnect(); } });
   obs.observe(document.body, { childList: true, subtree: true });
 }

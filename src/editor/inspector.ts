@@ -150,17 +150,17 @@ function actionsCard() {
         } }),
         h('button', { class: 'icon-btn', 'aria-label': 'Delete action', onclick: () => { acts.splice(i, 1); tidy(); changed('inspector'); } }, '🗑')),
       h('div', { class: 'shape-chips' },
-        ...(a.keys ?? []).map((k, j) => chip(`⌨ ${k}`, () => a.keys!.splice(j, 1))),
+        ...(a.keys ?? []).map((k, j) => chip(/^Pad /.test(k) ? `🎮 ${k.slice(4)}` : `⌨ ${k}`, () => a.keys!.splice(j, 1))),
         ...(a.ui ?? []).map((u, j) => chip(`📱 ${u}`, () => a.ui!.splice(j, 1))),
         a.tap ? chip('👆 tap the screen', () => { delete a.tap; }) : null,
-        h('button', { class: 'btn small', type: 'button', onclick: () => openKeyPicker('', (k) => { (a.keys ??= []).includes(k) || a.keys!.push(k); changed('inspector'); }) }, '＋ ⌨ key'),
+        h('button', { class: 'btn small', type: 'button', onclick: () => openKeyPicker('', (k) => { (a.keys ??= []).includes(k) || a.keys!.push(k); changed('inspector'); }) }, '＋ ⌨ key / 🎮 button'),
         uiNames.length ? h('select', { class: 'btn small', 'aria-label': 'Add an on-screen button', onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v && !(a.ui ??= []).includes(v)) a.ui.push(v); changed('inspector'); } },
           h('option', { value: '' }, '＋ 📱 button…'), uiNames.map((n) => h('option', { value: n }, n))) : null,
         !a.tap ? h('button', { class: 'btn small', type: 'button', onclick: () => { a.tap = true; changed('inspector'); } }, '＋ 👆 tap') : null,
       ))),
     h('div', { class: 'row-btns' },
       h('button', { class: 'btn small', onclick: () => { let n = acts.length + 1; while (acts.some((a) => a.name === `Action ${n}`)) n++; acts.push({ name: `Action ${n}`, keys: [] }); changed('inspector'); } }, '＋ Action'),
-      !acts.length && h('button', { class: 'btn small', title: 'Fire (Space, Enter) and Jump (W, Up, Z): change them as you like', onclick: () => { acts.push({ name: 'Fire', keys: ['Space', 'Enter'] }, { name: 'Jump', keys: ['W', 'Up', 'Z'] }); changed('inspector'); } }, '＋ Fire & Jump')),
+      !acts.length && h('button', { class: 'btn small', title: 'Fire (Space, Enter, 🎮 X, RT) and Jump (W, Up, Z, 🎮 A): change them as you like', onclick: () => { acts.push({ name: 'Fire', keys: ['Space', 'Enter', 'Pad X', 'Pad RT'] }, { name: 'Jump', keys: ['W', 'Up', 'Z', 'Pad A'] }); changed('inspector'); } }, '＋ Fire & Jump')),
   );
 }
 

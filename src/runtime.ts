@@ -61,12 +61,18 @@ interface CompiledEvent {
 }
 
 /** One live thing in the running game. In your block code this is `self` (or `other`). */
+/** 🎮 A controller's buttons in the browser's standard layout, by their place (Xbox names; on PlayStation A = ✕, B = ○, X = □, Y = △). */
+export const PAD_BUTTONS = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'LS', 'RS', 'Up', 'Down', 'Left', 'Right'];
+
 /**
  * ⌨ A key's name as the browser has it: 'W' → 'w', 'Space' → ' ', 'Up' → 'ArrowUp', 'Esc' → 'Escape'…
  * (GameMaker's vk_ names too: vk_up, vk_space, vk_enter, vk_shift…)
  */
 export function keyCode(name: string): string {
   const n = String(name ?? '').trim().replace(/^vk_/i, '');
+  // (🎮 'pad a' → 'Pad A')
+  const pad = /^pad\s*(\w+)$/i.exec(n);
+  if (pad) { const b = PAD_BUTTONS.find((x) => x.toLowerCase() === pad[1].toLowerCase()); if (b) return `Pad ${b}`; }
   if (n.length === 1) return n.toLowerCase();
   const k = n.toLowerCase();
   const named: Record<string, string> = {
@@ -3270,8 +3276,9 @@ export class Game {
       ctx.globalAlpha = 1;
     };
     const cw = this.canvas.getBoundingClientRect().width;
-    if (this.leftStickHere) pad(this.stickL, 80, ch - 80, this.joy);
-    if (this.joystickHere && this.rightStickHere) pad(this.stickR, cw - 80, ch - 80, this.joy2);
+    // (🎮 a controller in play: the on-screen sticks step aside)
+    if (this.leftStickHere && !this.padActive) pad(this.stickL, 80, ch - 80, this.joy);
+    if (this.joystickHere && this.rightStickHere && !this.padActive) pad(this.stickR, cw - 80, ch - 80, this.joy2);
     // 🎬 the old room going away, over everything
     this.drawSnap(ctx);
   }
@@ -3342,18 +3349,52 @@ export class Game {
   private swipeTo(dir: string) { this.swiped = dir; this.swipe = dir; }
 
   /** Arrow keys / WASD also drive game.joy (handy on a laptop or iPad keyboard). */
+  /**
+   * 🎮 A CONTROLLER (Xbox, PlayStation, Switch… over Bluetooth or USB: the browser's standard layout). Its buttons
+   * are keys named 'Pad A', 'Pad B', 'Pad X', 'Pad Y', 'Pad LB', 'Pad RB', 'Pad LT', 'Pad RT', 'Pad Back',
+   * 'Pad Start', 'Pad LS', 'Pad RS', 'Pad Up', 'Pad Down', 'Pad Left', 'Pad Right' -- so actions, key events and
+   * game.keyHeld('Pad A') take them. Its sticks are the left and right joysticks (its d-pad the left one too).
+   */
+  private readPad() {
+    let pads: (Gamepad | null)[] = [];
+    try { pads = navigator.getGamepads ? [...navigator.getGamepads()] : []; } catch { /* (not allowed here) */ }
+    const pad = pads.find((p) => p && p.connected) ?? null;
+    if (!pad) { this.padStick = null; this.padStick2 = null; return; }
+    pad.buttons.forEach((b, i) => {
+      const name = PAD_BUTTONS[i];
+      if (!name) return;
+      const key = `Pad ${name}`, down = b.pressed || b.value > 0.5;
+      if (down && !this.keys.has(key)) { this.keys.add(key); this.pressedIn.add(key); this.padUsed = this.time; }
+      else if (!down && this.keys.has(key)) { this.keys.delete(key); this.releasedIn.add(key); }
+    });
+    // (a stick inside its dead zone is at rest: a worn stick drifts a little)
+    const dz = (x: number, y: number) => { const m = Math.hypot(x, y); return m < 0.2 ? null : { x: x * Math.min(1, m) / m, y: y * Math.min(1, m) / m }; };
+    const ax = pad.axes;
+    this.padStick = dz(ax[0] ?? 0, ax[1] ?? 0);
+    this.padStick2 = dz(ax[2] ?? 0, ax[3] ?? 0);
+    if (this.padStick || this.padStick2) this.padUsed = this.time;
+  }
+  private padStick: { x: number; y: number } | null = null;
+  private padStick2: { x: number; y: number } | null = null;
+  /** (when a controller was last used: the on-screen joysticks step aside while one is in play) */
+  private padUsed = -Infinity;
+  /** 🎮 Is a controller being played with (used in the last 20 seconds)? */
+  get padActive() { return this.time - this.padUsed < 20; }
   private readKeys() {
+    this.readPad();
     const k = this.keys;
     // (the right stick: I J K L)
     if (!this.stickR) {
       this.joy2.x = (k.has('l') ? 1 : 0) - (k.has('j') ? 1 : 0);
       this.joy2.y = (k.has('k') ? 1 : 0) - (k.has('i') ? 1 : 0);
+      if (this.padStick2) { this.joy2.x = this.padStick2.x; this.joy2.y = this.padStick2.y; }
     }
     if (this.stickL) return;
-    const x = (k.has('ArrowRight') || k.has('d') ? 1 : 0) - (k.has('ArrowLeft') || k.has('a') ? 1 : 0);
-    const y = (k.has('ArrowDown') || k.has('s') ? 1 : 0) - (k.has('ArrowUp') || k.has('w') ? 1 : 0);
+    const x = (k.has('ArrowRight') || k.has('d') || k.has('Pad Right') ? 1 : 0) - (k.has('ArrowLeft') || k.has('a') || k.has('Pad Left') ? 1 : 0);
+    const y = (k.has('ArrowDown') || k.has('s') || k.has('Pad Down') ? 1 : 0) - (k.has('ArrowUp') || k.has('w') || k.has('Pad Up') ? 1 : 0);
     this.joy.x = x;
     this.joy.y = y;
+    if (this.padStick) { this.joy.x = this.padStick.x; this.joy.y = this.padStick.y; }
   }
 
   private toGame(clientX: number, clientY: number) {
