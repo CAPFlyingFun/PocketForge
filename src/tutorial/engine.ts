@@ -26,7 +26,14 @@ import { blankProject } from '../sample';
 import type { Lesson, Step, Tutorial, TutCtx } from './types';
 import { context, select } from './ops';
 import { editorHooks, isUpright, playWatch } from './hooks';
-import { getProject, putProject, records, updateRecords, type Run } from './academy';
+import { getProject, keepVersion, putProject, records, updateRecords, type Run } from './academy';
+
+/** Close the tutorial on screen without leaving the project (the maker opened another project over it). */
+export function closeTutorial() {
+  runner?.close();
+  runner = null;
+  updateRecords((r) => { r.active = null; });
+}
 
 /** Every tutorial there is (tutorials.ts fills it in). */
 export const TUTORIALS: Tutorial[] = [];
@@ -52,6 +59,10 @@ export const runningTutorial = () => runner?.tut ?? null;
 export async function startTutorial(tut: Tutorial, mode: 'guided' | 'practice' = 'guided') {
   runner?.close();
   const r = records();
+  // (starting over: what was made so far isn't lost -- it's kept as a version to come back to)
+  if (r.active && r.active.tut === tut.id && r.active.step !== '__end' && state.project.tutorial?.id === tut.id && state.project.objects.length) {
+    await keepVersion(tut.id, state.project, false).catch(() => {});
+  }
   const stashed = await stashMine(r.active?.stashed ?? false);
   const p = tut.start();
   p.tutorial = { id: tut.id, version: tut.version };
@@ -469,6 +480,7 @@ class Runner {
       r.active = run;
     });
     void putProject(`done:${this.tut.id}`, state.project).catch(() => {});
+    void keepVersion(this.tut.id, state.project, true).catch(() => {});
   }
 
   private menu: HTMLElement | null = null;

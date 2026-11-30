@@ -9,8 +9,9 @@ import { ASTEROIDS } from './asteroids';
 import { SNAKE } from './snake';
 import { CATCH_FRUIT } from './catchFruit';
 import { FLAPPY_BUG } from './flappyBug';
-import { TUTORIALS, resumeTutorial, startTutorial } from './engine';
-import { getProject, records } from './academy';
+import { TUTORIALS, closeTutorial, resumeTutorial, startTutorial } from './engine';
+import { setProject } from '../editor/state';
+import { dropVersion, getProject, records } from './academy';
 import { editorHooks } from './hooks';
 
 TUTORIALS.push(ASTEROIDS, CATCH_FRUIT, FLAPPY_BUG, SNAKE);
@@ -56,15 +57,7 @@ export function openAcademy() {
             : h('button', { class: 'btn small primary', 'data-tut': `academy-start:${tut.id}`, onclick: () => { close(); void startTutorial(tut); } }, fin ? '↺ Replay' : '▶ Start'),
           !going && h('button', { class: 'btn small', title: 'A list of what to do, with less pointing: for remembering how', onclick: () => { close(); void startTutorial(tut, 'practice'); } }, '✍️ Practice'),
           going && h('button', { class: 'btn small', onclick: () => { if (confirm(`Start ${tut.title} again from the beginning? (Where you are now is kept until then.)`)) { close(); void startTutorial(tut); } } }, '↺ Start over'),
-          fin && h('button', {
-            class: 'btn small', title: 'Play the game you made, without the lessons',
-            onclick: async () => {
-              const p = await getProject(`done:${tut.id}`).catch(() => null);
-              if (!p) return;
-              close();
-              editorHooks.playProject(p);
-            },
-          }, '🎮 Play mine')),
+          (r.versions ?? []).some((v) => v.tut === tut.id) && h('button', { class: 'btn small', title: 'The games you made in this tutorial: play one, or carry one on as your own', onclick: () => { close(); openVersions(tut.id, tut.title); } }, `📂 Mine (${(r.versions ?? []).filter((v) => v.tut === tut.id).length})`)),
       );
     }),
     h('p', { class: 'hint tiny' }, 'Coming next: Practice and Challenge modes, a feature finder ("where is the health bar again?"), short one-feature lessons, and the Creator Profile.'),
@@ -80,4 +73,39 @@ export function helloAcademy(firstTime: boolean) {
     h('button', { class: 'tut-hello-go', onclick: () => { pill.remove(); void startTutorial(ASTEROIDS); } }, '🎓 New here? Make Asteroids in 12 minutes ▶'),
     h('button', { class: 'tut-hello-x', 'aria-label': 'No thanks', onclick: () => pill.remove() }, '✕'));
   document.body.append(pill);
+}
+
+/** 📂 The games made in one tutorial: finished ones and ones put aside by starting over. */
+function openVersions(tutId: string, title: string) {
+  const list = h('div', { class: 'academy' });
+  const draw = () => {
+    const vs = (records().versions ?? []).filter((v) => v.tut === tutId);
+    list.replaceChildren(
+      h('p', { class: 'hint' }, `Every ${title} you made is kept here (up to 30 in all). Play one, or open a copy as a game of your own to keep building — it stays here too.`),
+      ...(vs.length ? vs.map((v) => h('div', { class: 'acad-row' },
+        h('span', { class: 'acad-ico' }, v.done ? '🏆' : '🚧'),
+        h('span', { class: 'acad-main' },
+          h('span', { class: 'acad-name' }, `${title} ${v.done ? '— finished' : '— started over from here'}`),
+          h('span', { class: 'acad-blurb' }, new Date(v.at).toLocaleString())),
+        h('span', { class: 'acad-acts' },
+          h('button', { class: 'btn small primary', onclick: async () => { const p = await getProject(v.key).catch(() => null); if (p) { close(); editorHooks.playProject(p); } } }, '🎮 Play'),
+          h('button', {
+            class: 'btn small', title: 'Open a copy in the editor as your own game (not a tutorial)',
+            onclick: async () => {
+              const p = await getProject(v.key).catch(() => null);
+              if (!p || !confirm(`Open this ${title} as your project? (Save the one open now first if you want to keep it.)`)) return;
+              close();
+              closeTutorial();
+              const copy = structuredClone(p);
+              delete copy.tutorial;
+              copy.name = `${title} — mine`;
+              setProject(copy);
+            },
+          }, '🛠 Open as mine'),
+          h('button', { class: 'btn small ghost', 'aria-label': 'Delete this one', onclick: async () => { if (confirm('Delete this one? It can’t be brought back.')) { await dropVersion(v.key); draw(); } } }, '🗑')),
+      )) : [h('p', { class: 'hint' }, 'None yet.')]),
+    );
+  };
+  draw();
+  const close = sheet(`📂 My ${title} games`, list, { wide: true });
 }

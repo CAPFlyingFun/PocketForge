@@ -34,8 +34,13 @@ export interface Run {
 
 export interface Finished { times: number; first: number; last: number; assisted: number }
 
+/** 📂 A tutorial game kept: a finished one, or one put aside by starting over. */
+export interface Version { key: string; tut: string; at: number; done: boolean }
+
 export interface Records {
   active: Run | null;
+  /** 📂 Every tutorial game kept (newest first, up to 30): play one, or open a copy as a game of your own. */
+  versions?: Version[];
   finished: Record<string, Finished>;
   /** Lessons finished, by tutorial (a lesson's id), for revisiting one. */
   lessons: Record<string, string[]>;
@@ -44,7 +49,7 @@ export interface Records {
 export function records(): Records {
   try {
     const r = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Records | null;
-    if (r && typeof r === 'object') return { active: r.active ?? null, finished: r.finished ?? {}, lessons: r.lessons ?? {} };
+    if (r && typeof r === 'object') return { active: r.active ?? null, finished: r.finished ?? {}, lessons: r.lessons ?? {}, versions: r.versions ?? [] };
   } catch { /* none kept */ }
   return { active: null, finished: {}, lessons: {} };
 }
@@ -95,4 +100,23 @@ export async function getProject(name: string): Promise<Project | null> {
   });
   d.close();
   return p;
+}
+
+/** 📂 Keep a tutorial's game as a version (its project put in the database, listed in the records). */
+export async function keepVersion(tut: string, p: Project, done: boolean) {
+  const key = `ver:${tut}:${Date.now()}`;
+  await putProject(key, p);
+  let dropped: Version[] = [];
+  updateRecords((r) => {
+    const all = [{ key, tut, at: Date.now(), done }, ...(r.versions ?? [])];
+    r.versions = all.slice(0, 30);
+    dropped = all.slice(30);
+  });
+  for (const v of dropped) await putProject(v.key, null).catch(() => {});
+}
+
+/** Forget a kept version. */
+export async function dropVersion(key: string) {
+  updateRecords((r) => { r.versions = (r.versions ?? []).filter((v) => v.key !== key); });
+  await putProject(key, null).catch(() => {});
 }
