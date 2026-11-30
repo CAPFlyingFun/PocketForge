@@ -74,7 +74,7 @@ export function renderInspector(root: HTMLElement) {
 let lastView = '';
 
 function tabBtn(tab: typeof state.tab, label: string) {
-  return h('button', { class: 'tab' + (state.tab === tab ? ' active' : ''), onclick: () => { state.tab = tab; changed('inspector'); } }, label);
+  return h('button', { class: `tab tab-${tab}` + (state.tab === tab ? ' active' : ''), onclick: () => { state.tab = tab; changed('inspector'); } }, label);
 }
 
 /** The animation names an object has (a sheet's, or a live model's clips + walk/run/stand). */

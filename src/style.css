@@ -204,20 +204,47 @@ textarea.code { resize: vertical; border-radius: 0; }
 }
 .play-errors.show { display: block; }
 
-/* ---------- 📱 held upright: the scene on top, Objects / Inspector under it by tabs ---------- */
+/* ---------- 📱 held upright: one screen at a time, tabs at the bottom; the inspector a sheet over the room ---------- */
 .portrait-tabs { display: none; }
+.insp-sheet { display: contents; }
+.sheet-handle { display: none; }
 @media (orientation: portrait) and (max-width: 900px) {
   .layout, .layout.no-left, .layout.no-right, .layout.no-left.no-right {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 46%) auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto;
   }
-  .layout > .center { grid-row: 1; grid-column: 1; }
-  .portrait-tabs { display: flex; grid-row: 2; grid-column: 1; gap: 4px; padding: 4px 6px; background: #17181c; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-  .pt-tab { flex: 1; background: none; border: 1px solid transparent; border-radius: var(--radius); padding: 7px 8px; color: var(--dim); font-weight: 600; }
-  .pt-tab.active { background: var(--panel-2); border-color: var(--line); color: var(--text); }
-  .layout > .left, .layout > .right { grid-row: 3; grid-column: 1; border: 0; }
-  .layout.no-left > .left, .layout.no-right > .right { display: flex; }
-  .layout.pt-left > .right, .layout.pt-right > .left { display: none; }
+  .layout > .center, .layout > .left, .layout > .insp-sheet { grid-row: 1; grid-column: 1; min-height: 0; }
+  .layout.no-left > .left, .layout.no-right .right { display: flex; }
+  .layout > .left { border: 0; }
+  .layout:not(.pt-objects) > .left { display: none; }
+  .layout.pt-objects > .center, .layout.pt-objects > .insp-sheet { display: none; }
+  .layout.pt-events > .center, .layout.pt-game > .center { display: none; }
+  /* the tabs: in thumb reach */
+  .portrait-tabs { display: flex; grid-row: 3; grid-column: 1; gap: 2px; padding: 4px 4px calc(4px + var(--sb)); background: #17181c; border-top: 1px solid var(--line); }
+  .layout { padding-bottom: 0; }
+  .pt-tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; background: none; border: 0; border-radius: var(--radius); padding: 5px 4px; color: var(--dim); font-size: 11px; font-weight: 600; min-height: 48px; }
+  .pt-ico { font-size: 19px; line-height: 1.2; filter: grayscale(0.6); }
+  .pt-tab.active { color: var(--text); background: var(--panel-2); }
+  .pt-tab.active .pt-ico { filter: none; }
+  /* the inspector: whole screen on 🧩 Events and ⚙️ Game; a sheet pulled up over the room on 🚪 Room */
+  .insp-sheet { display: flex; flex-direction: column; min-height: 0; background: var(--panel); z-index: 5; }
+  .insp-sheet > .right { flex: 1; min-height: 0; border: 0; }
+  /* (on 🚪 Room it's a pane under the room, not over it: the room shrinks to the space above, so all of it shows) */
+  .layout.pt-room > .insp-sheet {
+    grid-row: 2; height: var(--sheet-px, 46dvh); max-height: calc(100dvh - 150px);
+    border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; box-shadow: 0 -4px 16px rgba(0,0,0,0.35);
+    transition: height 0.2s ease;
+  }
+  .layout.pt-room > .insp-sheet[style*="--sheet-px"] { transition: none; }
+  .layout.pt-room > .insp-sheet[data-at="peek"] { height: var(--sheet-px, 46px); }
+  .layout.pt-room > .insp-sheet[data-at="full"] { height: var(--sheet-px, calc(100dvh - 150px)); }
+  .layout.pt-room > .insp-sheet[data-at="peek"] > .right { display: none; }
+  .layout.pt-room .sheet-handle { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; touch-action: none; cursor: grab; position: relative; flex: none; }
+  .sheet-grip { position: absolute; left: 50%; top: 6px; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: #555b66; }
+  .sheet-name { font-weight: 600; font-size: 14px; padding-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* (on ⚙️ Game the inspector shows the game's alone; elsewhere an object's, without the Game tab) */
+  .layout.pt-game .right .tabs { display: none; }
+  .layout:not(.pt-game) .right .tab-game { display: none; }
   .topbar { gap: 0; overflow-x: auto; scrollbar-width: none; }
   .topbar::-webkit-scrollbar { display: none; }
   .logo, .net { display: none; }

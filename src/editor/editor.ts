@@ -97,20 +97,63 @@ export function startEditor(root: HTMLElement) {
   const toolbar = h('div', { class: 'scene-toolbar' });
   const sceneWrap = h('div', { class: 'scene-wrap' }, scene.canvas);
   const center = h('main', { class: 'panel center' }, toolbar, sceneWrap, consoleEl);
-  // 📱 held upright: Objects or the Inspector under the scene (two tabs; landscape never shows them)
-  const tabObjects = h('button', { class: 'pt-tab', onclick: () => showTab('left') }, '📦 Objects');
-  const tabInspector = h('button', { class: 'pt-tab', onclick: () => showTab('right') }, '🔧 Inspector');
-  const tabs = h('nav', { class: 'portrait-tabs' }, tabObjects, tabInspector);
-  const layout = h('div', { class: 'layout' }, left, center, tabs, right);
-  let tab: 'left' | 'right' = 'right';
-  function showTab(t: 'left' | 'right') {
-    tab = t;
-    layout.classList.toggle('pt-left', t === 'left');
-    layout.classList.toggle('pt-right', t === 'right');
-    tabObjects.classList.toggle('active', t === 'left');
-    tabInspector.classList.toggle('active', t === 'right');
+  // 📱 HELD UPRIGHT (GDevelop's mobile way): one screen at a time, by tabs at the bottom in thumb reach --
+  //   🚪 Room (the room, big, with the inspector as a sheet pulled up over it: peek / half / full),
+  //   📦 Objects, 🧩 Events (the selected object's inspector), ⚙️ Game.
+  // Held sideways none of this shows: the docks are as they were. Which tab and how far the sheet is up are kept on
+  // this device.
+  type PtTab = 'room' | 'objects' | 'events' | 'game';
+  type SheetAt = 'peek' | 'half' | 'full';
+  const UPRIGHT = 'pocketforge-upright';
+  const kept = (() => { try { return JSON.parse(localStorage.getItem(UPRIGHT) ?? '{}'); } catch { return {}; } })() as { tab?: PtTab; sheet?: SheetAt };
+  let ptTab: PtTab = kept.tab ?? 'room';
+  let sheetAt: SheetAt = kept.sheet ?? 'half';
+  const keepUpright = () => { try { localStorage.setItem(UPRIGHT, JSON.stringify({ tab: ptTab, sheet: sheetAt })); } catch { /* not kept */ } };
+  const ptBtn = (t: PtTab, icon: string, label: string) => h('button', { class: 'pt-tab', 'data-pt': t, onclick: () => showTab(t) }, h('span', { class: 'pt-ico' }, icon), h('span', null, label));
+  const tabs = h('nav', { class: 'portrait-tabs' }, ptBtn('room', '🚪', 'Room'), ptBtn('objects', '📦', 'Objects'), ptBtn('events', '🧩', 'Events'), ptBtn('game', '⚙️', 'Game'));
+  // the sheet's handle: what is selected, and a bar to pull it up or down (a tap: peek → half → full → peek)
+  const handleName = h('span', { class: 'sheet-name' });
+  const handle = h('div', { class: 'sheet-handle', role: 'button', 'aria-label': 'Pull the inspector up or down' }, h('span', { class: 'sheet-grip' }), handleName);
+  const inspSheet = h('div', { class: 'insp-sheet' }, handle, right);
+  const layout = h('div', { class: 'layout' }, left, center, tabs, inspSheet);
+  function showTab(t: PtTab) {
+    ptTab = t;
+    for (const k of ['room', 'objects', 'events', 'game'] as PtTab[]) layout.classList.toggle('pt-' + k, k === t);
+    tabs.querySelectorAll<HTMLElement>('.pt-tab').forEach((b) => b.classList.toggle('active', b.dataset.pt === t));
+    // the inspector's own tabs follow: ⚙️ Game shows the game's; the others an object's
+    const want = t === 'game' ? 'game' : state.tab === 'game' ? 'object' : state.tab;
+    if (want !== state.tab && window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches) { state.tab = want; changed('inspector'); }
+    keepUpright();
   }
-  showTab(tab);
+  function setSheet(at: SheetAt) {
+    sheetAt = at;
+    inspSheet.style.removeProperty('--sheet-px');
+    inspSheet.dataset.at = at;
+    keepUpright();
+  }
+  // pull it: follows the finger, and lands on the nearest of peek / half / full
+  {
+    let y0 = 0, h0 = 0, moved = false, id = -1;
+    handle.addEventListener('pointerdown', (e) => { id = e.pointerId; y0 = e.clientY; h0 = inspSheet.getBoundingClientRect().height; moved = false; handle.setPointerCapture(id); });
+    handle.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== id) return;
+      const dy = e.clientY - y0;
+      if (Math.abs(dy) > 6) moved = true;
+      if (moved) inspSheet.style.setProperty('--sheet-px', `${Math.max(44, Math.min(layout.clientHeight - tabs.clientHeight - 60, h0 - dy))}px`);
+    });
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      id = -1;
+      if (!moved) return setSheet(sheetAt === 'peek' ? 'half' : sheetAt === 'half' ? 'full' : 'peek');
+      const room = Math.max(1, layout.clientHeight - tabs.clientHeight);
+      const share = inspSheet.getBoundingClientRect().height / room;
+      setSheet(share < 0.3 ? 'peek' : share < 0.72 ? 'half' : 'full');
+    };
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  }
+  setSheet(sheetAt);
+  showTab(ptTab);
 
   mount(root, topbar, layout);
 
@@ -280,6 +323,7 @@ export function startEditor(root: HTMLElement) {
     renderTop();
     if (what !== 'inspector') { renderLeft(); renderToolbar(); }
     if (what === 'all' || what === 'inspector' || what === 'selection') renderInspector(right);
+    { const o = selectedObject(); handleName.textContent = o ? `${o.sprite.shape === 'emoji' ? (o.sprite.emoji || '') + ' ' : ''}${o.name}` : 'Nothing selected'; }
     scene.draw();
   });
   scene.onSized = () => renderToolbar();
