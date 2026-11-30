@@ -28,6 +28,7 @@ function isPainted(o: (typeof OUTFITS)[number]): boolean {
 import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, blockSummary, defaultArgs, eventTitle, eventToCode, type Category } from '../blocks';
 import { imageFileToAsset } from '../files';
 import { uid } from '../sample';
+import { STARTER_SHAPES, toShape } from '../shapes';
 import { h, mount, pickFile, sheet, toast } from '../ui';
 import { changed, editRoom, selectedObject, state } from './state';
 import { allPlaced, roomsOf } from '../rooms';
@@ -226,6 +227,45 @@ function tablesCard() {
     h('button', { class: 'btn small', onclick: () => { let n = tables.length + 1; while (tables.some((t) => t.name === `Table ${n}`)) n++; tables.push({ id: uid(), name: `Table ${n}`, rows: [{ value: '', weight: 1 }] }); changed('inspector'); } }, '＋ Random table'),
   );
 }
+/** 🧩 Named shapes: each drawn by tapping cells on a 5 × 5 grid (its text beside it). */
+function shapesCard() {
+  const p = state.project;
+  const shapes = (p.shapes ??= []);
+  const tidy = () => { if (!p.shapes?.length) delete p.shapes; };
+  const N = 5;
+  const grid = (sh: { text: string }) => {
+    const filled = new Set(toShape(sh.text).cells.map((c) => `${c.x},${c.y}`));
+    const cells: HTMLElement[] = [];
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      cells.push(h('button', { class: 'shape-cell' + (filled.has(`${x},${y}`) ? ' on' : ''), 'aria-label': `cell ${x + 1}, ${y + 1}`, onclick: () => {
+        const k = `${x},${y}`;
+        if (filled.has(k)) filled.delete(k); else filled.add(k);
+        const t = toShape([...Array(N)].map((_, yy) => [...Array(N)].map((__, xx) => (filled.has(`${xx},${yy}`) ? 'X' : '.')).join('')).join('/')).text;
+        sh.text = t || 'X';
+        changed('inspector');
+      } }));
+    }
+    return h('div', { class: 'shape-grid' }, cells);
+  };
+  return h('div', { class: 'card' },
+    h('div', { class: 'section-title' }, '🧩 Shapes'),
+    h('p', { class: 'hint tiny' }, `Footprints of cells (an L, a T, a 1×2…) for grids, bags and puzzles: tap cells to draw one. A shape is text — "XX/X." — so a variable, a 📋 list or a 🎲 table can hold it. Starters you can use by name: ${Object.keys(STARTER_SHAPES).join(', ')}.`),
+    shapes.map((sh, i) => h('div', { class: 'shape-row' },
+      grid(sh),
+      h('div', { class: 'shape-side' },
+        h('input', { class: 'var-name', value: sh.name, placeholder: 'name', onchange: (e: Event) => { sh.name = (e.target as HTMLInputElement).value.trim() || sh.name; changed('inspector'); } }),
+        h('code', { class: 'hint tiny' }, sh.text),
+        h('button', { class: 'icon-btn', 'aria-label': 'Delete shape', onclick: () => { shapes.splice(i, 1); tidy(); changed('inspector'); } }, '🗑'),
+      ))),
+    h('div', { class: 'row-btns' },
+      h('button', { class: 'btn small', onclick: () => { let n = shapes.length + 1; while (shapes.some((s) => s.name === `Shape ${n}`)) n++; shapes.push({ id: uid(), name: `Shape ${n}`, text: 'XX/X.' }); changed('inspector'); } }, '＋ Shape'),
+      h('button', { class: 'btn small', title: 'Add the starter shapes as your own, to change', onclick: () => {
+        for (const [name, text] of Object.entries(STARTER_SHAPES)) if (!shapes.some((s) => s.name === name)) shapes.push({ id: uid(), name, text });
+        changed('inspector');
+      } }, '＋ Starter shapes')),
+  );
+}
+
 /** A table renamed: the blocks that pick from it follow. */
 function renameTableUses(was: string, now: string) {
   if (was === now) return;
@@ -495,6 +535,12 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
           input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
             h('option', { value: '' }, '(rub out)'),
             (state.project.tiles ?? []).map((t) => h('option', { value: t.name, selected: t.name === val }, `${t.emoji ?? ''} ${t.name}`)));
+        } else if (p.kind === 'shape') {
+          const names = [...(state.project.shapes ?? []).map((x) => x.name), ...Object.keys(STARTER_SHAPES)];
+          const id = 'shape-names';
+          input = h('span', { class: 'shape-param' },
+            h('input', { class: 'mono', value: val, list: id, placeholder: 'L, 1x2, XX/X., {piece}', oninput: (e: Event) => set((e.target as HTMLInputElement).value) }),
+            h('datalist', { id }, [...new Set(names)].map((n) => h('option', { value: n }))));
         } else if (p.kind === 'table') {
           const tables = state.project.tables ?? [];
           input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
@@ -798,6 +844,7 @@ function renderGameTab(body: HTMLElement) {
     soundsCard(),
     storiesCard(),
     tablesCard(),
+    shapesCard(),
     varsCard('🌍 Game variables', 'Shared by everything (game.vars.name — or just its name), carried from room to room, and set back to these when the game starts or restarts. 💾 = saved on this device: the next play starts at the value it had.', () => (p.globals ??= []), () => { if (!p.globals?.length) delete p.globals; }),
     h('p', { class: 'hint' }, `Tip: 800 × 400 fits an iPhone held sideways, 400 × 800 held upright (📱 Portrait). This game is ${st.height > st.width ? 'upright' : st.height === st.width ? 'square' : 'sideways'}: played on a phone held the other way, it shows a hint to turn it.`),
     h('p', { class: 'hint' }, `Objects: ${p.objects.length} · Rooms: ${roomsOf(p).length} · Placed: ${allPlaced(p).length} · Images: ${p.assets.filter((a) => a.mime.startsWith('image/')).length} · Sounds: ${p.assets.filter((a) => a.mime.startsWith('audio/')).length}`),

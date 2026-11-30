@@ -5,7 +5,7 @@
 // code). Tap ➡️ for the next room. The line at the top says what to try.
 //   1 🔊 sounds & music   2 ⏰ alarms & ✨ particles   3 🛤 paths
 //   4 🧩 parent objects   5 🧱 tiles & 🎥 camera (a platformer)
-//   6 🧊 a 3D room with ⛰ terrain   7 📋 lists & 🎲 random tables   8 💬 a story
+//   6 🧊 a 3D room with ⛰ terrain   7 📋 lists & 🎲 random tables   8 🧩 shapes   9 💬 a story
 // (➡️ and 🔄 are 📌 on the screen: the camera doesn't carry them away)
 // ------------------------------------------------------------
 import type { Action, EventDef, ObjectDef, Project, Room } from '../types';
@@ -23,7 +23,7 @@ export function featureDemos(): Project {
   p.settings.background = '#26313a';
   p.settings.showScore = false;
   // 📋 a list to keep things in, and 🎲 a random table to summon from (Game tab)
-  p.globals = [{ name: 'bag', value: ['🐜'] }, { name: 'picked', value: '' }, { name: 'ants', value: 0 }];
+  p.globals = [{ name: 'bag', value: ['🐜'] }, { name: 'picked', value: '' }, { name: 'ants', value: 0 }, { name: 'piece', value: 'XX/X.' }];
   p.tables = [{ id: uid(), name: 'Summon', rows: [
     { value: '🐜', weight: 50 }, { value: '🗡', weight: 25 }, { value: '🧪', weight: 15 }, { value: '🧱', weight: 8 }, { value: '👑', weight: 2 },
   ] }];
@@ -133,6 +133,21 @@ export function featureDemos(): Project {
       ev('create', [b('code', { code: '// (only here to keep the line at the top up to date)\nself.visible = false;\n' })]),
       ev('step', [b('setHud', { text: '7 📋 Bag: {bag}' })]),
     ]),
+    // ---- 8 🧩 shapes: a piece drawn by a Draw event, picked at random, turned and flipped ----
+    { id: 'board', name: 'Piece board', sprite: { shape: 'rect', color: '#00000000', w: 200, h: 200 }, events: [
+      ev('create', [b('shapeRandom', { names: '', into: 'piece' })]),
+      ev('step', [b('setHud', { text: '8 🧩 Shape: {piece}' })]),
+      ev('draw', [b('drawShape', { shape: '{piece}', x: 'self.x', y: 'self.y', cell: 40, color: '#ffcc33' })]),
+    ] },
+    emoji('newShape', 'New shape', '🎲', 56, [ev('tapSelf', [b('shapeRandom', { names: '', into: 'piece' }), b('playSound', { sound: 'Pop', volume: 100, pitch: 1, loop: '' })])]),
+    emoji('turnShape', 'Turn shape', '🔃', 56, [ev('tapSelf', [b('shapeTurn', { var: 'piece', dir: '1' })])]),
+    emoji('flipShape', 'Flip shape', '🪞', 56, [ev('tapSelf', [b('shapeFlip', { var: 'piece', axis: 'x' })])]),
+    emoji('bigShape', 'Big ones only', '🐘', 56, [ev('tapSelf', [
+      // a new random shape, and a message only when it has 4 cells or more
+      b('shapeRandom', { names: '', into: 'piece' }),
+      b('ifShapeCells', { var: 'piece', cmp: '>=', n: 4 }),
+      b('message', { text: 'A big one: {piece}', seconds: 1.2 }),
+    ])]),
     emoji('talk', 'Talk', '💬', 64, [
       ev('tapSelf', [b('playStory', { story: 'Hello' })]),
       ev('storyEnd', [b('message', { text: 'The end! ↩️ starts again', seconds: 2.5 }), b('burst', { kind: 'confetti', emoji: '', count: '', where: '' })], 'Hello'),
@@ -196,7 +211,10 @@ export function featureDemos(): Project {
   rooms.push(room('7 📋 Lists + 🎲 tables — 🎁 summon, 🔀 🔤 🧺 🔢 🍀', [
     at('gift', 368, 90), at('shuffleBtn', 140, 230), at('sortBtn', 250, 230), at('useBtn', 360, 230), at('countBtn', 470, 230), at('luckBtn', 580, 230), at('bagShow', 0, 0),
   ], { background: '#4a3a22' }));
-  const last = room('8 💬 Tap 💬 for a story', [at('talk', 368, 170)], { background: '#3a2f4a' });
+  rooms.push(room('8 🧩 Shapes — 🎲 new, 🔃 turn, 🪞 flip, 🐘 big', [
+    at('board', 300, 70), at('newShape', 600, 70), at('turnShape', 600, 150), at('flipShape', 600, 230), at('bigShape', 120, 150),
+  ], { background: '#1f3d3a' }));
+  const last = room('9 💬 Tap 💬 for a story', [at('talk', 368, 170)], { background: '#3a2f4a' });
   last.scene[0] = at('again', 744, 344);
   rooms.push(last);
   p.rooms = rooms;

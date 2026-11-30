@@ -15,6 +15,7 @@ import { findRoom, roomsOf } from './rooms';
 import { GameSound } from './sound';
 import { FrameRate } from './perf';
 import { DrawApi } from './drawApi';
+import { toShape, turnShape as turnShapeOf, flipShape as flipShapeOf, STARTER_SHAPES, type Shape } from './shapes';
 import { Particles } from './particles';
 import { Scene3D, view3dOf, type Item3D } from './scene3d';
 import { drawTerrain2D, groundKind, terrainHeight } from './terrain';
@@ -899,6 +900,21 @@ export class Game {
     const i = n === 'random' ? Math.floor(Math.random() * list.length) : Number(n) < 0 ? list.length + Number(n) : Number(n) - 1;
     return i >= 0 && i < list.length ? list.splice(i, 1)[0] : undefined;
   }
+
+  /** A variable's value by name: its own if it has one, the game's otherwise. */
+  varNamed(name: string, self?: GameInstance | null): any {
+    return self && Object.prototype.hasOwnProperty.call(self.vars, name) ? self.vars[name] : this.vars[name];
+  }
+
+  // 🧩 SHAPES (shapes.ts): a shape is text ("XX/X.") or a name (Game tab › 🧩 Shapes, or a starter: 1x1, 1x2, L, T…)
+  /** A shape: its cells, width, height and text. */
+  shape(s: unknown): Shape { return toShape(s, (n) => this.project.shapes?.find((x) => x.name === n)?.text); }
+  /** A shape turned a quarter clockwise `turns` times (-1: the other way). */
+  turnShape(s: unknown, turns = 1): Shape { return turnShapeOf(this.shape(s), turns); }
+  /** A shape mirrored: 'x' left-right, 'y' upside down. */
+  flipShape(s: unknown, axis: 'x' | 'y' = 'x'): Shape { return flipShapeOf(this.shape(s), axis); }
+  /** Every shape's name: the game's own, then the starters. */
+  get shapeNames(): string[] { return [...new Set([...(this.project.shapes ?? []).map((x) => x.name), ...Object.keys(STARTER_SHAPES)])]; }
 
   // 🎲 RANDOM TABLES (Game tab): their weights can change while playing (game.setWeight), set back as the game starts
   private tableRows = new Map<string, { value: string; weight: number }[]>();
@@ -1969,6 +1985,7 @@ export class Game {
       for (const ev of evs) {
         if (ev.def.type !== kind) continue;
         this.draw.begin(ctx, mapOf ? mapOf(inst) : null);
+        this.draw.shapeOf = (sh) => this.shape(sh);
         this.draw.sprite = (name, x, y, w, h) => {
           const o = this.project.objects.find((ob) => ob.name === name);
           if (!o) return;

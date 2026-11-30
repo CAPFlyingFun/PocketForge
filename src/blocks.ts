@@ -32,6 +32,7 @@ export type ParamKind =
   | 'sound'  // a dropdown of the game's sounds (Game tab › 🔊 Sounds)
   | 'path'   // a dropdown of the room's paths
   | 'tile'   // a dropdown of the game's tiles
+  | 'shape'  // a shape: a name (Game tab › 🧩 Shapes, or a starter) or its text "XX/X." -- typed, with the names offered
   | 'table'; // a dropdown of the game's random tables (Game tab › 🎲 Random tables)
 
 export interface ParamDef {
@@ -55,7 +56,7 @@ export interface BlockDef {
   toCode: (a: Record<string, string>) => string;
 }
 
-export type Category = 'Move' | 'Objects' | 'Score' | 'Variables' | 'Lists' | 'Looks' | 'Draw' | 'Character' | 'Bug' | 'Animate' | 'Logic' | 'Sound' | 'Camera' | 'Game' | 'Code';
+export type Category = 'Move' | 'Objects' | 'Score' | 'Variables' | 'Lists' | 'Shapes' | 'Looks' | 'Draw' | 'Character' | 'Bug' | 'Animate' | 'Logic' | 'Sound' | 'Camera' | 'Game' | 'Code';
 
 /** Colors for each category, so blocks are easy to tell apart at a glance. */
 export const CATEGORY_COLORS: Record<Category, string> = {
@@ -65,6 +66,7 @@ export const CATEGORY_COLORS: Record<Category, string> = {
   Variables: '#e2a03f',
   Character: '#d8608c',
   Lists: '#d4a017',
+  Shapes: '#2a9d8f',
   Looks: '#9b59d0',
   Draw: '#7a6ff0',
   Bug: '#b5651d',
@@ -842,6 +844,49 @@ game.camera.pitch = ${a.pitch};` : ''}`,
     params: [{ key: 'table', label: 'Table', kind: 'table', default: '' }, { key: 'value', label: 'Entry', kind: 'text', default: '' }, { key: 'weight', label: 'Weight (0: never)', kind: 'expr', default: 1 }],
     toCode: (a) => `game.setWeight(${str(a.table)}, ${str(a.value)}, ${ex(a.weight, '1')});`,
   },
+  // ---------- 🧩 Shapes (a shape is text "XX/X.", so a variable, a list or a random table can hold one) ----------
+  {
+    id: 'shapeSet', category: 'Shapes', label: 'Set {into} to shape {shape}',
+    params: [{ key: 'into', label: 'Variable’s name', kind: 'text', default: 'piece' }, { key: 'shape', label: 'Shape (a name, or X./XX)', kind: 'shape', default: 'L' }],
+    toCode: (a) => `game.setVarNamed(${str(a.into || 'piece')}, game.shape(${str(a.shape)}).text, self);`,
+  },
+  {
+    id: 'shapeRandom', category: 'Shapes', label: 'Pick a random shape of {names} → {into}',
+    params: [
+      { key: 'names', label: 'Shapes (names, a comma between; blank: every one)', kind: 'text', default: '1x1, 1x2, 2x1, small L, L 3x2' },
+      { key: 'into', label: 'Variable’s name', kind: 'text', default: 'piece' },
+    ],
+    toCode: (a) => `const names = ${str(a.names)}.split(',').map((s) => s.trim()).filter(Boolean);
+game.setVarNamed(${str(a.into || 'piece')}, game.shape(game.pick(names.length ? names : game.shapeNames)).text, self);`,
+  },
+  {
+    id: 'shapeTurn', category: 'Shapes', label: 'Turn the shape in {var} {dir}',
+    params: [{ key: 'var', label: 'Variable’s name', kind: 'text', default: 'piece' }, { key: 'dir', label: 'Which way', kind: 'choice', default: '1', options: [['1', '⟳ clockwise'], ['-1', '⟲ the other way'], ['2', 'half round']] }],
+    toCode: (a) => `game.setVarNamed(${str(a.var || 'piece')}, game.turnShape(game.varNamed(${str(a.var || 'piece')}, self), ${Number(a.dir) || 1}).text, self);`,
+  },
+  {
+    id: 'shapeFlip', category: 'Shapes', label: 'Flip the shape in {var} {axis}',
+    params: [{ key: 'var', label: 'Variable’s name', kind: 'text', default: 'piece' }, { key: 'axis', label: 'Which way', kind: 'choice', default: 'x', options: [['x', '⇋ left-right'], ['y', '⇵ upside down']] }],
+    toCode: (a) => `game.setVarNamed(${str(a.var || 'piece')}, game.flipShape(game.varNamed(${str(a.var || 'piece')}, self), ${str(a.axis === 'y' ? 'y' : 'x')}).text, self);`,
+  },
+  {
+    id: 'ifShapeCells', category: 'Shapes', label: 'Only continue if the shape in {var} has {cmp} {n} cells',
+    params: [
+      { key: 'var', label: 'Variable’s name', kind: 'text', default: 'piece' },
+      { key: 'cmp', label: 'Has', kind: 'choice', default: '>=', options: [['<', 'fewer than'], ['==', 'exactly'], ['>=', 'at least']] },
+      { key: 'n', label: 'Cells', kind: 'expr', default: 2 },
+    ],
+    toCode: (a) => `if (!(game.shape(game.varNamed(${str(a.var || 'piece')}, self)).count ${a.cmp === '<' ? '<' : a.cmp === '==' ? '===' : '>='} ${ex(a.n, '1')})) return;`,
+  },
+  {
+    id: 'drawShape', category: 'Draw', label: 'Shape {shape} at x {x} y {y}, cell {cell}',
+    params: [
+      { key: 'shape', label: 'Shape (a name, its text, or a variable in { }: {piece})', kind: 'shape', default: '{piece}' },
+      { key: 'x', label: 'x', kind: 'expr', default: 'self.x' }, { key: 'y', label: 'y', kind: 'expr', default: 'self.y' },
+      { key: 'cell', label: 'Cell size', kind: 'expr', default: 40 }, { key: 'color', label: 'Colour', kind: 'color', default: '#ffcc33' },
+    ],
+    toCode: (a) => `draw.shape(${shapeArg(a.shape)}, ${ex(a.x)}, ${ex(a.y)}, ${ex(a.cell, '40')}, ${str(a.color || '#ffcc33')});`,
+  },
   // ---------- 👣 Walk by its own legs (a live 3D model: its stride × its steps a second) ----------
   {
     id: 'walkToward', category: 'Move', label: 'Walk toward {object} ({how})',
@@ -1039,6 +1084,12 @@ game.camera.pitch = ${a.pitch};` : ''}`,
     toCode: (a) => `self.feeding = ${a.on !== 'off'};`,
   },
 ];
+
+/** A shape argument: "{piece}" is the variable piece's shape; anything else a name or its text. */
+function shapeArg(v: unknown): string {
+  const m = /^\{(\w+)\}$/.exec(String(v ?? '').trim());
+  return m ? `game.varNamed(${JSON.stringify(m[1])}, self)` : JSON.stringify(String(v ?? ''));
+}
 
 /** Text with {name} filled in as the block runs: a variable (a 📋 list shows its items), the score or the room's name. */
 function filled(text: unknown): string {

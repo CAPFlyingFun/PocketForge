@@ -444,6 +444,8 @@ export interface Project {
   globals?: VarDef[];
   /** 🎲 Random tables: named lists of entries, each with a weight (its share of the picks). */
   tables?: RandomTable[];
+  /** 🧩 Named shapes (shapes.ts): "XX/X." -- an X a filled cell, rows split by "/". */
+  shapes?: { id: string; name: string; text: string }[];
   /** 💬 Stories (captions / dialogue) the game can play. */
   stories?: Story[];
   /** 🧱 The kinds of tile the rooms paint with. */

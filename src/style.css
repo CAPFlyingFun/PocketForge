@@ -374,3 +374,13 @@ textarea.code { resize: vertical; border-radius: 0; }
 .rtable-w { width: 64px; flex: none; }
 .rtable-pct { width: 44px; text-align: right; flex: none; }
 .table-try { min-height: 1em; margin: 4px 0; word-break: break-word; }
+
+/* 🧩 shapes */
+.shape-row { display: flex; gap: 10px; align-items: flex-start; margin: 6px 0; }
+.shape-grid { display: grid; grid-template-columns: repeat(5, 26px); gap: 2px; flex: none; }
+.shape-cell { width: 26px; height: 26px; border-radius: 4px; border: 1px solid var(--line); background: #22252c; padding: 0; }
+.shape-cell.on { background: #2a9d8f; border-color: #5fd3c4; }
+.shape-side { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.shape-side code { word-break: break-all; }
+.shape-param { display: flex; flex: 1; min-width: 0; }
+.shape-param input { flex: 1; min-width: 0; }

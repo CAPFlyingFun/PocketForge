@@ -12,6 +12,7 @@
 //   draw.text(text, x, y, colour = '#fff', size = 16, align = 'left')
 //   draw.bar(x, y, w, h, value, max, colour = '#3c3', back = '#0008')   a health bar
 //   draw.sprite(objectName, x, y, w?, h?)                               an object's picture
+//   draw.shape(shape, x, y, cell = 32, colour)                         🧩 a shape's cells
 //   draw.alpha = 0.5                                                    see-through from here on (1: solid)
 //
 // In a room played in 3D, a room place is drawn where the 3D camera sees it
@@ -27,6 +28,8 @@ export class DrawApi {
   map: Project3 | null = null;
   /** An object's picture, by its name (the game draws it). */
   sprite: (name: string, x: number, y: number, w?: number, h?: number) => void = () => {};
+  /** A shape from text or a name (the game sets it). */
+  shapeOf: (s: unknown) => { cells: { x: number; y: number }[] } = () => ({ cells: [] });
   private _alpha = 1;
   get alpha() { return this._alpha; }
   set alpha(a: number) { this._alpha = Math.max(0, Math.min(1, Number(a) || 0)); if (this.ctx) this.ctx.globalAlpha = this._alpha; }
@@ -71,6 +74,14 @@ export class DrawApi {
     c.lineWidth = Math.max(1, 3 * k); c.strokeStyle = 'rgba(0,0,0,0.6)';
     c.strokeText(String(text), sx, sy);
     c.fillStyle = colour; c.fillText(String(text), sx, sy);
+  }
+  /** 🧩 A shape's cells, `cell` pixels each, its top left at (x, y), with a gap between. */
+  shape(s: unknown, x: number, y: number, cell = 32, colour = '#ffcc33', gap = 3) {
+    const sh = this.shapeOf(s);
+    for (const c of sh.cells) {
+      this.rect(x + c.x * cell + gap / 2, y + c.y * cell + gap / 2, cell - gap, cell - gap, colour, true);
+      this.rect(x + c.x * cell + gap / 2, y + c.y * cell + gap / 2, cell - gap, cell - gap, 'rgba(0,0,0,0.35)', false);
+    }
   }
   /** A bar filled `value` of `max` (a health bar, a stamina bar, a timer). */
   bar(x: number, y: number, w: number, h: number, value: number, max = 100, colour = '#3c3', back = 'rgba(0,0,0,0.55)') {
