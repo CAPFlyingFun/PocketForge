@@ -228,6 +228,24 @@ self.vspeed = game.joy.y * ${ex(a.speed, '3')};`}`,
     toCode: (a) => `// like GameMaker: direction = image_angle\nself.direction = self.angle;${String(a.speed ?? '').trim() ? `\nself.speed = ${a.speed};` : ''}`,
   },
   {
+    // 🚀 Asteroids-style: the joystick pushes it, and it glides on (a little friction slows it; 0: never)
+    id: 'thrustJoystick', category: 'Move', label: '🚀 Thrust with joystick {power} (glide, friction {friction})',
+    params: [
+      { key: 'power', label: 'Push (how hard the joystick pushes)', kind: 'expr', default: 0.15 },
+      { key: 'friction', label: 'Friction (0 = glides forever, 0.02 = slows gently, 0.1 = stops fast)', kind: 'expr', default: 0.01 },
+      { key: 'max', label: 'Top speed', kind: 'expr', default: 6 },
+    ],
+    toCode: (a) => `// push by the joystick (or arrow keys), keep gliding, slow by the friction\nself.hspeed += game.joy.x * ${ex(a.power, '0.15')} * dt * 60;\nself.vspeed += game.joy.y * ${ex(a.power, '0.15')} * dt * 60;\nconst keep = Math.pow(1 - ${ex(a.friction, '0')}, dt * 60);\nself.hspeed *= keep; self.vspeed *= keep;\nconst sp = Math.hypot(self.hspeed, self.vspeed), most = ${ex(a.max, '6')};\nif (sp > most) { self.hspeed *= most / sp; self.vspeed *= most / sp; }`,
+  },
+  {
+    id: 'ifNear', category: 'Logic', label: 'Only continue if a {object} is within {px} px',
+    params: [
+      { key: 'object', label: 'Object', kind: 'object', default: '' },
+      { key: 'px', label: 'Within (pixels, middle to middle)', kind: 'expr', default: 200 },
+    ],
+    toCode: (a) => `if (!(self.distanceTo(${str(a.object)}) <= ${ex(a.px, '200')})) return; // stop here`,
+  },
+  {
     id: 'faceJoystick', category: 'Looks', label: 'Face joystick direction',
     params: [],
     toCode: () => `if (game.joy.x !== 0 || game.joy.y !== 0) self.angle = game.pointDirection(0, 0, game.joy.x, game.joy.y);`,

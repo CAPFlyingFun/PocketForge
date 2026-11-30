@@ -29,7 +29,7 @@ export const PICKER_HEADINGS: Heading[] = [
     { cat: 'Move', icon: '🏃', groups: [
       ['Speed & direction', ['setSpeed', 'setDirSpeed', 'turnBy', 'dirFromAngle', 'gravity', 'jump2d']],
       ['Position', ['moveBy', 'jumpTo', 'jumpRandom', 'followFinger', 'moveTowardObject', 'pointToObject', 'pointToFinger']],
-      ['Joystick', ['joystick', 'joySpeed']],
+      ['Joystick', ['joystick', 'joySpeed', 'thrustJoystick']],
       ['🎯 Aim & shoot', ['aimFinger', 'aimNearest', 'ifAimed', 'shootForward']],
       ['Edges', ['bounceEdges', 'wrapEdges', 'keepInside']],
       ['Paths', ['followPath', 'stopPath']],
@@ -49,7 +49,7 @@ export const PICKER_HEADINGS: Heading[] = [
   { name: 'Logic', sections: [
     { cat: 'Logic', icon: '🔀', groups: [
       ['If', ['ifThen', 'elseThen', 'endIf', 'ifCompare', 'ifCode']],
-      ['Only continue if…', ['ifChance', 'ifScore', 'ifVar', 'ifOnGround', 'ifCount', 'capCopies', 'ifFps', 'ifSlot']],
+      ['Only continue if…', ['ifChance', 'ifNear', 'ifScore', 'ifVar', 'ifOnGround', 'ifCount', 'capCopies', 'ifFps', 'ifSlot']],
       ['⏰ Alarms', ['setAlarm', 'cancelAlarm']],
       ['⏲ Timers', ['timerStart', 'timerControl', 'timerRead', 'ifTimer']],
       ['🔀 States', ['setState', 'ifState']],

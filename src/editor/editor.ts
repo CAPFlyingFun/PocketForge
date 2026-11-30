@@ -590,6 +590,9 @@ export function startEditor(root: HTMLElement) {
 
   // ---------- play ----------
   function play(other?: Project) {
+    // (one game at a time; and the ▶ button doesn't keep the keyboard's focus, so a Space or Enter later can't press it again)
+    if (document.querySelector('.play-overlay')) return;
+    (document.activeElement as HTMLElement | null)?.blur?.();
     consoleEl.replaceChildren();
     consoleEl.classList.remove('has');
     const canvas = h('canvas', { class: 'play-canvas' });

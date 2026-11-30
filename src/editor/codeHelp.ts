@@ -79,6 +79,7 @@ export const BUILT_IN: HelpItem[] = [
   G('game.best', 'game.best', '🏆 The best score on this device (Game tab: Keep a best score)', 'game.best'),
   G('game.timer(', 'game.timer(name, self?)', '⏲ A timer: .start(s, { repeat, offline }) .pause() .resume() .reset() .stop() · .progress .left .running .done', "game.timer('Build').start(30)"),
   G('game.setState(', 'game.setState(self, state)', '🔀 Put a copy in a state (rings leave / enter)', "game.setState(self, 'attack')"),
+  S('self.distanceTo(', 'self.distanceTo(name)', '📏 How far the nearest of an object is (Infinity: none)', "if (self.distanceTo('Rock') < 200) …"),
   S('self.state', 'self.state', '🔀 Its state now (and self.stateTime: seconds in it)', "if (self.state === 'idle') …"),
   G('game.item(', 'game.item(name)', '🎒 An item type: .icon .rarity .tags .stats .next .shape .price', 'game.item(picked)?.rarity'),
   G('game.stat(', 'game.stat(item, stat, fallback?)', '🎒 One of an item’s numbers', 'damage = game.stat(weapon, "attack")'),

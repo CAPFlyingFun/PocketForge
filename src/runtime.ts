@@ -481,7 +481,8 @@ export class GameInstance {
   }
   /** Shoot a copy of an object out of its middle, where its picture points (± a random spread), at `speed`. */
   shoot(name: string, speed = 8, spread = 0, ahead = 0): GameInstance | null {
-    const a = (this.angleUsed ? this.angle : 0) + (spread > 0 ? (Math.random() * 2 - 1) * spread : 0);
+    // (not turned yet: the way its picture points -- a 🚀 with Art faces ↗ shoots up-right from the start)
+    const a = (this.angleUsed ? this.angle : (this.facing ?? this.obj.sprite.facing ?? 0)) + (spread > 0 ? (Math.random() * 2 - 1) * spread : 0);
     const r = (a * Math.PI) / 180;
     const def = this.game.objectNamed(name);
     const w = def?.sprite.w ?? 0, h = def?.sprite.h ?? 0;
@@ -492,6 +493,12 @@ export class GameInstance {
 
   /** Remove this from the game (at the end of the frame). */
   destroy() { this.alive = false; }
+
+  /** 📏 How far (px, middle to middle) the nearest of an object is (Infinity: there's none). self.distanceTo('Rock') */
+  distanceTo(name: string) {
+    const t = this.game.nearest(name, this);
+    return t ? Math.hypot(t.cx - this.cx, t.cy - this.cy) : Infinity;
+  }
 
   /** Blink white for a moment (good for "got hit"). */
   flash(seconds = 0.3) { this.flashUntil = this.game.time + seconds; }
@@ -3210,12 +3217,15 @@ export class Game {
     // (no text selection, copy menu, magnifier or picture drag while a control is held: iOS)
     const noMenu = (e: Event) => e.preventDefault();
     const KEY_SWIPE: Record<string, string> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' };
+    // (typing in a box -- the editor's search, an "Ask" question -- isn't the game's)
+    const typing = (e: KeyboardEvent) => { const t = e.target as HTMLElement | null; return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); };
     const kd = (e: KeyboardEvent) => {
+      if (typing(e)) return;
       // (an arrow key or WASD, newly pressed: a swipe that way)
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       if (!e.repeat && KEY_SWIPE[k] && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) this.swipeTo(KEY_SWIPE[k]);
       this.sound.wake(); this.keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key); };
-    const ku = (e: KeyboardEvent) => this.keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+    const ku = (e: KeyboardEvent) => typing(e) ? undefined : this.keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key);
 
     c.addEventListener('pointerdown', down);
     window.addEventListener('pointermove', move);
