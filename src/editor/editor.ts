@@ -22,7 +22,7 @@ import { h, menu, mount, pickFile, sheet, toast } from '../ui';
 import { renderInspector } from './inspector';
 import { setOpen } from './folds';
 import { assetTree, folderOf, pickFolder, setFolder, type TreeKind } from './assetTree';
-import { addUiPiece } from './uiPanel';
+import { addUiPiece, placeTemplate } from './uiPanel';
 import { uiSelected } from './uiEdit';
 import { newUiNode } from '../uiNodes';
 import { SceneView } from './sceneView';
@@ -292,6 +292,15 @@ export function startEditor(root: HTMLElement) {
       h('button', { class: 'tool', onclick: () => addUiPiece('bar', newUiNode) }, '＋ 📊 Bar'),
       h('button', { class: 'tool', onclick: () => addUiPiece('panel', newUiNode) }, '＋ ▭ Panel'),
       h('button', { class: 'tool', onclick: () => addUiPiece('image', newUiNode) }, '＋ 🖼 Picture'),
+      (() => { const b: HTMLButtonElement = h('button', { class: 'tool', onclick: () => menu(b, [
+        { label: '⬚ Group (holds and lays out pieces)', action: () => addUiPiece('group', newUiNode) },
+        { label: '📜 Scroll box', action: () => addUiPiece('scroll', newUiNode) },
+        '-',
+        { label: '🎚 Slider', action: () => addUiPiece('slider', newUiNode) },
+        { label: '☑ Checkbox', action: () => addUiPiece('check', newUiNode) },
+        { label: '▾ Dropdown', action: () => addUiPiece('dropdown', newUiNode) },
+        ...((state.project.uiTemplates ?? []).length ? ['-' as const, ...(state.project.uiTemplates ?? []).map((t) => ({ label: `⭐ ${t.name}`, action: () => placeTemplate(t) }))] : []),
+      ]) }, '＋ More ▾'); return b; })(),
       h('select', { class: 'tool', title: 'Where ＋ puts it', onchange: (e: Event) => { state.uiAddTo = (e.target as HTMLSelectElement).value as typeof state.uiAddTo; } },
         h('option', { value: 'screen', selected: state.uiAddTo === 'screen' }, '📌 on the screen'),
         h('option', { value: 'room', selected: state.uiAddTo === 'room' }, '🗺 in the room'),

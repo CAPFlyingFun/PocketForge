@@ -39,6 +39,8 @@ export const state = {
   uiSel: null as { owner: string; id: string } | null,
   uiAddTo: 'screen' as 'screen' | 'room' | 'follow',
   uiSafe: false,
+  /** ⭐ The UI template being edited (its id), drawn in the middle of the screen. */
+  uiTpl: null as string | null,
   /** Which blocks are opened up for editing (by "objectId:eventIndex:actionIndex"). */
   openBlocks: new Set<string>(),
 };

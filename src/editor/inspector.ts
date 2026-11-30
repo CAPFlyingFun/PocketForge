@@ -25,7 +25,7 @@ export function outfitNames(male: boolean, paintedOnly = true): string[] {
 function isPainted(o: (typeof OUTFITS)[number]): boolean {
   return (o.paint?.length ?? 0) > 0 && !o.procedural && !o.skirt && o.garments.every((g) => g === 'bikini');
 }
-import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, blockSummary, defaultArgs, eventTitle, eventToCode, actionToCode, type Category } from '../blocks';
+import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, EVENT_MAP, blockSummary, defaultArgs, eventTitle, eventToCode, actionToCode, type Category } from '../blocks';
 import { blockHelp } from '../blockHelp';
 import { openBlockPicker } from './blockPicker';
 import { foldCards, isOpen, setOpen } from './folds';
@@ -524,6 +524,12 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
       h('option', { value: '' }, '(any story)'),
       (state.project.stories ?? []).map((st) => h('option', { value: st.name, selected: ev.param === st.name }, st.name)),
     );
+  } else if (EVENT_MAP[ev.type]?.param?.kind === 'ui') {
+    // 🖼 a piece of UI by its name: this object's own, the rooms', the templates'
+    const names = [...new Set([...(obj.ui ?? []), ...roomsOf(state.project).flatMap((r) => r.ui ?? []), ...(state.project.uiTemplates ?? []).flatMap((t) => t.nodes)].map((n) => n.name))].sort();
+    paramEl = h('select', { class: 'ev-param', onchange: (e: Event) => { ev.param = (e.target as HTMLSelectElement).value; changed('inspector'); } },
+      h('option', { value: '' }, '(pick)'),
+      names.map((n) => h('option', { value: n, selected: ev.param === n }, n)));
   } else if (ev.type === 'collision') {
     paramEl = h('select', { class: 'ev-param', onchange: (e: Event) => { ev.param = (e.target as HTMLSelectElement).value; changed('inspector'); } },
       h('option', { value: '' }, '(pick)'),

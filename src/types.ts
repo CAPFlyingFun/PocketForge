@@ -416,7 +416,9 @@ export interface Room {
 export interface UiNode {
   id: string;
   name: string;
-  kind: 'text' | 'bar' | 'panel' | 'image';
+  /** text, bar, panel, picture; 'group' (an unseen box that holds and lays out pieces); the widgets: 'slider',
+   *  'check' (a checkbox), 'dropdown', 'scroll' (a box its pieces scroll in); 'use' (a ⭐ template, placed). */
+  kind: 'text' | 'bar' | 'panel' | 'image' | 'group' | 'slider' | 'check' | 'dropdown' | 'scroll' | 'use';
   space?: 'screen' | 'room' | 'follow';
   pin?: 'tl' | 'tc' | 'tr' | 'ml' | 'mc' | 'mr' | 'bl' | 'bc' | 'br';
   x: number;
@@ -460,6 +462,45 @@ export interface UiNode {
   bind?: { colour?: string; alpha?: string; w?: string; h?: string; image?: string; text?: string };
   /** (the editor's alone: a bar's share shown while you design it, 0..1; the game never reads it) */
   preview?: number;
+  // ---- ▦ laying out what's inside it (a panel, a group, a scroll box) ----
+  /** Its pieces placed by themselves: in a row, a column, or a grid of `cols`; `gap` between, `pad` round them. */
+  layout?: 'none' | 'row' | 'column' | 'grid';
+  gap?: number;
+  pad?: number;
+  cols?: number;
+  /** 🔁 What's inside it, made once for each item of a list (code: a list, e.g. bag): each with `item` and `index`. */
+  repeat?: string;
+  /** (repeated: each item's box) */
+  cellW?: number;
+  cellH?: number;
+  // ---- ⭐ a template placed ('use') ----
+  template?: string;
+  /** Its inputs: each a template input's code here (value: 'hp', max: 'maxHp'). */
+  inputs?: Record<string, string>;
+  // ---- 🎚 widgets ----
+  /** The variable a slider, checkbox or dropdown reads and sets (this copy's, or the game's). */
+  varName?: string;
+  /** A slider's lowest and its step (its highest is `max`). */
+  min?: string;
+  step?: number;
+  /** A dropdown's choices: "Easy, Normal, Hard" (or code giving a list, after "=": =levels). */
+  options?: string;
+  // ---- 👆 touches ----
+  /** Takes every tap on it (and under it): a menu over the game. */
+  modal?: boolean;
+  /** While it shows, the game waits (a pause menu, a shop): only UI and its events go on. */
+  pauses?: boolean;
+}
+
+/** ⭐ A UI template: pieces made once, placed anywhere (each place hands it its inputs). */
+export interface UiTemplate {
+  id: string;
+  name: string;
+  /** Its inputs' names: in its pieces' code and texts ({value}). */
+  inputs: string[];
+  w: number;
+  h: number;
+  nodes: UiNode[];
 }
 /** ⛰ A room's painted ground (terrain.ts). */
 export interface Terrain {
@@ -535,6 +576,8 @@ export interface Project {
    * sub-folder comes after a "/" ("Enemies/Flying"). Kinds: objects, rooms, sounds, images, tables, shapes, stories…
    */
   tree?: { folders: Record<string, string[]>; at: Record<string, Record<string, string>> };
+  /** ⭐ UI templates (the UI tool): a health bar made once, placed on every kind of enemy. */
+  uiTemplates?: UiTemplate[];
   /** 💬 Stories (captions / dialogue) the game can play. */
   stories?: Story[];
   /** 🧱 The kinds of tile the rooms paint with. */

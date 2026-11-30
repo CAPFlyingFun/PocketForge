@@ -12,6 +12,7 @@ import type { UiEval } from '../uiNodes';
 /** The pieces a UI selection's owner has ('room': the room's; else the object's with that id). */
 export function uiListOf(p: Project, room: Room, owner: string): UiNode[] | null {
   if (owner === 'room') return (room.ui ??= []);
+  if (owner.startsWith('tpl:')) return (p.uiTemplates ?? []).find((t) => t.id === owner.slice(4))?.nodes ?? null;
   const o = p.objects.find((x) => x.id === owner);
   return o ? (o.ui ??= []) : null;
 }
@@ -42,18 +43,18 @@ export function previewEval(p: Project, obj: ObjectDef | null): UiEval {
   const own: Record<string, unknown> = {};
   for (const v of obj?.vars ?? []) own[v.name] = startOf(v);
   const game = { vars: globals, score: 0, lives: p.settings.lives ?? 3, health: p.settings.healthMax ?? 100, healthMax: p.settings.healthMax ?? 100 };
-  const val = (expr: string | undefined, fb: unknown) => {
+  const val = (expr: string | undefined, fb: unknown, scope?: Record<string, unknown>) => {
     const src = String(expr ?? '').trim();
     if (!src) return fb;
     if (/^-?\d+(\.\d+)?$/.test(src)) return Number(src);
     let fn = fns.get(src);
-    if (!fn) { try { fn = new Function('game', 'self', `with (game.vars) with (self.vars) { return (${src}); }`); } catch { fn = () => fb; } fns.set(src, fn!); }
-    try { const v = fn!(game, { vars: own }); return v === undefined || (typeof v === 'number' && !isFinite(v)) ? fb : v; } catch { return fb; }
+    if (!fn) { try { fn = new Function('game', 'self', '$in', `with (game.vars) with (self.vars) with ($in) { return (${src}); }`); } catch { fn = () => fb; } fns.set(src, fn!); }
+    try { const v = fn!(game, { vars: own }, scope ?? {}); return v === undefined || (typeof v === 'number' && !isFinite(v)) ? fb : v; } catch { return fb; }
   };
   return {
-    key: 'edit', editor: true, val,
-    text: (t) => String(t).replace(/\{(\w+)\}/g, (_, n: string) => {
-      const v = n in own ? own[n] : n in globals ? globals[n] : n === 'score' ? 0 : n === 'lives' ? game.lives : n === 'health' ? game.health : n === 'room' ? 'Room' : `{${n}}`;
+    key: 'edit', editor: true, val, templates: p.uiTemplates,
+    text: (t, scope) => String(t).replace(/\{(\w+)\}/g, (_, n: string) => {
+      const v = scope && n in scope ? scope[n] : n in own ? own[n] : n in globals ? globals[n] : n === 'score' ? 0 : n === 'lives' ? game.lives : n === 'health' ? game.health : n === 'room' ? 'Room' : `{${n}}`;
       return Array.isArray(v) ? v.join(' ') : String(v ?? '');
     }),
   };

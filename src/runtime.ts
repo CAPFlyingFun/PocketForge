@@ -15,7 +15,7 @@ import { findRoom, roomsOf } from './rooms';
 import { GameSound } from './sound';
 import { FrameRate } from './perf';
 import { DrawApi } from './drawApi';
-import { drawUi, type UiBase, type UiEval } from './uiNodes';
+import { drawUi, dropChoiceAt, optionsOf, pieceAt, rangeOf, scrollRange, widgetValue, type LivePiece, type UiBase, type UiEval } from './uiNodes';
 import type { UiNode } from './types';
 import { GridBoard, type PieceSpot, type CellState } from './grids';
 import { toShape, turnShape as turnShapeOf, flipShape as flipShapeOf, STARTER_SHAPES, type Shape } from './shapes';
@@ -1695,10 +1695,16 @@ export class Game {
         this.dt = 0;
         if (this.tapped && this.debug) this.debugPick(this.tapped.x, this.tapped.y);
         this.tapped = null;
+      } else if (this.uiPausing && !this.stepOnce) {
+        // ⏸ a pause menu or a shop showing (a piece that pauses): only the UI and its events go on
+        this.dt = 0;
+        this.tapped = null;
+        this.runUiQueue();
       } else {
         if (this.stepOnce) this.dt = 1 / 60;
         this.stepOnce = false;
         if (this.debug && this.tapped) this.debugPick(this.tapped.x, this.tapped.y);
+        this.runUiQueue();
         this.update();
       }
       this.render();
@@ -2035,6 +2041,7 @@ export class Game {
 
   private render() {
     const { ctx, canvas } = this;
+    this.uiHits = [];
     this.stepCamera(this.realDt);
     // Fit the game into the canvas, keeping its shape (letterbox).
     const dpr = window.devicePixelRatio || 1;
@@ -2368,24 +2375,27 @@ export class Game {
   /** Shown / hidden, and settings changed, by blocks and code: by "copy id:piece id", or the piece's id. */
   private uiShownBy = new Map<string, boolean>();
   private uiSetBy = new Map<string, Partial<UiNode>>();
-  private uiFns = new Map<string, (game: Game, self: any) => any>();
-  /** A setting's code, worked out for a copy (or for the room: no copy). */
-  uiVal(expr: string | undefined, self: GameInstance | null, fallback: unknown): any {
+  private uiFns = new Map<string, (game: Game, self: any, $in: Record<string, unknown>) => any>();
+  /** How far each 📜 scroll box is scrolled, and the ▾ dropdown open (by "owner key:live id"). */
+  private uiScroll = new Map<string, number>();
+  private uiOpen: string | null = null;
+  /** A setting's code, worked out for a copy (or for the room: no copy), with a piece's scope (inputs, item). */
+  uiVal(expr: string | undefined, self: GameInstance | null, fallback: unknown, scope?: Record<string, unknown>): any {
     const src = String(expr ?? '').trim();
     if (!src) return fallback;
     if (/^-?\d+(\.\d+)?$/.test(src)) return Number(src);
     let fn = this.uiFns.get(src);
     if (!fn) {
-      try { fn = new Function('game', 'self', `with (game.vars) with (self.vars) { return (${src}); }`) as any; }
+      try { fn = new Function('game', 'self', '$in', `with (game.vars) with (self.vars) with ($in) { return (${src}); }`) as any; }
       catch { fn = () => fallback; }
       this.uiFns.set(src, fn!);
     }
-    try { const v = fn!(this, self ?? { vars: {} }); return v === undefined || (typeof v === 'number' && !isFinite(v)) ? fallback : v; } catch { return fallback; }
+    try { const v = fn!(this, self ?? { vars: {} }, scope ?? {}); return v === undefined || (typeof v === 'number' && !isFinite(v)) ? fallback : v; } catch { return fallback; }
   }
-  /** A UI text's {name}s: a copy's variable, the game's, or the score, lives and health. */
-  uiText(t: string, self: GameInstance | null): string {
+  /** A UI text's {name}s: an input or item, a copy's variable, the game's, or the score, lives and health. */
+  uiText(t: string, self: GameInstance | null, scope?: Record<string, unknown>): string {
     return String(t).replace(/\{(\w+)\}/g, (_, n: string) => {
-      const v = self && n in self.vars ? self.vars[n] : n in this.vars ? this.vars[n] : n === 'score' ? Math.floor(this.score) : n === 'lives' ? this.lives : n === 'health' ? this.health : n === 'room' ? this.room : '';
+      const v = scope && n in scope ? scope[n] : self && n in self.vars ? self.vars[n] : n in this.vars ? this.vars[n] : n === 'score' ? Math.floor(this.score) : n === 'lives' ? this.lives : n === 'health' ? this.health : n === 'room' ? this.room : '';
       return typeof v === 'number' ? String(Math.round(v * 100) / 100) : Array.isArray(v) ? v.join(' ') : String(v ?? '');
     });
   }
@@ -2393,10 +2403,13 @@ export class Game {
     const pre = self ? `${self.id}:` : '';
     return {
       key: self ? String(self.id) : 'room',
-      val: (expr, fb) => this.uiVal(expr, self, fb),
-      text: (t) => this.uiText(t, self),
+      val: (expr, fb, scope) => this.uiVal(expr, self, fb, scope),
+      text: (t, scope) => this.uiText(t, self, scope),
       shown: (n) => this.uiShownBy.get(pre + n.id),
       set: (n) => this.uiSetBy.get(pre + n.id),
+      templates: this.project.uiTemplates,
+      scroll: this.uiScroll,
+      open: this.uiOpen,
     };
   }
   private prepUiDraw() {
@@ -2412,11 +2425,12 @@ export class Game {
     const any = roomUi.length || this.instances.some((i) => i.obj.ui?.length);
     if (!any) return;
     this.prepUiDraw();
-    if (roomUi.length) { this.draw.begin(ctx, mapOf ? mapOf(null) : null); drawUi(this.draw, roomUi, { kind: 'room' }, this.uiEval(null)); this.draw.end(); }
+    if (roomUi.length) { const ev = this.uiEval(null); this.draw.begin(ctx, mapOf ? mapOf(null) : null); this.uiHits.push({ live: drawUi(this.draw, roomUi, { kind: 'room' }, ev), screen: false, inst: null, ev }); this.draw.end(); }
     for (const inst of this.instances) {
       if (!inst.alive || !inst.visible || !inst.obj.ui?.length || this.onScreen(inst)) continue;
+      const ev = this.uiEval(inst);
       this.draw.begin(ctx, mapOf ? mapOf(inst) : null);
-      drawUi(this.draw, inst.obj.ui, { kind: 'follow', x: inst.x, y: inst.y, w: inst.w, h: inst.h }, this.uiEval(inst));
+      this.uiHits.push({ live: drawUi(this.draw, inst.obj.ui, { kind: 'follow', x: inst.x, y: inst.y, w: inst.w, h: inst.h }, ev), screen: false, inst, ev });
       this.draw.end();
     }
   }
@@ -2428,9 +2442,127 @@ export class Game {
     if (!ui.length && !pinnedObjs.length) return;
     this.prepUiDraw();
     this.draw.begin(ctx, null);
-    if (ui.length) drawUi(this.draw, ui, { kind: 'screen', ox: 0, oy: 0 } as UiBase, this.uiEval(null));
-    for (const inst of pinnedObjs) drawUi(this.draw, inst.obj.ui!, { kind: 'follow', x: inst.x, y: inst.y, w: inst.w, h: inst.h }, this.uiEval(inst));
+    if (ui.length) { const ev = this.uiEval(null); this.uiHits.push({ live: drawUi(this.draw, ui, { kind: 'screen', ox: 0, oy: 0 } as UiBase, ev), screen: true, inst: null, ev }); }
+    for (const inst of pinnedObjs) { const ev = this.uiEval(inst); this.uiHits.push({ live: drawUi(this.draw, inst.obj.ui!, { kind: 'follow', x: inst.x, y: inst.y, w: inst.w, h: inst.h }, ev), screen: true, inst, ev }); }
     this.draw.end();
+  }
+  // ---------- 👆 touching the UI ----------
+  /** What was drawn last frame (for taps): each list's live pieces, on the screen or in the room, and whose. */
+  private uiHits: { live: LivePiece[]; screen: boolean; inst: GameInstance | null; ev: UiEval }[] = [];
+  /** A press on a piece: where it began, and a 📜 scroll box it may be scrolling. */
+  private uiPress: { lp: LivePiece; hit: Game['uiHits'][number]; sx: number; sy: number; scroll: LivePiece | null; scroll0: number; scrolling: boolean } | null = null;
+  /** UI events to ring in the next step (they run with the game's own events). */
+  private uiQueue: { type: string; name: string; inst: GameInstance | null; scope: Record<string, unknown> }[] = [];
+  /** 🔁 The item (and its index) of a repeated piece just touched: in its events. */
+  uiItem: unknown = undefined;
+  uiIndex = -1;
+  /** The names of the pieces some event listens to. */
+  private uiListened: Set<string> | null = null;
+  private uiTouch = -1;
+  private listened(): Set<string> {
+    if (!this.uiListened) {
+      this.uiListened = new Set();
+      for (const o of this.project.objects) for (const e of o.events) if (e.type.startsWith('ui') && e.param) this.uiListened.add(e.param);
+    }
+    return this.uiListened;
+  }
+  /** Is a piece one that takes a touch: a widget, a scroll box, one some event listens to, or a menu (modal)? */
+  private takesTouch(lp: LivePiece) {
+    const n = lp.node;
+    return n.kind === 'slider' || n.kind === 'check' || n.kind === 'dropdown' || n.kind === 'scroll' || n.modal || this.listened().has(lp.src.name);
+  }
+  /** Is any piece showing that pauses the game (a pause menu, a shop)? */
+  get uiPausing(): boolean {
+    for (const h of this.uiHits) for (const l of h.live) if (l.node.pauses && l.box.shown) return true;
+    return false;
+  }
+  /** A widget's variable set: this copy's (if it has it), or the game's. */
+  private uiWrite(hit: Game['uiHits'][number], lp: LivePiece, v: unknown) {
+    const name = lp.node.varName?.trim();
+    if (!name || !/^[A-Za-z_$][\w$]*$/.test(name)) return;
+    if (hit.inst && name in hit.inst.vars) hit.inst.vars[name] = v as any;
+    else this.vars[name] = v as any;
+    this.uiQueue.push({ type: 'uiChange', name: lp.src.name, inst: hit.inst, scope: lp.scope });
+  }
+  private sliderTo(hit: Game['uiHits'][number], lp: LivePiece, x: number) {
+    const { lo, hi, step } = rangeOf(lp.node, hit.ev, lp.scope);
+    let v = lo + Math.max(0, Math.min(1, (x - lp.box.x) / lp.box.w)) * (hi - lo);
+    if (step > 0) v = Math.round(v / step) * step;
+    v = Math.round(v * 1000) / 1000;
+    if (widgetValue(lp.node, hit.ev, lp.scope) !== v) this.uiWrite(hit, lp, v);
+  }
+  /** 👇 A finger down: on the UI? (screen pieces first, the top one; then the room's.) True: it's the UI's. */
+  private uiDown(p: { x: number; y: number; sx: number; sy: number }): boolean {
+    // ▾ a dropdown open: a choice, or anywhere else closes it
+    if (this.uiOpen) {
+      for (const h of this.uiHits) for (const lp of h.live) {
+        if (`${h.ev.key}:${lp.id}` !== this.uiOpen) continue;
+        const i = dropChoiceAt(lp, h.ev, h.screen ? p.sx : p.x, h.screen ? p.sy : p.y);
+        if (i >= 0) this.uiWrite(h, lp, optionsOf(lp.node, h.ev, lp.scope)[i]);
+      }
+      this.uiOpen = null;
+      return true;
+    }
+    const order = [...this.uiHits.filter((h) => h.screen).reverse(), ...this.uiHits.filter((h) => !h.screen).reverse()];
+    for (const hit of order) {
+      const x = hit.screen ? p.sx : p.x, y = hit.screen ? p.sy : p.y;
+      let lp = pieceAt(hit.live, x, y);
+      if (!lp) continue;
+      // (a text on a button: the button takes it -- the nearest piece up its parents that takes a touch)
+      const byId = new Map(hit.live.map((l) => [l.id, l]));
+      let scroll: LivePiece | null = null;
+      for (let q: LivePiece | undefined = lp, k = 0; q && k < 30; q = q.parent ? byId.get(q.parent) : undefined, k++) if (q.node.kind === 'scroll') { scroll = q; break; }
+      let taker: LivePiece | undefined = lp;
+      while (taker && !this.takesTouch(taker)) taker = taker.parent ? byId.get(taker.parent) : undefined;
+      if (!taker) continue;
+      lp = taker;
+      this.uiPress = { lp, hit, sx: x, sy: y, scroll, scroll0: scroll ? this.uiScroll.get(`${hit.ev.key}:${scroll.id}`) ?? 0 : 0, scrolling: false };
+      if (lp.node.kind === 'slider') this.sliderTo(hit, lp, x);
+      if (this.listened().has(lp.src.name)) this.uiQueue.push({ type: 'uiPress', name: lp.src.name, inst: hit.inst, scope: lp.scope });
+      return true;
+    }
+    return false;
+  }
+  private uiMove(p: { x: number; y: number; sx: number; sy: number }) {
+    const pr = this.uiPress!;
+    const x = pr.hit.screen ? p.sx : p.x, y = pr.hit.screen ? p.sy : p.y;
+    if (pr.lp.node.kind === 'slider') return this.sliderTo(pr.hit, pr.lp, x);
+    // 📜 a drag up or down in a scroll box scrolls it (and isn't a tap any more)
+    if (pr.scroll && (pr.scrolling || Math.abs(y - pr.sy) > 8)) {
+      pr.scrolling = true;
+      const key = `${pr.hit.ev.key}:${pr.scroll.id}`;
+      const now = this.uiScroll.get(key) ?? 0;
+      const most = scrollRange(pr.hit.live, pr.scroll, now);
+      this.uiScroll.set(key, Math.max(0, Math.min(most, pr.scroll0 - (y - pr.sy))));
+    }
+  }
+  private uiUp(p: { x: number; y: number; sx: number; sy: number }) {
+    const pr = this.uiPress!;
+    this.uiPress = null;
+    if (pr.scrolling) return;
+    const x = pr.hit.screen ? p.sx : p.x, y = pr.hit.screen ? p.sy : p.y;
+    const b = pr.lp.box, on = x >= b.x - 6 && x <= b.x + b.w + 6 && y >= b.y - 6 && y <= b.y + b.h + 6;
+    if (!on) return;
+    const n = pr.lp.node;
+    if (n.kind === 'check') this.uiWrite(pr.hit, pr.lp, !widgetValue(n, pr.hit.ev, pr.lp.scope));
+    if (n.kind === 'dropdown') this.uiOpen = `${pr.hit.ev.key}:${pr.lp.id}`;
+    if (this.listened().has(pr.lp.src.name)) this.uiQueue.push({ type: 'uiRelease', name: pr.lp.src.name, inst: pr.hit.inst, scope: pr.lp.scope });
+  }
+  /** Ring the UI events waiting (and ✊ "held" while a press lasts). */
+  private runUiQueue() {
+    const pr = this.uiPress;
+    if (pr && !pr.scrolling && this.listened().has(pr.lp.src.name)) this.uiQueue.push({ type: 'uiHold', name: pr.lp.src.name, inst: pr.hit.inst, scope: pr.lp.scope });
+    const q = this.uiQueue;
+    this.uiQueue = [];
+    for (const item of q) {
+      this.uiItem = item.scope.item;
+      this.uiIndex = typeof item.scope.index === 'number' ? item.scope.index : -1;
+      const targets = item.inst ? [item.inst] : this.instances.slice();
+      for (const inst of targets) {
+        if (!inst.alive) continue;
+        for (const ev of this.events.get(inst.obj.id) ?? []) if (ev.def.type === item.type && ev.def.param === item.name) this.run(ev, inst, null);
+      }
+    }
   }
   /**
    * 🖼 A piece of UI by its name, to show, hide or change: one of this copy's own (`self`), or the room's.
@@ -2774,6 +2906,11 @@ export class Game {
       this.sound.wake();
       const r = c.getBoundingClientRect();
       const localX = e.clientX - r.left;
+      // 🖼 the UI first: a button, a slider, a scroll box... (then nothing else gets this touch)
+      if (!this.stopped && !this.asking && this.uiHits.length) {
+        const q = this.toGame(e.clientX, e.clientY);
+        if (this.uiDown(q)) { this.uiTouch = e.pointerId; this.pointer = { x: q.x, y: q.y, down: true }; return; }
+      }
       // Left 40% of the screen = joystick (if the game uses one)
       if (this.joystickHere && !this.stick && localX < r.width * 0.4) {
         this.stick = { id: e.pointerId, ox: localX, oy: e.clientY - r.top, x: 0, y: 0 };
@@ -2798,6 +2935,7 @@ export class Game {
       }
     };
     const move = (e: PointerEvent) => {
+      if (this.uiPress && e.pointerId === this.uiTouch) { this.uiMove(this.toGame(e.clientX, e.clientY)); return; }
       if (this.stick && e.pointerId === this.stick.id) {
         const r = c.getBoundingClientRect();
         let dx = (e.clientX - r.left - this.stick.ox) / 40;
@@ -2824,6 +2962,7 @@ export class Game {
       }
     };
     const up = (e: PointerEvent) => {
+      if (this.uiTouch === e.pointerId) { this.uiTouch = -1; this.pointer.down = false; if (this.uiPress) this.uiUp(this.toGame(e.clientX, e.clientY)); return; }
       if (this.stick && e.pointerId === this.stick.id) {
         this.stick = null;
         this.joy.x = 0;

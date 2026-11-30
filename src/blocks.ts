@@ -1372,7 +1372,7 @@ export interface EventTypeDef {
   label: string;
   icon: string;
   /** If the event needs a setting: what kind? */
-  param?: { kind: 'seconds' | 'object' | 'story' | 'alarm' | 'path' | 'fps'; label: string; default: string };
+  param?: { kind: 'seconds' | 'object' | 'story' | 'alarm' | 'path' | 'fps' | 'ui'; label: string; default: string };
 }
 
 export const EVENT_TYPES: EventTypeDef[] = [
@@ -1401,6 +1401,12 @@ export const EVENT_TYPES: EventTypeDef[] = [
   { type: 'pieceDroppedOn', label: 'When a piece is dropped on this', icon: '🗑' },
   { type: 'piecePlaced', label: 'When a piece lands on this board', icon: '🔲' },
   { type: 'cellTapped', label: 'When a cell of this board is tapped', icon: '👆' },
+  // 🖼 a piece of UI made in the UI tool (by its name): a button, a slot of the shop. Its own copy's (🔗) rings on
+  // that copy; the room's rings on every copy with the event. game.uiItem / game.uiIndex: a 🔁 repeated piece's item.
+  { type: 'uiPress', label: 'When UI … is pressed', icon: '👇', param: { kind: 'ui', label: 'UI piece', default: '' } },
+  { type: 'uiRelease', label: 'When UI … is tapped (let go on it)', icon: '👆', param: { kind: 'ui', label: 'UI piece', default: '' } },
+  { type: 'uiHold', label: 'While UI … is held (every frame)', icon: '✊', param: { kind: 'ui', label: 'UI piece', default: '' } },
+  { type: 'uiChange', label: 'When UI … changes (a slider, checkbox, dropdown)', icon: '🎚', param: { kind: 'ui', label: 'UI piece', default: '' } },
 ];
 
 export const EVENT_MAP: Record<string, EventTypeDef> = Object.fromEntries(EVENT_TYPES.map((e) => [e.type, e]));
@@ -1417,6 +1423,7 @@ export function eventTitle(ev: EventDef): string {
   if (ev.type === 'fpsBelow') return `${def.icon} When FPS drops below ${ev.param || '30'}`;
   if (ev.type === 'fpsAbove') return `${def.icon} When FPS is back above ${ev.param || '30'}`;
   if (ev.type === 'storyEnd') return `${def.icon} When story ${ev.param ? `"${ev.param}"` : '(any)'} ends`;
+  if (def.param?.kind === 'ui') return `${def.icon} ${def.label.replace('…', ev.param ? `"${ev.param}"` : '(pick a piece)')}`;
   return `${def.icon} ${def.label}`;
 }
 

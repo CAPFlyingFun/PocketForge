@@ -16,7 +16,7 @@ import { uid } from '../sample';
 import { changed, editRoom, selectedObject, state } from './state';
 import type { Instance, ObjectDef, UiNode } from '../types';
 import { DrawApi } from '../drawApi';
-import { drawUi, type UiBox } from '../uiNodes';
+import { drawUi, type LivePiece, type UiBox } from '../uiNodes';
 import { toShape } from '../shapes';
 import { grow, nudge, previewEval, uiSelected } from './uiEdit';
 
@@ -62,7 +62,7 @@ export class SceneView {
   }
   /** 🖼 Drawing the UI as the game will, where each piece was drawn (for taps), and a piece being moved or resized. */
   private uiDraw = new DrawApi();
-  private uiHits: { owner: string; id: string; box: UiBox }[] = [];
+  private uiHits: { owner: string; id: string; box: UiBox; lp: LivePiece }[] = [];
   private uiDrag: { owner: string; id: string; x: number; y: number; mode: 'move' | 'size' } | null = null;
   /** The screen as the game starts (where 📌 pinned UI is drawn): the camera's view of a big room, or the room. */
   private screenRect() {
@@ -90,7 +90,16 @@ export class SceneView {
     const safe = state.uiSafe ? (sideways ? { l: 44, r: 44, t: 0, b: 16 } : { l: 0, r: 0, t: 44, b: 30 }) : { l: 0, r: 0, t: 0, b: 0 };
     d.screen = { w: scr.w, h: scr.h, safe };
     this.uiHits = [];
-    const keep = (owner: string, boxes: Map<string, UiBox>) => { for (const [id, box] of boxes) this.uiHits.push({ owner, id, box }); };
+    // (each live piece: what selecting it selects -- inside a ⭐ template placed, the place; repeated, the piece made once)
+    const keep = (owner: string, live: LivePiece[]) => {
+      const byId = new Map(live.map((l) => [l.id, l]));
+      for (const lp of live) {
+        let q: LivePiece | undefined = lp;
+        for (let k = 0; q && q.inTemplate && k < 30; k++) q = q.parent ? byId.get(q.parent) : undefined;
+        if (!q || q.src.id.startsWith('__')) continue;
+        this.uiHits.push({ owner, id: q.src.id, box: lp.box, lp });
+      }
+    };
     d.begin(ctx, null);
     // 🔗 each placed copy's own UI
     for (const inst of room.scene) {
@@ -117,6 +126,18 @@ export class SceneView {
       }
       ctx.restore();
       keep('room', drawUi(d, screenUi, { kind: 'screen', ox: scr.x, oy: scr.y }, previewEval(p, null)));
+    }
+    // ⭐ a template being edited: drawn in the middle of the screen, on its own
+    const tpl = state.uiTpl ? (p.uiTemplates ?? []).find((t) => t.id === state.uiTpl) : undefined;
+    if (tpl && state.tool === 'ui') {
+      const cx = scr.x + scr.w / 2 - tpl.w / 2, cy = scr.y + scr.h / 2 - tpl.h / 2;
+      ctx.fillStyle = 'rgba(10,12,16,0.7)'; ctx.fillRect(scr.x, scr.y, scr.w, scr.h);
+      const frame: UiNode = { id: '__tpl', name: tpl.name, kind: 'group', space: 'room', x: cx, y: cy, w: tpl.w, h: tpl.h };
+      const nodes = [frame, ...tpl.nodes.map((n) => (n.parent && tpl.nodes.some((x) => x.id === n.parent) ? n : { ...n, parent: '__tpl', space: 'room' as const }))];
+      const ev = previewEval(p, null);
+      keep(`tpl:${tpl.id}`, drawUi(d, nodes, { kind: 'room' }, { ...ev, text: (t, sc) => ev.text(t, sc).replace(/\{(\w+)\}/g, (m, n2) => (tpl.inputs.includes(n2) ? `‹${n2}›` : m)) }));
+      ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 1.5 / this.scale; ctx.setLineDash([6 / this.scale, 4 / this.scale]);
+      ctx.strokeRect(cx, cy, tpl.w, tpl.h); ctx.setLineDash([]);
     }
     d.end();
     // the piece selected: its outline and its corner handle

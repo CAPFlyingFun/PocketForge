@@ -9,12 +9,15 @@
 import { h, mount } from '../ui';
 import { uid } from '../sample';
 import { ANCHORS } from '../uiDraw';
-import type { UiNode } from '../types';
+import type { ObjectDef, UiNode, UiTemplate } from '../types';
+import { sheet, toast } from '../ui';
+import { setOpen } from './folds';
 import { changed, editRoom, selectedObject, state } from './state';
 import { field } from './inspector';
 import { tidyUi, uiListOf, uiSelected } from './uiEdit';
 
-const KIND_ICON: Record<UiNode['kind'], string> = { text: '🔤', bar: '📊', panel: '▭', image: '🖼' };
+export const KIND_ICON: Record<UiNode['kind'], string> = { text: '🔤', bar: '📊', panel: '▭', image: '🖼', group: '⬚', slider: '🎚', check: '☑', dropdown: '▾', scroll: '📜', use: '⭐' };
+const CONTAINER = new Set<UiNode['kind']>(['panel', 'group', 'scroll']);
 const SPACE_ICON = { screen: '📌', room: '🗺', follow: '🔗' } as const;
 
 /** A setting changed: drawn again (the inspector stays, so typing keeps its place). */
@@ -67,10 +70,12 @@ export function renderUiPanel(body: HTMLElement) {
   const obj = selectedObject();
   const got = uiSelected(p, room, state.uiSel);
   const parts: (HTMLElement | null)[] = [];
+  if (state.uiTpl) { const t = (p.uiTemplates ?? []).find((x) => x.id === state.uiTpl); if (t) parts.push(h('div', { class: 'card tpl-editing' }, h('b', null, `⭐ Editing the template “${t.name}”`), h('p', { class: 'hint tiny' }, 'Every place it’s used changes with it. ＋ adds to it. Its inputs show as ‹name›.'), h('button', { class: 'btn small primary', onclick: () => { state.uiTpl = null; state.uiSel = null; rebuild(); } }, '✓ Done editing'))); }
   parts.push(h('p', { class: 'hint' }, '🖼 UI: ＋ in the toolbar adds to 📌 the screen, 🗺 the room or 🔗 the selected object (on every copy of it). Tap a piece to select it, drag it, pull its corner to resize. A ▭ panel selected: ＋ puts the new piece inside it.'));
   if (got) parts.push(pieceSettings(got.node, got.list, state.uiSel!.owner));
   parts.push(pieceList(room.ui ?? [], 'room', `📌 🗺 ${room.name}'s UI`));
   if (obj) parts.push(pieceList(obj.ui ?? [], obj.id, `🔗 ${obj.name}'s own UI (on every copy)`));
+  parts.push(templatesCard());
   mount(body, ...parts);
 }
 
@@ -78,7 +83,8 @@ function pieceSettings(n: UiNode, list: UiNode[], owner: string): HTMLElement {
   const space = n.space ?? 'screen';
   const descends = (x: UiNode, id: string): boolean => { for (let q: UiNode | undefined = x, k = 0; q && k < 30; q = list.find((y) => y.id === q!.parent), k++) if (q.id === id) return true; return false; };
   const bar: NonNullable<UiNode['bar']> = n.kind === 'bar' ? (n.bar ??= {}) : {};
-  const sections: (HTMLElement | null | false)[] = [];
+  const sections: (HTMLElement | null | false | undefined | '' | 0)[] = [];
+  const p = state.project;
   sections.push(
     h('div', { class: 'section-title' }, `${KIND_ICON[n.kind]} ${n.name}`),
     field('Name', h('input', { value: n.name, onchange: (e: Event) => { n.name = (e.target as HTMLInputElement).value.trim() || n.name; rebuild(); } })),
@@ -149,6 +155,50 @@ function pieceSettings(n: UiNode, list: UiNode[], owner: string): HTMLElement {
     h('div', { class: 'section-title small' }, '🖼 Picture'),
     field('A picture’s name, or an emoji', txt(() => n.image, (v) => { n.image = v; }, '⭐')),
   );
+  if (n.kind === 'slider' || n.kind === 'check' || n.kind === 'dropdown') sections.push(
+    h('div', { class: 'section-title small' }, `${KIND_ICON[n.kind]} ${n.kind === 'slider' ? 'Slider' : n.kind === 'check' ? 'Checkbox' : 'Dropdown'}`),
+    field('Variable it sets (this copy’s, or the game’s)', txt(() => n.varName, (v) => { n.varName = v.trim(); }, n.kind === 'slider' ? 'volume' : n.kind === 'check' ? 'sound' : 'level')),
+    n.kind === 'slider' && h('div', { class: 'row2' }, field('From', txt(() => n.min, (v) => { n.min = v; }, '0')), field('To', txt(() => n.max, (v) => { n.max = v; }, '100'))),
+    n.kind === 'slider' && field('Step', num(n, 'step', 0.1)),
+    n.kind === 'dropdown' && field('Choices (commas; or =code for a list)', txt(() => n.options, (v) => { n.options = v; }, 'Easy, Normal, Hard')),
+    n.kind === 'check' && field('Label', txt(() => n.text, (v) => { n.text = v; }, 'Sound on')),
+    n.kind !== 'slider' && h('div', { class: 'row2' }, field('Text size', num(n, 'size')), field('Colour', colour(() => n.colour, (v) => { n.colour = v; }, '#4fc3f7'))),
+    n.kind === 'slider' && field('Colour', colour(() => n.colour, (v) => { n.colour = v; }, '#4fc3f7')),
+    h('p', { class: 'hint tiny' }, `As it plays, a tap sets the variable, and “🎚 When UI “${n.name}” changes” rings.`),
+  );
+  if (n.kind === 'scroll') sections.push(
+    h('div', { class: 'section-title small' }, '📜 Scroll box'),
+    h('p', { class: 'hint tiny' }, 'What’s inside it scrolls up and down (drag), and shows only inside it.'),
+    h('div', { class: 'row2' }, field('Colour (blank: none)', colour(() => n.fill, (v) => { n.fill = v; }, '#14161c')), field('Roundness', num(n, 'round'))),
+  );
+  if (n.kind === 'use') {
+    const tpls = p.uiTemplates ?? [];
+    const tpl = tpls.find((t) => t.id === n.template);
+    sections.push(
+      h('div', { class: 'section-title small' }, '⭐ Template'),
+      field('Template', choose(() => n.template ?? '', (v) => { n.template = v; const t = tpls.find((x) => x.id === v); if (t) { n.w = t.w; n.h = t.h; } }, [['', '(pick)'], ...tpls.map((t) => [t.id, t.name] as [string, string])], true)),
+      ...(tpl ? tpl.inputs.map((inp) => field(`${inp} =`, txt(() => n.inputs?.[inp], (v) => { (n.inputs ??= {})[inp] = v; }, inp === 'value' ? 'hp' : inp === 'max' ? 'maxHp' : ''))) : []),
+      tpl && h('button', { class: 'btn small', onclick: () => { state.uiTpl = tpl.id; state.uiSel = null; rebuild(); } }, '✏️ Edit the template (changes every place)'),
+    );
+  }
+  // ---- ▦ laying out what's inside it, 🔁 repeating it for a list ----
+  if (CONTAINER.has(n.kind)) sections.push(
+    h('div', { class: 'section-title small' }, '▦ What’s inside it'),
+    field('Placed', choose(() => n.layout ?? (n.repeat ? 'grid' : 'none'), (v) => { n.layout = v; }, [['none', 'where I put them'], ['row', '→ in a row'], ['column', '↓ in a column'], ['grid', '▦ in a grid']], true)),
+    (n.layout && n.layout !== 'none' || n.repeat) && h('div', { class: 'row2' }, field('Gap', num(n, 'gap')), field('Padding', num(n, 'pad'))),
+    (n.layout === 'grid' || (n.repeat && !n.layout)) && field('Columns (0: as many as fit)', num(n, 'cols')),
+    field('🔁 Repeat for each item of (code: a list, or a number)', txt(() => n.repeat, (v) => { if (v.trim()) n.repeat = v; else delete n.repeat; }, 'bag')),
+    n.repeat && h('div', { class: 'row2' }, field('Each item’s width', num(n, 'cellW')), field('Each item’s height', num(n, 'cellH'))),
+    n.repeat && h('p', { class: 'hint tiny' }, 'What’s inside it is made once per item: {item} and {index} in its texts and code; game.uiItem in its events.'),
+  );
+  // ---- 👆 touches and events ----
+  const evTypes: [string, string][] = [['uiRelease', '👆 tapped'], ['uiPress', '👇 pressed'], ['uiHold', '✊ held'], ...(n.kind === 'slider' || n.kind === 'check' || n.kind === 'dropdown' ? [['uiChange', '🎚 changes'] as [string, string]] : [])];
+  sections.push(
+    h('div', { class: 'section-title small' }, '👆 Touches'),
+    check('Takes every tap on it (a menu over the game)', () => !!n.modal, (v) => { if (v) n.modal = true; else delete n.modal; }),
+    check('⏸ The game waits while it shows (pause menu, shop)', () => !!n.pauses, (v) => { if (v) n.pauses = true; else delete n.pauses; }),
+    h('div', { class: 'ui-events' }, h('span', { class: 'hint tiny' }, '⚡ Add an event:'), evTypes.map(([t, l]) => h('button', { class: 'btn small', onclick: () => addUiEvent(owner, n, t) }, l))),
+  );
   // ---- worked out as it plays ----
   const bind = (n.bind ??= {});
   const bindRow = (key: keyof NonNullable<UiNode['bind']>, label: string, ph: string) => field(label, txt(() => bind[key], (v) => { if (v.trim()) bind[key] = v; else delete bind[key]; if (!Object.keys(bind).length) delete n.bind; }, ph));
@@ -168,6 +218,7 @@ function pieceSettings(n: UiNode, list: UiNode[], owner: string): HTMLElement {
         const c: UiNode = JSON.parse(JSON.stringify(n)); c.id = uid(); c.name = `${n.name} copy`; c.x += 8; c.y += 8;
         list.splice(list.indexOf(n) + 1, 0, c); state.uiSel = { owner, id: c.id }; rebuild();
       } }, '⧉ Copy'),
+      !owner.startsWith('tpl:') && n.kind !== 'use' && h('button', { class: 'btn small', onclick: () => makeTemplate(n, list, owner) }, '⭐ Make a template'),
       h('button', { class: 'btn small danger', onclick: () => {
         // (what's inside it stays: it goes up to its parent)
         for (const k of list) if (k.parent === n.id) { if (n.parent) k.parent = n.parent; else delete k.parent; }
@@ -177,7 +228,7 @@ function pieceSettings(n: UiNode, list: UiNode[], owner: string): HTMLElement {
       } }, '🗑 Delete')),
     h('p', { class: 'hint tiny' }, `Code: ${ref}.hide() · .show() · .set('colour', '#f00')`),
   );
-  return h('div', { class: 'card ui-settings' }, ...sections.filter((x): x is HTMLElement => !!x));
+  return h('div', { class: 'card ui-settings' }, ...sections.filter((x): x is HTMLElement => !!x && typeof x === 'object'));
 }
 
 /** ＋ A new piece of UI from the toolbar: on 📌 the screen, 🗺 in the room, or 🔗 on the selected object; inside a ▭ panel that's selected. */
@@ -185,16 +236,104 @@ export function addUiPiece(kind: UiNode['kind'], make: (kind: UiNode['kind'], sp
   const p = state.project, room = editRoom();
   const obj = selectedObject();
   const sel = uiSelected(p, room, state.uiSel);
-  const into = sel && sel.node.kind === 'panel' ? sel : null;
-  const to = into ? (into.node.space ?? 'screen') : state.uiAddTo === 'follow' && !obj ? 'screen' : state.uiAddTo;
-  const owner = into ? state.uiSel!.owner : to === 'follow' ? obj!.id : 'room';
+  // (a ▭ panel, ⬚ group or 📜 scroll box selected: inside it; a ⭐ template being edited: into it)
+  const into = sel && CONTAINER.has(sel.node.kind) ? sel : null;
+  const tpl = state.uiTpl ? (p.uiTemplates ?? []).find((t) => t.id === state.uiTpl) : undefined;
+  const to = into ? (into.node.space ?? 'screen') : tpl ? 'room' : state.uiAddTo === 'follow' && !obj ? 'screen' : state.uiAddTo;
+  const owner = into ? state.uiSel!.owner : tpl ? `tpl:${tpl.id}` : to === 'follow' ? obj!.id : 'room';
   const list = uiListOf(p, room, owner)!;
-  const label = { text: 'Text', bar: 'Bar', panel: 'Panel', image: 'Picture' }[kind];
+  const label = { text: 'Text', bar: 'Bar', panel: 'Panel', image: 'Picture', group: 'Group', slider: 'Slider', check: 'Checkbox', dropdown: 'Dropdown', scroll: 'Scroll box', use: 'Template' }[kind];
   let k = 1; while (list.some((x) => x.name === `${label} ${k}`)) k++;
   const n = make(kind, to, uid(), `${label} ${k}`);
   if (into) { n.parent = into.node.id; n.x = 10; n.y = 10; delete n.pin; if (n.w > into.node.w - 20) n.w = Math.max(20, into.node.w - 20); }
+  else if (tpl) { n.x = 0; n.y = 0; delete n.pin; }
   else if (to === 'room') { n.x = Math.round(p.settings.width / 2 - n.w / 2); n.y = Math.round(p.settings.height / 2 - n.h / 2); }
   list.push(n);
   state.uiSel = { owner, id: n.id };
   changed('all');
 }
+
+/** ⚡ An event for a piece (its name): on its object (🔗), or -- the room's or a template's -- on the selected object,
+ *  or a "UI events" object made for it (and placed in the room). Then the inspector shows it. */
+function addUiEvent(owner: string, n: UiNode, type: string) {
+  const p = state.project, room = editRoom();
+  let obj: ObjectDef | undefined = owner !== 'room' && !owner.startsWith('tpl:') ? p.objects.find((o) => o.id === owner) : selectedObject() ?? undefined;
+  if (!obj) {
+    obj = p.objects.find((o) => o.name === 'UI events');
+    if (!obj) {
+      obj = { id: uid(), name: 'UI events', sprite: { shape: 'emoji', emoji: '⚡', color: '#ffffff', w: 32, h: 32 }, events: [], visible: false } as unknown as ObjectDef;
+      p.objects.push(obj);
+    }
+    if (!room.scene.some((i) => i.objectId === obj!.id)) room.scene.push({ id: uid(), objectId: obj.id, x: 4, y: 4 } as any);
+  }
+  if (!obj.events.some((e) => e.type === type && e.param === n.name)) obj.events.push({ type, param: n.name, actions: [] } as any);
+  state.selectedObjectId = obj.id;
+  setOpen(`${obj.id}:ev:${type}:${n.name}:0`, true);
+  state.tool = 'move';
+  toast(`⚡ Added to ${obj.name}: add its blocks`);
+  changed('all');
+}
+
+/** ⭐ Make a piece (and what's inside it) a template: kept once, and this piece becomes a place that uses it. */
+function makeTemplate(n: UiNode, list: UiNode[], owner: string) {
+  const p = state.project;
+  const name = prompt('⭐ Template name:', n.name)?.trim();
+  if (!name) return;
+  const inputsText = prompt('Its inputs (what each place hands it), with commas. A bar’s value and max: value, max', n.kind === 'bar' ? 'value, max' : '') ?? '';
+  const inputs = inputsText.split(',').map((x) => x.trim()).filter((x) => /^[A-Za-z_$][\w$]*$/.test(x));
+  // the piece and everything inside it, copied into the template (the piece at its top left)
+  const inside = (id: string): UiNode[] => list.filter((k) => k.parent === id).flatMap((k) => [k, ...inside(k.id)]);
+  const kids = inside(n.id);
+  const copy = (x: UiNode): UiNode => JSON.parse(JSON.stringify(x));
+  const root = copy(n);
+  root.x = 0; root.y = 0; root.space = 'room'; delete root.pin; delete root.parent; delete root.preview;
+  // (a bar's value and max become the inputs, if it has inputs by those names)
+  if (root.kind === 'bar') { if (inputs.includes('value')) root.value = 'value'; if (inputs.includes('max')) root.max = 'max'; }
+  const tpl: UiTemplate = { id: uid(), name, inputs, w: n.w, h: n.h, nodes: [root, ...kids.map(copy).map((k) => ({ ...k, space: 'room' as const }))] };
+  (p.uiTemplates ??= []).push(tpl);
+  // the piece becomes a place using it: what was inside it goes (it's in the template now)
+  for (const k of kids) list.splice(list.indexOf(k), 1);
+  const use: UiNode = { id: n.id, name: n.name, kind: 'use', space: n.space, pin: n.pin, x: n.x, y: n.y, w: n.w, h: n.h, parent: n.parent, template: tpl.id, inputs: {} };
+  if (n.kind === 'bar') use.inputs = { value: n.value ?? 'hp', max: n.max ?? '100' };
+  list.splice(list.indexOf(n), 1, use);
+  state.uiSel = { owner, id: use.id };
+  toast(`⭐ “${name}” made: place it anywhere with ＋ ⭐`);
+  rebuild();
+}
+
+/** ⭐ The templates: edit, place one (on the screen, the room, or every copy of the selected object), delete. */
+function templatesCard() {
+  const p = state.project;
+  const tpls = p.uiTemplates ?? [];
+  return h('div', { class: 'card' },
+    h('div', { class: 'section-title' }, '⭐ UI templates'),
+    tpls.length ? tpls.map((t) => h('div', { class: 'ui-row' + (state.uiTpl === t.id ? ' active' : '') },
+      h('span', { class: 'ui-pick' }, `⭐ ${t.name}`, h('span', { class: 'ui-where' }, t.inputs.length ? `(${t.inputs.join(', ')})` : '')),
+      h('button', { class: 'btn small', title: 'Edit it (every place changes)', onclick: () => { state.uiTpl = state.uiTpl === t.id ? null : t.id; state.uiSel = null; rebuild(); } }, state.uiTpl === t.id ? '✓' : '✏️'),
+      h('button', { class: 'btn small', title: 'Place it (where ＋ puts things)', onclick: () => placeTemplate(t) }, '＋'),
+      h('button', { class: 'icon-btn', title: 'Delete the template', onclick: () => {
+        const used = [...(editRoom().ui ?? []), ...p.objects.flatMap((o) => o.ui ?? [])].some((n) => n.template === t.id);
+        if (used && !confirm(`“${t.name}” is placed somewhere: those places will show nothing. Delete it?`)) return;
+        p.uiTemplates = tpls.filter((x) => x !== t); if (!p.uiTemplates.length) delete p.uiTemplates;
+        if (state.uiTpl === t.id) state.uiTpl = null;
+        rebuild();
+      } }, '🗑'))) : h('p', { class: 'hint tiny' }, 'Select a piece, then ⭐ Make a template: one health bar, placed on every kind of enemy, each with its own hp and maxHp.'),
+  );
+}
+/** ＋ ⭐ A template placed where ＋ puts things (inputs a bar's: value hp, max maxHp). */
+export function placeTemplate(t: UiTemplate) {
+  const p = state.project, room = editRoom();
+  const obj = selectedObject();
+  const to = state.uiAddTo === 'follow' && !obj ? 'screen' : state.uiAddTo;
+  const owner = to === 'follow' ? obj!.id : 'room';
+  const list = uiListOf(p, room, owner)!;
+  let k = 1; while (list.some((x) => x.name === `${t.name} ${k}`)) k++;
+  const n: UiNode = { id: uid(), name: `${t.name} ${k}`, kind: 'use', space: to, x: to === 'follow' ? 0 : 12, y: to === 'follow' ? 0 : 12, w: t.w, h: t.h, template: t.id,
+    inputs: Object.fromEntries(t.inputs.map((i) => [i, i === 'value' ? 'hp' : i === 'max' ? 'maxHp' : ''])), ...(to === 'screen' ? { pin: 'tl' as const } : {}) };
+  if (to === 'room') { n.x = Math.round(p.settings.width / 2 - n.w / 2); n.y = Math.round(p.settings.height / 2 - n.h / 2); }
+  list.push(n);
+  state.uiSel = { owner, id: n.id };
+  state.uiTpl = null;
+  rebuild();
+}
+void sheet;

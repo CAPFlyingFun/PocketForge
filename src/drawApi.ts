@@ -153,6 +153,15 @@ export class DrawApi {
   icon(emoji: string, x: number, y: number, size = 24) {
     this.styled(x, y, () => { const c = this.ctx; c.font = `${size}px system-ui, "Apple Color Emoji", sans-serif`; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText(String(emoji), 0, 0); });
   }
+  /** ✂ Draw only inside a box from here on (a 📜 scroll box's pieces), until unclip(). */
+  clipTo(x: number, y: number, w: number, h: number) {
+    const c = this.ctx;
+    const p = this.at(x, y), q = this.at(x + w, y + h);
+    c.save();
+    if (!p || !q) return;
+    c.beginPath(); c.rect(p[0], p[1], q[0] - p[0], q[1] - p[1]); c.clip();
+  }
+  unclip() { this.ctx.restore(); }
   /** 📌 A screen place `dx`, `dy` in from a corner or edge (tl tc tr ml mc mr bl bc br), for a thing w × h: its top left. */
   anchor(a: Anchor, dx = 0, dy = 0, w = 0, h = 0) { return anchored(a, dx, dy, w, h, this.screen); }
 }

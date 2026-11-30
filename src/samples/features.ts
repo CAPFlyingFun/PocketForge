@@ -6,7 +6,7 @@
 //   1 🔊 sounds & music   2 ⏰ alarms & ✨ particles   3 🛤 paths
 //   4 🧩 parent objects   5 🧱 tiles & 🎥 camera (a platformer)
 //   6 🧊 a 3D room with ⛰ terrain   7 📋 lists & 🎲 random tables   8 🧩 shapes   9 🔲 grids   10 🎯 aiming
-//   11 📊 bars, text and panels   12 🖼 UI made in the UI tool   13 💬 a story
+//   11 📊 bars, text and panels   12 🖼 UI made in the UI tool   13 🛒 a shop, settings and templates   14 💬 a story
 // (➡️ and 🔄 are 📌 on the screen: the camera doesn't carry them away)
 // ------------------------------------------------------------
 import type { Action, EventDef, ObjectDef, Project, Room } from '../types';
@@ -27,7 +27,12 @@ export function featureDemos(): Project {
   p.settings.background = '#26313a';
   p.settings.showScore = false;
   // 📋 a list to keep things in, and 🎲 a random table to summon from (Game tab)
-  p.globals = [{ name: 'bag', value: ['🐜'] }, { name: 'picked', value: '' }, { name: 'ants', value: 0 }, { name: 'piece', value: 'XX/X.' }, { name: 'coins', value: 40 }];
+  // ⭐ a UI template: a health bar with its number, placed on every beetle (each with its own hp)
+  p.uiTemplates = [{ id: 'tpl-health', name: 'Health bar', inputs: ['value', 'max'], w: 60, h: 22, nodes: [
+    { id: 'hb-bar', name: 'Bar', kind: 'bar', space: 'room', x: 0, y: 12, w: 60, h: 9, value: 'value', max: 'max', bar: { kind: 'pill', colour: '#ff8a3d', back: '#1b1d22', lowAt: 0.3, lowColour: '#e24b4a', trail: true } },
+    { id: 'hb-text', name: 'Number', kind: 'text', space: 'room', x: 0, y: 0, w: 60, h: 12, text: '{value}/{max}', size: 11, font: 'rounded', align: 'center', valign: 'middle' },
+  ] }];
+  p.globals = [{ name: 'bag', value: ['🐜'] }, { name: 'picked', value: '' }, { name: 'ants', value: 0 }, { name: 'piece', value: 'XX/X.' }, { name: 'coins', value: 40 }, { name: 'shopItems', value: ['🍖 10', '🛡️ 25', '⚔️ 40', '🧪 15', '🪶 5', '👑 90', '🥚 20', '🍄 8'] }, { name: 'volume', value: 70 }, { name: 'music', value: true }, { name: 'level', value: 'Normal' }];
   p.tables = [{ id: uid(), name: 'Pieces', rows: [
     { value: 'Ant piece', weight: 40 }, { value: 'Bite piece', weight: 25 }, { value: 'Acid piece', weight: 20 }, { value: 'Leaf piece', weight: 15 },
   ] }, { id: uid(), name: 'Summon', rows: [
@@ -242,6 +247,19 @@ export function featureDemos(): Project {
         { id: 'slime-name', name: 'Name', kind: 'text', space: 'follow', x: 0, y: -12, w: 80, h: 16, text: 'Slime {hp}', size: 13, font: 'rounded', align: 'center', valign: 'middle' },
       ] },
     { ...emoji('pauseBtn', 'Pause button', '⏸️', 48, [ev('tapSelf', [b('uiShow', { how: 'toggle', name: 'Paused', whose: 'room' })])]), gui: true },
+    // ---- 13 🛒 a shop (a list repeated in a scroll box; the game waits while it shows), ⚙️ settings (a slider, a
+    //      checkbox, a dropdown) and a ⭐ template health bar on each beetle -- all from the UI tool ----
+    { ...emoji('beetle', 'Beetle', '🪲', 48, [
+      ev('timer', [b('code', { code: 'hp = hp <= 10 ? maxHp : hp - irandom(4, 14);\n' })], '0.7'),
+    ]), vars: [{ name: 'hp', value: 80, random: { min: 30, max: 120, whole: true } } as any, { name: 'maxHp', value: 120 }],
+      ui: [{ id: 'beetle-hp', name: 'Health', kind: 'use', space: 'follow', x: 0, y: 0, w: 60, h: 22, template: 'tpl-health', inputs: { value: 'hp', max: 'maxHp' } }] },
+    { ...emoji('shopBtn', 'Shop button', '🛒', 48, [ev('tapSelf', [b('uiShow', { how: 'toggle', name: 'Shop', whose: 'room' })])]), gui: true },
+    emoji('shopEvents', 'Shop events', '⚡', 8, [
+      ev('create', [b('code', { code: 'self.visible = false;\n' })]),
+      ev('uiRelease', [b('code', { code: '// a slot tapped: game.uiItem is its item ("🍖 10")\nconst [what, price] = String(game.uiItem).split(\' \');\nif (coins >= Number(price)) { coins -= Number(price); game.message(`Bought ${what}!`, 1); }\nelse game.message(`Not enough coins for ${what}`, 1);\n' })], 'Slot'),
+      ev('uiRelease', [b('uiShow', { how: 'hide', name: 'Shop', whose: 'room' })], 'Close'),
+      ev('uiChange', [b('setVolume', { volume: 'volume' })], 'Volume'),
+    ]),
     emoji('talk', 'Talk', '💬', 64, [
       ev('tapSelf', [b('playStory', { story: 'Hello' })]),
       ev('storyEnd', [b('message', { text: 'The end! ↩️ starts again', seconds: 2.5 }), b('burst', { kind: 'confetti', emoji: '', count: '', where: '' })], 'Hello'),
@@ -323,7 +341,25 @@ export function featureDemos(): Project {
       { id: 'paused-text', name: 'Paused text', kind: 'text', space: 'screen', parent: 'paused', x: 0, y: 0, w: 260, h: 120, text: '⏸ Paused\nTap ⏸ again', size: 26, font: 'rounded', align: 'center', valign: 'middle' },
     ],
   }));
-  const last = room('13 💬 Tap 💬 for a story', [at('talk', 368, 170)], { background: '#3a2f4a' });
+  rooms.push(room('13 🛒 Shop & settings — tap 🛒', [at('beetle', 160, 230), at('beetle', 420, 260), at('shopBtn', 14, 336), at('shopEvents', 0, 0)], {
+    background: '#2a2433',
+    ui: [
+      { id: 'c13-coins', name: 'Coins', kind: 'text', space: 'screen', pin: 'tl', x: 14, y: 12, w: 160, h: 30, text: '🪙 {coins}', size: 24, colour: '#ffd54a', font: 'rounded', valign: 'middle' },
+      // ⚙️ settings, bottom right
+      { id: 'set', name: 'Settings', kind: 'panel', space: 'screen', pin: 'br', x: 12, y: 12, w: 230, h: 124, fill: '#14161c', round: 12, alpha: 0.9, layout: 'column', gap: 6, pad: 10 },
+      { id: 'set-vol', name: 'Volume', kind: 'slider', space: 'screen', parent: 'set', x: 0, y: 0, w: 210, h: 28, varName: 'volume', min: '0', max: '100', step: 1, colour: '#4fc3f7' },
+      { id: 'set-music', name: 'Music', kind: 'check', space: 'screen', parent: 'set', x: 0, y: 0, w: 210, h: 30, varName: 'music', text: 'Music', size: 17, colour: '#4fc3f7' },
+      { id: 'set-level', name: 'Level', kind: 'dropdown', space: 'screen', parent: 'set', x: 0, y: 0, w: 210, h: 32, varName: 'level', options: 'Easy, Normal, Hard', size: 16 },
+      // 🛒 the shop: pauses the game while it shows; its slots made from the list shopItems
+      { id: 'shop', name: 'Shop', kind: 'panel', space: 'screen', pin: 'mc', x: 0, y: -10, w: 380, h: 250, fill: '#101218', round: 18, alpha: 0.96, border: '#ffd54a', borderW: 2, pauses: true, modal: true, layer: 5, hidden: true },
+      { id: 'shop-title', name: 'Shop title', kind: 'text', space: 'screen', parent: 'shop', x: 16, y: 10, w: 250, h: 30, text: '🛒 Shop · 🪙 {coins}', size: 22, font: 'rounded', valign: 'middle' },
+      { id: 'shop-close', name: 'Close', kind: 'image', space: 'screen', parent: 'shop', x: 336, y: 8, w: 32, h: 32, image: '❌' },
+      { id: 'shop-list', name: 'Shop list', kind: 'scroll', space: 'screen', parent: 'shop', x: 12, y: 48, w: 356, h: 190, round: 10, fill: '#1a1d26', repeat: 'shopItems', cellW: 104, cellH: 64, layout: 'grid', gap: 8, pad: 8 },
+      { id: 'slot', name: 'Slot', kind: 'panel', space: 'screen', parent: 'shop-list', x: 0, y: 0, w: 104, h: 64, fill: '#2a2f3d', round: 10, border: '#4a5166', borderW: 1 },
+      { id: 'slot-text', name: 'Slot text', kind: 'text', space: 'screen', parent: 'slot', x: 0, y: 0, w: 104, h: 64, text: '{item}', size: 18, font: 'rounded', align: 'center', valign: 'middle' },
+    ],
+  }));
+  const last = room('14 💬 Tap 💬 for a story', [at('talk', 368, 170)], { background: '#3a2f4a' });
   last.scene[0] = at('again', 744, 344);
   rooms.push(last);
   p.rooms = rooms;

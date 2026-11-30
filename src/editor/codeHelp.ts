@@ -74,6 +74,7 @@ export const BUILT_IN: HelpItem[] = [
   S('self.gliding', 'self.gliding', '🎞 Whether it\'s still gliding', 'if (!self.gliding) self.destroy()'),
   S('self.aimAt(', 'self.aimAt(x, y, maxTurn?, smooth?)', '🎯 Turn its picture toward a point (maxTurn ° a frame; 0 at once; smooth 0..1 a lerp)', 'self.aimAt(game.pointer.x, game.pointer.y, 8)'),
   G('game.ui(', 'game.ui(name, self?)', '🖼 A piece of UI made in the UI tool: .show() .hide() .toggle() .set(setting, value) .reset() .shown', "game.ui('Pause menu').show()"),
+  G('game.uiItem', 'game.uiItem', '🔁 In a UI event: the item of the repeated piece touched (a shop slot’s), and game.uiIndex its place', 'const [what, price] = String(game.uiItem).split(" ")'),
   G('game.lerp(', 'game.lerp(a, b, t)', 'From a toward b by t (0 a, 1 b, 0.5 half-way) — GameMaker’s lerp', 'self.x = game.lerp(self.x, target.x, 0.1)'),
   G('game.lerpAngle(', 'game.lerpAngle(a, b, t)', '🎯 A lerp for angles, the short way round (a smooth turn)', 'self.angle = game.lerpAngle(self.angle, want, 0.15)'),
   G('game.angleDifference(', 'game.angleDifference(a, b)', 'The shortest turn from angle b to a (-180..180) — angle_difference', ''),
