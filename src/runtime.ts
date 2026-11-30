@@ -758,7 +758,7 @@ export class GameInstance {
     }
     // (its own drift: each one a little off)
     wx += this.noise(-0.35, 0.35, 0.4, 11); wy += this.noise(-0.35, 0.35, 0.4, 12);
-    if (Math.hypot(wx, wy) < 0.05) { this.speed = Math.max(0, this.speed * 0.9); return; }
+    if (Math.hypot(wx, wy) < 0.05) { this.speed = Math.max(0, this.speed * Math.pow(0.9, this.game.dt * 60)); return; }
     const want = this.game.pointDirection(0, 0, wx, wy);
     if (this.speed < 0.01) this.direction = want;
     this.turnDirToward(want, turn);

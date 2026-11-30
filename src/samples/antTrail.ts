@@ -42,9 +42,16 @@ export function antTrail(): Project {
         b('ifCarrying', { is: 'is', object: 'Food' }),
         b('setState', { state: 'carry' }),
       ], 'search'),
+      // (it smells food close by, and heads for it)
+      ev('stateStep', [b('ifNear', { object: 'Food', px: 110 }), b('moveTowardObject', { object: 'Food', speed: 1.2 })], 'search'),
+      // (its wandering speed stops: now it walks straight home)
+      ev('stateEnter', [b('setSpeed', { h: 0, v: 0 })], 'carry'),
+      // (what it carried is gone -- another took it, or it was destroyed: back to searching)
+      ev('stateStep', [b('ifCarrying', { is: 'not', object: '' }), b('setState', { state: 'search' })], 'carry'),
       ev('stateStep', [
         b('moveTowardObject', { object: 'Anthill', speed: 1.5 }),
         b('angleFromDir', {}),
+        b('ifCarrying', { is: 'is', object: 'Food' }),
         b('ifNear', { object: 'Anthill', px: 26 }),
         b('dropIt', { how: 'deliver' }),
         b('addVar', { name: 'food', of: 'global', amount: 1 }),
