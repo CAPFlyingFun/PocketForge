@@ -97,6 +97,22 @@ const onWho = (a: Record<string, string>, call: string) => (a.who ? `for (const 
 /** 🎯 a smooth (lerp) % as the aim's 4th argument: nothing when off, so older blocks make the code they did. */
 const smoothArg = (v: unknown) => { const n = Number(v); return v === undefined || v === '' || n === 0 ? '' : Number.isFinite(n) ? `, ${n / 100}` : `, (${String(v)}) / 100`; };
 
+/** A text with {name}s in it becomes a `template` that puts each variable's value there ({score}: the score). */
+const textTemplate = (t: unknown) => '`' + String(t ?? '').replace(/[`\\]/g, '\\$&').replace(/\$\{/g, '\\${').replace(/\{(\w+)\}/g, (_, n) => (n === 'score' ? '${Math.floor(game.score)}' : '${typeof ' + n + " === 'undefined' ? '' : " + n + '}')) + '`';
+/** 📌 Where a drawn thing goes: over me, at x/y, or pinned to a corner or edge of the screen (x/y in from it). */
+const WHERE_PARAMS: ParamDef[] = [
+  { key: 'where', label: 'Where', kind: 'choice', default: 'over', options: [['over', 'over me (x / y: moved by)'], ['at', 'at x / y'], ['pin', '📌 pinned to the screen (x / y: in from the edge)']] },
+  { key: 'pin', label: 'Pinned to (📌)', kind: 'choice', default: 'tl', options: [['tl', '↖ top left'], ['tc', '↑ top middle'], ['tr', '↗ top right'], ['ml', '← middle left'], ['mc', '• middle'], ['mr', '→ middle right'], ['bl', '↙ bottom left'], ['bc', '↓ bottom middle'], ['br', '↘ bottom right']] },
+  { key: 'x', label: 'x', kind: 'expr', default: 0 }, { key: 'y', label: 'y', kind: 'expr', default: 0 },
+];
+/** The code for a place (`W` × `H` its size): [lines before, x, y]. */
+const placeOf = (a: Record<string, any>, W: string, H: string): [string, string, string] =>
+  a.where === 'at' ? ['', ex(a.x), ex(a.y)]
+    : a.where === 'pin' ? [`const __at = draw.anchor(${str(a.pin || 'tl')}, ${ex(a.x)}, ${ex(a.y)}, ${W}, ${H}); `, '__at.x', '__at.y']
+      : ['', `self.x + (self.w - (${W})) / 2 + (${ex(a.x)})`, `self.y - (${H}) - 6 + (${ex(a.y)})`];
+/** Blank stays out (undefined), a colour or text goes in quoted. */
+const opt = (v: unknown) => (v === undefined || String(v).trim() === '' ? 'undefined' : str(String(v)));
+
 export const BLOCKS: BlockDef[] = [
   // ---------------- Move ----------------
   {
@@ -1094,7 +1110,7 @@ if (name !== undefined && !game.spawnOnGrid(String(name), ${str(a.board)}, 0, 0,
       { key: 'x', label: 'x', kind: 'expr', default: 'self.x' }, { key: 'y', label: 'y', kind: 'expr', default: 'self.y - 24' },
       { key: 'color', label: 'Colour', kind: 'color', default: '#ffffff' }, { key: 'size', label: 'Size', kind: 'expr', default: 16 },
     ],
-    toCode: (a) => `draw.text(${'`' + String(a.text ?? '').replace(/[`\\]/g, '\\$&').replace(/\$\{/g, '\\${').replace(/\{(\w+)\}/g, (_, n) => (n === 'score' ? '${Math.floor(game.score)}' : '${typeof ' + n + " === 'undefined' ? '' : " + n + '}')) + '`'}, ${ex(a.x)}, ${ex(a.y)}, ${str(a.color || '#fff')}, ${ex(a.size, '16')});`,
+    toCode: (a) => `draw.text(${textTemplate(a.text)}, ${ex(a.x)}, ${ex(a.y)}, ${str(a.color || '#fff')}, ${ex(a.size, '16')});`,
   },
   {
     id: 'drawRect', category: 'Draw', label: 'Box at x {x} y {y}  {w}×{h}',
@@ -1123,6 +1139,101 @@ if (name !== undefined && !game.spawnOnGrid(String(name), ${str(a.board)}, 0, 0,
       { key: 'color', label: 'Colour', kind: 'color', default: '#ffffff' }, { key: 'width', label: 'Thickness', kind: 'expr', default: 2 },
     ],
     toCode: (a) => `draw.line(${ex(a.x1)}, ${ex(a.y1)}, ${ex(a.x2)}, ${ex(a.y2)}, ${str(a.color || '#fff')}, ${ex(a.width, '2')});`,
+  },
+  // ---------- 📊 styled bars, 🔤 text, ▭ panels, 🖼 pictures (uiDraw.ts) ----------
+  {
+    id: 'drawMeter', category: 'Draw', label: '📊 Bar ({style}): {value} of {max}',
+    params: [
+      { key: 'style', label: 'Style', kind: 'choice', default: 'pill', options: [['bar', '▬ bar'], ['pill', '💊 pill (round ends)'], ['ring', '⭕ ring'], ['half', '🌈 half ring'], ['segments', '❤️❤️❤️ pieces (hearts, ammo)'], ['icon', '🧪 an emoji or picture that fills up'], ['shape', '🧩 a shape that fills up']] },
+      { key: 'value', label: 'Value (a variable: hp)', kind: 'expr', default: 'hp' },
+      { key: 'max', label: 'Out of (a number or a variable: maxHp)', kind: 'expr', default: 100 },
+      ...WHERE_PARAMS,
+      { key: 'w', label: 'Width', kind: 'expr', default: 48 }, { key: 'h', label: 'Height', kind: 'expr', default: 8 },
+      { key: 'color', label: 'Colour', kind: 'color', default: '#3ecf5a' },
+      { key: 'back', label: 'Back colour', kind: 'color', default: '#1b1d22' },
+      { key: 'low', label: 'Low colour (under the low %)', kind: 'color', default: '#e24b4a' },
+      { key: 'lowAt', label: 'Low below (%; 0 = never)', kind: 'expr', default: 25 },
+      { key: 'border', label: 'Border thickness (0 = none)', kind: 'expr', default: 0 },
+      { key: 'borderColor', label: 'Border colour', kind: 'color', default: '#ffffff' },
+      { key: 'trail', label: '📉 Lag trail (a pale part that shrinks after a hit)', kind: 'choice', default: 'yes', options: [['yes', 'yes'], ['no', 'no']] },
+      { key: 'label', label: 'Number on it', kind: 'choice', default: 'none', options: [['none', 'none'], ['value', '72'], ['of', '72/100'], ['pct', '72%']] },
+      { key: 'dir', label: 'Fills toward', kind: 'choice', default: '', options: [['', '(its usual: → or ↑)'], ['right', '→ right'], ['left', '← left'], ['up', '↑ up'], ['down', '↓ down']] },
+      { key: 'gap', label: 'Ring: gap at the bottom (°)', kind: 'expr', default: 70 },
+      { key: 'ccw', label: 'Ring: goes round', kind: 'choice', default: 'cw', options: [['cw', '↻ clockwise'], ['ccw', '↺ anticlockwise']] },
+      { key: 'count', label: 'Pieces: how many', kind: 'expr', default: 5 },
+      { key: 'icon', label: 'Emoji, picture or 🧩 shape name (pieces, fill-up)', kind: 'text', default: '' },
+    ],
+    toCode: (a) => {
+      const W = ex(a.w, '48'), H = ex(a.h, '8');
+      const [pre, x, y] = placeOf(a, W, H);
+      const st = a.style || 'pill';
+      const icon = String(a.icon ?? '').trim();
+      const iconPart = st === 'shape' ? `shape: ${str(icon || 'L')}, ` : st === 'icon' && icon && !/\p{Extended_Pictographic}/u.test(icon) ? `image: ${str(icon)}, ` : icon ? `icon: ${str(icon)}, ` : '';
+      return `${pre ? '{ ' + pre : ''}draw.bar(${x}, ${y}, ${W}, ${H}, ${ex(a.value, '0')}, ${ex(a.max, '100')}, { kind: ${str(st)}, colour: ${str(a.color || '#3ecf5a')}, back: ${str(a.back || '#1b1d22')}, ` +
+        `lowAt: (${ex(a.lowAt, '0')}) / 100, lowColour: ${str(a.low || '#e24b4a')}, borderW: ${ex(a.border, '0')}, border: ${str(a.borderColor || '#ffffff')}, ` +
+        `trail: ${a.trail !== 'no'}, key: self.id + ${str(':' + String(a.value ?? ''))}, label: ${str(a.label || 'none')}, ${a.dir ? `dir: ${str(a.dir)}, ` : ''}gap: ${ex(a.gap, '0')}, ccw: ${a.ccw === 'ccw'}, segments: ${ex(a.count, '5')}, ${iconPart}});${pre ? ' }' : ''}`;
+    },
+  },
+  {
+    id: 'drawTextBox', category: 'Draw', label: '🔤 Text {text}',
+    params: [
+      { key: 'text', label: 'Text ({name} puts a variable in: {hp}/{maxHp})', kind: 'text', default: 'Score {score}' },
+      ...WHERE_PARAMS.map((p) => (p.key === 'where' ? { ...p, default: 'pin' } : p.key === 'x' || p.key === 'y' ? { ...p, default: 12 } : p)),
+      { key: 'size', label: 'Size', kind: 'expr', default: 20 },
+      { key: 'color', label: 'Colour', kind: 'color', default: '#ffffff' },
+      { key: 'font', label: 'Font', kind: 'choice', default: 'system', options: [['system', 'System'], ['rounded', 'Rounded'], ['mono', 'Mono (code)'], ['serif', 'Serif (book)'], ['pixel', 'Pixel']] },
+      { key: 'bold', label: 'Weight', kind: 'choice', default: 'bold', options: [['bold', 'bold'], ['normal', 'normal'], ['italic', 'bold italic']] },
+      { key: 'align', label: 'Line up (left / middle / right; pinned: by its corner)', kind: 'choice', default: 'left', options: [['left', '⇤ left'], ['center', '↔ middle'], ['right', '⇥ right']] },
+      { key: 'valign', label: 'Up and down (pinned: by its corner)', kind: 'choice', default: 'top', options: [['top', '⤒ top'], ['middle', '↕ middle'], ['bottom', '⤓ bottom']] },
+      { key: 'outline', label: 'Outline colour', kind: 'color', default: '#000000' },
+      { key: 'outlineW', label: 'Outline thickness (0 = none)', kind: 'expr', default: 3 },
+      { key: 'shadow', label: 'Shadow', kind: 'choice', default: 'no', options: [['no', 'no'], ['yes', 'yes']] },
+      { key: 'wrap', label: 'Wrap at width (0 = one line)', kind: 'expr', default: 0 },
+      { key: 'angle', label: 'Turned (°)', kind: 'expr', default: 0 },
+    ],
+    toCode: (a) => {
+      // pinned: the text lines up by the corner it's pinned to (top right: its right edge, its top)
+      const pin = String(a.pin || 'tl');
+      const align = a.where === 'pin' ? (pin[1] === 'l' ? 'left' : pin[1] === 'r' ? 'right' : 'center') : a.where === 'over' ? 'center' : (a.align || 'left');
+      const valign = a.where === 'pin' ? (pin[0] === 't' ? 'top' : pin[0] === 'b' ? 'bottom' : 'middle') : a.where === 'over' ? 'bottom' : (a.valign || 'top');
+      const [pre, x, y] = a.where === 'over' ? ['', `self.cx + (${ex(a.x)})`, `self.y - 4 + (${ex(a.y)})`] : placeOf(a, '0', '0');
+      return `${pre ? '{ ' + pre : ''}draw.text(${textTemplate(a.text)}, ${x}, ${y}, { size: ${ex(a.size, '20')}, colour: ${str(a.color || '#fff')}, font: ${str(a.font || 'system')}, bold: ${a.bold !== 'normal'}, italic: ${a.bold === 'italic'}, ` +
+        `align: ${str(align)}, valign: ${str(valign)}, outline: ${Number(a.outlineW) === 0 ? "''" : str(a.outline || '#000000')}, outlineW: ${ex(a.outlineW, '3')}, shadow: ${a.shadow === 'yes' ? "'rgba(0,0,0,0.6)'" : "''"}, wrap: ${ex(a.wrap, '0')}, angle: ${ex(a.angle, '0')} });${pre ? ' }' : ''}`;
+    },
+  },
+  {
+    id: 'drawPanel', category: 'Draw', label: '▭ Panel {w}×{h}',
+    params: [
+      ...WHERE_PARAMS.map((p) => (p.key === 'where' ? { ...p, default: 'pin' } : p.key === 'x' || p.key === 'y' ? { ...p, default: 8 } : p)),
+      { key: 'w', label: 'Width', kind: 'expr', default: 180 }, { key: 'h', label: 'Height', kind: 'expr', default: 60 },
+      { key: 'fill', label: 'Colour', kind: 'color', default: '#14161c' },
+      { key: 'alpha', label: 'How solid (%)', kind: 'expr', default: 82 },
+      { key: 'round', label: 'Roundness', kind: 'expr', default: 10 },
+      { key: 'border', label: 'Border thickness (0 = none)', kind: 'expr', default: 0 },
+      { key: 'borderColor', label: 'Border colour', kind: 'color', default: '#ffffff' },
+      { key: 'image', label: 'Or a picture (its name; stretched)', kind: 'text', default: '' },
+      { key: 'slice', label: 'Picture: corners kept as they are (9-slice px; 0 = just stretch)', kind: 'expr', default: 0 },
+    ],
+    toCode: (a) => {
+      const W = ex(a.w, '180'), H = ex(a.h, '60');
+      const [pre, x, y] = placeOf(a, W, H);
+      return `${pre ? '{ ' + pre : ''}{ const __a = draw.alpha; draw.alpha = __a * (${ex(a.alpha, '100')}) / 100; draw.panel(${x}, ${y}, ${W}, ${H}, { fill: ${str(a.fill || '#14161c')}, round: ${ex(a.round, '10')}, borderW: ${ex(a.border, '0')}, border: ${str(a.borderColor || '#fff')}, image: ${opt(a.image)}, slice: ${ex(a.slice, '0')} }); draw.alpha = __a; }${pre ? ' }' : ''}`;
+    },
+  },
+  {
+    id: 'drawPicture', category: 'Draw', label: '🖼 Picture {name}',
+    params: [
+      { key: 'name', label: 'Picture (its name) or an emoji', kind: 'text', default: '⭐' },
+      ...WHERE_PARAMS.map((p) => (p.key === 'where' ? { ...p, default: 'pin' } : p.key === 'x' || p.key === 'y' ? { ...p, default: 12 } : p)),
+      { key: 'w', label: 'Width (an emoji: its size)', kind: 'expr', default: 32 }, { key: 'h', label: 'Height', kind: 'expr', default: 32 },
+    ],
+    toCode: (a) => {
+      const W = ex(a.w, '32'), H = ex(a.h, '32');
+      const [pre, x, y] = placeOf(a, W, H);
+      const name = String(a.name ?? '');
+      const call = /\p{Extended_Pictographic}/u.test(name) ? `draw.icon(${str(name)}, ${x}, ${y}, ${W});` : `draw.image(${str(name)}, ${x}, ${y}, ${W}, ${H});`;
+      return `${pre ? '{ ' + pre : ''}${call}${pre ? ' }' : ''}`;
+    },
   },
   {
     id: 'drawAlpha', category: 'Draw', label: 'Draw see-through: {pct}% solid',

@@ -15,9 +15,22 @@
 //   draw.shape(shape, x, y, cell = 32, colour)                         🧩 a shape's cells
 //   draw.alpha = 0.5                                                    see-through from here on (1: solid)
 //
+// 📊 styled (uiDraw.ts; the last argument an object of settings):
+//   draw.bar(x, y, w, h, value, max, { kind: 'pill' | 'ring' | 'half' | 'segments' | 'icon' | 'shape', colour,
+//            back, border, lowAt: 0.25, lowColour, trail: true, label: 'value' | 'of' | 'pct', dir, gap, icon… })
+//   draw.text(text, x, y, { size, colour, font: 'rounded', align: 'center', valign: 'middle', outline, shadow, wrap })
+//   draw.panel(x, y, w, h, { fill, border, round, image: 'Frame', slice: 12 })
+//   draw.image(imageName, x, y, w, h)       draw.icon('🍖', x, y, size)
+//   const p = draw.anchor('tr', 12, 12, 120, 40)   → { x, y }: 12 px in from the top right, clear of the notch
+//
 // In a room played in 3D, a room place is drawn where the 3D camera sees it
 // (at the height of the object drawing it), its sizes shrinking with distance.
 // ------------------------------------------------------------
+
+import { anchored, drawBarAt, drawPanelAt, drawTextAt, shareOf, type Anchor, type BarStyle, type PanelStyle, type TextStyle } from './uiDraw';
+
+/** A styled bar's settings, as code hands them: the bar's own, a picture by name, a 🧩 shape by name or text. */
+export type BarSettings = Omit<BarStyle, 'image' | 'cells' | 'trail'> & { image?: string; shape?: unknown; trail?: boolean; key?: string };
 
 /** Where a room place is on the screen, and how big a room pixel is there (null: behind the camera). */
 export type Project3 = (x: number, y: number) => { sx: number; sy: number; k: number } | null;
@@ -30,6 +43,14 @@ export class DrawApi {
   sprite: (name: string, x: number, y: number, w?: number, h?: number) => void = () => {};
   /** A shape from text or a name (the game sets it). */
   shapeOf: (s: unknown) => { cells: { x: number; y: number }[] } = () => ({ cells: [] });
+  /** A picture by its name (the game sets it). */
+  imageOf: (name: string) => CanvasImageSource | null = () => null;
+  /** The screen (Draw on the screen's places): its size, and how far in its notch and home bar reach (the game sets it). */
+  screen = { w: 800, h: 400, safe: { l: 0, r: 0, t: 0, b: 0 } };
+  /** This frame's seconds (for lag trails). */
+  dt = 1 / 60;
+  /** Where each lag trail is (by its key). */
+  private trails = new Map<string, { at: number; hold: number }>();
   private _alpha = 1;
   get alpha() { return this._alpha; }
   set alpha(a: number) { this._alpha = Math.max(0, Math.min(1, Number(a) || 0)); if (this.ctx) this.ctx.globalAlpha = this._alpha; }
@@ -66,7 +87,8 @@ export class DrawApi {
     c.strokeStyle = colour; c.lineWidth = width * a[2]; c.lineCap = 'round';
     c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
   }
-  text(text: unknown, x: number, y: number, colour = '#fff', size = 16, align: CanvasTextAlign = 'left') {
+  text(text: unknown, x: number, y: number, colour: string | TextStyle = '#fff', size = 16, align: CanvasTextAlign = 'left') {
+    if (colour && typeof colour === 'object') return this.styled(x, y, () => { drawTextAt(this.ctx, String(text), colour); });
     const p = this.at(x, y); if (!p) return;
     const [sx, sy, k] = p, c = this.ctx;
     c.font = `bold ${Math.max(4, size * k)}px system-ui, sans-serif`;
@@ -84,11 +106,53 @@ export class DrawApi {
     }
   }
   /** A bar filled `value` of `max` (a health bar, a stamina bar, a timer). */
-  bar(x: number, y: number, w: number, h: number, value: number, max = 100, colour = '#3c3', back = 'rgba(0,0,0,0.55)') {
+  bar(x: number, y: number, w: number, h: number, value: number, max = 100, colour: string | BarSettings = '#3c3', back = 'rgba(0,0,0,0.55)') {
+    if (colour && typeof colour === 'object') return this.styledBar(x, y, w, h, value, max, colour);
     const p = this.at(x, y); if (!p) return;
     const [sx, sy, k] = p, c = this.ctx;
     const share = Math.max(0, Math.min(1, (Number(value) || 0) / Math.max(1e-6, Number(max) || 1)));
     c.fillStyle = back; c.fillRect(sx, sy, w * k, h * k);
     c.fillStyle = colour; c.fillRect(sx + k, sy + k, Math.max(0, (w - 2) * k * share), Math.max(0, (h - 2) * k));
   }
+
+  // ---------- styled (uiDraw.ts) ----------
+  /** Move the canvas to a place (and scale it, in a 3D room), draw, and put it back. */
+  private styled(x: number, y: number, fn: () => void) {
+    const p = this.at(x, y); if (!p) return;
+    const c = this.ctx;
+    c.save(); c.translate(p[0], p[1]); if (p[2] !== 1) c.scale(p[2], p[2]);
+    try { fn(); } finally { c.restore(); }
+  }
+  private styledBar(x: number, y: number, w: number, h: number, value: number, max: number, set: BarSettings) {
+    const share = shareOf(value, max);
+    let trail: number | undefined;
+    if (set.trail) {
+      // 📉 the lag trail: stays where it was for a moment after a drop, then eases down; jumps up with a gain
+      const key = set.key ?? `${Math.round(x)},${Math.round(y)}`;
+      const t = this.trails.get(key) ?? { at: share, hold: 0 };
+      if (share >= t.at) { t.at = share; t.hold = 0.35; }
+      else if (t.hold > 0) t.hold -= this.dt;
+      else t.at = Math.max(share, t.at - Math.max(0.15, (t.at - share) * 2.5) * this.dt);
+      this.trails.set(key, t);
+      trail = t.at;
+    }
+    const style: BarStyle = { ...set, image: set.image ? this.imageOf(set.image) : undefined, cells: set.shape !== undefined ? this.shapeOf(set.shape).cells : undefined, trail };
+    this.styled(x, y, () => drawBarAt(this.ctx, w, h, share, value, max, style));
+  }
+  /** ▭ A panel: a rounded box, or a picture (by name) stretched 9-slice. */
+  panel(x: number, y: number, w: number, h: number, p: Omit<PanelStyle, 'image'> & { image?: string } = {}) {
+    this.styled(x, y, () => drawPanelAt(this.ctx, w, h, { ...p, image: p.image ? this.imageOf(p.image) : undefined }));
+  }
+  /** 🖼 A picture by its name. */
+  image(name: string, x: number, y: number, w?: number, h?: number) {
+    const img = this.imageOf(name) as HTMLImageElement | null;
+    if (!img) return;
+    this.styled(x, y, () => this.ctx.drawImage(img, 0, 0, w ?? (img.naturalWidth || 32), h ?? (img.naturalHeight || 32)));
+  }
+  /** An emoji, `size` px, its top left at (x, y). */
+  icon(emoji: string, x: number, y: number, size = 24) {
+    this.styled(x, y, () => { const c = this.ctx; c.font = `${size}px system-ui, "Apple Color Emoji", sans-serif`; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText(String(emoji), 0, 0); });
+  }
+  /** 📌 A screen place `dx`, `dy` in from a corner or edge (tl tc tr ml mc mr bl bc br), for a thing w × h: its top left. */
+  anchor(a: Anchor, dx = 0, dy = 0, w = 0, h = 0) { return anchored(a, dx, dy, w, h, this.screen); }
 }

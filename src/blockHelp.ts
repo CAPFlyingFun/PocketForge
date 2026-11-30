@@ -179,6 +179,10 @@ const H: Record<string, BlockHelp> = {
   drawRect: { help: 'Draws a box (in a Draw event).' },
   drawCircle: { help: 'Draws a circle (in a Draw event) — a range ring round a tower.' },
   drawLine: { help: 'Draws a line (in a Draw event) — an aiming line.' },
+  drawMeter: { help: 'A health / stat bar in any style: bar, pill, ring, half ring, hearts, a picture that fills up, a 🧩 shape.', more: 'Put it in a Draw event: "Draw (in the room)" for one over a character (each copy gets its own), "Draw (on the screen)" for one pinned to a corner (📌: x / y are how far in from that corner, clear of the notch). It turns the low colour under the low %, and the 📉 lag trail shows what a hit took for a moment. Value and Out of can be any variables: hp and maxHp, stamina and 100.', see: ['drawTextBox', 'drawPanel'] },
+  drawTextBox: { help: 'Text with a size, font, colour, outline, shadow and wrapping; {name} shows a variable.', more: 'Pinned to the screen (in "Draw (on the screen)"), it lines up by its corner: pinned top right, its right edge stays 12 px in from the right whatever the phone. Over me, it sits centred over the object.', see: ['drawMeter', 'drawPanel'] },
+  drawPanel: { help: 'A rounded box behind your UI (or a picture stretched, its corners kept: 9-slice).', more: 'Draw it first, then the text and bars on it. A picture with "corners kept" stretches a frame without blurring its corners.', see: ['drawTextBox', 'drawPicture'] },
+  drawPicture: { help: 'A picture (by its name) or an emoji, pinned, at a place, or over me.', more: 'An icon beside a number: 🍖 12, ⭐ 340.', see: ['drawTextBox'] },
   drawAlpha: { help: 'Makes what’s drawn after it see-through.' },
   // ---- Grids ----
   gridSpawn: { help: 'Makes a copy of an object as a piece on a 🔲 board (in a spot, or the first / a random free one).', more: 'A board is an object with its 🔲 Grid card on. The piece’s shape is the block’s, or the object’s own ("Its shape as a piece").' },

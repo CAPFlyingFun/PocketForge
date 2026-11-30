@@ -5,14 +5,18 @@
 // code). Tap ➡️ for the next room. The line at the top says what to try.
 //   1 🔊 sounds & music   2 ⏰ alarms & ✨ particles   3 🛤 paths
 //   4 🧩 parent objects   5 🧱 tiles & 🎥 camera (a platformer)
-//   6 🧊 a 3D room with ⛰ terrain   7 📋 lists & 🎲 random tables   8 🧩 shapes   9 🔲 grids   10 🎯 aiming   11 💬 a story
+//   6 🧊 a 3D room with ⛰ terrain   7 📋 lists & 🎲 random tables   8 🧩 shapes   9 🔲 grids   10 🎯 aiming
+//   11 📊 bars, text and panels   12 💬 a story
 // (➡️ and 🔄 are 📌 on the screen: the camera doesn't carry them away)
 // ------------------------------------------------------------
 import type { Action, EventDef, ObjectDef, Project, Room } from '../types';
 import { blankProject, uid } from '../sample';
 import { presetWav } from '../sound';
+import { BLOCK_MAP, defaultArgs } from '../blocks';
 
 const b = (block: string, args: Record<string, string | number> = {}): Action => ({ block, args });
+/** A block with its own starting settings, and these changed. */
+const bd = (block: string, args: Record<string, string | number> = {}): Action => ({ block, args: { ...defaultArgs(BLOCK_MAP[block], 'Hero'), ...args } });
 const ev = (type: string, actions: Action[], param?: string): EventDef => ({ type, actions, ...(param !== undefined ? { param } : {}) });
 const emoji = (id: string, name: string, e: string, size: number, events: EventDef[], extra: Partial<ObjectDef> = {}): ObjectDef =>
   ({ id, name, sprite: { shape: 'emoji', emoji: e, color: '#ffffff', w: size, h: size }, events, ...extra });
@@ -208,6 +212,26 @@ export function featureDemos(): Project {
       ev('timer', [b('capCopies', { n: 8, object: 'Bug' }), b('spawn', { object: 'Bug', x: 'game.width - 10', y: 'random(30, game.height - 70)' })], '1.2'),
       ev('step', [b('setHud', { text: '10 🎯 Turret: tap to shoot · Tower: aims itself · 🐞 {score}' })]),
     ]),
+    // ---- 11 📊 bars, text and panels: a hero that gets hurt (tap it to heal), drawn every way there is ----
+    { ...emoji('hero', 'Hero', '🐜', 64, [
+      ev('timer', [b('code', { code: '// ouch: hurt a bit every so often (tap the ant to heal)\nhp = Math.max(0, hp - irandom(6, 22));\nif (hp <= 0) hp = maxHp;\ngame.score += 10;\n' }), b('flash', {})], '1.4'),
+      ev('tapSelf', [b('code', { code: 'hp = maxHp;\n' }), b('burst', { kind: 'hearts', emoji: '', count: '', where: '' })]),
+      ev('step', [b('code', { code: '// stamina goes round and round\nstamina = (stamina + 30 * dt) % 101;\n' })]),
+      // 🖌 in the room: a pill bar over it, with a lag trail
+      ev('draw', [bd('drawMeter', { style: 'pill', value: 'hp', max: 'maxHp', where: 'over', w: 64, h: 9 })]),
+      // 🖼 on the screen, pinned: a panel with a name and hearts top left, a ring top right, the score under it,
+      //    a half ring bottom middle, a potion bottom right, a 🧩 shape bottom left
+      ev('drawGui', [
+        bd('drawPanel', { pin: 'tl', x: 8, y: 8, w: 190, h: 74 }),
+        bd('drawTextBox', { text: '🐜 Hero  {hp}/{maxHp}', pin: 'tl', x: 20, y: 16, size: 17, font: 'rounded' }),
+        bd('drawMeter', { style: 'segments', value: 'hp', max: 'maxHp', where: 'pin', pin: 'tl', x: 20, y: 44, w: 150, h: 26, count: 5, icon: '❤️', trail: 'no' }),
+        bd('drawMeter', { style: 'ring', value: 'stamina', max: 100, where: 'pin', pin: 'tr', x: 14, y: 58, w: 66, h: 66, color: '#4fc3f7', label: 'pct', gap: 70, trail: 'no' }),
+        bd('drawTextBox', { text: 'Score {score}', pin: 'tr', x: 14, y: 132, size: 18, color: '#ffd54a' }),
+        bd('drawMeter', { style: 'half', value: 'hp', max: 'maxHp', where: 'pin', pin: 'bc', x: 0, y: 10, w: 130, h: 70, color: '#ff8a3d', label: 'value' }),
+        bd('drawMeter', { style: 'icon', value: 'hp', max: 'maxHp', where: 'pin', pin: 'br', x: 64, y: 14, w: 48, h: 48, icon: '🧪', trail: 'no' }),
+        bd('drawMeter', { style: 'shape', value: 'stamina', max: 100, where: 'pin', pin: 'bl', x: 14, y: 14, w: 66, h: 44, icon: 'XXX/.X.', color: '#9b8cff', trail: 'no' }),
+      ]),
+    ]), vars: [{ name: 'hp', value: 100 }, { name: 'maxHp', value: 100 }, { name: 'stamina', value: 0 }] },
     emoji('talk', 'Talk', '💬', 64, [
       ev('tapSelf', [b('playStory', { story: 'Hello' })]),
       ev('storyEnd', [b('message', { text: 'The end! ↩️ starts again', seconds: 2.5 }), b('burst', { kind: 'confetti', emoji: '', count: '', where: '' })], 'Hello'),
@@ -278,7 +302,8 @@ export function featureDemos(): Project {
     at('bagBoard', 280, 50), at('holdBoard', 280, 266), at('summonPiece', 110, 160), at('trash', 600, 290), at('gridLine', 0, 0),
   ], { background: '#2a2f3a' }));
   rooms.push(room('10 🎯 Aiming — tap to shoot', [at('turret', 120, 170), at('tower', 360, 60), at('bugMaker', 0, 0)], { background: '#203040' }));
-  const last = room('11 💬 Tap 💬 for a story', [at('talk', 368, 170)], { background: '#3a2f4a' });
+  rooms.push(room('11 📊 Bars & text — tap the ant to heal', [at('hero', 360, 190)], { background: '#2b2f3a' }));
+  const last = room('12 💬 Tap 💬 for a story', [at('talk', 368, 170)], { background: '#3a2f4a' });
   last.scene[0] = at('again', 744, 344);
   rooms.push(last);
   p.rooms = rooms;

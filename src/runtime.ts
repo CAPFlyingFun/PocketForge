@@ -2302,6 +2302,10 @@ export class Game {
   /** 🖌 Every copy's Draw events of a kind (in layer order). `mapOf`: in a 3D room, how a copy's room places reach the screen. */
   private runDraws(ctx: CanvasRenderingContext2D, kind: 'draw' | 'drawGui', mapOf: ((inst: GameInstance) => (x: number, y: number) => { sx: number; sy: number; k: number } | null) | null) {
     if (!this.drawers.has(kind)) return;
+    // (what styled drawing needs: pictures by name, the screen and its safe edges, this frame's time)
+    this.draw.imageOf = (name) => { const a = this.project.assets.find((x) => x.name === name && x.mime.startsWith('image/')); return a ? this.images.get(a.id) ?? null : null; };
+    this.draw.screen = { w: this.viewW, h: this.viewH, safe: this.safeEdges() };
+    this.draw.dt = this.realDt;
     const order = this.instances.some((i) => i.layer) ? this.instances.slice().sort((a, b) => a.layer - b.layer) : this.instances;
     for (const inst of order) {
       if (!inst.alive || !inst.visible) continue;
@@ -2322,6 +2326,37 @@ export class Game {
       }
     }
   }
+  /**
+   * 📌 How far the notch and the home bar reach into the game's screen, in game pixels (0 where the letterbox already
+   * keeps clear of them). Read from the page's safe-area insets, once a second at most.
+   */
+  private safeEdges() {
+    const now = performance.now();
+    if (this.safeAt && now - this.safeAt.t < 1000) return this.safeAt.v;
+    // (a custom property keeps env() as text: a hidden box padded by the insets gives them in pixels)
+    let probe = document.getElementById('pf-safe-probe');
+    if (!probe) {
+      probe = document.createElement('div');
+      probe.id = 'pf-safe-probe';
+      probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;left:0;top:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      document.body.append(probe);
+    }
+    const cs = getComputedStyle(probe);
+    const px = (n: string) => parseFloat(cs.getPropertyValue(({ '--sl': 'padding-left', '--sr': 'padding-right', '--st': 'padding-top', '--sb': 'padding-bottom' } as Record<string, string>)[n])) || 0;
+    const r = this.canvas.getBoundingClientRect();
+    const k = this.scale || 1;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    // (an inset counts only as far as it reaches past the letterbox's bar, into the game)
+    const v = {
+      l: Math.max(0, px('--sl') - r.left - this.offX) / k,
+      r: Math.max(0, px('--sr') - (vw - r.right) - this.offX) / k,
+      t: Math.max(0, px('--st') - r.top - this.offY) / k,
+      b: Math.max(0, px('--sb') - (vh - r.bottom) - this.offY) / k,
+    };
+    this.safeAt = { t: now, v };
+    return v;
+  }
+  private safeAt: { t: number; v: { l: number; r: number; t: number; b: number } } | null = null;
   /** (the kinds of Draw event the game has, so a game with none spends nothing) */
   private drawers = new Set<string>();
 
