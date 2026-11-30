@@ -26,7 +26,7 @@ export function outfitNames(male: boolean, paintedOnly = true): string[] {
 function isPainted(o: (typeof OUTFITS)[number]): boolean {
   return (o.paint?.length ?? 0) > 0 && !o.procedural && !o.skirt && o.garments.every((g) => g === 'bikini');
 }
-import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, EVENT_MAP, blockSummary, defaultArgs, eventTitle, eventToCode, actionToCode, type Category } from '../blocks';
+import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, EVENT_MAP, blockSummary, defaultArgs, eventTitle, secondsRange, eventToCode, actionToCode, type Category } from '../blocks';
 import { blockHelp } from '../blockHelp';
 import { openBlockPicker } from './blockPicker';
 import { foldCards, isOpen, setOpen } from './folds';
@@ -537,17 +537,42 @@ function renameObjectReferences(oldName: string, newName: string) {
   }
 }
 
+/**
+ * ⏱ An event's seconds: one number ("2"), or a range ("1-6": a new random time each time). 🎲 sets a range by its
+ * two ends (a phone's number keypad has no "-").
+ */
+function secondsBox(ev: EventDef, fallback: string): HTMLElement {
+  const box = h('input', {
+    class: 'ev-param', type: 'text', inputmode: 'decimal', value: ev.param ?? fallback, placeholder: '1 or 1-6', 'aria-label': 'Seconds (one number, or a range like 1-6)',
+    onchange: (e: Event) => { ev.param = (e.target as HTMLInputElement).value.trim() || fallback; changed('inspector'); },
+  }) as HTMLInputElement;
+  const dice = h('button', {
+    class: 'icon-btn dice', type: 'button', 'aria-label': 'Random time between a min and a max', title: 'Random time between a min and a max',
+    onclick: (e: Event) => {
+      e.stopPropagation();
+      const [a, b] = secondsRange(ev.param, Number(fallback));
+      const min = h('input', { type: 'number', inputmode: 'decimal', step: '0.1', value: a }) as HTMLInputElement;
+      const max = h('input', { type: 'number', inputmode: 'decimal', step: '0.1', value: a === b ? Math.max(b * 3, b + 1) : b }) as HTMLInputElement;
+      const close = sheet('🎲 A random time', h('div', null,
+        h('div', { class: 'row2' }, field('At least (s)', min), field('At most (s)', max)),
+        h('p', { class: 'hint tiny' }, ev.type === 'timer' ? 'Each time it rings, it picks a new wait between the two: every 1–6 s changes direction, spawns something, adds a score… at an unpredictable moment.' : 'Each copy picks its own moment between the two.'),
+        h('div', { class: 'row-btns' },
+          h('button', { class: 'btn', onclick: () => { close(); ev.param = String(Number(min.value) || 0); changed('inspector'); } }, 'Just the first number'),
+          h('button', { class: 'btn primary', onclick: () => { const lo = Number(min.value) || 0, hi = Number(max.value) || 0; close(); ev.param = lo === hi ? String(lo) : `${Math.min(lo, hi)}-${Math.max(lo, hi)}`; changed('inspector'); } }, 'Use it'))));
+    },
+  }, '🎲');
+  return h('span', { class: 'ev-param-wrap' }, box, dice);
+}
+
 function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
   const objNames = state.project.objects.map((o) => o.name);
 
   // Event setting (seconds or which object)
   let paramEl: HTMLElement | null = null;
-  if (ev.type === 'timer') {
-    paramEl = h('input', { class: 'ev-param', type: 'number', step: '0.1', inputmode: 'decimal', value: ev.param ?? '1', onchange: (e: Event) => { ev.param = (e.target as HTMLInputElement).value; changed('inspector'); } });
+  if (ev.type === 'timer' || ev.type === 'atTime') {
+    paramEl = secondsBox(ev, ev.type === 'timer' ? '1' : '2');
   } else if (ev.type === 'fpsBelow' || ev.type === 'fpsAbove') {
     paramEl = h('input', { class: 'ev-param', type: 'number', step: '1', inputmode: 'numeric', value: ev.param ?? '30', onchange: (e: Event) => { ev.param = (e.target as HTMLInputElement).value; changed('inspector'); } });
-  } else if (ev.type === 'atTime') {
-    paramEl = h('input', { class: 'ev-param', type: 'number', step: '0.1', inputmode: 'decimal', value: ev.param ?? '2', onchange: (e: Event) => { ev.param = (e.target as HTMLInputElement).value; changed('inspector'); } });
   } else if (ev.type === 'swipe') {
     paramEl = h('select', { class: 'ev-param', onchange: (e: Event) => { ev.param = (e.target as HTMLSelectElement).value; changed('inspector'); } },
       [['up', '👆 up'], ['down', '👇 down'], ['left', '👈 left'], ['right', '👉 right'], ['any', 'any way']].map(([v, l]) => h('option', { value: v, selected: (ev.param ?? 'up') === v }, l)));

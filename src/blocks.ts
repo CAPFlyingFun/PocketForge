@@ -1630,12 +1630,28 @@ export const EVENT_TYPES: EventTypeDef[] = [
 
 export const EVENT_MAP: Record<string, EventTypeDef> = Object.fromEntries(EVENT_TYPES.map((e) => [e.type, e]));
 
+/**
+ * ⏱ A time setting: one number ("2") or a range ("1-6", "1 to 6"): a new random time between the two each time
+ * (an Every … seconds event picks the next wait each time it rings). [min, max]; min = max for one number.
+ */
+export function secondsRange(param: string | undefined, fallback: number): [number, number] {
+  const m = /^\s*(-?[\d.]+)\s*(?:-|–|to|\.\.)\s*([\d.]+)\s*$/i.exec(param ?? '');
+  if (m) { const a = parseFloat(m[1]) || 0, b = parseFloat(m[2]) || 0; return [Math.min(a, b), Math.max(a, b)]; }
+  const n = parseFloat(param ?? '');
+  return Number.isFinite(n) ? [n, n] : [fallback, fallback];
+}
+/** A time setting as words: "2" or "1–6 (random)". */
+export function secondsText(param: string | undefined, fallback: number): string {
+  const [a, b] = secondsRange(param, fallback);
+  return a === b ? String(a) : `${a}–${b}`;
+}
+
 /** Nice title for an event, e.g. "Every 1.5 seconds" or "When touching Bug". */
 export function eventTitle(ev: EventDef): string {
   const def = EVENT_MAP[ev.type];
   if (!def) return ev.type;
-  if (ev.type === 'timer') return `${def.icon} Every ${ev.param || '1'} seconds`;
-  if (ev.type === 'atTime') return `${def.icon} Once, ${ev.param || '2'} s after it’s made`;
+  if (ev.type === 'timer') { const [a, b] = secondsRange(ev.param, 1); return a !== b ? `${def.icon} Every ${secondsText(ev.param, 1)} s, random` : `${def.icon} Every ${secondsText(ev.param, 1)} seconds`; }
+  if (ev.type === 'atTime') { const [a, b] = secondsRange(ev.param, 2); return `${def.icon} Once, ${secondsText(ev.param, 2)} s after it’s made${a !== b ? ', random' : ''}`; }
   if (ev.type === 'alarm') return `${def.icon} When alarm ${ev.param || '0'} rings`;
   if (ev.type === 'pathEnd') return `${def.icon} When path ${ev.param ? `"${ev.param}"` : '(any)'} ends`;
   if (ev.type === 'collision') return `${def.icon} When touching ${ev.param || '(pick object)'}`;

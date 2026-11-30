@@ -145,6 +145,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .event { background: var(--panel-2); border-radius: var(--radius); margin-bottom: 10px; overflow: hidden; border: 1px solid var(--line); }
 .event-head { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 8px; background: #33363f; }
 .event-title { font-weight: 600; white-space: nowrap; }
+.ev-param-wrap { display: inline-flex; align-items: center; gap: 2px; }
 .ev-param { width: 76px; min-width: 56px; flex-shrink: 1; background: #1b1c21; border: 1px solid var(--line); border-radius: 6px; padding: 3px 5px; }
 .blocks { padding: 6px; display: flex; flex-direction: column; gap: 4px; }
 .block { border-radius: 6px; background: #1f2127; border-left: 5px solid var(--cat, #555); }
@@ -509,6 +510,10 @@ textarea.code { resize: vertical; border-radius: 0; }
 .event-title { cursor: pointer; }
 .fold-count { font-size: 11px; color: var(--dim); white-space: nowrap; display: none; }
 .event.folded .fold-count { display: inline; }
+/* (a time box with its 🎲 needs the room on a phone: the count goes) */
+.event.folded:has(.ev-param-wrap) .fold-count { display: none; }
+.ev-param-wrap .ev-param { width: 52px; }
+.ev-param-wrap .dice { min-width: 30px; padding: 0 2px; }
 .events-title { display: flex; align-items: center; gap: 6px; }
 .fold-all { margin-left: auto; display: flex; gap: 4px; text-transform: none; letter-spacing: 0; }
 

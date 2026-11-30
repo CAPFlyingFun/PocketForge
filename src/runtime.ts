@@ -46,7 +46,7 @@ export function startVars(list: VarDef[] | undefined): Record<string, any> {
   for (const v of list ?? []) if (v.name.trim()) out[v.name.trim()] = startValue(v);
   return out;
 }
-import { eventToCode } from './blocks';
+import { eventToCode, secondsRange } from './blocks';
 import type { LiveModels, LiveDraw, Cell } from './live3d';
 import { modelBytes } from './modelBytes';
 import { Masks } from './collision';
@@ -103,6 +103,8 @@ export class GameInstance {
 
   // Engine bookkeeping
   timers = new Map<CompiledEvent, number>();
+  /** (⏱ the wait each Every … seconds event picked: a random one for a range) */
+  timerWaits = new Map<CompiledEvent, number>();
   /** 🧊 Its height off the floor (3D rooms), how fast it's going up, and how hard it's pulled down (an object that "Stops at solid tiles": 0.6 when left out). */
   z = 0;
   zspeed = 0;
@@ -2194,7 +2196,10 @@ export class Game {
             if (rang & (1 << (Number(ev.def.param) || 0))) this.run(ev, inst, null);
             break;
           case 'atTime': {
-            const at = Math.max(0, parseFloat(ev.def.param || '2') || 0);
+            // (a range: a random moment between the two, picked once for this copy)
+            const [lo, hi] = secondsRange(ev.def.param, 2);
+            let at = inst.timerWaits.get(ev);
+            if (at === undefined) { at = Math.max(0, lo + Math.random() * (hi - lo)); inst.timerWaits.set(ev, at); }
             if (was < at && inst.age >= at) this.run(ev, inst, null);
             break;
           }
@@ -2217,10 +2222,17 @@ export class Game {
             if (this.outNow.lives) this.run(ev, inst, null);
             break;
           case 'timer': {
-            const every = Math.max(0.05, parseFloat(ev.def.param || '1') || 1);
+            // ⏱ "2" every 2 s; "1-6" a new random wait between 1 and 6 s each time it rings
+            const [lo, hi] = secondsRange(ev.def.param, 1);
+            let every = inst.timerWaits.get(ev);
+            if (every === undefined) { every = lo + Math.random() * (hi - lo); inst.timerWaits.set(ev, every); }
+            every = Math.max(0.05, every);
             const t = (inst.timers.get(ev) ?? 0) + this.dt;
-            if (t >= every) { inst.timers.set(ev, t - every); this.run(ev, inst, null); }
-            else inst.timers.set(ev, t);
+            if (t >= every) {
+              inst.timers.set(ev, lo === hi ? t - every : 0);
+              inst.timerWaits.set(ev, lo + Math.random() * (hi - lo));
+              this.run(ev, inst, null);
+            } else inst.timers.set(ev, t);
             break;
           }
           case 'tapScreen':
