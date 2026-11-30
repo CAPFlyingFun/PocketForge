@@ -116,6 +116,16 @@ export function objectPicker(val: string, set: (v: string) => void, blank = '(pi
   return sel;
 }
 
+/**
+ * This device's screen, short side and long side, in points (CSS pixels: the game draws at the screen's full
+ * sharpness on its own). A big monitor is brought down to 1280 on its long side, so objects aren't tiny.
+ */
+function deviceSides(): [number, number] {
+  let lo = Math.min(window.screen.width, window.screen.height), hi = Math.max(window.screen.width, window.screen.height);
+  if (hi > 1280) { lo = lo * 1280 / hi; hi = 1280; }
+  return [Math.round(lo), Math.round(hi)];
+}
+
 /** A shape as a ratio people know: 16 : 9, 4 : 3, 19.5 : 9… (else its two numbers made small). */
 function ratioText(w: number, hh: number): string {
   const lo = Math.min(w, hh), hi = Math.max(w, hh), r = hi / lo;
@@ -1003,9 +1013,13 @@ function renderGameTab(body: HTMLElement) {
       h('div', { class: 'section-title' }, '🎮 Game & screen'),
       field('Game name', h('input', { value: p.name, onchange: (e: Event) => { p.name = (e.target as HTMLInputElement).value || 'Untitled'; changed('all'); } })),
       // 📱 the game's shape: sideways or upright (its rooms grow with it where they were the screen's size)
+      // (sideways, upright and square from this device's own screen: square is its short side, so it all fits)
       field('Screen shape', h('div', { class: 'shape-chips' },
-        ([['🖥 Landscape', 800, 400], ['📱 Portrait', 400, 800], ['⬜ Square', 600, 600]] as const).map(([label, w, hh]) =>
-          h('button', { class: 'btn small' + (st.width === w && st.height === hh ? ' active' : ''), onclick: () => setShape(w, hh) }, label)),
+        (() => {
+          const [lo, hi] = deviceSides();
+          return ([['🖥 Landscape', hi, lo], ['📱 Portrait', lo, hi], ['⬜ Square', lo, lo]] as const).map(([label, w, hh]) =>
+            h('button', { class: 'btn small' + (st.width === w && st.height === hh ? ' active' : ''), title: `${w} × ${hh}`, onclick: () => setShape(w, hh) }, label, h('span', { class: 'hint tiny', style: { marginLeft: '4px' } }, `${w}×${hh}`)));
+        })(),
         h('button', { class: 'btn small', title: 'Turn it: width and height swapped', onclick: () => setShape(st.height, st.width) }, '⇄ Turn'),
       )),
       // 📱 by device: this screen as it is (in points: the game already draws at the screen's full sharpness), or a
@@ -1013,7 +1027,7 @@ function renderGameTab(body: HTMLElement) {
       (() => {
         const up = st.height >= st.width;
         const turned = (a: number, b: number): [number, number] => { const lo = Math.min(a, b), hi = Math.max(a, b); return up ? [lo, hi] : [hi, lo]; };
-        const [dw, dh] = turned(Math.round(window.screen.width), Math.round(window.screen.height));
+        const [dw, dh] = turned(...deviceSides());
         const kinds: [string, string, number, number][] = [
           ['📱 This device', `${dw} × ${dh}`, dw, dh],
           ['iPhone', '19.5 : 9', ...turned(430, 932)],
