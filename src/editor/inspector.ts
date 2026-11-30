@@ -402,10 +402,11 @@ export function varsCard(title: string, hint: string, list: () => VarDef[], tidy
           onchange: (e: Event) => { v.value = listFromText((e.target as HTMLTextAreaElement).value); changed('scene'); } }, v.value.join(', '))
         : v.random
         ? h('span', { class: 'var-random' },
-          h('input', { type: 'number', inputmode: 'decimal', value: v.random.min, title: 'min', onchange: (e: Event) => { v.random!.min = Number((e.target as HTMLInputElement).value) || 0; changed('scene'); } }),
+          h('span', { class: 'hint tiny' }, '🎲'),
+          h('input', { type: 'number', inputmode: 'decimal', value: v.random.min, title: 'min', placeholder: 'min', 'aria-label': 'Lowest', onchange: (e: Event) => { v.random!.min = Number((e.target as HTMLInputElement).value) || 0; changed('scene'); } }),
           '–',
-          h('input', { type: 'number', inputmode: 'decimal', value: v.random.max, title: 'max', onchange: (e: Event) => { v.random!.max = Number((e.target as HTMLInputElement).value) || 0; changed('scene'); } }),
-          h('label', { class: 'check', title: 'Whole numbers only' }, h('input', { type: 'checkbox', checked: v.random.whole, onchange: (e: Event) => { v.random!.whole = (e.target as HTMLInputElement).checked; changed('scene'); } }), '1,2,3'))
+          h('input', { type: 'number', inputmode: 'decimal', value: v.random.max, title: 'max', placeholder: 'max', 'aria-label': 'Highest', onchange: (e: Event) => { v.random!.max = Number((e.target as HTMLInputElement).value) || 0; changed('scene'); } }),
+          h('label', { class: 'check', title: 'Whole numbers only' }, h('input', { type: 'checkbox', checked: v.random.whole, onchange: (e: Event) => { v.random!.whole = (e.target as HTMLInputElement).checked; changed('scene'); } }), 'whole numbers'))
         : h('input', { class: 'mono var-value', value: String(v.value), placeholder: 'value', onchange: (e: Event) => { v.value = parse((e.target as HTMLInputElement).value); changed('scene'); } }),
       h('button', {
         class: 'icon-btn dice' + (Array.isArray(v.value) ? ' on' : ''), title: '📋 Make it a list (or back to one value)', 'aria-label': 'List',
