@@ -1235,6 +1235,26 @@ if (name !== undefined && !game.spawnOnGrid(String(name), ${str(a.board)}, 0, 0,
       return `${pre ? '{ ' + pre : ''}${call}${pre ? ' }' : ''}`;
     },
   },
+  // ---------- 🖼 UI made in the UI tool ----------
+  {
+    id: 'uiShow', category: 'Game', label: '🖼 {how} UI {name}',
+    params: [
+      { key: 'how', label: 'Do', kind: 'choice', default: 'show', options: [['show', 'Show'], ['hide', 'Hide'], ['toggle', 'Show / hide (toggle)']] },
+      { key: 'name', label: 'The piece’s name (from the 🖼 UI tool)', kind: 'text', default: 'Panel 1' },
+      { key: 'whose', label: 'Whose', kind: 'choice', default: 'room', options: [['room', 'the room’s (📌 / 🗺)'], ['mine', 'this object’s own (🔗)']] },
+    ],
+    toCode: (a) => `game.ui(${str(a.name)}${a.whose === 'mine' ? ', self' : ''}).${a.how === 'hide' ? 'hide' : a.how === 'toggle' ? 'toggle' : 'show'}();`,
+  },
+  {
+    id: 'uiSet', category: 'Game', label: '🖼 Set UI {name}’s {setting} to {value}',
+    params: [
+      { key: 'name', label: 'The piece’s name', kind: 'text', default: 'Text 1' },
+      { key: 'setting', label: 'Setting', kind: 'choice', default: 'text', options: [['text', 'text'], ['colour', 'colour'], ['alpha', 'how solid (0..1)'], ['value', 'bar value (code)'], ['max', 'bar out of (code)'], ['image', 'picture'], ['size', 'text size'], ['x', 'x'], ['y', 'y'], ['w', 'width'], ['h', 'height']] },
+      { key: 'value', label: 'To (code: \'Lv \' + level, a number, "#ff0000")', kind: 'expr', default: '"Hello"' },
+      { key: 'whose', label: 'Whose', kind: 'choice', default: 'room', options: [['room', 'the room’s (📌 / 🗺)'], ['mine', 'this object’s own (🔗)']] },
+    ],
+    toCode: (a) => `game.ui(${str(a.name)}${a.whose === 'mine' ? ', self' : ''}).set(${str(a.setting || 'text')}, ${ex(a.value, "''")});`,
+  },
   {
     id: 'drawAlpha', category: 'Draw', label: 'Draw see-through: {pct}% solid',
     params: [{ key: 'pct', label: 'How solid (%)', kind: 'expr', default: 50 }],

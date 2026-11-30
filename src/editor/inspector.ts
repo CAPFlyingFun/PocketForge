@@ -29,6 +29,7 @@ import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, blockSumm
 import { blockHelp } from '../blockHelp';
 import { openBlockPicker } from './blockPicker';
 import { foldCards, isOpen, setOpen } from './folds';
+import { renderUiPanel } from './uiPanel';
 import { imageFileToAsset } from '../files';
 import { uid } from '../sample';
 import { STARTER_SHAPES, toShape } from '../shapes';
@@ -53,6 +54,7 @@ export function renderInspector(root: HTMLElement) {
   const body = h('div', { class: 'inspector-body' });
   const obj = selectedObject();
   if (state.tab === 'game') renderGameTab(body);
+  else if (state.tool === 'ui' && state.tab === 'object') renderUiPanel(body);
   else if (!obj) mount(body, h('p', { class: 'hint' }, 'Pick an object on the left, or tap ＋ to make one.'));
   else if (state.tab === 'code') renderCodeTab(body, obj);
   else renderObjectTab(body, obj);

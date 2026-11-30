@@ -526,3 +526,15 @@ textarea.code { resize: vertical; border-radius: 0; }
 .tree .obj-item { touch-action: pan-y; -webkit-touch-callout: none; user-select: none; }
 .tree-toggle { touch-action: pan-y; -webkit-touch-callout: none; user-select: none; }
 .tree-link { margin-top: 6px; }
+
+/* 🖼 the UI tool's inspector */
+.ui-row { display: flex; align-items: center; gap: 2px; border-radius: 6px; }
+.ui-row.active { background: rgba(155,140,255,0.2); }
+.ui-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; background: none; border: 0; color: var(--text); text-align: left; min-height: 34px; font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ui-where { margin-left: auto; color: var(--dim); font-size: 11px; }
+.pin-grid { display: grid; grid-template-columns: repeat(3, 38px); gap: 4px; }
+.pin-btn { height: 30px; border-radius: 6px; border: 1px solid var(--line); background: #22252c; color: var(--text); }
+.pin-btn.active { background: #9b8cff; color: #111; border-color: #9b8cff; }
+.ui-preview { display: flex; align-items: center; gap: 8px; flex: 1; }
+.ui-preview input { flex: 1; }
+.ui-settings textarea { width: 100%; }

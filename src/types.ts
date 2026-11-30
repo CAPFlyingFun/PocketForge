@@ -214,6 +214,8 @@ export interface ObjectDef {
   events: EventDef[];
   /** Its own variables and their starting values. */
   vars?: VarDef[];
+  /** 🖼 Its own UI (made in the UI tool): on each copy of it -- a health bar over every enemy. */
+  ui?: UiNode[];
   /** Which layer it's drawn on: a higher number is drawn on top (default 0). */
   layer?: number;
   /**
@@ -399,6 +401,65 @@ export interface Room {
   terrain?: Terrain;
   /** 🎬 Played in 3D (on), and its 3D camera: yaw, pitch, distance (room pixels), wall (a solid tile's height in cells), fov. */
   view3d?: { on?: boolean; yaw?: number; pitch?: number; distance?: number; wall?: number; fov?: number };
+  /** 🖼 Its UI, made in the UI tool (uiNodes.ts): pinned to the screen, or at a place in the room. */
+  ui?: UiNode[];
+}
+
+/**
+ * 🖼 A piece of UI made in the UI tool (uiNodes.ts draws it, in the game and in the editor alike).
+ *   'screen': 📌 pinned to the screen -- `pin` a corner or edge, x / y how far in from it, clear of the notch.
+ *   'room':   at a place in the room (x / y), moved by the camera like everything there.
+ *   (an object's own UI is 'follow': on each copy, x / y from just over its middle.)
+ * A child (`parent` another piece's id) is placed from its parent's top left and goes where it goes.
+ * Every setting with an expression (value, max, showIf, bind) is code: a variable (hp), or more (hp / maxHp * 100).
+ */
+export interface UiNode {
+  id: string;
+  name: string;
+  kind: 'text' | 'bar' | 'panel' | 'image';
+  space?: 'screen' | 'room' | 'follow';
+  pin?: 'tl' | 'tc' | 'tr' | 'ml' | 'mc' | 'mr' | 'bl' | 'bc' | 'br';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  parent?: string;
+  /** Drawn over the ones on a lower layer (and, on a layer, later ones over earlier ones). */
+  layer?: number;
+  /** Hidden as the game starts (a block or code shows it). */
+  hidden?: boolean;
+  /** Shown only while this is true (code: hp < 25). */
+  showIf?: string;
+  /** How solid (0..1). */
+  alpha?: number;
+  // ---- 🔤 text ----
+  text?: string;
+  size?: number;
+  colour?: string;
+  font?: string;
+  bold?: boolean;
+  align?: 'left' | 'center' | 'right';
+  valign?: 'top' | 'middle' | 'bottom';
+  outline?: string;
+  outlineW?: number;
+  shadow?: boolean;
+  wrap?: boolean;
+  // ---- 📊 bar ----
+  value?: string;
+  max?: string;
+  bar?: { kind?: string; colour?: string; back?: string; lowAt?: number; lowColour?: string; border?: string; borderW?: number; trail?: boolean; label?: string; dir?: string; gap?: number; ccw?: boolean; segments?: number; icon?: string };
+  // ---- ▭ panel ----
+  fill?: string;
+  round?: number;
+  border?: string;
+  borderW?: number;
+  slice?: number;
+  // ---- 🖼 picture (a picture's name or an emoji; a panel's picture too) ----
+  image?: string;
+  /** Settings worked out as the game runs (code each): colour, alpha (0..1), w, h, image, text. */
+  bind?: { colour?: string; alpha?: string; w?: string; h?: string; image?: string; text?: string };
+  /** (the editor's alone: a bar's share shown while you design it, 0..1; the game never reads it) */
+  preview?: number;
 }
 /** ⛰ A room's painted ground (terrain.ts). */
 export interface Terrain {

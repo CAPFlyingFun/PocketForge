@@ -5,6 +5,8 @@
 //   ➕ Place tool – tap empty space to drop the selected object there
 //   ⤢ Scale tool – drag a thing to make it bigger or smaller (its corner
 //                  handle works with ✋ Move too)
+//   🖼 UI tool   – tap a piece of UI to select it, drag to move it, its corner
+//                  to resize it (the UI is drawn in every tool, as the game will)
 // ------------------------------------------------------------
 import { gridCells } from '../grids';
 import { drawSprite } from '../runtime';
@@ -12,7 +14,11 @@ import { TILE_SIZE, cellKey, drawTiles, tileDefs } from '../tiles';
 import { TERRAIN_CELL, dab, drawTerrain2D, terrainHeight } from '../terrain';
 import { uid } from '../sample';
 import { changed, editRoom, selectedObject, state } from './state';
-import type { Instance, ObjectDef } from '../types';
+import type { Instance, ObjectDef, UiNode } from '../types';
+import { DrawApi } from '../drawApi';
+import { drawUi, type UiBox } from '../uiNodes';
+import { toShape } from '../shapes';
+import { grow, nudge, previewEval, uiSelected } from './uiEdit';
 
 /** A placed copy's size in the scene (its object's size times its own scale). */
 export function sizeOf(inst: Instance, obj: ObjectDef) {
@@ -53,6 +59,119 @@ export class SceneView {
     const t = (room.terrain ??= { size: TERRAIN_CELL, h: {}, p: {} });
     this.brushAt = pt;
     if (dab(t, state.terrainBrush, pt.x, pt.y, state.terrainSize, state.terrainStrength, state.terrainGround, this.level)) this.draw();
+  }
+  /** 🖼 Drawing the UI as the game will, where each piece was drawn (for taps), and a piece being moved or resized. */
+  private uiDraw = new DrawApi();
+  private uiHits: { owner: string; id: string; box: UiBox }[] = [];
+  private uiDrag: { owner: string; id: string; x: number; y: number; mode: 'move' | 'size' } | null = null;
+  /** The screen as the game starts (where 📌 pinned UI is drawn): the camera's view of a big room, or the room. */
+  private screenRect() {
+    const p = state.project, room = editRoom();
+    const RW = Math.max(p.settings.width, room.width ?? 0), RH = Math.max(p.settings.height, room.height ?? 0);
+    const cam = room.camera ?? {}, z = Math.max(0.25, Math.min(4, cam.zoom ?? 1));
+    const vw = p.settings.width / z, vh = p.settings.height / z;
+    let x = cam.x ?? 0, y = cam.y ?? 0;
+    const obj = cam.follow ? p.objects.find((o) => o.name === cam.follow) : undefined;
+    const at = obj ? room.scene.find((i) => i.objectId === obj.id) : undefined;
+    if (obj && at) { const { w, h } = sizeOf(at, obj); x = at.x + w / 2 - vw / 2; y = at.y + h / 2 - vh / 2; }
+    x = RW <= vw ? (RW - vw) / 2 : Math.max(0, Math.min(RW - vw, x));
+    y = RH <= vh ? (RH - vh) / 2 : Math.max(0, Math.min(RH - vh, y));
+    return { x, y, w: vw, h: vh, k: z };
+  }
+  /** 🖼 Draw every piece of UI: the room's (📌 on the screen, 🗺 in the room) and each placed copy's own (🔗). */
+  private drawSceneUi(ctx: CanvasRenderingContext2D) {
+    const p = state.project, room = editRoom();
+    const d = this.uiDraw;
+    d.imageOf = (name) => { const a = p.assets.find((x) => x.name === name && x.mime.startsWith('image/')); return a ? this.images.get(a.id) ?? null : null; };
+    d.shapeOf = (s) => { const named = (p.shapes ?? []).find((x) => x.name === s); return toShape(named ? named.text : String(s ?? '')); };
+    const scr = this.screenRect();
+    // (📱 the notch and home bar, roughly, as on an iPhone, when shown)
+    const sideways = p.settings.width >= p.settings.height;
+    const safe = state.uiSafe ? (sideways ? { l: 44, r: 44, t: 0, b: 16 } : { l: 0, r: 0, t: 44, b: 30 }) : { l: 0, r: 0, t: 0, b: 0 };
+    d.screen = { w: scr.w, h: scr.h, safe };
+    this.uiHits = [];
+    const keep = (owner: string, boxes: Map<string, UiBox>) => { for (const [id, box] of boxes) this.uiHits.push({ owner, id, box }); };
+    d.begin(ctx, null);
+    // 🔗 each placed copy's own UI
+    for (const inst of room.scene) {
+      const obj = p.objects.find((o) => o.id === inst.objectId);
+      if (!obj?.ui?.length) continue;
+      const { w, h } = sizeOf(inst, obj);
+      keep(obj.id, drawUi(d, obj.ui, { kind: 'follow', x: inst.x, y: inst.y, w, h }, previewEval(p, obj)));
+    }
+    const ui = room.ui ?? [];
+    const roomUi = ui.filter((n) => n.space === 'room'), screenUi = ui.filter((n) => (n.space ?? 'screen') === 'screen');
+    if (roomUi.length) keep('room', drawUi(d, roomUi, { kind: 'room' }, previewEval(p, null)));
+    if (screenUi.length || state.tool === 'ui') {
+      // 📌 the screen's edge (and the notch's), then what's pinned to it
+      ctx.save();
+      ctx.setLineDash([4 / this.scale, 4 / this.scale]);
+      ctx.strokeStyle = 'rgba(155,140,255,0.55)'; ctx.lineWidth = 1.5 / this.scale;
+      ctx.strokeRect(scr.x, scr.y, scr.w, scr.h);
+      if (state.uiSafe) {
+        ctx.fillStyle = 'rgba(255,80,80,0.14)';
+        if (safe.t) ctx.fillRect(scr.x, scr.y, scr.w, safe.t);
+        if (safe.b) ctx.fillRect(scr.x, scr.y + scr.h - safe.b, scr.w, safe.b);
+        if (safe.l) ctx.fillRect(scr.x, scr.y, safe.l, scr.h);
+        if (safe.r) ctx.fillRect(scr.x + scr.w - safe.r, scr.y, safe.r, scr.h);
+      }
+      ctx.restore();
+      keep('room', drawUi(d, screenUi, { kind: 'screen', ox: scr.x, oy: scr.y }, previewEval(p, null)));
+    }
+    d.end();
+    // the piece selected: its outline and its corner handle
+    const sel = state.uiSel && this.uiHits.find((x) => x.owner === state.uiSel!.owner && x.id === state.uiSel!.id);
+    if (sel && state.tool === 'ui') {
+      const b = sel.box;
+      ctx.strokeStyle = '#9b8cff'; ctx.lineWidth = 2 / this.scale;
+      ctx.setLineDash([5 / this.scale, 3 / this.scale]);
+      ctx.strokeRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4);
+      ctx.setLineDash([]);
+      const r = 7 / this.scale;
+      ctx.fillStyle = '#9b8cff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5 / this.scale;
+      ctx.beginPath(); ctx.rect(b.x + b.w - r, b.y + b.h - r, r * 2, r * 2); ctx.fill(); ctx.stroke();
+    }
+  }
+  /** 🖼 A tap with the UI tool: a piece's corner (resize), a piece (select, drag), a copy (its object), or nothing. */
+  private uiDown(e: PointerEvent, pt: { x: number; y: number }): boolean {
+    const sel = state.uiSel && this.uiHits.find((x) => x.owner === state.uiSel!.owner && x.id === state.uiSel!.id);
+    if (sel) {
+      const b = sel.box, reach = 22 / this.scale;
+      if (Math.hypot(pt.x - (b.x + b.w), pt.y - (b.y + b.h)) < reach) {
+        this.uiDrag = { owner: sel.owner, id: sel.id, x: pt.x, y: pt.y, mode: 'size' };
+        this.canvas.setPointerCapture(e.pointerId);
+        return true;
+      }
+    }
+    // (the top-most piece first: the last drawn)
+    for (let i = this.uiHits.length - 1; i >= 0; i--) {
+      const hit = this.uiHits[i], b = hit.box;
+      if (pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) {
+        state.uiSel = { owner: hit.owner, id: hit.id };
+        if (hit.owner !== 'room') state.selectedObjectId = hit.owner;
+        this.uiDrag = { owner: hit.owner, id: hit.id, x: pt.x, y: pt.y, mode: 'move' };
+        this.canvas.setPointerCapture(e.pointerId);
+        changed('selection');
+        return true;
+      }
+    }
+    const inst = this.hit(pt.x, pt.y);
+    if (inst) {
+      state.selectedObjectId = inst.objectId; state.selectedInstanceId = inst.id; state.uiSel = null;
+      changed('selection');
+      return true;
+    }
+    return false;
+  }
+  private uiMove(pt: { x: number; y: number }) {
+    const d = this.uiDrag!;
+    const got = uiSelected(state.project, editRoom(), { owner: d.owner, id: d.id });
+    if (!got) return;
+    let dx = pt.x - d.x, dy = pt.y - d.y;
+    if (state.snap) { dx = Math.round(dx / 4) * 4; dy = Math.round(dy / 4) * 4; if (!dx && !dy) return; }
+    if (d.mode === 'move') nudge(got.node, dx, dy); else grow(got.node, dx, dy);
+    d.x += dx; d.y += dy;
+    this.draw();
   }
   /** A resize in progress: where it started and the size it started at. */
   private sizing: { id: string; x: number; y: number; sx: number; sy: number; w: number; h: number } | null = null;
@@ -185,6 +304,7 @@ export class SceneView {
       this.shaping = true; this.shape(pt); this.canvas.setPointerCapture(e.pointerId); return;
     }
     if (state.tool === 'path') { this.pathDown(pt); this.canvas.setPointerCapture(e.pointerId); return; }
+    if (state.tool === 'ui' && this.uiDown(e, pt)) return;
     // The selected copy's corner handle resizes it (with ✋ Move or ⤢ Scale).
     const sel = editRoom().scene.find((i) => i.id === state.selectedInstanceId);
     const selObj = sel && state.project.objects.find((o) => o.id === sel.objectId);
@@ -257,6 +377,7 @@ export class SceneView {
   onSized: (() => void) | null = null;
 
   private move(e: PointerEvent) {
+    if (this.uiDrag) { this.uiMove(this.toScene(e)); return; }
     if (this.painting) { this.paint(this.toScene(e)); return; }
     if (this.shaping) { this.shape(this.toScene(e)); return; }
     if (state.tool === 'terrain') { this.brushAt = this.toScene(e); this.draw(); }
@@ -282,12 +403,13 @@ export class SceneView {
   }
 
   private up() {
+    if (this.uiDrag) { this.uiDrag = null; changed('scene'); return; }
     if (this.painting) { this.painting = false; changed('scene'); return; }
     if (this.shaping) { this.shaping = false; changed('scene'); return; }
     if (this.pointDrag) { this.pointDrag = null; changed('scene'); return; }
     if (this.panning) {
       // (a tap, not a drag: deselect)
-      if (!this.panning.moved) { state.selectedInstanceId = null; changed('selection'); }
+      if (!this.panning.moved) { state.selectedInstanceId = null; if (state.tool === 'ui') state.uiSel = null; changed('selection'); }
       this.panning = null;
       return;
     }
@@ -408,6 +530,9 @@ export class SceneView {
       ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
       ctx.fillText(`🛤 ${path.name}`, path.points[0].x + 8 / this.scale, path.points[0].y - 6 / this.scale);
     }
+
+    // 🖼 the UI, as the game will draw it (with preview values)
+    this.drawSceneUi(ctx);
 
     // ⛰ the brush
     if (state.tool === 'terrain' && this.brushAt) {

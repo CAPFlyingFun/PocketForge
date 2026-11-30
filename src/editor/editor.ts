@@ -22,6 +22,9 @@ import { h, menu, mount, pickFile, sheet, toast } from '../ui';
 import { renderInspector } from './inspector';
 import { setOpen } from './folds';
 import { assetTree, folderOf, pickFolder, setFolder, type TreeKind } from './assetTree';
+import { addUiPiece } from './uiPanel';
+import { uiSelected } from './uiEdit';
+import { newUiNode } from '../uiNodes';
 import { SceneView } from './sceneView';
 import { changed, editRoom, loadAutosave, onChange, selectedObject, setProject, state, undoRedo } from './state';
 import { openSearch } from './codeHelp';
@@ -281,6 +284,22 @@ export function startEditor(root: HTMLElement) {
     return [select, more];
   }
 
+  /** 🖼 The UI tool: ＋ a piece (text, bar, panel, picture), where it goes, and the 📱 notch shown or not. */
+  function uiControls(): HTMLElement[] {
+    const obj = selectedObject();
+    return [
+      h('button', { class: 'tool', onclick: () => addUiPiece('text', newUiNode) }, '＋ 🔤 Text'),
+      h('button', { class: 'tool', onclick: () => addUiPiece('bar', newUiNode) }, '＋ 📊 Bar'),
+      h('button', { class: 'tool', onclick: () => addUiPiece('panel', newUiNode) }, '＋ ▭ Panel'),
+      h('button', { class: 'tool', onclick: () => addUiPiece('image', newUiNode) }, '＋ 🖼 Picture'),
+      h('select', { class: 'tool', title: 'Where ＋ puts it', onchange: (e: Event) => { state.uiAddTo = (e.target as HTMLSelectElement).value as typeof state.uiAddTo; } },
+        h('option', { value: 'screen', selected: state.uiAddTo === 'screen' }, '📌 on the screen'),
+        h('option', { value: 'room', selected: state.uiAddTo === 'room' }, '🗺 in the room'),
+        obj && h('option', { value: 'follow', selected: state.uiAddTo === 'follow' }, `🔗 on every ${obj.name}`)),
+      h('button', { class: 'tool' + (state.uiSafe ? ' active' : ''), title: 'Show where a phone’s notch and home bar are', onclick: () => { state.uiSafe = !state.uiSafe; renderToolbar(); scene.draw(); } }, '📱 Notch'),
+    ];
+  }
+
   /** 🧱 The Tiles tool's palette: each tile (tap to paint with it, again to change it), the rubber, ＋ a new tile. */
   function tileControls(): HTMLElement[] {
     const tiles = state.project.tiles ?? [];
@@ -344,11 +363,13 @@ export function startEditor(root: HTMLElement) {
       h('button', { class: 'tool' + (state.tool === 'tiles' ? ' active' : ''), title: 'Paint tiles (floors, walls)', onclick: () => { state.tool = 'tiles'; renderToolbar(); scene.draw(); } }, '🧱 Tiles'),
       h('button', { class: 'tool' + (state.tool === 'path' ? ' active' : ''), title: 'Draw paths to follow', onclick: () => { state.tool = 'path'; renderToolbar(); scene.draw(); } }, '🛤 Path'),
       h('button', { class: 'tool' + (state.tool === 'terrain' ? ' active' : ''), title: 'Shape and paint the ground', onclick: () => { state.tool = 'terrain'; renderToolbar(); scene.draw(); } }, '⛰ Terrain'),
+      h('button', { class: 'tool' + (state.tool === 'ui' ? ' active' : ''), title: 'Design the UI: text, bars, panels, pictures', onclick: () => { state.tool = 'ui'; state.tab = 'object'; changed('all'); } }, '🖼 UI'),
       h('button', { class: 'tool' + (is3dViewOpen() ? ' active' : ''), title: 'Look round the room in 3D', onclick: () => toggle3dView(sceneWrap, scene.pictures, renderToolbar) }, '🎬 3D'),
       ...scaleControls(),
       ...(state.tool === 'tiles' ? tileControls() : []),
       ...(state.tool === 'path' ? pathControls() : []),
       ...(state.tool === 'terrain' ? terrainControls() : []),
+      ...(state.tool === 'ui' ? uiControls() : []),
       h('button', {
         class: 'tool',
         disabled: !state.selectedInstanceId,
@@ -373,7 +394,13 @@ export function startEditor(root: HTMLElement) {
       scrollToCard = '';
       requestAnimationFrame(() => t?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
     }
-    { const o = selectedObject(); handleName.textContent = o ? `${o.sprite.shape === 'emoji' ? (o.sprite.emoji || '') + ' ' : ''}${o.name}` : 'Nothing selected'; }
+    {
+      const o = selectedObject();
+      const piece = state.tool === 'ui' ? uiSelected(state.project, editRoom(), state.uiSel)?.node : undefined;
+      handleName.textContent = piece ? `🖼 ${piece.name}` : o ? `${o.sprite.shape === 'emoji' ? (o.sprite.emoji || '') + ' ' : ''}${o.name}` : 'Nothing selected';
+      // (a piece of UI picked with the sheet down: up it comes, to show its settings)
+      if (what === 'selection' && piece && sheetAt === 'peek') setSheet('half');
+    }
     scene.draw();
   });
   scene.onSized = () => renderToolbar();

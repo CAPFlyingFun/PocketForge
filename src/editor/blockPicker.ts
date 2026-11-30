@@ -72,7 +72,7 @@ export const PICKER_HEADINGS: Heading[] = [
   ] },
   { name: 'System', sections: [
     { cat: 'Game', icon: '🎮', groups: [
-      ['On screen', ['setHud', 'message', 'say', 'askText']],
+      ['On screen', ['setHud', 'message', 'say', 'askText', 'uiShow', 'uiSet']],
       ['Rooms & stories', ['gotoRoom', 'nextRoom', 'restartRoom', 'playStory']],
       ['Win & lose', ['gameOver', 'youWin', 'restart']],
       ['💾 Saving', ['saveGame', 'eraseSave', 'saveSlot', 'loadSlot']],

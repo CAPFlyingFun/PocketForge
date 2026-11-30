@@ -204,14 +204,16 @@ export interface TextStyle {
   angle?: number;
   scale?: number;
 }
+/** (emoji in any font: each list ends with the emoji fonts) */
+const EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"';
 export const FONTS: Record<string, string> = {
-  system: 'system-ui, -apple-system, "Segoe UI", sans-serif',
-  rounded: 'ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif',
-  mono: 'ui-monospace, Menlo, Consolas, monospace',
-  serif: 'Georgia, "Times New Roman", serif',
-  pixel: '"Press Start 2P", ui-monospace, monospace',
+  system: `system-ui, -apple-system, "Segoe UI", sans-serif, ${EMOJI}`,
+  rounded: `ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif, ${EMOJI}`,
+  mono: `ui-monospace, Menlo, Consolas, monospace, ${EMOJI}`,
+  serif: `Georgia, "Times New Roman", serif, ${EMOJI}`,
+  pixel: `"Press Start 2P", ui-monospace, monospace, ${EMOJI}`,
 };
-const fontOf = (t: TextStyle, size: number) => `${t.italic ? 'italic ' : ''}${t.bold === false ? '' : 'bold '}${size}px ${FONTS[t.font ?? 'system'] ?? `"${t.font}", system-ui, sans-serif`}`;
+const fontOf = (t: TextStyle, size: number) => `${t.italic ? 'italic ' : ''}${t.bold === false ? '' : 'bold '}${size}px ${FONTS[t.font ?? 'system'] ?? `"${t.font}", system-ui, sans-serif, ${EMOJI}`}`;
 
 /** The lines a text wraps into at `wrap` px (each "\n" a new line too). */
 export function wrapLines(c: CanvasRenderingContext2D, text: string, wrap: number): string[] {

@@ -15,6 +15,8 @@ import { findRoom, roomsOf } from './rooms';
 import { GameSound } from './sound';
 import { FrameRate } from './perf';
 import { DrawApi } from './drawApi';
+import { drawUi, type UiBase, type UiEval } from './uiNodes';
+import type { UiNode } from './types';
 import { GridBoard, type PieceSpot, type CellState } from './grids';
 import { toShape, turnShape as turnShapeOf, flipShape as flipShapeOf, STARTER_SHAPES, type Shape } from './shapes';
 import { Particles } from './particles';
@@ -2191,6 +2193,8 @@ export class Game {
     this.drawDrag(ctx, false);
     // 🖌 Draw events (in the room), over the objects
     this.runDraws(ctx, 'draw', null);
+    // 🖼 the UI tool's: the room's at their places, each object's on its copies
+    this.drawWorldUi(ctx, null);
     // Game › Show collision masks: every mask, in red, over the art.
     // ✨ particles, over the objects
     this.particles.draw(ctx);
@@ -2287,6 +2291,7 @@ export class Game {
     this.particles.drawProjected(ctx, (x, y, z) => s3.project(x, y, z, cw, ch));
     // 🖌 Draw events (in the room): where the 3D camera sees them, at the height of what draws
     this.runDraws(ctx, 'draw', (inst) => (x, y) => s3.project(x, y, this.zDrawn(inst) + inst.h, cw, ch));
+    this.drawWorldUi(ctx, (inst) => (x, y) => s3.project(x, y, inst ? this.zDrawn(inst) + inst.h : 0, cw, ch));
     ctx.save();
     ctx.translate(this.offX, this.offY);
     ctx.scale(this.scale, this.scale);
@@ -2357,6 +2362,105 @@ export class Game {
     return v;
   }
   private safeAt: { t: number; v: { l: number; r: number; t: number; b: number } } | null = null;
+  // ============================================================
+  // 🖼 UI made in the UI tool (uiNodes.ts draws it)
+  // ============================================================
+  /** Shown / hidden, and settings changed, by blocks and code: by "copy id:piece id", or the piece's id. */
+  private uiShownBy = new Map<string, boolean>();
+  private uiSetBy = new Map<string, Partial<UiNode>>();
+  private uiFns = new Map<string, (game: Game, self: any) => any>();
+  /** A setting's code, worked out for a copy (or for the room: no copy). */
+  uiVal(expr: string | undefined, self: GameInstance | null, fallback: unknown): any {
+    const src = String(expr ?? '').trim();
+    if (!src) return fallback;
+    if (/^-?\d+(\.\d+)?$/.test(src)) return Number(src);
+    let fn = this.uiFns.get(src);
+    if (!fn) {
+      try { fn = new Function('game', 'self', `with (game.vars) with (self.vars) { return (${src}); }`) as any; }
+      catch { fn = () => fallback; }
+      this.uiFns.set(src, fn!);
+    }
+    try { const v = fn!(this, self ?? { vars: {} }); return v === undefined || (typeof v === 'number' && !isFinite(v)) ? fallback : v; } catch { return fallback; }
+  }
+  /** A UI text's {name}s: a copy's variable, the game's, or the score, lives and health. */
+  uiText(t: string, self: GameInstance | null): string {
+    return String(t).replace(/\{(\w+)\}/g, (_, n: string) => {
+      const v = self && n in self.vars ? self.vars[n] : n in this.vars ? this.vars[n] : n === 'score' ? Math.floor(this.score) : n === 'lives' ? this.lives : n === 'health' ? this.health : n === 'room' ? this.room : '';
+      return typeof v === 'number' ? String(Math.round(v * 100) / 100) : Array.isArray(v) ? v.join(' ') : String(v ?? '');
+    });
+  }
+  private uiEval(self: GameInstance | null): UiEval {
+    const pre = self ? `${self.id}:` : '';
+    return {
+      key: self ? String(self.id) : 'room',
+      val: (expr, fb) => this.uiVal(expr, self, fb),
+      text: (t) => this.uiText(t, self),
+      shown: (n) => this.uiShownBy.get(pre + n.id),
+      set: (n) => this.uiSetBy.get(pre + n.id),
+    };
+  }
+  private prepUiDraw() {
+    this.draw.imageOf = (name) => { const a = this.project.assets.find((x) => x.name === name && x.mime.startsWith('image/')); return a ? this.images.get(a.id) ?? null : null; };
+    this.draw.shapeOf = (sh) => this.shape(sh);
+    this.draw.screen = { w: this.viewW, h: this.viewH, safe: this.safeEdges() };
+    this.draw.dt = this.realDt;
+  }
+  /** 🗺 The room's UI at its places, and 🔗 each object's on its copies (in the room, under the HUD). */
+  private drawWorldUi(ctx: CanvasRenderingContext2D, mapOf: ((inst: GameInstance | null) => (x: number, y: number) => { sx: number; sy: number; k: number } | null) | null) {
+    const room = this.rooms[this.roomIndex];
+    const roomUi = (room?.ui ?? []).filter((n) => (n.space ?? 'screen') === 'room');
+    const any = roomUi.length || this.instances.some((i) => i.obj.ui?.length);
+    if (!any) return;
+    this.prepUiDraw();
+    if (roomUi.length) { this.draw.begin(ctx, mapOf ? mapOf(null) : null); drawUi(this.draw, roomUi, { kind: 'room' }, this.uiEval(null)); this.draw.end(); }
+    for (const inst of this.instances) {
+      if (!inst.alive || !inst.visible || !inst.obj.ui?.length || this.onScreen(inst)) continue;
+      this.draw.begin(ctx, mapOf ? mapOf(inst) : null);
+      drawUi(this.draw, inst.obj.ui, { kind: 'follow', x: inst.x, y: inst.y, w: inst.w, h: inst.h }, this.uiEval(inst));
+      this.draw.end();
+    }
+  }
+  /** 📌 The room's UI pinned to the screen (and 📌 objects' own UI), over everything. */
+  private drawScreenUi(ctx: CanvasRenderingContext2D) {
+    const room = this.rooms[this.roomIndex];
+    const ui = (room?.ui ?? []).filter((n) => (n.space ?? 'screen') === 'screen');
+    const pinnedObjs = this.instances.filter((i) => i.alive && i.visible && i.obj.ui?.length && this.onScreen(i));
+    if (!ui.length && !pinnedObjs.length) return;
+    this.prepUiDraw();
+    this.draw.begin(ctx, null);
+    if (ui.length) drawUi(this.draw, ui, { kind: 'screen', ox: 0, oy: 0 } as UiBase, this.uiEval(null));
+    for (const inst of pinnedObjs) drawUi(this.draw, inst.obj.ui!, { kind: 'follow', x: inst.x, y: inst.y, w: inst.w, h: inst.h }, this.uiEval(inst));
+    this.draw.end();
+  }
+  /**
+   * 🖼 A piece of UI by its name, to show, hide or change: one of this copy's own (`self`), or the room's.
+   *   game.ui('Pause menu').show()   game.ui('Health', self).set('colour', '#f00')   game.ui('Score').hide()
+   */
+  ui(name: string, self?: GameInstance | null) {
+    const own = self?.obj.ui?.find((n) => n.name === name);
+    const node = own ?? this.rooms[this.roomIndex]?.ui?.find((n) => n.name === name);
+    const key = node ? (own && self ? `${self.id}:${node.id}` : node.id) : '';
+    const game = this;
+    return {
+      /** Is it showing (as made, or shown / hidden since)? */
+      get shown() { return node ? game.uiShownBy.get(key) ?? !node.hidden : false; },
+      show() { if (node) game.uiShownBy.set(key, true); return this; },
+      hide() { if (node) game.uiShownBy.set(key, false); return this; },
+      toggle() { if (node) game.uiShownBy.set(key, !(game.uiShownBy.get(key) ?? !node.hidden)); return this; },
+      /** Change a setting as it plays: 'text', 'colour', 'alpha' (0..1), 'x', 'y', 'w', 'h', 'image', 'size', 'value', 'max'… */
+      set(setting: string, value: unknown) {
+        if (!node) return this;
+        const s = { ...(game.uiSetBy.get(key) ?? {}) } as any;
+        if (setting === 'value' || setting === 'max') s[setting] = typeof value === 'number' ? String(value) : String(value);
+        else if (setting === 'colour' || setting === 'color') { s.colour = value; s.fill = value; s.bar = { ...(node.bar ?? {}), ...(s.bar ?? {}), colour: value }; }
+        else s[setting] = value;
+        game.uiSetBy.set(key, s);
+        return this;
+      },
+      /** Back to how it was made. */
+      reset() { game.uiShownBy.delete(key); game.uiSetBy.delete(key); return this; },
+    };
+  }
   /** (the kinds of Draw event the game has, so a game with none spends nothing) */
   private drawers = new Set<string>();
 
@@ -2466,6 +2570,8 @@ export class Game {
     this.drawDrag(ctx, true);
     // 🖌 Draw events (on the screen)
     this.runDraws(ctx, 'drawGui', null);
+    // 🖼 the UI tool's, pinned to the screen
+    this.drawScreenUi(ctx);
     // 🗺 the minimap
     if (this.project.settings.minimap) this.drawMinimap(ctx, this.project.settings.minimap);
     // ❤️ lives and health, under the score

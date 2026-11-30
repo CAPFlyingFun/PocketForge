@@ -10,7 +10,7 @@ import { bugCatcher } from '../sample';
 import { toast } from '../ui';
 import { historyMove, historyReset, historyTake } from './history';
 
-export type Tool = 'move' | 'place' | 'scale' | 'tiles' | 'path' | 'terrain';
+export type Tool = 'move' | 'place' | 'scale' | 'tiles' | 'path' | 'terrain' | 'ui';
 export type InspectorTab = 'object' | 'code' | 'game';
 
 export const state = {
@@ -35,6 +35,10 @@ export const state = {
   showRight: true,
   /** 🚪 The room shown in the scene (its id; the first room when not found). */
   roomId: '' as string,
+  /** 🖼 The UI tool: the piece selected (its owner: 'room' or an object's id), where ＋ puts a new one, the notch shown. */
+  uiSel: null as { owner: string; id: string } | null,
+  uiAddTo: 'screen' as 'screen' | 'room' | 'follow',
+  uiSafe: false,
   /** Which blocks are opened up for editing (by "objectId:eventIndex:actionIndex"). */
   openBlocks: new Set<string>(),
 };

@@ -6,7 +6,7 @@
 //   1 🔊 sounds & music   2 ⏰ alarms & ✨ particles   3 🛤 paths
 //   4 🧩 parent objects   5 🧱 tiles & 🎥 camera (a platformer)
 //   6 🧊 a 3D room with ⛰ terrain   7 📋 lists & 🎲 random tables   8 🧩 shapes   9 🔲 grids   10 🎯 aiming
-//   11 📊 bars, text and panels   12 💬 a story
+//   11 📊 bars, text and panels   12 🖼 UI made in the UI tool   13 💬 a story
 // (➡️ and 🔄 are 📌 on the screen: the camera doesn't carry them away)
 // ------------------------------------------------------------
 import type { Action, EventDef, ObjectDef, Project, Room } from '../types';
@@ -27,7 +27,7 @@ export function featureDemos(): Project {
   p.settings.background = '#26313a';
   p.settings.showScore = false;
   // 📋 a list to keep things in, and 🎲 a random table to summon from (Game tab)
-  p.globals = [{ name: 'bag', value: ['🐜'] }, { name: 'picked', value: '' }, { name: 'ants', value: 0 }, { name: 'piece', value: 'XX/X.' }];
+  p.globals = [{ name: 'bag', value: ['🐜'] }, { name: 'picked', value: '' }, { name: 'ants', value: 0 }, { name: 'piece', value: 'XX/X.' }, { name: 'coins', value: 40 }];
   p.tables = [{ id: uid(), name: 'Pieces', rows: [
     { value: 'Ant piece', weight: 40 }, { value: 'Bite piece', weight: 25 }, { value: 'Acid piece', weight: 20 }, { value: 'Leaf piece', weight: 15 },
   ] }, { id: uid(), name: 'Summon', rows: [
@@ -232,6 +232,16 @@ export function featureDemos(): Project {
         bd('drawMeter', { style: 'shape', value: 'stamina', max: 100, where: 'pin', pin: 'bl', x: 14, y: 14, w: 66, h: 44, icon: 'XXX/.X.', color: '#9b8cff', trail: 'no' }),
       ]),
     ]), vars: [{ name: 'hp', value: 100 }, { name: 'maxHp', value: 100 }, { name: 'stamina', value: 0 }] },
+    // ---- 12 🖼 UI made in the UI tool (no draw blocks at all): each slime's own bar and name, the room's coin panel
+    //      pinned top left, and a ⏸ panel that the button shows and hides ----
+    { ...emoji('slime', 'Slime', '🟢', 46, [
+      ev('timer', [b('code', { code: 'hp = Math.max(0, hp - irandom(3, 12));\nif (hp <= 0) { hp = maxHp; game.vars.coins += 5; }\n' })], '0.8'),
+    ]), vars: [{ name: 'hp', value: 60, random: { min: 20, max: 100, whole: true } } as any, { name: 'maxHp', value: 100 }],
+      ui: [
+        { id: 'slime-bar', name: 'Health', kind: 'bar', space: 'follow', x: 0, y: -2, w: 52, h: 8, value: 'hp', max: 'maxHp', bar: { kind: 'pill', colour: '#3ecf5a', back: '#1b1d22', lowAt: 0.3, lowColour: '#e24b4a', trail: true }, preview: 0.7 },
+        { id: 'slime-name', name: 'Name', kind: 'text', space: 'follow', x: 0, y: -12, w: 80, h: 16, text: 'Slime {hp}', size: 13, font: 'rounded', align: 'center', valign: 'middle' },
+      ] },
+    { ...emoji('pauseBtn', 'Pause button', '⏸️', 48, [ev('tapSelf', [b('uiShow', { how: 'toggle', name: 'Paused', whose: 'room' })])]), gui: true },
     emoji('talk', 'Talk', '💬', 64, [
       ev('tapSelf', [b('playStory', { story: 'Hello' })]),
       ev('storyEnd', [b('message', { text: 'The end! ↩️ starts again', seconds: 2.5 }), b('burst', { kind: 'confetti', emoji: '', count: '', where: '' })], 'Hello'),
@@ -303,7 +313,17 @@ export function featureDemos(): Project {
   ], { background: '#2a2f3a' }));
   rooms.push(room('10 🎯 Aiming — tap to shoot', [at('turret', 120, 170), at('tower', 360, 60), at('bugMaker', 0, 0)], { background: '#203040' }));
   rooms.push(room('11 📊 Bars & text — tap the ant to heal', [at('hero', 360, 190)], { background: '#2b2f3a' }));
-  const last = room('12 💬 Tap 💬 for a story', [at('talk', 368, 170)], { background: '#3a2f4a' });
+  rooms.push(room('12 🖼 UI from the UI tool — tap ⏸', [at('slime', 200, 200), at('slime', 400, 230), at('slime', 590, 190), at('pauseBtn', 14, 336)], {
+    background: '#22303a',
+    ui: [
+      { id: 'coin-panel', name: 'Coins panel', kind: 'panel', space: 'screen', pin: 'tl', x: 12, y: 12, w: 170, h: 56, fill: '#14161c', round: 12, alpha: 0.85, border: '#ffd54a', borderW: 2 },
+      { id: 'coin-icon', name: 'Coin', kind: 'image', space: 'screen', parent: 'coin-panel', x: 10, y: 10, w: 36, h: 36, image: '🪙' },
+      { id: 'coin-text', name: 'Coins', kind: 'text', space: 'screen', parent: 'coin-panel', x: 54, y: 8, w: 108, h: 40, text: '{coins}', size: 26, colour: '#ffd54a', font: 'rounded', valign: 'middle' },
+      { id: 'paused', name: 'Paused', kind: 'panel', space: 'screen', pin: 'mc', x: 0, y: 0, w: 260, h: 120, fill: '#101218', round: 18, alpha: 0.92, hidden: true, layer: 5 },
+      { id: 'paused-text', name: 'Paused text', kind: 'text', space: 'screen', parent: 'paused', x: 0, y: 0, w: 260, h: 120, text: '⏸ Paused\nTap ⏸ again', size: 26, font: 'rounded', align: 'center', valign: 'middle' },
+    ],
+  }));
+  const last = room('13 💬 Tap 💬 for a story', [at('talk', 368, 170)], { background: '#3a2f4a' });
   last.scene[0] = at('again', 744, 344);
   rooms.push(last);
   p.rooms = rooms;
