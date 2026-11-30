@@ -18,6 +18,7 @@ import type { Instance, ObjectDef, UiNode } from '../types';
 import { DrawApi } from '../drawApi';
 import { drawUi, type LivePiece, type UiBox } from '../uiNodes';
 import { toShape } from '../shapes';
+import { aroundView, editorScreenAspect } from '../screenShape';
 import { grow, nudge, previewEval, uiSelected } from './uiEdit';
 
 /** A placed copy's size in the scene (its object's size times its own scale). */
@@ -76,7 +77,12 @@ export class SceneView {
     if (obj && at) { const { w, h } = sizeOf(at, obj); x = at.x + w / 2 - vw / 2; y = at.y + h / 2 - vh / 2; }
     x = RW <= vw ? (RW - vw) / 2 : Math.max(0, Math.min(RW - vw, x));
     y = RH <= vh ? (RH - vh) / 2 : Math.max(0, Math.min(RH - vh, y));
-    return { x, y, w: vw, h: vh, k: z };
+    // (📌 UI on the whole screen: a phone's screen around the game's view, the bars and all)
+    if (p.settings.fit === 'ui') {
+      const s = aroundView(vw, vh, editorScreenAspect(p.settings));
+      return { x: x - (s.w - vw) / 2, y: y - (s.h - vh) / 2, w: s.w, h: s.h, k: z, game: { x, y, w: vw, h: vh } };
+    }
+    return { x, y, w: vw, h: vh, k: z, game: null as null | { x: number; y: number; w: number; h: number } };
   }
   /** 🖼 Draw every piece of UI: the room's (📌 on the screen, 🗺 in the room) and each placed copy's own (🔗). */
   private drawSceneUi(ctx: CanvasRenderingContext2D) {
@@ -117,6 +123,14 @@ export class SceneView {
       ctx.setLineDash([4 / this.scale, 4 / this.scale]);
       ctx.strokeStyle = 'rgba(155,140,255,0.55)'; ctx.lineWidth = 1.5 / this.scale;
       ctx.strokeRect(scr.x, scr.y, scr.w, scr.h);
+      // (the bars around the game, where the UI may go too)
+      if (scr.game) {
+        ctx.fillStyle = 'rgba(155,140,255,0.08)';
+        ctx.fillRect(scr.x, scr.y, scr.w, scr.game.y - scr.y);
+        ctx.fillRect(scr.x, scr.game.y + scr.game.h, scr.w, scr.y + scr.h - scr.game.y - scr.game.h);
+        ctx.fillRect(scr.x, scr.game.y, scr.game.x - scr.x, scr.game.h);
+        ctx.fillRect(scr.game.x + scr.game.w, scr.game.y, scr.x + scr.w - scr.game.x - scr.game.w, scr.game.h);
+      }
       if (state.uiSafe) {
         ctx.fillStyle = 'rgba(255,80,80,0.14)';
         if (safe.t) ctx.fillRect(scr.x, scr.y, scr.w, safe.t);
@@ -452,13 +466,20 @@ export class SceneView {
     const pad = 12;
     // 📐 the room's own size (bigger than the screen when it's set so)
     const room = editRoom(), RW = Math.max(p.settings.width, room.width ?? 0), RH = Math.max(p.settings.height, room.height ?? 0);
-    this.scale = Math.min((cw - pad * 2) / RW, (ch - pad * 2) / RH) * this.vz;
+    // (📌 UI on the whole screen, the UI tool out: the phone's screen around the game shows whole too)
+    let bx = 0, by = 0, bw = RW, bh = RH;
+    if (p.settings.fit === 'ui' && state.tool === 'ui') {
+      const s = this.screenRect();
+      bx = Math.min(0, s.x); by = Math.min(0, s.y);
+      bw = Math.max(RW, s.x + s.w) - bx; bh = Math.max(RH, s.y + s.h) - by;
+    }
+    this.scale = Math.min((cw - pad * 2) / bw, (ch - pad * 2) / bh) * this.vz;
     // (zoomed in: kept from scrolling past the room's edges by more than a little)
     if (this.vz <= 1) { this.panX = 0; this.panY = 0; }
     const lim = (pan: number, size: number, view: number) => { const spare = Math.max(0, (size * this.scale - view) / 2 + 40); return Math.max(-spare, Math.min(spare, pan)); };
-    this.panX = lim(this.panX, RW, cw); this.panY = lim(this.panY, RH, ch);
-    this.offX = (cw - RW * this.scale) / 2 + this.panX;
-    this.offY = (ch - RH * this.scale) / 2 + this.panY;
+    this.panX = lim(this.panX, bw, cw); this.panY = lim(this.panY, bh, ch);
+    this.offX = (cw - bw * this.scale) / 2 - bx * this.scale + this.panX;
+    this.offY = (ch - bh * this.scale) / 2 - by * this.scale + this.panY;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#16171b';

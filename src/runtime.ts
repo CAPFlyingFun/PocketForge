@@ -2410,6 +2410,12 @@ export class Game {
     this.scale = fit === 'crop' ? Math.max(cw / this.viewW, ch / this.viewH) : Math.min(cw / this.viewW, ch / this.viewH);
     this.offX = (cw - this.viewW * this.scale) / 2;
     this.offY = (ch - this.viewH * this.scale) / 2;
+    // 📌 the screen UI's own frame: the game's view, or (fit 'ui') the whole screen, bars and all
+    this.uiWhole = fit === 'ui';
+    this.hudOX = this.uiWhole ? 0 : this.offX;
+    this.hudOY = this.uiWhole ? 0 : this.offY;
+    this.hudW = this.uiWhole ? cw / this.scale : this.viewW;
+    this.hudH = this.uiWhole ? ch / this.scale : this.viewH;
 
     // 🎬 a room played in 3D: drawn by its 3D scene under this canvas, which keeps the HUD
     if (this.is3d) { this.draw3d(dpr, cw, ch); return; }
@@ -2564,6 +2570,8 @@ export class Game {
     if (this.debug) this.drawDebugBoxes(ctx);
     if (this.project.settings.showMasks) for (const inst of this.instances) if (inst.visible) this.masks.draw(ctx, inst);
     ctx.restore(); // (🎥 back to the screen: the HUD)
+    // (📌 UI on the whole screen: out of the game's clip, so it reaches into the bars)
+    if (this.uiWhole) { ctx.restore(); ctx.save(); }
 
     this.drawHud(ctx);
     ctx.restore();
@@ -2716,10 +2724,10 @@ export class Game {
     const vw = window.innerWidth, vh = window.innerHeight;
     // (an inset counts only as far as it reaches past the letterbox's bar, into the game)
     const v = {
-      l: Math.max(0, px('--sl') - r.left - this.offX) / k,
-      r: Math.max(0, px('--sr') - (vw - r.right) - this.offX) / k,
-      t: Math.max(0, px('--st') - r.top - this.offY) / k,
-      b: Math.max(0, px('--sb') - (vh - r.bottom) - this.offY) / k,
+      l: Math.max(0, px('--sl') - r.left - this.hudOX) / k,
+      r: Math.max(0, px('--sr') - (vw - r.right) - this.hudOX) / k,
+      t: Math.max(0, px('--st') - r.top - this.hudOY) / k,
+      b: Math.max(0, px('--sb') - (vh - r.bottom) - this.hudOY) / k,
     };
     this.safeAt = { t: now, v };
     return v;
@@ -3051,12 +3059,30 @@ export class Game {
     ctx.restore();
     // what the camera sees
     ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1;
-    ctx.strokeRect(x + this.cam.x * k, y + this.cam.y * k, (this.viewW / this.cam.zoom) * k, (this.viewH / this.cam.zoom) * k);
+    ctx.strokeRect(x + this.cam.x * k, y + this.cam.y * k, ((this.gameView.w || this.viewW) / this.cam.zoom) * k, ((this.gameView.h || this.viewH) / this.cam.zoom) * k);
     ctx.restore();
   }
 
   /** The HUD (score, your line, messages, the cover between rooms, a story, game over): on the screen, over the room. */
+  /** 📌 Where the screen UI is laid out: the game's view, or the whole screen (settings.fit 'ui'). Screen pixels for the origin, game pixels for the size. */
+  private uiWhole = false;
+  private hudOX = 0;
+  private hudOY = 0;
+  private hudW = 0;
+  private hudH = 0;
+  /** (the game's own view, while the HUD is drawn on the whole screen) */
+  private gameView = { w: 0, h: 0 };
   private drawHud(ctx: CanvasRenderingContext2D) {
+    this.gameView = { w: this.viewW, h: this.viewH };
+    if (!this.uiWhole) { this.drawHudIn(ctx); return; }
+    // the whole screen: its top left the HUD's (0, 0), its size the HUD's own -- what's on it is laid out there
+    ctx.save();
+    ctx.translate(-this.offX / this.scale, -this.offY / this.scale);
+    const vw = this.viewW, vh = this.viewH;
+    this.viewW = this.hudW; this.viewH = this.hudH;
+    try { this.drawHudIn(ctx); } finally { this.viewW = vw; this.viewH = vh; ctx.restore(); }
+  }
+  private drawHudIn(ctx: CanvasRenderingContext2D) {
     // 📌 what stays on the screen (buttons…), under the HUD's text
     for (const inst of this.instances) {
       if (!inst.visible || !inst.alive || !this.onScreen(inst)) continue;
@@ -3265,13 +3291,15 @@ export class Game {
   private toGame(clientX: number, clientY: number) {
     const r = this.canvas.getBoundingClientRect();
     // (the screen, then the camera: a point in the room)
-    const sx = (clientX - r.left - this.offX) / this.scale, sy = (clientY - r.top - this.offY) / this.scale;
+    const gx = (clientX - r.left - this.offX) / this.scale, gy = (clientY - r.top - this.offY) / this.scale;
+    // (on the screen UI's own frame: the whole screen, with fit 'ui')
+    const sx = (clientX - r.left - this.hudOX) / this.scale, sy = (clientY - r.top - this.hudOY) / this.scale;
     // 🎬 in 3D: where it points on the floor
     if (this.is3d && this.s3d) {
       const p = this.s3d.pick(clientX - r.left, clientY - r.top, r.width, r.height);
       if (p) return { x: p.x, y: p.y, sx, sy };
     }
-    return { x: this.cam.x + sx / this.cam.zoom, y: this.cam.y + sy / this.cam.zoom, sx, sy };
+    return { x: this.cam.x + gx / this.cam.zoom, y: this.cam.y + gy / this.cam.zoom, sx, sy };
   }
 
   private bindInput() {

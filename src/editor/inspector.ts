@@ -1055,8 +1055,9 @@ function renderGameTab(body: HTMLElement) {
         h('input', { type: 'checkbox', checked: !!st.lockShape, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) st.lockShape = true; else delete st.lockShape; changed('scene'); } }),
         h('span', null, `🔒 Lock the shape (${ratioText(st.width, st.height)}): width and height change together`)),
       field('On another shape of screen', h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value as 'exact' | 'more' | 'crop'; if (v === 'exact') delete st.fit; else st.fit = v; changed('scene'); } },
-        ([['exact', 'keep it exact (bars beside it)'], ['more', 'show more of the room (no bars)'], ['crop', 'fill the screen (trim the edges)']] as const)
+        ([['exact', 'keep it exact (bars beside it)'], ['ui', 'keep it exact, 📌 UI on the whole screen'], ['more', 'show more of the room (no bars)'], ['crop', 'fill the screen (trim the edges)']] as const)
           .map(([v, l]) => h('option', { value: v, selected: (st.fit ?? 'exact') === v }, l)))),
+      st.fit === 'ui' && h('p', { class: 'hint tiny' }, 'The game keeps its shape; its 📌 screen UI (score, buttons, panels) is laid out on the whole screen, the bars around the game too — put the controls there. The room’s 🖼 UI tool shows a phone’s screen around the game to place them on.'),
       field('Background', h('input', { type: 'color', value: st.background, oninput: (e: Event) => { st.background = (e.target as HTMLInputElement).value; changed('scene'); } })),
       h('label', { class: 'field check' },
         h('input', { type: 'checkbox', checked: st.showScore, onchange: (e: Event) => { st.showScore = (e.target as HTMLInputElement).checked; changed('scene'); } }),

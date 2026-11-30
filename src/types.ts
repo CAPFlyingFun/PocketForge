@@ -267,7 +267,7 @@ export interface ProjectSettings {
    * 'more' shows more of the room instead (no bars: a taller phone sees more above and below); 'crop' fills the
    * screen and trims what doesn't fit.
    */
-  fit?: 'exact' | 'more' | 'crop';
+  fit?: 'exact' | 'more' | 'crop' | 'ui';
   /** 🔒 Width and height change together, keeping the shape. */
   lockShape?: boolean;
   background: string;
