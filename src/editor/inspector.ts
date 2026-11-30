@@ -525,6 +525,13 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
       h('option', { value: '' }, '(any story)'),
       (state.project.stories ?? []).map((st) => h('option', { value: st.name, selected: ev.param === st.name }, st.name)),
     );
+  } else if (EVENT_MAP[ev.type]?.param?.kind === 'name') {
+    // ⏲ a timer's or 🔀 a state's name (typed; the names its blocks use are offered)
+    const used = [...new Set(state.project.objects.flatMap((o) => o.events.flatMap((e) => e.actions)).filter((a) => (ev.type === 'timerDone' ? a.block.startsWith('timer') : a.block === 'setState' || a.block === 'ifState')).map((a) => String(a.args.name ?? a.args.state ?? '')).filter(Boolean))];
+    const listId = `names-${ev.type}`;
+    paramEl = h('span', null,
+      h('input', { class: 'ev-param', value: ev.param ?? '', list: listId, placeholder: ev.type === 'timerDone' ? 'timer' : 'state', onchange: (e: Event) => { ev.param = (e.target as HTMLInputElement).value.trim(); changed('inspector'); } }),
+      h('datalist', { id: listId }, used.map((n) => h('option', { value: n }))));
   } else if (EVENT_MAP[ev.type]?.param?.kind === 'ui') {
     // 🖼 a piece of UI by its name: this object's own, the rooms', the templates'
     const names = [...new Set([...(obj.ui ?? []), ...roomsOf(state.project).flatMap((r) => r.ui ?? []), ...(state.project.uiTemplates ?? []).flatMap((t) => t.nodes)].map((n) => n.name))].sort();

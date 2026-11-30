@@ -1236,6 +1236,60 @@ if (name !== undefined && !game.spawnOnGrid(String(name), ${str(a.board)}, 0, 0,
       return `${pre ? '{ ' + pre : ''}${call}${pre ? ' }' : ''}`;
     },
   },
+  // ---------- ⏲ timers, 🔀 states ----------
+  {
+    id: 'timerStart', category: 'Logic', label: '⏲ Start timer {name} for {seconds} s',
+    params: [
+      { key: 'name', label: 'Timer (its name)', kind: 'text', default: 'Cooldown' },
+      { key: 'seconds', label: 'Seconds', kind: 'expr', default: 3 },
+      { key: 'repeat', label: 'When it runs out', kind: 'choice', default: 'once', options: [['once', 'it stops'], ['repeat', 'it starts again (repeats)']] },
+      { key: 'whose', label: 'Whose', kind: 'choice', default: 'mine', options: [['mine', 'this copy’s own'], ['game', 'the game’s (one for everything)']] },
+      { key: 'offline', label: '⏳ Goes on while the game is closed (the game’s)', kind: 'choice', default: 'no', options: [['no', 'no'], ['yes', 'yes, by the clock']] },
+    ],
+    toCode: (a) => `game.timer(${str(a.name || 'Timer')}${a.whose === 'game' ? '' : ', self'}).start(${ex(a.seconds, '1')}, { repeat: ${a.repeat === 'repeat'}, offline: ${a.offline === 'yes'} });`,
+  },
+  {
+    id: 'timerControl', category: 'Logic', label: '⏲ {do} timer {name}',
+    params: [
+      { key: 'do', label: 'Do', kind: 'choice', default: 'pause', options: [['pause', 'Pause'], ['resume', 'Resume'], ['reset', 'Reset (back to its start, stopped)'], ['stop', 'Stop (forget it)']] },
+      { key: 'name', label: 'Timer', kind: 'text', default: 'Cooldown' },
+      { key: 'whose', label: 'Whose', kind: 'choice', default: 'mine', options: [['mine', 'this copy’s own'], ['game', 'the game’s']] },
+    ],
+    toCode: (a) => `game.timer(${str(a.name || 'Timer')}${a.whose === 'game' ? '' : ', self'}).${['pause', 'resume', 'reset', 'stop'].includes(String(a.do)) ? a.do : 'pause'}();`,
+  },
+  {
+    id: 'timerRead', category: 'Logic', label: '⏲ {into} = timer {name}’s {what}',
+    params: [
+      { key: 'name', label: 'Timer', kind: 'text', default: 'Cooldown' },
+      { key: 'what', label: 'What', kind: 'choice', default: 'progress', options: [['progress', 'how far along (0 to 1)'], ['left', 'seconds left'], ['running', 'running (true / false)']] },
+      { key: 'into', label: 'Keep it in (a variable’s name)', kind: 'text', default: 'charge' },
+      { key: 'whose', label: 'Whose', kind: 'choice', default: 'mine', options: [['mine', 'this copy’s own'], ['game', 'the game’s']] },
+    ],
+    toCode: (a) => `game.setVarNamed(${str(a.into || 'value')}, game.timer(${str(a.name || 'Timer')}${a.whose === 'game' ? '' : ', self'}).${a.what === 'left' ? 'left' : a.what === 'running' ? 'running' : 'progress'}, self);`,
+  },
+  {
+    id: 'ifTimer', category: 'Logic', label: 'Only continue if timer {name} is {state}',
+    params: [
+      { key: 'name', label: 'Timer', kind: 'text', default: 'Cooldown' },
+      { key: 'state', label: 'It is', kind: 'choice', default: 'idle', options: [['idle', 'not running (ready)'], ['running', 'running'], ['paused', 'paused'], ['done', 'done (ran out)']] },
+      { key: 'whose', label: 'Whose', kind: 'choice', default: 'mine', options: [['mine', 'this copy’s own'], ['game', 'the game’s']] },
+    ],
+    toCode: (a) => { const t = `game.timer(${str(a.name || 'Timer')}${a.whose === 'game' ? '' : ', self'})`; return `if (!(${a.state === 'running' ? `${t}.running` : a.state === 'paused' ? `${t}.paused` : a.state === 'done' ? `${t}.done` : `!${t}.running`})) return; // stop here`; },
+  },
+  {
+    id: 'setState', category: 'Logic', label: '🔀 Go to state {state}',
+    params: [{ key: 'state', label: 'State (its name)', kind: 'text', default: 'attack' }],
+    toCode: (a) => `game.setState(self, ${str(a.state || '')});`,
+  },
+  {
+    id: 'ifState', category: 'Logic', label: 'Only continue if its state {is} {state}',
+    params: [
+      { key: 'is', label: 'It', kind: 'choice', default: 'is', options: [['is', 'is'], ['not', 'isn’t']] },
+      { key: 'state', label: 'State', kind: 'text', default: 'idle' },
+      { key: 'for', label: '…and has been for at least (seconds; 0: any time)', kind: 'expr', default: 0 },
+    ],
+    toCode: (a) => `if (${a.is === 'not' ? '' : '!('}self.state === ${str(a.state || '')}${a.is === 'not' ? '' : `${Number(a.for) ? ` && self.stateTime >= ${ex(a.for, '0')}` : ''})`}) return; // stop here`,
+  },
   // ---------- 🎒 items, ⚗️ recipes, 💰 currencies (Game tab; items.ts) ----------
   {
     id: 'itemNumber', category: 'Items', label: '🎒 {into} = item {item}’s {stat}',
@@ -1483,7 +1537,7 @@ export interface EventTypeDef {
   label: string;
   icon: string;
   /** If the event needs a setting: what kind? */
-  param?: { kind: 'seconds' | 'object' | 'story' | 'alarm' | 'path' | 'fps' | 'ui'; label: string; default: string };
+  param?: { kind: 'seconds' | 'object' | 'story' | 'alarm' | 'path' | 'fps' | 'ui' | 'name'; label: string; default: string };
 }
 
 export const EVENT_TYPES: EventTypeDef[] = [
@@ -1514,6 +1568,12 @@ export const EVENT_TYPES: EventTypeDef[] = [
   { type: 'cellTapped', label: 'When a cell of this board is tapped', icon: '👆' },
   // 🖼 a piece of UI made in the UI tool (by its name): a button, a slot of the shop. Its own copy's (🔗) rings on
   // that copy; the room's rings on every copy with the event. game.uiItem / game.uiIndex: a 🔁 repeated piece's item.
+  // ⏲ a timer (by its name) runs out: its copy's on that copy; the game's on every copy with the event
+  { type: 'timerDone', label: 'When timer … runs out', icon: '⏲', param: { kind: 'name', label: 'Timer', default: 'Cooldown' } },
+  // 🔀 a state machine: its copy goes into a state, leaves it, or (every frame) is in it
+  { type: 'stateEnter', label: 'When it enters state …', icon: '🔀', param: { kind: 'name', label: 'State', default: 'idle' } },
+  { type: 'stateStep', label: 'Every frame in state …', icon: '🔁', param: { kind: 'name', label: 'State', default: 'idle' } },
+  { type: 'stateExit', label: 'When it leaves state …', icon: '🚪', param: { kind: 'name', label: 'State', default: 'idle' } },
   { type: 'uiPress', label: 'When UI … is pressed', icon: '👇', param: { kind: 'ui', label: 'UI piece', default: '' } },
   { type: 'uiRelease', label: 'When UI … is tapped (let go on it)', icon: '👆', param: { kind: 'ui', label: 'UI piece', default: '' } },
   { type: 'uiHold', label: 'While UI … is held (every frame)', icon: '✊', param: { kind: 'ui', label: 'UI piece', default: '' } },
@@ -1534,6 +1594,7 @@ export function eventTitle(ev: EventDef): string {
   if (ev.type === 'fpsBelow') return `${def.icon} When FPS drops below ${ev.param || '30'}`;
   if (ev.type === 'fpsAbove') return `${def.icon} When FPS is back above ${ev.param || '30'}`;
   if (ev.type === 'storyEnd') return `${def.icon} When story ${ev.param ? `"${ev.param}"` : '(any)'} ends`;
+  if (def.param?.kind === 'name') return `${def.icon} ${({ timerDone: 'Timer done', stateEnter: 'Enters', stateStep: 'Each frame in', stateExit: 'Leaves' } as Record<string, string>)[ev.type] ?? def.label} "${ev.param || '?'}"`;
   if (def.param?.kind === 'ui') return `${def.icon} ${def.label.replace('…', ev.param ? `"${ev.param}"` : '(pick a piece)')}`;
   return `${def.icon} ${def.label}`;
 }

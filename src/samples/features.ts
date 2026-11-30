@@ -7,7 +7,7 @@
 //   4 🧩 parent objects   5 🧱 tiles & 🎥 camera (a platformer)
 //   6 🧊 a 3D room with ⛰ terrain   7 📋 lists & 🎲 random tables   8 🧩 shapes   9 🔲 grids   10 🎯 aiming
 //   11 📊 bars, text and panels   12 🖼 UI made in the UI tool   13 🛒 a shop, settings and templates
-//   14 🎒 items, ⚗️ merging and crafting, 💰 currencies   15 💬 a story
+//   14 🎒 items, ⚗️ merging and crafting, 💰 currencies   15 ⏲ timers & 🔀 state machines   16 💬 a story
 // (➡️ and 🔄 are 📌 on the screen: the camera doesn't carry them away)
 // ------------------------------------------------------------
 import type { Action, EventDef, ObjectDef, Project, Room } from '../types';
@@ -285,6 +285,32 @@ export function featureDemos(): Project {
       ev('uiRelease', [b('code', { code: '// a sword needs 2 sticks and any bug (#bug)\nif (!game.canCraft("Sword", inv)) return game.message("⚔️ needs 2 🪵 and a bug", 1);\n' }), b('craftList', { recipe: 'Sword', list: 'inv', fail: 'stop' }), b('earn', { amount: 10, currency: 'exp' }), b('message', { text: '⚔️ Sword made!', seconds: 1 })], 'Craft'),
       ev('uiRelease', [b('code', { code: '// sell the chosen one\nif (chosen === "" || chosen >= inv.length) return game.message("Tap an item first", 1);\ngame.sell(inv[chosen], inv);\nchosen = "";\n' })], 'Sell'),
     ]),
+    // ---- 15 ⏲ timers and 🔀 state machines: an egg on the game's ⏳ offline timer (it goes on while the game is closed;
+    //      tap: pause / resume), and each bug that hatches going idle → walk → eat → idle ----
+    emoji('egg', 'Egg', '🥚', 64, [
+      ev('create', [bd('ifTimer', { name: 'Hatch', state: 'idle', whose: 'game' }), bd('timerStart', { name: 'Hatch', seconds: 6, repeat: 'repeat', whose: 'game', offline: 'yes' })]),
+      ev('tapSelf', [b('code', { code: "// tap: pause or go on\nconst t = game.timer('Hatch');\nif (t.running) t.pause(); else t.resume();\n" })]),
+      ev('timerDone', [
+        // (it repeats by itself: started with "it starts again")
+        b('capCopies', { n: 6, object: 'Grub' }),
+        b('spawn', { object: 'Grub', x: 'self.x + 8', y: 'self.y + 8' }),
+        b('burst', { kind: 'sparks', emoji: '', count: '', where: '' }),
+      ], 'Hatch'),
+      ev('draw', [bd('drawMeter', { style: 'pill', value: "game.timer('Hatch').progress", max: 1, where: 'over', w: 70, h: 10, color: '#ffd54a', trail: 'no', label: 'none' })]),
+      ev('step', [b('setHud', { text: '15 ⏲ Egg hatches every 6 s (tap: pause) · 🔀 grub: idle → walk → eat' })]),
+    ]),
+    emoji('grub', 'Grub', '🐛', 40, [
+      ev('create', [bd('setState', { state: 'idle' })]),
+      ev('stateEnter', [b('setSpeed', { h: 0, v: 0 }), b('setEmoji', { emoji: '🐛' })], 'idle'),
+      ev('stateStep', [bd('ifState', { state: 'idle', for: 1.5 }), bd('setState', { state: 'walk' })], 'idle'),
+      ev('stateEnter', [b('setSpeed', { h: 'random(-2.5, 2.5)', v: 'random(-1.5, 1.5)' })], 'walk'),
+      ev('stateStep', [bd('ifState', { state: 'walk', for: 2 }), bd('setState', { state: 'eat' })], 'walk'),
+      ev('stateEnter', [b('setSpeed', { h: 0, v: 0 }), b('setEmoji', { emoji: '😋' })], 'eat'),
+      ev('stateStep', [bd('ifState', { state: 'eat', for: 1 }), bd('setState', { state: 'idle' })], 'eat'),
+      ev('stateExit', [b('burst', { kind: 'hearts', emoji: '', count: '', where: '' })], 'eat'),
+      ev('draw', [b('code', { code: "// its state over it\ndraw.text('🔀 ' + self.state, self.cx, self.y - 4, { size: 14, colour: '#ffffff', font: 'rounded', align: 'center', valign: 'bottom' });\n" })]),
+      ev('offscreen', [bd('setState', { state: 'idle' }), b('code', { code: 'self.x = game.width / 2; self.y = game.height / 2;\n' })]),
+    ]),
     emoji('talk', 'Talk', '💬', 64, [
       ev('tapSelf', [b('playStory', { story: 'Hello' })]),
       ev('storyEnd', [b('message', { text: 'The end! ↩️ starts again', seconds: 2.5 }), b('burst', { kind: 'confetti', emoji: '', count: '', where: '' })], 'Hello'),
@@ -403,7 +429,8 @@ export function featureDemos(): Project {
       { id: 'w-sell-t', name: 'Sell text', kind: 'text', space: 'screen', parent: 'w-sell', x: 0, y: 0, w: 92, h: 44, text: '💸 Sell', size: 15, font: 'rounded', align: 'center', valign: 'middle' },
     ],
   }));
-  const last = room('15 💬 Tap 💬 for a story', [at('talk', 368, 170)], { background: '#3a2f4a' });
+  rooms.push(room('15 ⏲ Timers & 🔀 states — tap the egg', [at('egg', 360, 160)], { background: '#2f2a22' }));
+  const last = room('16 💬 Tap 💬 for a story', [at('talk', 368, 170)], { background: '#3a2f4a' });
   last.scene[0] = at('again', 744, 344);
   rooms.push(last);
   p.rooms = rooms;

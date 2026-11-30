@@ -115,6 +115,9 @@ export class GameInstance {
   onWall = false;
   /** ⏰ Its ten alarms: seconds left (-1 off). "When alarm N rings" runs once as one reaches 0. */
   alarms: number[] = new Array(10).fill(-1);
+  /** 🔀 Its state (a state machine's: 'idle', 'attack'...) and how long it's been in it (seconds). game.setState changes it. */
+  state = '';
+  stateTime = 0;
   /** Seconds since it was made (for "Once, … seconds after it's made"). */
   age = 0;
   /** ⏰ Set alarm n (0-9) to ring in this many seconds. */
@@ -1234,6 +1237,100 @@ export class Game {
     return asValue(rows[rows.length - 1].value);
   }
   // ============================================================
+  // ⏲ TIMERS and 🔀 STATE MACHINES
+  // ============================================================
+  /** Every timer, by "owner:name" (owner: a copy's id, or "game"). */
+  private timersBy = new Map<string, { name: string; owner: GameInstance | null; length: number; left: number; running: boolean; done: boolean; repeat: boolean; offline: boolean; endAt: number }>();
+  private offlineKey() { return `pocketforge-timers:${this.project.name || 'Untitled'}`; }
+  /** (the game's ⏳ offline timers: kept on the device, so they go on while the game is closed) */
+  private keepOffline() {
+    try {
+      const out: Record<string, { length: number; left: number; running: boolean; repeat: boolean; endAt: number }> = {};
+      for (const t of this.timersBy.values()) if (t.offline && !t.owner) out[t.name] = { length: t.length, left: t.left, running: t.running, repeat: t.repeat, endAt: t.endAt };
+      if (Object.keys(out).length) localStorage.setItem(this.offlineKey(), JSON.stringify(out)); else localStorage.removeItem(this.offlineKey());
+    } catch { /* not kept */ }
+  }
+  private loadOffline() {
+    try {
+      const got = JSON.parse(localStorage.getItem(this.offlineKey()) ?? '{}') as Record<string, { length: number; left: number; running: boolean; repeat: boolean; endAt: number }>;
+      for (const [name, t] of Object.entries(got)) this.timersBy.set(`game:${name}`, { name, owner: null, length: t.length, left: t.left, running: t.running, done: false, repeat: t.repeat, offline: true, endAt: t.endAt });
+    } catch { /* none */ }
+  }
+  /**
+   * ⏲ A timer by its name: this copy's (`self`), or the game's (none). Start it, pause, resume, reset; read how far
+   * along it is. When one runs out, "⏲ When timer … runs out" rings (on its copy; a game timer on every copy with
+   * the event). ⏳ offline: it goes on by the clock while the game is closed (a game timer).
+   *   game.timer('Build').start(30)   game.timer('Cooldown', self).start(2)   game.timer('Build').progress
+   */
+  timer(name: string, self?: GameInstance | null) {
+    const key = `${self ? self.id : 'game'}:${name}`;
+    const game = this;
+    const get = () => game.timersBy.get(key);
+    const make = () => { let t = get(); if (!t) { t = { name, owner: self ?? null, length: 1, left: 1, running: false, done: false, repeat: false, offline: false, endAt: 0 }; game.timersBy.set(key, t); } return t; };
+    const leftNow = (t: NonNullable<ReturnType<typeof get>>) => (t.offline && t.running ? Math.max(0, (t.endAt - Date.now()) / 1000) : t.left);
+    return {
+      /** Start (again) from the top: `seconds` long; `repeat`: starts again each time it runs out; `offline`: by the clock. */
+      start(seconds: number, opts: { repeat?: boolean; offline?: boolean } = {}) {
+        const t = make();
+        t.length = Math.max(0.01, Number(seconds) || 1); t.left = t.length; t.running = true; t.done = false;
+        t.repeat = !!opts.repeat; t.offline = !!opts.offline && !self; t.endAt = Date.now() + t.length * 1000;
+        if (t.offline) game.keepOffline();
+        return this;
+      },
+      pause() { const t = get(); if (t?.running) { t.left = leftNow(t); t.running = false; if (t.offline) game.keepOffline(); } return this; },
+      resume() { const t = get(); if (t && !t.running && !t.done && t.left > 0) { t.running = true; t.endAt = Date.now() + t.left * 1000; if (t.offline) game.keepOffline(); } return this; },
+      /** Back to its start, stopped. */
+      reset() { const t = get(); if (t) { t.left = t.length; t.running = false; t.done = false; if (t.offline) game.keepOffline(); } return this; },
+      /** Stopped and forgotten. */
+      stop() { const t = get(); if (t) { game.timersBy.delete(key); if (t.offline) game.keepOffline(); } return this; },
+      get running() { return !!get()?.running; },
+      get done() { return !!get()?.done; },
+      get paused() { const t = get(); return !!t && !t.running && !t.done && t.left < t.length; },
+      /** Seconds left. */
+      get left() { const t = get(); return t ? leftNow(t) : 0; },
+      /** How far along, 0 (just started) to 1 (ran out): for a 📊 bar. */
+      get progress() { const t = get(); return t ? Math.max(0, Math.min(1, 1 - leftNow(t) / t.length)) : 0; },
+      get length() { return get()?.length ?? 0; },
+    };
+  }
+  /** (each step: running timers run down; one that runs out rings, and starts again if it repeats) */
+  private stepTimers() {
+    for (const [key, t] of this.timersBy) {
+      if (!t.running) continue;
+      if (t.owner && !t.owner.alive) { this.timersBy.delete(key); continue; }
+      if (t.offline) t.left = Math.max(0, (t.endAt - Date.now()) / 1000);
+      else t.left -= this.dt;
+      if (t.left > 0) continue;
+      // (offline and long closed: a repeating timer rings once for each time it ran out, up to 100)
+      let times = 1;
+      if (t.repeat) {
+        if (t.offline) { const over = -t.left; times = Math.min(100, 1 + Math.floor(over / t.length)); t.endAt += times * t.length * 1000; t.left = (t.endAt - Date.now()) / 1000; }
+        else { while (t.left <= 0) t.left += t.length; }
+      } else { t.left = 0; t.running = false; t.done = true; }
+      if (t.offline) this.keepOffline();
+      for (let k = 0; k < times; k++) this.ringFor(t.owner, 'timerDone', t.name);
+    }
+  }
+  /** Ring an event (by its type and setting) on a copy -- or, for none, on every copy that has it. */
+  private ringFor(inst: GameInstance | null, type: string, param: string) {
+    const targets = inst ? [inst] : this.instances.slice();
+    for (const i of targets) {
+      if (!i.alive) continue;
+      for (const ev of this.events.get(i.obj.id) ?? []) if (ev.def.type === type && (ev.def.param ?? '') === param) this.run(ev, i, null);
+    }
+  }
+  /** 🔀 Put a copy in a state: "🔀 When it leaves state …" rings for the old one, then "🔀 When it enters state …". */
+  setState(inst: GameInstance, state: string) {
+    const to = String(state ?? '');
+    if (!inst || inst.state === to) return;
+    const from = inst.state;
+    if (from) this.ringFor(inst, 'stateExit', from);
+    inst.state = to;
+    inst.stateTime = 0;
+    this.ringFor(inst, 'stateEnter', to);
+  }
+
+  // ============================================================
   // 🎒 ITEMS, ⚗️ RECIPES, 💰 CURRENCIES (Game tab; items.ts) -- an item is its name
   // ============================================================
   /** An item type by its name (null if there's none). */
@@ -1466,6 +1563,9 @@ export class Game {
     this.instances = [];
     // the game's own variables, at their starting values (a 💾 saved one at its saved value)
     this.vars = startVars(this.project.globals);
+    // ⏲ timers start over (the game's ⏳ offline ones come back from the device, having run on by the clock)
+    this.timersBy = new Map();
+    this.loadOffline();
     // 💰 each currency: a game variable of its own, at its start (a game variable of the same name wins)
     for (const c of this.project.currencies ?? []) if (!(c.name in this.vars)) this.vars[c.name] = c.start;
     this.tableRows = new Map((this.project.tables ?? []).map((t) => [t.name, t.rows.map((r) => ({ ...r }))]));
@@ -1933,6 +2033,7 @@ export class Game {
     }
 
     this.time += this.dt;
+    this.stepTimers();
     this.particles.step(this.dt);
     this.readKeys();
     const tap = this.tapped;
@@ -1951,6 +2052,7 @@ export class Game {
       // ⏰ its alarms run down; one reaching 0 rings this frame
       const was = inst.age;
       inst.age += this.dt;
+      inst.stateTime += this.dt;
       inst.stepGlides(this.dt);
       let rang = 0;
       for (let a = 0; a < 10; a++) if (inst.alarms[a] >= 0) { inst.alarms[a] -= this.dt; if (inst.alarms[a] <= 0) { inst.alarms[a] = -1; rang |= 1 << a; } }
@@ -1966,6 +2068,9 @@ export class Game {
           }
           case 'step':
             this.run(ev, inst, null);
+            break;
+          case 'stateStep':
+            if (inst.state === (ev.def.param ?? '')) this.run(ev, inst, null);
             break;
           case 'fpsBelow':
             if (this.frames.droppedBelow(Number(ev.def.param) || 30)) this.run(ev, inst, null);

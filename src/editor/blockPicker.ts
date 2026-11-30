@@ -51,6 +51,8 @@ export const PICKER_HEADINGS: Heading[] = [
       ['If', ['ifThen', 'elseThen', 'endIf', 'ifCompare', 'ifCode']],
       ['Only continue if…', ['ifChance', 'ifScore', 'ifVar', 'ifOnGround', 'ifCount', 'capCopies', 'ifFps', 'ifSlot']],
       ['⏰ Alarms', ['setAlarm', 'cancelAlarm']],
+      ['⏲ Timers', ['timerStart', 'timerControl', 'timerRead', 'ifTimer']],
+      ['🔀 States', ['setState', 'ifState']],
     ] },
     { cat: 'Variables', icon: '🔢' },
     { cat: 'Score', icon: '❤️' },
