@@ -894,7 +894,11 @@ export class Game {
   spawn(name: string, x: number, y: number): GameInstance | null {
     const obj = this.project.objects.find((o) => o.name === name);
     if (!obj) { this.log(`spawn: no object named "${name}"`, 'error'); return null; }
-    return this.addInstance(obj, x, y);
+    const inst = this.addInstance(obj, x, y);
+    // 🚪 made off the screen (a pipe coming in from the right): "When it leaves the screen" waits until it has
+    // been on the screen, so it isn't destroyed the moment it's made
+    if (inst) inst.wasOnScreen = inst.x + inst.w > 0 && inst.x < this.width && inst.y + inst.h > 0 && inst.y < this.height;
+    return inst;
   }
 
   /** All live instances of an object. */

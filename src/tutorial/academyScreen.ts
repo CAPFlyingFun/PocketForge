@@ -7,11 +7,13 @@
 import { h, sheet } from '../ui';
 import { ASTEROIDS } from './asteroids';
 import { SNAKE } from './snake';
+import { CATCH_FRUIT } from './catchFruit';
+import { FLAPPY_BUG } from './flappyBug';
 import { TUTORIALS, resumeTutorial, startTutorial } from './engine';
 import { getProject, records } from './academy';
 import { editorHooks } from './hooks';
 
-TUTORIALS.push(ASTEROIDS, SNAKE);
+TUTORIALS.push(ASTEROIDS, CATCH_FRUIT, FLAPPY_BUG, SNAKE);
 
 /** The thirteen of the plan, in its order: the ones not written yet are listed as coming. */
 const PLANNED: { title: string; icon: string; level: string; blurb: string }[] = [

@@ -113,6 +113,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
       },
     })),
     field('Look', h('select', {
+      'data-tut': 'obj-look',
       onchange: (e: Event) => { s.shape = (e.target as HTMLSelectElement).value as any; changed('all'); },
     },
       ([...(s.model ? ['model'] : []), ...(s.sheet ? ['sheet'] : []), 'emoji', 'rect', 'circle', 'image'] as const).map((v) =>
@@ -123,7 +124,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
     s.shape === 'model' && s.model && liveSlot(obj),
     s.shape === 'sheet' && s.sheet && sheetInfo(obj),
     s.shape === 'emoji' && field('Emoji', h('input', { 'data-tut': 'obj-emoji', value: s.emoji ?? '', oninput: (e: Event) => { s.emoji = (e.target as HTMLInputElement).value; changed('scene'); } })),
-    (s.shape === 'rect' || s.shape === 'circle') && field('Color', h('input', { type: 'color', value: s.color, oninput: (e: Event) => { s.color = (e.target as HTMLInputElement).value; changed('scene'); } })),
+    (s.shape === 'rect' || s.shape === 'circle') && field('Color', h('input', { 'data-tut': 'obj-color', type: 'color', value: s.color, oninput: (e: Event) => { s.color = (e.target as HTMLInputElement).value; changed('scene'); } })),
     s.shape === 'image' && field('Image', h('button', {
       class: 'btn small',
       onclick: async () => {
@@ -936,7 +937,7 @@ function renderGameTab(body: HTMLElement) {
       st.autoQuality ? field('…under FPS', h('input', { type: 'number', inputmode: 'numeric', value: st.autoQualityBelow ?? 40, onchange: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); if (n > 0 && n !== 40) st.autoQualityBelow = n; else delete st.autoQualityBelow; changed('all'); } })) : null,
       // ❤️ lives and health
       h('div', { class: 'row2' },
-        field('❤️ Lives', h('input', { type: 'number', inputmode: 'numeric', placeholder: 'none', value: st.lives ?? '', onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); if (v === '') delete st.lives; else st.lives = Math.max(0, Math.round(Number(v) || 0)); changed('scene'); } })),
+        field('❤️ Lives', h('input', { 'data-tut': 'set-lives', type: 'number', inputmode: 'numeric', placeholder: 'none', value: st.lives ?? '', onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); if (v === '') delete st.lives; else st.lives = Math.max(0, Math.round(Number(v) || 0)); changed('scene'); } })),
         field('Health max', h('input', { type: 'number', inputmode: 'numeric', value: st.healthMax ?? 100, onchange: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); if (n > 0 && n !== 100) st.healthMax = n; else delete st.healthMax; changed('scene'); } })),
       ),
       h('label', { class: 'field check' },

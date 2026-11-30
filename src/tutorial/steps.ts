@@ -8,7 +8,7 @@ import { BLOCK_MAP, EVENT_MAP, defaultArgs, eventTitle } from '../blocks';
 import type { Step, TutCtx } from './types';
 import { arg, ensureBlock, ensureEvent, ensureObject, ensurePlaced, same } from './ops';
 import { editorHooks } from './hooks';
-import { state } from '../editor/state';
+import { changed, state } from '../editor/state';
 
 /** A block's one-line name, as the picker shows it. */
 const blockName = (id: string) => BLOCK_MAP[id].label.replace(/\{(\w+)\}/g, '…');
@@ -229,5 +229,27 @@ export function blockWith(id: string, name: string, type: string, blockId: strin
       }
       return `I added **${blockName(blockId)}** set to ${Object.entries(args).map(([k, v]) => `${k} ${v}`).join(', ')}${opts.before ? `, above ${blockName(opts.before)}` : ''}.`;
     },
+  };
+}
+
+/** ↔ An object's size (Width and Height): exactly `w` × `h`. */
+export function sizeStep(id: string, name: string, w: number, h: number, say: string): Step {
+  return {
+    id, where: 'inspector', obj: name, say,
+    target: (c) => (c.obj(name)?.sprite.w !== w ? '[data-tut="obj-w"]' : '[data-tut="obj-h"]'),
+    hints: ['**Width** and **Height** are at the bottom of **🧩 Name & look**.', `Width ${w}, Height ${h}, then tap away.`],
+    check: (c) => { const o = c.obj(name); return !!o && o.sprite.w === w && o.sprite.h === h; },
+    doIt: () => { const o = ensureObject(name); o.sprite.w = w; o.sprite.h = h; changed('all'); return `I made ${name} ${w}×${h}.`; },
+  };
+}
+
+/** ⚙️ A game setting on the Game tab (its control's data-tut). */
+export function gameSetting(id: string, tut: string, say: string, check: (c: TutCtx) => boolean, doIt: () => string, tip?: string): Step {
+  return {
+    id, where: 'game', say, tip,
+    target: `[data-tut="${tut}"]`,
+    hints: ['Held upright: the **⚙️ Game** tab at the bottom. Sideways: **Game** at the top of the right panel.', 'It’s in the game’s settings card (tap its title if it’s folded).'],
+    check,
+    doIt: () => { const s = doIt(); changed('all'); return s; },
   };
 }
