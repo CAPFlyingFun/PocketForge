@@ -658,3 +658,8 @@ body.play-only, body.play-only * { -webkit-user-select: none; user-select: none;
 
 /* a condition box: wraps, grows to show all of it */
 textarea.cond { width: 100%; box-sizing: border-box; resize: none; overflow: hidden; min-height: 40px; line-height: 1.4; font-size: 15px; }
+
+/* ＋ and / ＋ or under an If, and a line that carries one on */
+.join-row { display: flex; gap: 6px; padding: 0 8px 6px 12px; }
+.join-btn { background: none; border: 1px dashed var(--line); color: var(--dim); border-radius: 999px; padding: 3px 10px; font: 600 12px inherit; }
+.block.joined { margin-top: -4px; border-top-left-radius: 0; border-top-right-radius: 0; }

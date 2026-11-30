@@ -61,6 +61,9 @@ interface CompiledEvent {
 }
 
 /** One live thing in the running game. In your block code this is `self` (or `other`). */
+/** A place two things can be measured between: a copy (its middle), the finger, or a point. */
+export type Spot = { cx: number; cy: number } | { x: number; y: number };
+
 export class GameInstance {
   x: number;
   y: number;
@@ -567,9 +570,17 @@ export class GameInstance {
   destroy() { this.alive = false; }
 
   /** 📏 How far (px, middle to middle) the nearest of an object is (Infinity: there's none). self.distanceTo('Rock') */
-  distanceTo(name: string) {
-    const t = this.game.nearest(name, this);
-    return t ? Math.hypot(t.cx - this.cx, t.cy - this.cy) : Infinity;
+  /** How far (px, middle to middle) to the nearest copy of an object (or "Rock, Pebble"), or to a thing or a point. */
+  distanceTo(what: string | Spot | null | undefined) {
+    if (typeof what === 'string') { const t = this.game.nearest(what, this); return t ? Math.hypot(t.cx - this.cx, t.cy - this.cy) : Infinity; }
+    return this.game.dist(this, what);
+  }
+  /**
+   * 🔎 One copy of an object (or "Rock, Pebble"): the nearest, the farthest, or a random one (kept until it's
+   * gone), within `range` px (0: any distance). null if there's none.
+   */
+  find(name: string, which: 'nearest' | 'farthest' | 'random' = 'nearest', range = 0): GameInstance | null {
+    return this.pickTarget(name, which, range);
   }
 
   /** Blink white for a moment (good for "got hit"). */
@@ -1009,6 +1020,17 @@ export class Game {
   /** All live instances of an object. */
   all(name: string) { return this.instances.filter((i) => i.alive && this.isA(i, name)); }
   /** 🧩 Whether a copy is of this object, or of an object whose parent (or its parent…) is it. */
+  /**
+   * 📏 How far apart two things are (px): a copy (its middle), the finger / mouse (game.pointer), or a point
+   * {x, y}. Infinity if either is missing (no such object).
+   */
+  dist(a: Spot | null | undefined, b: Spot | null | undefined): number {
+    if (!a || !b) return Infinity;
+    const ax = 'cx' in a ? a.cx : a.x, ay = 'cy' in a ? a.cy : a.y, bx = 'cx' in b ? b.cx : b.x, by = 'cy' in b ? b.cy : b.y;
+    return Math.hypot(ax - bx, ay - by);
+  }
+  /** (a copy, or not: a point or the finger) */
+  isThing(v: unknown): v is GameInstance { return v instanceof GameInstance; }
   isA(i: GameInstance, name: string): boolean {
     // ("Rock, Pebble": any of these)
     if (name.includes(',')) return name.split(',').some((n) => { const t = n.trim(); return !!t && this.isA(i, t); });

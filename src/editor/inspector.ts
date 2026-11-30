@@ -26,7 +26,7 @@ export function outfitNames(male: boolean, paintedOnly = true): string[] {
 function isPainted(o: (typeof OUTFITS)[number]): boolean {
   return (o.paint?.length ?? 0) > 0 && !o.procedural && !o.skirt && o.garments.every((g) => g === 'bikini');
 }
-import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, EVENT_MAP, blockSummary, defaultArgs, eventTitle, secondsRange, eventToCode, actionToCode, type Category } from '../blocks';
+import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, EVENT_MAP, blockSummary, defaultArgs, eventTitle, secondsRange, IF_OPENERS, joinsAbove, eventToCode, actionToCode, type Category } from '../blocks';
 import { blockHelp } from '../blockHelp';
 import { openBlockPicker } from './blockPicker';
 import { foldCards, isOpen, setOpen } from './folds';
@@ -792,9 +792,17 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
     )
     : null;
 
-  return h('div', { class: 'block' + (open ? ' open' : ''), 'data-block': action.block, style: { '--cat': color, marginLeft: depth ? `${Math.min(depth, 4) * 14}px` : '' } as any },
+  // ＋ and / ＋ or under the last line of an If: another check on the same If (a copy of this one, to change)
+  const joinRow = IF_OPENERS.includes(action.block) && !joinsAbove(ev.actions, ai + 1)
+    ? h('div', { class: 'join-row' }, (['and', 'or'] as const).map((j) => h('button', {
+      class: 'join-btn', type: 'button', title: j === 'and' ? 'Both must be true' : 'Either one is enough',
+      onclick: () => { ev.actions.splice(ai + 1, 0, { block: action.block, args: { ...JSON.parse(JSON.stringify(action.args)), join: j } }); changed('inspector'); },
+    }, `＋ ${j}`)))
+    : null;
+  return h('div', { class: 'block' + (open ? ' open' : '') + (action.args.join && joinsAbove(ev.actions, ai) ? ' joined' : ''), 'data-block': action.block, style: { '--cat': color, marginLeft: depth ? `${Math.min(depth, 4) * 14}px` : '' } as any },
     h('div', { class: 'block-head', onclick: toggle }, summary, h('button', { class: 'chev', type: 'button', 'aria-label': open ? 'Close its settings' : 'All its settings', 'aria-expanded': open ? 'true' : 'false', onclick: (e: Event) => { e.stopPropagation(); toggle(); } }, open ? '▾' : '▸')),
     fields,
+    joinRow,
   );
 }
 
@@ -854,6 +862,8 @@ function openPalette(obj: ObjectDef, ev: EventDef) {
       if (last && state.project.objects.some((o) => last.split(',').map((n) => n.trim()).includes(o.name))) args[p.key] = last;
       else if (guess) args[p.key] = guess;
     });
+    // (a distance check starts measuring to the nearest of something else)
+    if (b.id === 'ifDistThen' && !args.to) args.to = `self.find('${firstOther}')`;
     // Animation boxes start on this object's first animation
     // (smart picks: a "walk"/"run" animation for moving, a "still"/"idle" one for standing)
     const anims = animNamesOf(obj);

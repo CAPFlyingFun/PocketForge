@@ -80,6 +80,8 @@ export const BUILT_IN: HelpItem[] = [
   G('game.timer(', 'game.timer(name, self?)', '⏲ A timer: .start(s, { repeat, offline }) .pause() .resume() .reset() .stop() · .progress .left .running .done', "game.timer('Build').start(30)"),
   G('game.setState(', 'game.setState(self, state)', '🔀 Put a copy in a state (rings leave / enter)', "game.setState(self, 'attack')"),
   S('self.distanceTo(', 'self.distanceTo(name)', '📏 How far the nearest of an object is (Infinity: none)', "if (self.distanceTo('Rock') < 200) …"),
+  S('self.find(', 'self.find(name, which?, range?)', "🔎 One copy: the 'nearest', 'farthest' or a 'random' one (null: none in range)", "const t = self.find('Rock', 'nearest', 250); if (t) t.destroy();"),
+  G('game.dist(', 'game.dist(a, b)', '📏 How far apart two things are: copies, game.pointer, or {x, y}', "if (game.dist(self, game.pointer) < 100) …"),
   S('self.state', 'self.state', '🔀 Its state now (and self.stateTime: seconds in it)', "if (self.state === 'idle') …"),
   G('game.item(', 'game.item(name)', '🎒 An item type: .icon .rarity .tags .stats .next .shape .price', 'game.item(picked)?.rarity'),
   G('game.stat(', 'game.stat(item, stat, fallback?)', '🎒 One of an item’s numbers', 'damage = game.stat(weapon, "attack")'),
@@ -199,7 +201,6 @@ export const BUILT_IN: HelpItem[] = [
   G('game.saveGame()', 'game.saveGame()', '💾 Save the game on this device'),
   G('game.eraseSave()', 'game.eraseSave()', 'Forget the saved game'),
   G('game.pointDirection(', 'game.pointDirection(x1, y1, x2, y2)', 'Direction from one place to another (point_direction)'),
-  G('game.pointDistance(', 'game.pointDistance(x1, y1, x2, y2)', 'Distance between two places (point_distance)'),
   G('game.lengthdirX(', 'game.lengthdirX(length, dir)', 'How far across a length goes in a direction (lengthdir_x)'),
   G('game.lengthdirY(', 'game.lengthdirY(length, dir)', 'How far down a length goes in a direction (lengthdir_y)'),
   G('game.random(', 'game.random(min, max)', 'Any number between (also just random)'),
@@ -304,14 +305,33 @@ function projectItems(): HelpItem[] {
 // ------------------------------------------------------------
 // Matching: a name's start first, then a word inside it, then anywhere
 // ------------------------------------------------------------
+/**
+ * 🔎 Search by idea: other words for a command, so "dist", "near", "close" or "far" bring up the whole family -- and
+ * GameMaker's names (instance_nearest, point_distance…) find ours.
+ */
+const ALSO: Record<string, string> = {
+  'self.distanceTo(': 'distance near close far within range how point_distance',
+  'self.find(': 'near nearest closest far farthest random distance within range target instance_nearest instance_furthest',
+  'game.nearest(': 'near nearest closest distance find target instance_nearest',
+  'game.dist(': 'distance between near close far point_distance how',
+  'game.count(': 'how many number count instance_number',
+  'game.pointDistance(': 'distance between point_distance how far',
+  'self.aimAtNearest(': 'aim face turn look near nearest target',
+  'self.aimAt(': 'aim face turn look point_direction',
+  'self.directionTo(': 'angle direction point_direction',
+  'self.turnToward(': 'turn rotate lerp angle',
+};
 function score(item: HelpItem, q: string): number {
   const a = item.insert.toLowerCase(), l = item.label.toLowerCase();
   if (!q) return 1;
+  const also = ALSO[item.insert];
+  const alsoHit = !!also && q.length >= 3 && also.split(' ').some((w) => w.startsWith(q));
   if (a.startsWith(q)) return 100 - a.length / 100;
   // after a dot: "self.sp" matches "speed" as its own word too
   const tail = a.slice(a.lastIndexOf('.', a.length - 2) + 1);
   if (tail.startsWith(q)) return 80 - a.length / 100;
   if (l.includes(q)) return 50;
+  if (alsoHit) return 55;
   if (item.desc.toLowerCase().includes(q)) return 20;
   return 0;
 }
@@ -348,7 +368,7 @@ function matchesFor(word: string, quoted: boolean, before: string): HelpItem[] {
     .map((i) => ({ i, s: dot > 0 ? (i.insert.toLowerCase().startsWith(q) ? 100 - i.insert.length / 100 : 0) : score(i, q) }))
     .filter((x) => x.s >= 50 && x.i.insert.toLowerCase() !== q)
     .sort((a, b) => b.s - a.s)
-    .slice(0, 6)
+    .slice(0, 8)
     .map((x) => x.i);
 }
 
@@ -394,6 +414,8 @@ export function filledCall(it: HelpItem): { text: string; first: [number, number
     if (/^(r|radius|size)$/.test(k)) return '16';
     if (k === 'min') return '1';
     if (k === 'max') return '10';
+    if (k === 'a') return 'self';
+    if (k === 'b') return `self.find('${other}')`;
     if (k === 'which') return "'left'";
     if (/^(facing|reverse)$/.test(k)) return 'true';
     if (k === 'maxturn' || k === 'turn') return '4';

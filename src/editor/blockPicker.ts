@@ -48,7 +48,7 @@ export const PICKER_HEADINGS: Heading[] = [
   ] },
   { name: 'Logic', sections: [
     { cat: 'Logic', icon: '🔀', groups: [
-      ['If', ['ifThen', 'elseThen', 'endIf', 'ifCompare', 'ifCode']],
+      ['If', ['ifThen', 'ifNearThen', 'ifDistThen', 'elseThen', 'endIf', 'ifCompare', 'ifCode']],
       ['Only continue if…', ['ifChance', 'ifNear', 'ifScore', 'ifVar', 'ifOnGround', 'ifCount', 'capCopies', 'ifFps', 'ifSlot']],
       ['⏰ Alarms', ['setAlarm', 'cancelAlarm']],
       ['⏲ Timers', ['timerStart', 'timerControl', 'timerRead', 'ifTimer']],

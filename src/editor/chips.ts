@@ -24,9 +24,11 @@ type Kind = 'obj' | 'num' | 'pos' | 'pick' | 'txt';
 export function chipKind(p: BlockParam): Kind {
   if (p.kind === 'object') return 'obj';
   if (p.kind === 'choice' || (p.kind as string) === 'dir') return 'pick';
-  if (p.kind === 'expr') return isPlace(p) ? 'pos' : isCond(p) ? 'txt' : 'num';
+  if (p.kind === 'expr') return isPlace(p) || isSpot(p) ? 'pos' : isCond(p) ? 'txt' : 'num';
   return 'txt';
 }
+// 📏 a place to measure from or to (me, the nearest Rock, the finger, a point)
+export const isSpot = (p: BlockParam) => p.kind === 'expr' && (p.key === 'from' || p.key === 'to');
 // (a condition: code, not a number)
 const isCond = (p: BlockParam) => p.key === 'condition';
 const isPlace = (p: BlockParam) => /^(x|y|tx|ty)$/i.test(p.key) || /^(x|y)\b/i.test(p.label);
@@ -45,6 +47,13 @@ export function chipText(p: BlockParam, v: unknown): string {
     'game.pointer.x': 'tap x', 'game.pointer.y': 'tap y',
   };
   if (said[s]) return said[s];
+  // (a place: me, the nearest Rock, the finger, a point)
+  if (s === 'self') return 'me';
+  if (s === 'game.pointer') return 'the finger';
+  const found = /^self\.find\('([^']+)'(?:, '(\w+)')?\)$/.exec(s);
+  if (found) return `the ${found[2] === 'random' ? 'random' : found[2] || 'nearest'} ${found[1]}`;
+  const pt = /^\(\{ x: (.+), y: (.+) \}\)$/.exec(s);
+  if (pt) return `(${pt[1]}, ${pt[2]})`;
   const near = /^game\.nearest\('([^']+)', self\)\?\.(c?)(x|y) \?\? 0$/.exec(s);
   if (near) return `${near[1]}'s ${near[3]}`;
   const rnd = /^(i?random)\(([^,]+),\s*([^)]+)\)$/.exec(s);
@@ -60,7 +69,15 @@ export function sentence(action: Action, set: (key: string, v: string) => void, 
   const def = BLOCK_MAP[action.block];
   if (!def) return [document.createTextNode(action.block)];
   const out: Node[] = [];
-  const bits = def.label.split(/(\{\w+\})/);
+  // ("…or the nearest Pebble…": a line that carries on the If above it)
+  const joined = !!action.args.join && /^If\b/.test(def.label);
+  const label = joined ? def.label.replace(/^If\b/, '') : def.label;
+  const bits = label.split(/(\{\w+\})/);
+  // ("…or": tap to make it "…and")
+  if (joined) out.push(h('button', {
+    class: 'bchip k-pick', type: 'button', 'data-chip': 'join', 'aria-label': `${action.args.join === 'and' ? 'and' : 'or'}: tap to switch`,
+    onclick: (e: Event) => { e.stopPropagation(); set('join', action.args.join === 'and' ? 'or' : 'and'); },
+  }, action.args.join === 'and' ? '…and' : '…or'));
   const paramOf = (bit: string | undefined) => { const m = /^\{(\w+)\}$/.exec(bit ?? ''); return m ? def.params.find((q) => q.key === m[1]) : undefined; };
   bits.forEach((bit, i) => {
     const p = paramOf(bit);
@@ -107,7 +124,29 @@ export function openChip(action: Action, p: BlockParam, set: (v: string) => void
       h('button', { class: 'btn primary', type: 'button', onclick: () => use(box.value) }, 'Use')));
   };
 
-  if (kind === 'obj') {
+  if (isSpot(p)) {
+    say(p.key === 'from' ? 'Measure from where?' : 'Measure to where?');
+    const pickObj = (which: string, words: string) => {
+      body.replaceChildren(h('p', { class: 'chip-hint' }, `${words}: of which object?`),
+        ...others.map((o) => choice(`${o.sprite.emoji ?? ''} ${o.name}`.trim(), `${words} ${o.name}`, false, () => use(which === 'nearest' ? `self.find('${o.name}')` : `self.find('${o.name}', '${which}')`))));
+    };
+    body.append(
+      choice('Me', 'This object', cur === 'self', () => use('self')),
+      choice('The nearest…', 'The closest copy of an object (Rock, Pebble…)', /^self\.find\('[^']+'\)$/.test(cur), () => pickObj('nearest', 'The nearest'), true),
+      choice('The farthest…', 'The copy furthest away', /'farthest'\)$/.test(cur), () => pickObj('farthest', 'The farthest'), true),
+      choice('A random one…', 'One at random, kept until it’s gone', /'random'\)$/.test(cur), () => pickObj('random', 'A random'), true),
+      choice('The finger / mouse', 'Where it touches the screen (or the mouse)', cur === 'game.pointer', () => use('game.pointer')),
+      choice('A point (x, y)', 'A fixed spot in the room', /^\(\{ x:/.test(cur), () => {
+        const m = /^\(\{ x: (.+), y: (.+) \}\)$/.exec(cur);
+        const x = h('input', { type: 'text', inputmode: 'decimal', value: m ? m[1] : '100' }) as HTMLInputElement;
+        const y = h('input', { type: 'text', inputmode: 'decimal', value: m ? m[2] : '100' }) as HTMLInputElement;
+        body.replaceChildren(h('p', { class: 'chip-hint' }, 'A point in the room: x left to right, y top to bottom.'),
+          h('div', { class: 'row2' }, h('label', { class: 'field' }, h('span', null, 'x'), x), h('label', { class: 'field' }, h('span', null, 'y'), y)),
+          h('button', { class: 'btn primary', type: 'button', onclick: () => use(`({ x: ${x.value.trim() || 0}, y: ${y.value.trim() || 0} })`) }, 'Use it'));
+      }, true),
+    );
+    typeIt("code: self, game.pointer, self.find('Rock')");
+  } else if (kind === 'obj') {
     say(p.blank ? `Which object? (or ${p.blank})` : 'Which object? Tick more than one and it takes any of them.');
     const chosen = new Set(cur.split(',').map((n) => n.trim()).filter(Boolean));
     if (p.blank) body.append(choice(`(${p.blank})`, 'Leave it empty', !cur, () => use('')));

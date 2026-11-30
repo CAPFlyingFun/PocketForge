@@ -543,6 +543,29 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
     toCode: (a) => `if ((${ex(a.what)}) ${['<=', '<', '==', '!=', '>=', '>'].includes(a.op) ? a.op : '>'} (${ex(a.value)})) {`,
   },
   {
+    // 🔎 ② the nearest (or farthest, or a random) one, and whether it's close enough: the blocks inside can act on
+    // THAT ONE as "the thing touched" (other)
+    id: 'ifNearThen', category: 'Logic', label: 'If the {which} {object} is within {px} px of {from}',
+    params: [
+      { key: 'which', label: 'Which one', kind: 'choice', default: 'nearest', options: [['nearest', 'nearest'], ['farthest', 'farthest'], ['random', 'random one (kept until it’s gone)']] },
+      { key: 'object', label: 'Object (or several: ⋯ Several…)', kind: 'object', default: '' },
+      { key: 'px', label: 'Within (px, middle to middle)', kind: 'expr', default: 250 },
+      { key: 'from', label: 'Of (who it’s measured from)', kind: 'object', default: '', blank: 'me' },
+    ],
+    toCode: (a) => { const p = ifParts('ifNearThen', a, 0); return `${p.pre}if (${p.cond}) {`; },
+  },
+  {
+    // 📏 ① the distance between two things -- me, the nearest Rock, the finger, a point -- against a number
+    id: 'ifDistThen', category: 'Logic', label: 'If the distance from {from} to {to} is {cmp} {px} px',
+    params: [
+      { key: 'from', label: 'From', kind: 'expr', default: 'self' },
+      { key: 'to', label: 'To', kind: 'expr', default: '' },
+      { key: 'cmp', label: 'Is', kind: 'choice', default: '<', options: [['<', 'less than'], ['>', 'more than']] },
+      { key: 'px', label: 'Pixels', kind: 'expr', default: 250 },
+    ],
+    toCode: (a) => { const p = ifParts('ifDistThen', a, 0); return `${p.pre}if (${p.cond}) {`; },
+  },
+  {
     id: 'elseThen', category: 'Logic', label: 'Else (otherwise)',
     params: [],
     toCode: () => '} else {',
@@ -1682,6 +1705,38 @@ export function actionToCode(action: Action): string {
 }
 
 /** Turns a whole event (all its blocks) into one chunk of code. */
+/** The If blocks that open an If … End if (and can be joined by "…and" / "…or" lines under them). */
+export const IF_OPENERS = ['ifThen', 'ifNearThen', 'ifDistThen'];
+/** A block that carries on the If above it ("or the nearest Pebble…"): its join, and nothing else opens. */
+export function joinsAbove(actions: Action[], i: number): boolean {
+  const a = actions[i];
+  if (!a || !a.args.join || !IF_OPENERS.includes(a.block)) return false;
+  return i > 0 && IF_OPENERS.includes(actions[i - 1].block);
+}
+/**
+ * An If's condition in parts: what to work out first (`pre`), the test (`cond`), and the thing it found (`found`,
+ * which the blocks inside act on as "other"). `n` keeps two in one event apart.
+ */
+export function ifParts(block: string, a: Record<string, any>, n: number): { pre: string; cond: string; found: string | null } {
+  if (block === 'ifNearThen') {
+    const from = a.from ? `game.nearest(${str(a.from)}, self)` : 'self';
+    return {
+      pre: `var __f${n} = ${from};\nvar __t${n} = __f${n} ? __f${n}.find(${str(a.object)}, ${str(a.which || 'nearest')}, ${ex(a.px, '250')}) : null;\n`,
+      cond: `__t${n}`, found: `__t${n}`,
+    };
+  }
+  if (block === 'ifDistThen') {
+    const cmp = a.cmp === '>' ? '>' : '<';
+    return {
+      pre: `var __a${n} = ${ex(a.from, 'self')};\nvar __b${n} = ${ex(a.to, 'null')};\n`,
+      // (nothing to measure to -- no Rock yet -- is never close, and never far either)
+      cond: `__a${n} && __b${n} && game.dist(__a${n}, __b${n}) ${cmp} ${ex(a.px, '250')}`,
+      found: `(game.isThing(__b${n}) ? __b${n} : game.isThing(__a${n}) && __a${n} !== self ? __a${n} : null)`,
+    };
+  }
+  return { pre: '', cond: `(${ex(a.what)}) ${['<=', '<', '==', '!=', '>=', '>'].includes(String(a.op)) ? a.op : '>'} (${ex(a.value)})`, found: null };
+}
+
 export function eventToCode(ev: EventDef): string {
   // Each block gets a comment line ("// Add 1 to score") so the code is easy to follow.
   // Built-in blocks are wrapped in { } so their temporary variables (like "target")
@@ -1694,7 +1749,21 @@ export function eventToCode(ev: EventDef): string {
   const lines = ev.actions
     .map((act) => {
       if (act.block === 'code') return actionToCode(act);
-      if (act.block === 'ifThen') { open.push('if'); return `// ${blockSummary(act)}\n${actionToCode(act)}`; }
+      // If … (and its "…and" / "…or" lines): one if, its parts worked out first; the blocks inside act on
+      // what it found as "other"
+      if (IF_OPENERS.includes(act.block)) {
+        const i = ev.actions.indexOf(act);
+        if (joinsAbove(ev.actions, i)) return '';
+        open.push('if');
+        const group = [act];
+        for (let k = i + 1; joinsAbove(ev.actions, k); k++) group.push(ev.actions[k]);
+        const parts = group.map((g, k) => ifParts(g.block, g.args, i * 10 + k));
+        let cond = `(${parts[0].cond})`;
+        group.slice(1).forEach((g, k) => { cond = `(${cond} ${g.args.join === 'and' ? '&&' : '||'} (${parts[k + 1].cond}))`; });
+        const found = parts.map((p) => p.found).filter(Boolean);
+        const comments = group.map((g) => `// ${blockSummary(g)}`).join('\n');
+        return `${comments}\n${found.length ? 'var __other = other;\n' : ''}${parts.map((p) => p.pre).join('')}if (${cond}) {${found.length ? `\nconst other = ${[...found, '__other'].join(' ?? ')};` : ''}`;
+      }
       if (act.block === 'elseThen') return open[open.length - 1] === 'if' ? `// Else\n${actionToCode(act)}` : '';
       if (act.block === 'endIf') { if (open[open.length - 1] !== 'if') return ''; open.pop(); return `${actionToCode(act)} // end if`; }
       if (act.block === 'forEach' || act.block === 'forEachTouching') { open.push('for'); return `// ${blockSummary(act)}\n${actionToCode(act)}`; }
@@ -1715,8 +1784,10 @@ export function blockDepths(ev: EventDef): number[] {
   return ev.actions.map((act) => {
     if (act.block === 'endIf' || act.block === 'endForEach') { depth = Math.max(0, depth - 1); return depth; }
     if (act.block === 'elseThen') return Math.max(0, depth - 1);
+    // (a "…or" line sits beside the If it carries on)
+    if (joinsAbove(ev.actions, ev.actions.indexOf(act))) return Math.max(0, depth - 1);
     const d = depth;
-    if (act.block === 'ifThen' || act.block === 'forEach' || act.block === 'forEachTouching') depth++;
+    if (IF_OPENERS.includes(act.block) || act.block === 'forEach' || act.block === 'forEachTouching') depth++;
     return d;
   });
 }
