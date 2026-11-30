@@ -20,6 +20,7 @@ import { antFarm } from '../samples/antFarm';
 import { downloadEditorHtml, exportGameHtml, openProjectFile, openSpriteFile, saveProject } from '../files';
 import { h, menu, mount, pickFile, sheet, toast } from '../ui';
 import { renderInspector } from './inspector';
+import { isOpen, setOpen } from './folds';
 import { SceneView } from './sceneView';
 import { changed, editRoom, loadAutosave, onChange, selectedObject, setProject, state, undoRedo } from './state';
 import { openSearch } from './codeHelp';
@@ -78,6 +79,8 @@ export function startEditor(root: HTMLElement) {
     if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoRedo(-1); }
     else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); undoRedo(1); }
   });
+  // (the layout button: ⚖️ → 🔨 → 🧩; sideways only -- upright has its tabs)
+  const layoutBtn = h('button', { class: 'icon-btn undo-btn layout-btn', 'aria-label': 'Layout', onclick: () => setDocks(dockLayout === 'even' ? 'build' : dockLayout === 'build' ? 'code' : 'even') }, '⚖️') as HTMLButtonElement;
   const topbar = h('header', { class: 'topbar' },
     h('span', { class: 'logo' }, '⚒️ PocketForge'),
     fileBtn, viewBtn, helpBtn,
@@ -87,6 +90,7 @@ export function startEditor(root: HTMLElement) {
     netEl,
     h('button', { class: 'icon-btn undo-btn', 'aria-label': 'Search', title: 'Search functions, blocks, your objects (Ctrl/⌘+K)', onclick: () => openSearch() }, '🔍'),
     undoBtn, redoBtn,
+    layoutBtn,
     h('button', { class: 'btn play', onclick: () => play() }, '▶ Play'),
   );
 
@@ -154,6 +158,19 @@ export function startEditor(root: HTMLElement) {
   }
   setSheet(sheetAt);
   showTab(ptTab);
+  // 🖥 SIDEWAYS / DESKTOP LAYOUTS: ⚖️ Even (as it was), 🔨 Build (the room big, the inspector narrow),
+  // 🧩 Code (the inspector wide for events and code). Kept on this device.
+  type DockLayout = 'even' | 'build' | 'code';
+  const DOCKS = 'pocketforge-docks';
+  let dockLayout: DockLayout = (() => { try { return (localStorage.getItem(DOCKS) as DockLayout) || 'even'; } catch { return 'even'; } })();
+  function setDocks(l: DockLayout) {
+    dockLayout = l;
+    for (const k of ['even', 'build', 'code']) layout.classList.toggle('docks-' + k, k === l);
+    layoutBtn.textContent = l === 'code' ? '🧩' : l === 'build' ? '🔨' : '⚖️';
+    layoutBtn.title = `Layout: ${l === 'code' ? '🧩 Code (wide inspector)' : l === 'build' ? '🔨 Build (big room)' : '⚖️ Even'} — tap to change`;
+    try { localStorage.setItem(DOCKS, l); } catch { /* not kept */ }
+  }
+  setDocks(dockLayout);
 
   mount(root, topbar, layout);
 
@@ -164,24 +181,72 @@ export function startEditor(root: HTMLElement) {
     layout.classList.toggle('no-right', !state.showRight);
   }
 
+  let scrollToCard = '';
+  // 📂 THE ASSET TREE (GameMaker's asset browser): Objects (in 📁 folders of your own), Rooms, Sounds and the
+  // game's data (tables, shapes, stories), each folding; what's open is kept on this device.
   function renderLeft() {
     const p = state.project;
+    const room = editRoom();
+    const objRow = (o: ObjectDef) => h('button', {
+      class: 'obj-item' + (o.id === state.selectedObjectId ? ' active' : ''),
+      onclick: () => { state.selectedObjectId = o.id; state.selectedInstanceId = null; state.openBlocks.clear(); changed('selection'); },
+    },
+      o.sprite.shape === 'model' && o.sprite.model?.thumb
+        ? h('img', { class: 'obj-icon', src: o.sprite.model.thumb, alt: '', style: { objectFit: 'contain', background: 'transparent' } })
+        : h('span', { class: 'obj-icon', style: { background: o.sprite.shape === 'emoji' || o.sprite.shape === 'model' ? 'transparent' : o.sprite.color } }, o.sprite.shape === 'emoji' ? (o.sprite.emoji || '❓') : o.sprite.shape === 'image' ? '🖼️' : o.sprite.shape === 'sheet' ? '🧊' : o.sprite.shape === 'model' ? '🧍' : ''),
+      h('span', { class: 'obj-name' }, o.name),
+      h('span', { class: 'obj-count' }, String(room.scene.filter((i) => i.objectId === o.id).length)),
+    );
+    /** A folding group of the tree: its title, a count, maybe a ＋, and what's in it. */
+    const group = (key: string, title: string, count: number, kids: () => (HTMLElement | null | false)[], extra?: HTMLElement | null, dflt = false, sub = false) => {
+      const open = isOpen(`tree:${key}`, dflt);
+      const body = h('div', { class: 'tree-body' + (sub ? ' sub' : '') }, open ? kids() : null);
+      const head = h('div', { class: 'tree-head' + (sub ? ' sub' : '') + (open ? ' open' : '') },
+        h('button', {
+          class: 'tree-toggle', onclick: () => {
+            const now = !head.classList.contains('open');
+            setOpen(`tree:${key}`, now);
+            head.classList.toggle('open', now);
+            body.replaceChildren(...(now ? kids().filter((k): k is HTMLElement => !!k) : []));
+          },
+        }, h('span', { class: 'tree-chev' }, '▸'), h('span', { class: 'tree-title' }, title), h('span', { class: 'obj-count' }, String(count))),
+        extra ?? null);
+      return h('div', { class: 'tree-group' }, head, body);
+    };
+    const folders = [...new Set(p.objects.map((o) => o.folder).filter((f): f is string => !!f))].sort((x, y) => x.localeCompare(y));
+    const loose = p.objects.filter((o) => !o.folder);
+    const sel = selectedObject();
+    const toGame = (card: string) => { setOpen(`game:card:${card}`, true); scrollToCard = card; state.tab = 'game'; if (window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches) showTab('game'); changed('inspector'); };
+    const dataRow = (icon: string, name: string, card: string) => h('button', { class: 'obj-item', onclick: () => toGame(card) }, h('span', { class: 'obj-icon' }, icon), h('span', { class: 'obj-name' }, name));
+    const rooms = roomsOf(p);
+    const sounds = p.assets.filter((a) => a.mime.startsWith('audio/'));
     mount(left,
-      h('div', { class: 'panel-head' }, h('span', null, 'Objects'), h('button', { class: 'icon-btn', onclick: addObject, 'aria-label': 'New object' }, '＋')),
-      h('div', { class: 'obj-list' },
-        p.objects.map((o) => h('button', {
-          class: 'obj-item' + (o.id === state.selectedObjectId ? ' active' : ''),
-          onclick: () => { state.selectedObjectId = o.id; state.selectedInstanceId = null; state.openBlocks.clear(); changed('selection'); },
-        },
-          o.sprite.shape === 'model' && o.sprite.model?.thumb
-            ? h('img', { class: 'obj-icon', src: o.sprite.model.thumb, alt: '', style: { objectFit: 'contain', background: 'transparent' } })
-            : h('span', { class: 'obj-icon', style: { background: o.sprite.shape === 'emoji' || o.sprite.shape === 'model' ? 'transparent' : o.sprite.color } }, o.sprite.shape === 'emoji' ? (o.sprite.emoji || '❓') : o.sprite.shape === 'image' ? '🖼️' : o.sprite.shape === 'sheet' ? '🧊' : o.sprite.shape === 'model' ? '🧍' : ''),
-          h('span', { class: 'obj-name' }, o.name),
-          h('span', { class: 'obj-count' }, String(editRoom().scene.filter((i) => i.objectId === o.id).length)),
-        )),
-        p.objects.length === 0 && h('p', { class: 'hint' }, 'Tap ＋ to make your first object.'),
+      h('div', { class: 'panel-head' }, h('span', null, 'Assets'), h('button', { class: 'icon-btn', onclick: addObject, 'aria-label': 'New object', title: 'New object' }, '＋')),
+      h('div', { class: 'obj-list tree' },
+        group('objects', '📦 Objects', p.objects.length, () => [
+          ...folders.map((f) => group(`folder:${f}`, `📁 ${f}`, p.objects.filter((o) => o.folder === f).length, () => p.objects.filter((o) => o.folder === f).map(objRow), null, true, true)),
+          ...loose.map(objRow),
+          p.objects.length === 0 && h('p', { class: 'hint' }, 'Tap ＋ to make your first object.'),
+        ], sel ? h('button', {
+          class: 'icon-btn', title: `Put ${sel.name} in a folder`, 'aria-label': 'Put the selected object in a folder', onclick: () => {
+            const f = prompt(`📁 Folder for ${sel.name} (an existing one or a new name; empty: no folder):`, sel.folder ?? '')?.trim();
+            if (f === undefined) return;
+            if (f) sel.folder = f; else delete sel.folder;
+            changed('all');
+          },
+        }, '📁') : null, true),
+        group('rooms', '🚪 Rooms', rooms.length, () => rooms.map((r, i) => h('button', {
+          class: 'obj-item' + (r.id === room.id ? ' active' : ''), onclick: () => { state.roomId = r.id; state.selectedInstanceId = null; changed('all'); },
+        }, h('span', { class: 'obj-icon' }, r.view3d?.on ? '🧊' : '🚪'), h('span', { class: 'obj-name' }, `${i + 1}. ${r.name}`), h('span', { class: 'obj-count' }, String(r.scene.length))))),
+        group('sounds', '🔊 Sounds', sounds.length, () => sounds.length ? sounds.map((a) => dataRow('🎵', a.name, '🔊 Sounds & music')) : [dataRow('＋', 'Add a sound…', '🔊 Sounds & music')]),
+        group('data', '🎲 Data', (p.tables?.length ?? 0) + (p.shapes?.length ?? 0) + (p.stories?.length ?? 0) + (p.globals?.length ?? 0), () => [
+          dataRow('🌍', `Game variables (${p.globals?.length ?? 0})`, '🌍 Game variables'),
+          dataRow('🎲', `Random tables (${p.tables?.length ?? 0})`, '🎲 Random tables'),
+          dataRow('🧩', `Shapes (${p.shapes?.length ?? 0})`, '🧩 Shapes'),
+          dataRow('💬', `Stories (${p.stories?.length ?? 0})`, '💬 Stories'),
+        ]),
       ),
-      selectedObject() && h('div', { class: 'obj-actions' },
+      sel && h('div', { class: 'obj-actions' },
         h('button', { class: 'btn small', onclick: duplicateObject }, '⧉ Copy'),
         h('button', { class: 'btn small danger', onclick: deleteObject }, '🗑 Delete'),
       ),
@@ -323,6 +388,11 @@ export function startEditor(root: HTMLElement) {
     renderTop();
     if (what !== 'inspector') { renderLeft(); renderToolbar(); }
     if (what === 'all' || what === 'inspector' || what === 'selection') renderInspector(right);
+    if (scrollToCard) {
+      const t = [...right.querySelectorAll<HTMLElement>('.section-title')].find((e) => (e.textContent ?? '').trim() === scrollToCard);
+      scrollToCard = '';
+      requestAnimationFrame(() => t?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    }
     { const o = selectedObject(); handleName.textContent = o ? `${o.sprite.shape === 'emoji' ? (o.sprite.emoji || '') + ' ' : ''}${o.name}` : 'Nothing selected'; }
     scene.draw();
   });
@@ -419,6 +489,10 @@ export function startEditor(root: HTMLElement) {
       { label: (state.showRight ? '✓ ' : '　') + 'Inspector panel', action: () => { state.showRight = !state.showRight; changed('selection'); } },
       { label: '⛶ Scene only', action: () => { state.showLeft = false; state.showRight = false; changed('selection'); } },
       { label: '▤ Show everything', action: () => { state.showLeft = true; state.showRight = true; changed('selection'); } },
+      '-',
+      { label: (dockLayout === 'even' ? '✓ ' : '　') + '⚖️ Even layout', action: () => setDocks('even') },
+      { label: (dockLayout === 'build' ? '✓ ' : '　') + '🔨 Build layout (big room)', action: () => setDocks('build') },
+      { label: (dockLayout === 'code' ? '✓ ' : '　') + '🧩 Code layout (wide inspector)', action: () => setDocks('code') },
     ]);
   }
 

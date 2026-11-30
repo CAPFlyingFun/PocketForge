@@ -210,6 +210,8 @@ export interface VarDef {
 export interface ObjectDef {
   id: string;
   name: string;
+  /** 📁 The folder it's kept in, in the asset tree (none: loose under Objects). The editor's alone: changes nothing in a game. */
+  folder?: string;
   sprite: Sprite;
   events: EventDef[];
   /** Its own variables and their starting values. */
