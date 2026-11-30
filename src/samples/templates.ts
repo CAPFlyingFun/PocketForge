@@ -188,14 +188,14 @@ export function towerDefense(): Project {
 export function match3(): Project {
   const p = blankProject('Match-3');
   Object.assign(p.settings, { width: 400, height: 520, background: '#2b2140', showScore: true, scoreLabel: '💎' });
-  const helpers = `// the board: N × N gems, S px each, from (X0, Y0)
-const N = 7, S = 50, X0 = (game.width - N * S) / 2, Y0 = 90;
+  const helpers = `// the board: N × N gems, S px each, from (X0, Y0) -- 📐 sized to fit any screen (game.fit), in its middle
+const N = 7, S = game.fit(N, 0.94, 100), X0 = (game.width - N * S) / 2, Y0 = Math.max(70, (game.height - N * S) / 2 + 20);
 const KINDS = ['💎', '🔶', '🍀', '🔴', '⭐', '🟣'];
 const grid = self.vars.grid;
 const at = (c, r) => ({ x: X0 + c * S + 3, y: Y0 + r * S + 3 });
 const make = (c, r, kind, from) => {
   const g = game.spawn('Gem', at(c, from ?? r).x, at(c, from ?? r).y);
-  g.vars.kind = kind; g.emoji = KINDS[kind];
+  g.vars.kind = kind; g.emoji = KINDS[kind]; g.w = g.h = S - 6;
   if (from !== undefined) g.glideTo(at(c, r), 0.25, 'out');
   return g;
 };
@@ -221,7 +221,7 @@ for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
   let k;
   do k = irandom(0, KINDS.length - 1);
   while ((c > 1 && self.vars.grid[r][c - 1].vars.kind === k && self.vars.grid[r][c - 2].vars.kind === k) || (r > 1 && self.vars.grid[r - 1][c].vars.kind === k && self.vars.grid[r - 2][c].vars.kind === k));
-  self.vars.grid[r][c] = (() => { const g = game.spawn('Gem', X0 + c * S + 3, Y0 + r * S + 3); g.vars.kind = k; g.emoji = KINDS[k]; return g; })();
+  self.vars.grid[r][c] = (() => { const g = game.spawn('Gem', X0 + c * S + 3, Y0 + r * S + 3); g.vars.kind = k; g.emoji = KINDS[k]; g.w = g.h = S - 6; return g; })();
 }
 self.vars.pick = null;
 self.vars.busy = false;

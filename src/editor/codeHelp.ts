@@ -280,6 +280,8 @@ export const BUILT_IN: HelpItem[] = [
   { insert: 'Math.PI', label: 'Math.PI', desc: 'π (3.14159…)', kind: 'global' },
   // ---- 🐜 wander, 🤲 carry, 🐦 flock, 🌊 smooth random ----
   S('self.tankDrive(', 'self.tankDrive(stick?, speed?, turn?, mode?)', '🛡 Turn on the spot and drive: \'point\' where to go, \'tank\' controls, or \'auto\'', "self.tankDrive('left', 2, 3, 'auto')"),
+  S('self.pathTo(', 'self.pathTo(target, speed?, eightWays?)', '🧭 Go along the cheapest way to a node or {x, y} through the room’s tiles (solid ones are walls)', "self.pathTo('Player', 2);"),
+  G('game.findPath(', 'game.findPath(x1, y1, x2, y2, eightWays?)', '🧭 The way between two places through the tiles: a list of {x, y} (the cells’ middles), [] if none', 'const way = game.findPath(self.x, self.y, 400, 300);'),
   G('game.stick(', "game.stick('name')", "🕹 A joystick's push {x, y} (-1..1): 'left', 'right', or a 🕹 joystick piece's own name", "const a = game.stick('Aim');"),
   S('self.stickMove(', 'self.stickMove(stick?, up?)', "🧭 A stick's push as a way in the room: up the 'screen' (false), the 'room', where it faces (true) -- or the joystick's own setting", "const j = self.stickMove('left');"),
   G('game.camera.recentre(', 'game.camera.recentre()', '🎯 The camera straight back on what it follows (a two-finger look, the look-ahead let go of)', 'game.camera.recentre();'),

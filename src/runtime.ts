@@ -17,6 +17,7 @@ import { FrameRate } from './perf';
 import { DrawApi } from './drawApi';
 import { affords, canCraft as canCraftList, craft as craftList, craftable as craftableList, itemOf, mergeOf as mergeItems } from './items';
 import type { ItemType } from './types';
+import { placedAt } from './anchor';
 import { drawUi, dropChoiceAt, optionsOf, pieceAt, rangeOf, scrollRange, stickRadius, widgetValue, type LivePiece, type UiBase, type UiEval } from './uiNodes';
 import type { UiNode } from './types';
 import { GridBoard, type PieceSpot, type CellState } from './grids';
@@ -24,7 +25,7 @@ import { toShape, turnShape as turnShapeOf, flipShape as flipShapeOf, STARTER_SH
 import { Particles } from './particles';
 import { Scene3D, view3dOf, type Item3D } from './scene3d';
 import { drawTerrain2D, groundKind, terrainHeight } from './terrain';
-import { TILE_SIZE, cellKey, drawTiles, groundAt, moveAgainstTiles, tileAt, tileDefs, tileHeight } from './tiles';
+import { TILE_SIZE, cellKey, drawGridLines, drawTiles, findPath, groundAt, moveAgainstTiles, tileAt, tileDefs, tileHeight } from './tiles';
 import type { TileDef } from './types';
 import { movesParts } from './partMotion';
 import type { CcbsChange } from './ccbsLive/ccbsActors';
@@ -632,6 +633,51 @@ export class GameInstance {
     this.hspeed = Math.cos(a) * v;
     this.vspeed = -Math.sin(a) * v;
   }
+  /** (🧱 the cell each "steps onto a tile" event last saw it in) */
+  readonly tileWasBy = new Map<object, string>();
+  // ---------- 🧭 PATH-FINDING over the room's tiles ----------
+  /** (its way: the cells to go through, where it was found to, and when) */
+  private pathCells: [number, number][] | null = null;
+  private pathGoal = '';
+  private pathFoundAt = -1;
+  /**
+   * 🧭 Find a way to a node (by name: the nearest; a copy) or a place {x, y} through the room's tiles -- round
+   * solid ones, dearer ones avoided -- and go along it at `speed` px a frame. True while on its way.
+   */
+  pathTo(target: Names | GameInstance | { x: number; y: number }, speed = 2, eight = true): boolean {
+    const g = this.game;
+    let to: { x: number; y: number } | null = null;
+    if (target instanceof GameInstance) to = target.alive ? { x: target.cx, y: target.cy } : null;
+    else if (target && typeof target === 'object' && 'x' in target && typeof (target as any).x === 'number') to = target as { x: number; y: number };
+    else { const t = g.nearest(g.namesOf(target as Names), this); to = t ? { x: t.cx, y: t.cy } : null; }
+    if (!to) { this.pathCells = null; return false; }
+    const layer = g.roomTiles, s = layer?.size || TILE_SIZE;
+    const cols = Math.ceil(g.width / s), rows = Math.ceil(g.height / s);
+    const me: [number, number] = [Math.floor(this.cx / s), Math.floor(this.cy / s)];
+    const goal: [number, number] = [Math.floor(to.x / s), Math.floor(to.y / s)];
+    const k = g.dt * 60;
+    const stepTo = (x: number, y: number) => {
+      const dx = x - this.cx, dy = y - this.cy, d = Math.hypot(dx, dy), m = Math.min(d, speed * k);
+      if (d < 0.01) return true;
+      this.x += dx / d * m; this.y += dy / d * m;
+      this.direction = g.pointDirection(0, 0, dx, dy);
+      return d <= speed * k;
+    };
+    if (me[0] === goal[0] && me[1] === goal[1]) { this.pathCells = null; return !stepTo(to.x, to.y); }
+    const key = goal.join(',');
+    // (found again when the goal moves to another cell, it wandered off its way, or every half second)
+    const onIt = this.pathCells?.findIndex(([c, r]) => c === me[0] && r === me[1]) ?? -1;
+    if (!this.pathCells || key !== this.pathGoal || onIt < 0 || g.time - this.pathFoundAt > 0.5) {
+      this.pathCells = findPath(layer, g.tileDefsNow, me, goal, cols, rows, eight);
+      this.pathGoal = key; this.pathFoundAt = g.time;
+    }
+    const path = this.pathCells;
+    if (!path) return false;
+    const at = Math.max(0, path.findIndex(([c, r]) => c === me[0] && r === me[1]));
+    const next = path[Math.min(path.length - 1, at + 1)];
+    stepTo((next[0] + 0.5) * s, (next[1] + 0.5) * s);
+    return true;
+  }
   /** Where it faces (its picture's angle, or the way its picture faces if it hasn't turned). */
   get facingAngle() { return this.angleUsed ? this.angle : (this.facing ?? this.obj.sprite.facing ?? 0); }
   /**
@@ -1087,6 +1133,13 @@ export class Game {
     edges: true, ahead: 0, zoomMin: 0.25, zoomMax: 4, pinch: false, look: false,
     /** (the look-ahead's lead now, and how far two fingers have moved it to look round) */
     ax: 0, ay: 0, lx: 0, ly: 0 };
+  /**
+   * 📐 A cell's size that fits `cells` of them across the screen's shorter side (`share` of it, less `reserve` px kept
+   * for a title or buttons): a board that fits a phone held either way.  const S = game.fit(7, 0.9, 120)
+   */
+  fit(cells: number, share = 0.9, reserve = 0): number {
+    return Math.max(4, Math.floor(Math.min(this.viewW * share, (this.viewH - reserve) * share) / Math.max(1, cells)));
+  }
   /** 🔍 A zoom kept within the camera's range. */
   private zoomIn(z: number) { return Math.max(this.cam.zoomMin, Math.min(this.cam.zoomMax, Number(z) || 1)); }
   /** 🔍 Zoomed to z about the middle of the view (what's in the middle stays there). */
@@ -1176,6 +1229,15 @@ export class Game {
   /** 🧱 The project's tiles by id. */
   private tiles: Map<string, TileDef>;
   /** 🧱 The tile at a place in the room: its name ('' none). */
+  /** (the room's tiles now, and every kind of tile) */
+  get roomTiles() { return this.rooms[this.roomIndex]?.tiles; }
+  get tileDefsNow() { return this.tiles; }
+  /** 🧭 The cheapest way between two places through the room's tiles: the middles of its cells, or [] (no way). */
+  findPath(x1: number, y1: number, x2: number, y2: number, eight = true): { x: number; y: number }[] {
+    const layer = this.roomTiles, s = layer?.size || TILE_SIZE;
+    const p = findPath(layer, this.tiles, [Math.floor(x1 / s), Math.floor(y1 / s)], [Math.floor(x2 / s), Math.floor(y2 / s)], Math.ceil(this.width / s), Math.ceil(this.height / s), eight);
+    return p ? p.map(([c, r]) => ({ x: (c + 0.5) * s, y: (r + 0.5) * s })) : [];
+  }
   tileAt(x: number, y: number): string { return tileAt(this.rooms[this.roomIndex]?.tiles, this.tiles, x, y)?.name ?? ''; }
   /** 🧱 Whether the tile at a place is solid. */
   solidAt(x: number, y: number): boolean { return !!tileAt(this.rooms[this.roomIndex]?.tiles, this.tiles, x, y)?.solid; }
@@ -2811,7 +2873,10 @@ export class Game {
       // (its size in the scene: ⤢ Scale in the editor)
       const sx = placed.sx ?? 1, sy = placed.sy ?? 1;
       this.nextTag = placed.name;
-      made.push(sx === 1 && sy === 1 ? this.addInstance(obj, placed.x, placed.y) : this.addInstanceSized(obj, placed.x, placed.y, sx, sy));
+      const made1 = sx === 1 && sy === 1 ? this.addInstance(obj, placed.x, placed.y) : this.addInstanceSized(obj, placed.x, placed.y, sx, sy);
+      // 📌 pinned: where its pin puts it in this room, whatever the screen's size
+      if (placed.at && made1) { const q = placedAt(placed.at, made1.w, made1.h, this.width, this.height); made1.x = made1.xprevious = q.x; made1.y = made1.yprevious = q.y; }
+      made.push(made1);
     }
     // 🎥 its camera, straight onto what it follows (no drift in from the last room)
     const rc = room?.camera ?? {};
@@ -3155,6 +3220,18 @@ export class Game {
           case 'stateStep':
             if (inst.state === (ev.def.param ?? '')) this.run(ev, inst, null);
             break;
+          case 'tileEnter': {
+            // 🧱 stepped onto another cell: rings when it's that tile (or, none named, any tile)
+            const s = this.rooms[this.roomIndex]?.tiles?.size || TILE_SIZE;
+            const cell = `${Math.floor(inst.cx / s)},${Math.floor(inst.cy / s)}`;
+            if (inst.tileWasBy.get(ev) !== cell) {
+              const first = !inst.tileWasBy.has(ev);
+              inst.tileWasBy.set(ev, cell);
+              const name = this.tileAt(inst.cx, inst.cy), want = (ev.def.param ?? '').trim();
+              if (!first && name && (!want || want === name)) this.run(ev, inst, null);
+            }
+            break;
+          }
           case 'fpsBelow':
             if (this.frames.droppedBelow(Number(ev.def.param) || 30)) this.run(ev, inst, null);
             break;
@@ -3396,6 +3473,8 @@ export class Game {
     // ⛰ its terrain's grounds, then 🧱 its tiles, under the objects
     drawTerrain2D(ctx, this.rooms[this.roomIndex]?.terrain, vx, vy, vw, vh);
     drawTiles(ctx, this.rooms[this.roomIndex]?.tiles, this.tiles, this.images, vx, vy, vw, vh, !!this.project.settings.showMasks);
+    // ▦ a board's / a map's grid lines, if the room shows them while playing
+    { const tl = this.rooms[this.roomIndex]?.tiles; if (tl?.showGrid) drawGridLines(ctx, tl.size || TILE_SIZE, Math.max(0, vx), Math.max(0, vy), Math.min(vw, this.width - Math.max(0, vx)), Math.min(vh, this.height - Math.max(0, vy))); }
     // 👣 trails on the ground, under everything; then 🖌 Draw (under everything) events -- a road, a board's lines
     this.drawMarks(ctx);
     this.runDraws(ctx, 'drawUnder', null);

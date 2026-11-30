@@ -710,3 +710,14 @@ textarea.cond { width: 100%; box-sizing: border-box; resize: none; overflow: hid
 /* 🕹 the Game tab's Controls card: a joystick or a button, a tap from its settings */
 .control-row { display: block; width: 100%; text-align: left; margin: 3px 0; }
 .control-act { margin: 2px 0; }
+/* 📌 a copy's pin: the 3 × 3 grid beside its other choices */
+.place-pins { display: flex; gap: 10px; align-items: flex-start; }
+.place-side { display: flex; flex-direction: column; gap: 6px; }
+/* 🗂 the Game tab's sections and the Node tab's jump chips: a row at the top that stays in view */
+.section-chips { position: sticky; top: 0; z-index: 5; display: flex; gap: 4px; flex-wrap: wrap; padding: 6px 2px 8px; background: var(--panel, #1a1d24); border-bottom: 1px solid rgba(255,255,255,0.08); margin-bottom: 8px; }
+.section-chips .btn.small { border-radius: 99px; padding: 5px 10px; }
+.section-chips .btn.small.active { background: var(--accent, #3b82f6); color: #fff; }
+.jump-chips .btn.small { font-size: 12px; }
+/* 🔍 a card found by search: a short glow */
+.card.card-flash { box-shadow: 0 0 0 2px var(--accent, #3b82f6); transition: box-shadow 0.3s; }
+.inspector .card, .card { scroll-margin-top: 96px; }

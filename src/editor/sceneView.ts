@@ -10,7 +10,8 @@
 // ------------------------------------------------------------
 import { gridCells } from '../grids';
 import { drawSprite } from '../runtime';
-import { TILE_SIZE, cellKey, drawTiles, tileDefs } from '../tiles';
+import { anchorFor, placedAt } from '../anchor';
+import { TILE_SIZE, cellKey, cellsInBox, cellsInCircle, cellsInPolygon, drawGridLines, drawTiles, floodCells, tileDefs } from '../tiles';
 import { TERRAIN_CELL, dab, drawTerrain2D, terrainHeight } from '../terrain';
 import { uid } from '../sample';
 import { changed, editRoom, selectedObject, state } from './state';
@@ -286,6 +287,45 @@ export class SceneView {
     else { if (!(key in layer.cells)) return; delete layer.cells[key]; }
     this.draw();
   }
+  /** ▦ A box or an oval being drawn with the Tiles tool (room pixels, corner to corner). */
+  private shapeDrag: { ax: number; ay: number; bx: number; by: number } | null = null;
+  /** The room's size in cells. */
+  private roomCells() {
+    const st = state.project.settings, room = editRoom(), s = room.tiles?.size || TILE_SIZE;
+    return { cols: Math.ceil((room.width ?? st.width) / s), rows: Math.ceil((room.height ?? st.height) / s) };
+  }
+  /** ▦ Cells painted with the tile brush (or rubbed out), inside the room; one undo step. */
+  layCells(cells: [number, number][]) {
+    const room = editRoom();
+    const layer = (room.tiles ??= { size: TILE_SIZE, cells: {} });
+    const { cols, rows } = this.roomCells();
+    for (const [c, r] of cells) {
+      if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
+      const k = cellKey(c, r);
+      if (state.tileBrush) layer.cells[k] = state.tileBrush; else delete layer.cells[k];
+    }
+    changed('scene');
+  }
+  /** 🪣 Every joined cell holding the same tile as the one tapped. */
+  private fillAt(pt: { x: number; y: number }) {
+    const room = editRoom(), layer = (room.tiles ??= { size: TILE_SIZE, cells: {} }), s = layer.size || TILE_SIZE;
+    const { cols, rows } = this.roomCells();
+    this.layCells(floodCells(layer, Math.floor(pt.x / s), Math.floor(pt.y / s), cols, rows));
+  }
+  /** ⬠ A polygon's corner (tapping the first one again, or ✓ in the toolbar, fills it). */
+  private polyTap(pt: { x: number; y: number }) {
+    const pts = state.polyPts;
+    if (pts.length >= 3 && Math.hypot(pts[0].x - pt.x, pts[0].y - pt.y) < 18 / this.scale) { this.closePolygon(); return; }
+    pts.push({ x: Math.round(pt.x), y: Math.round(pt.y) });
+    this.draw();
+  }
+  /** ⬠ The polygon filled with the brush, and begun afresh. */
+  closePolygon() {
+    const s = editRoom().tiles?.size || TILE_SIZE;
+    const cells = cellsInPolygon(s, state.polyPts);
+    state.polyPts = [];
+    this.layCells(cells);
+  }
   /** 🛤 A finger down with the Path tool: a point of the path picked up to drag, or a new point at its end. */
   private pathDown(pt: { x: number; y: number }) {
     const room = editRoom();
@@ -332,7 +372,13 @@ export class SceneView {
 
   private down(e: PointerEvent) {
     const pt = this.toScene(e);
-    if (state.tool === 'tiles') { this.painting = true; this.paint(pt); this.canvas.setPointerCapture(e.pointerId); return; }
+    if (state.tool === 'tiles') {
+      const sh = state.tileShape;
+      if (sh === 'box' || sh === 'circle') { this.shapeDrag = { ax: pt.x, ay: pt.y, bx: pt.x, by: pt.y }; this.canvas.setPointerCapture(e.pointerId); return; }
+      if (sh === 'fill') { this.fillAt(pt); return; }
+      if (sh === 'polygon') { this.polyTap(pt); return; }
+      this.painting = true; this.paint(pt); this.canvas.setPointerCapture(e.pointerId); return;
+    }
     if (state.tool === 'terrain') {
       const t = editRoom().terrain;
       this.level = terrainHeight(t, pt.x, pt.y);
@@ -414,6 +460,7 @@ export class SceneView {
   private move(e: PointerEvent) {
     if (this.uiDrag) { this.uiMove(this.toScene(e)); return; }
     if (this.painting) { this.paint(this.toScene(e)); return; }
+    if (this.shapeDrag) { const q = this.toScene(e); this.shapeDrag.bx = q.x; this.shapeDrag.by = q.y; this.draw(); return; }
     if (this.shaping) { this.shape(this.toScene(e)); return; }
     if (state.tool === 'terrain') { this.brushAt = this.toScene(e); this.draw(); }
     if (this.pointDrag) {
@@ -434,12 +481,23 @@ export class SceneView {
     if (!inst) return;
     inst.x = this.snap(pt.x - this.drag.dx);
     inst.y = this.snap(pt.y - this.drag.dy);
+    // (📌 pinned: its pin's numbers follow where it's dragged to)
+    if (inst.at) {
+      const p = state.project, room = editRoom(), o = p.objects.find((x) => x.id === inst.objectId);
+      if (o) { const { w, h } = sizeOf(inst, o); inst.at = anchorFor(inst.at.pin, inst.x, inst.y, w, h, Math.max(p.settings.width, room.width ?? 0), Math.max(p.settings.height, room.height ?? 0)); }
+    }
     this.draw();
   }
 
   private up() {
     if (this.uiDrag) { this.uiDrag = null; changed('scene'); return; }
     if (this.painting) { this.painting = false; changed('scene'); return; }
+    if (this.shapeDrag) {
+      const d = this.shapeDrag; this.shapeDrag = null;
+      const s = editRoom().tiles?.size || TILE_SIZE;
+      this.layCells(state.tileShape === 'circle' ? cellsInCircle(s, d.ax, d.ay, d.bx, d.by) : cellsInBox(s, d.ax, d.ay, d.bx, d.by));
+      return;
+    }
     if (this.shaping) { this.shaping = false; changed('scene'); return; }
     if (this.pointDrag) { this.pointDrag = null; changed('scene'); return; }
     if (this.panning) {
@@ -466,6 +524,8 @@ export class SceneView {
     const pad = 12;
     // 📐 the room's own size (bigger than the screen when it's set so)
     const room = editRoom(), RW = Math.max(p.settings.width, room.width ?? 0), RH = Math.max(p.settings.height, room.height ?? 0);
+    // 📌 pinned copies: where their pins put them in the room as it is now (its size follows the screen's)
+    for (const i of room.scene) if (i.at) { const o = p.objects.find((x) => x.id === i.objectId); if (o) { const { w, h } = sizeOf(i, o); const q = placedAt(i.at, w, h, RW, RH); i.x = q.x; i.y = q.y; } }
     // (📌 UI on the whole screen, the UI tool out: the phone's screen around the game shows whole too)
     let bx = 0, by = 0, bw = RW, bh = RH;
     if (p.settings.fit === 'ui' && state.tool === 'ui') {
@@ -500,6 +560,22 @@ export class SceneView {
     // ⛰ its terrain's grounds (shaded by height), then 🧱 its tiles (solid ones outlined while painting)
     drawTerrain2D(ctx, room.terrain, 0, 0, RW, RH);
     drawTiles(ctx, room.tiles, tileDefs(p.tiles), this.images, 0, 0, RW, RH, state.tool === 'tiles');
+    // ▦ painting tiles (or a room that shows its grid): its cells' lines; a box, an oval or a polygon on its way
+    if (state.tool === 'tiles' || room.tiles?.showGrid) drawGridLines(ctx, room.tiles?.size || TILE_SIZE, 0, 0, RW, RH, state.tool === 'tiles' ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.18)');
+    if (state.tool === 'tiles') {
+      const s = room.tiles?.size || TILE_SIZE, d = this.shapeDrag;
+      const pre = d ? (state.tileShape === 'circle' ? cellsInCircle(s, d.ax, d.ay, d.bx, d.by) : cellsInBox(s, d.ax, d.ay, d.bx, d.by)) : [];
+      ctx.fillStyle = state.tileBrush ? 'rgba(255,211,77,0.35)' : 'rgba(255,80,80,0.35)';
+      for (const [c, r] of pre) ctx.fillRect(c * s, r * s, s, s);
+      const pts = state.polyPts;
+      if (pts.length) {
+        ctx.save(); ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 2 / this.scale; ctx.setLineDash([6 / this.scale, 4 / this.scale]);
+        ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = '#ffd34d';
+        for (const [i, q] of pts.entries()) { ctx.beginPath(); ctx.arc(q.x, q.y, (i ? 4 : 7) / this.scale, 0, Math.PI * 2); ctx.fill(); }
+        ctx.restore();
+      }
+    }
 
     // Instances
     // (by layer, as the game draws them)

@@ -14,6 +14,7 @@ import type { Room, UiNode } from '../types';
 import { changed, editRoom, state } from './state';
 import { addUiPiece, BUTTON_JOBS } from './uiPanel';
 import { newUiNode } from '../uiNodes';
+import { openControlKits } from './controlKits';
 
 /** (the room's other sheets, opened from here: set by the editor) */
 export const roomSheets: { transition?: (r: Room) => void; music?: (r: Room) => void; threeD?: (r: Room) => void; toRoom?: () => void } = {};
@@ -107,7 +108,8 @@ export function controlsCard(): HTMLElement {
       : h('p', { class: 'hint tiny' }, 'No 🕹 joysticks or 🔘 buttons placed here: a game whose blocks use a joystick gets the automatic ones (the left and right of the screen).'),
     h('div', { class: 'row-btns' },
       h('button', { class: 'btn small', onclick: () => add('stick') }, '＋ 🕹 Joystick'),
-      h('button', { class: 'btn small', onclick: () => add('button') }, '＋ 🔘 Button')),
+      h('button', { class: 'btn small', onclick: () => add('button') }, '＋ 🔘 Button'),
+      h('button', { class: 'btn small primary', onclick: () => openControlKits() }, '🎮 Add controls for…')),
     h('div', { class: 'section-title small' }, '🎮 Actions'),
     acts.length
       ? acts.map((a) => h('div', { class: 'hint tiny control-act' }, h('b', null, a.name), ' · ',

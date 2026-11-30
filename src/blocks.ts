@@ -288,6 +288,15 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
     toCode: (a) => `// turn its picture the way the stick points (0 a frame: at once)\nself.faceStick(${stickOf(a)}, ${ex(a.turn, '0')}, ${ex(a.smooth, '0')} / 100${frameArg(a)});`,
   },
   {
+    id: 'pathTo', category: 'Move', label: '🧭 Find a way to {target} round the solid tiles, speed {speed} ({ways})',
+    params: [
+      { key: 'target', label: 'To (a node: the nearest)', kind: 'object', default: '' },
+      { key: 'speed', label: 'Speed (px a frame)', kind: 'expr', default: 2 },
+      { key: 'ways', label: 'Moves', kind: 'choice', default: '8', options: [['8', '8 ways (diagonals too)'], ['4', '4 ways (up, down, left, right)']] },
+    ],
+    toCode: (a) => `// 🧭 along the cheapest way through the room's tiles (solid ones are walls; a tile's cost makes it dearer)\nself.pathTo(${str(a.target || 'Player')}, ${ex(a.speed, '2')}, ${a.ways !== '4'});`,
+  },
+  {
     id: 'tankDrive', category: 'Move', label: '🛡 Tank drive with the {stick} joystick, speed {speed}, turning {turn}° a frame ({mode})',
     params: [
       STICK,
@@ -1822,6 +1831,7 @@ export const EVENT_TYPES: EventTypeDef[] = [
   // 🔀 a state machine: its copy goes into a state, leaves it, or (every frame) is in it
   { type: 'stateEnter', label: 'When it enters state …', icon: '🔀', param: { kind: 'name', label: 'State', default: 'idle' } },
   { type: 'stateStep', label: 'Every frame in state …', icon: '🔁', param: { kind: 'name', label: 'State', default: 'idle' } },
+  { type: 'tileEnter', label: 'When it steps onto a tile …', icon: '🧱', param: { kind: 'name', label: 'Tile (blank: any tile)', default: '' } },
   { type: 'stateExit', label: 'When it leaves state …', icon: '🚪', param: { kind: 'name', label: 'State', default: 'idle' } },
   { type: 'uiPress', label: 'When UI … is pressed', icon: '👇', param: { kind: 'ui', label: 'UI piece', default: '' } },
   { type: 'uiRelease', label: 'When UI … is tapped (let go on it)', icon: '👆', param: { kind: 'ui', label: 'UI piece', default: '' } },

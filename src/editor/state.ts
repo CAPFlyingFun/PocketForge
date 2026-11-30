@@ -22,7 +22,13 @@ export const state = {
   /** ⤢ Scale: width and height together (keeps its shape) or each on its own. */
   scaleLinked: true,
   /** 🧱 The tile painted with the Tiles tool ('' rubs out). */
+  /** 📱 Previewing on another screen: the game's own size kept here while the device's is tried (never saved). */
+  preview: null as null | { name: string; w: number; h: number },
   tileBrush: '' as string,
+  /** ▦ How the Tiles tool lays them: one at a time, a box, an oval, a polygon (tap its corners), or a fill. */
+  tileShape: 'paint' as 'paint' | 'box' | 'circle' | 'polygon' | 'fill',
+  /** (the polygon's corners so far, in room pixels) */
+  polyPts: [] as { x: number; y: number }[],
   /** ⛰ The Terrain tool's brush: what it does, the ground it paints, how big and how strong. */
   terrainBrush: 'raise' as 'raise' | 'lower' | 'flatten' | 'smooth' | 'paint',
   terrainGround: 'grass' as string,
@@ -81,7 +87,7 @@ let warnedFull = false;
 function autosave() {
   saveTimer = 0;
   try {
-    localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(state.project));
+    localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(withoutPreview(state.project)));
     warnedFull = false;
   } catch {
     // Browser backup is small (about 5 MB) — big 3D models won't fit. Warn once.
@@ -100,6 +106,7 @@ export function loadAutosave(): Project | null {
 
 /** Swap in a different project (New / Open / Sample). */
 export function setProject(p: Project) {
+  state.preview = null;
   state.project = p;
   roomsOf(p);
   state.roomId = p.rooms?.[0]?.id ?? '';
@@ -126,3 +133,24 @@ export function undoRedo(by: -1 | 1): boolean {
 }
 
 export const selectedObject = () => state.project.objects.find((o) => o.id === state.selectedObjectId) ?? null;
+
+/** 📱 The project as it is to be kept: its own screen size, not a device being previewed. */
+export function withoutPreview(p: Project): Project {
+  const pv = state.preview;
+  return pv && p === state.project ? { ...p, settings: { ...p.settings, width: pv.w, height: pv.h } } : p;
+}
+/** 📱 Try the game on another screen (its own size kept, and put back by endPreview). */
+export function startPreview(name: string, w: number, h: number) {
+  const st = state.project.settings;
+  if (!state.preview) state.preview = { name, w: st.width, h: st.height };
+  else state.preview.name = name;
+  st.width = w; st.height = h;
+  changed('all');
+}
+export function endPreview() {
+  const pv = state.preview;
+  if (!pv) return;
+  state.preview = null;
+  state.project.settings.width = pv.w; state.project.settings.height = pv.h;
+  changed('all');
+}

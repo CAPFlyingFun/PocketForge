@@ -257,6 +257,9 @@ export interface Instance {
   /** Its size in this scene, as a share of its object's (GameMaker's image_xscale / image_yscale in the room). 1 when left out. */
   sx?: number;
   sy?: number;
+  /** 📌 Kept in its place on any screen (anchor.ts): pinned to a corner, an edge or the middle (x / y in from there),
+   *  or 'pct' (x / y: the % across and down where its middle goes). x / y above are where that puts it as made. */
+  at?: { pin: 'tl' | 'tc' | 'tr' | 'ml' | 'mc' | 'mr' | 'bl' | 'bc' | 'br' | 'pct'; x: number; y: number };
 }
 
 /** An imported file: images, sprite sheets, 3D models (.glb). */
@@ -648,12 +651,18 @@ export interface TileDef {
   height?: number;
   /** 🧊 A ramp (3D rooms): it rises toward this side to its height; walked up, never stops anyone. */
   ramp?: 'left' | 'right' | 'up' | 'down';
+  /** ◆ Drawn as a shape in its colour (not filling the cell): a rounded square, a circle, a diamond, a hexagon. */
+  shape?: 'round' | 'circle' | 'diamond' | 'hex';
+  /** 🧭 What stepping on it costs a path (1: as usual; 3: avoided unless it's much shorter). A solid tile is never walked. */
+  cost?: number;
 }
 /** 🧱 A room's painted tiles: cell "x,y" (in cells) → a TileDef id. */
 export interface TileLayer {
   /** A cell's size in pixels. */
   size: number;
   cells: Record<string, string>;
+  /** ▦ Its grid lines drawn while playing too (a board, a map). */
+  showGrid?: boolean;
 }
 /** 🛤 A path in a room: points in order (closed: it loops back to the first). */
 export interface PathDef {

@@ -6,6 +6,10 @@
 //   ⚙️ Game   – game name, size, background
 // ------------------------------------------------------------
 import { controlsCard, roomCard } from './roomCard';
+import { openSpritePainter } from './spritePainter';
+import { gameSections, jumpChips } from './cardNav';
+import { anchorFor, PLACE_PINS, type PlacePin } from '../anchor';
+import { sizeOf } from './sceneView';
 import { PART_NAMES } from '../partMotion';
 import { openSearch, withAutocomplete } from './codeHelp';
 import { sentence, openKeyPicker, openActionPicker } from './chips';
@@ -228,6 +232,15 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
         changed('all');
       },
     }, s.assetId ? '🖼️ Change image…' : '🖼️ Pick image…')),
+    s.shape !== 'model' && s.shape !== 'sheet' && h('button', { class: 'btn small', onclick: () => {
+      // 🎨 draw its picture (or edit the one it has) in the sprite painter: it becomes its look
+      const was = s.shape === 'image' ? project.assets.find((a) => a.id === s.assetId) : undefined;
+      openSpritePainter({ name: was?.name ?? obj.name, dataUrl: was?.dataUrl, w: 32, h: 32, onSave: (url, name) => {
+        if (was) { was.dataUrl = url; was.name = name; }
+        else { const a = { id: uid(), name, mime: 'image/png', dataUrl: url }; project.assets.push(a); s.assetId = a.id; s.shape = 'image'; }
+        changed('all');
+      } });
+    } }, s.shape === 'image' && s.assetId ? '🎨 Edit its picture' : '🎨 Draw its picture'),
     s.shape !== 'sheet' && s.shape !== 'model' && s.shape !== 'none' && field('Art faces', h('select', {
       'data-tut': 'obj-facing',
       onchange: (e: Event) => { s.facing = Number((e.target as HTMLSelectElement).value); changed('scene'); },
@@ -276,6 +289,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
 
   mount(body,
     idCard(obj),
+    placeCard(obj),
     look,
     varsCard('📦 Variables', `Each ${obj.name} starts with these (its own: just its name, or self.name). 💾 = saved on this device. Others reach them as ${codeName(obj.name)}.name (every ${obj.name}), nearest(${codeName(obj.name)}).name, or by a copy's 🏷️ ID.`, () => (obj.vars ??= []), () => { if (!obj.vars?.length) delete obj.vars; }),
     clashNote(obj.name),
@@ -290,6 +304,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
   );
   // ▸ the cards fold (kept on this device): Name & look starts open, and a card in use (variables, a grid)
   foldCards(body, obj.id, (t) => t.includes('Name & look') || t.includes('ID') || (t.includes('Variables') && !!obj.vars?.length) || (t.includes('Grid') && !!obj.grid));
+  jumpChips(body, obj.id);
 }
 
 /** 🎮 Player control: which nodes are playable, and who the player controls as the game starts. */
@@ -308,6 +323,47 @@ function controlCard(): HTMLElement {
       h('option', { value: '', selected: !cur }, 'the first playable copy placed'),
       ...playable.map((o) => h('option', { value: o.name, selected: cur === o.name }, `a ${o.name}`)),
       ...ids.map((id) => h('option', { value: id, selected: cur === id }, `🏷️ ${id}`)))),
+  );
+}
+
+/**
+ * 📌 Where the selected copy goes: x / y in the room (type a % too: 50% is the middle), or pinned to a corner, an
+ * edge or the middle so it keeps its place when the screen's size or shape changes.
+ */
+function placeCard(obj: ObjectDef): HTMLElement | null {
+  const room = editRoom(), p = state.project;
+  const inst = room.scene.find((i) => i.id === state.selectedInstanceId && i.objectId === obj.id);
+  if (!inst) return null;
+  const W = Math.max(p.settings.width, room.width ?? 0), H = Math.max(p.settings.height, room.height ?? 0);
+  const { w, h: hh } = sizeOf(inst, obj);
+  const pinTo = (pin: PlacePin | '') => { if (!pin) delete inst.at; else inst.at = anchorFor(pin, inst.x, inst.y, w, hh, W, H); changed('all'); };
+  /** (a number, or a % of the room: its middle there) */
+  const setXY = (axis: 'x' | 'y', text: string) => {
+    const t = text.trim(), pct = t.endsWith('%'), n = Number(t.replace('%', ''));
+    if (!isFinite(n)) return;
+    if (pct) {
+      const at = inst.at?.pin === 'pct' ? inst.at : anchorFor('pct', inst.x, inst.y, w, hh, W, H);
+      at[axis] = n; inst.at = at;
+    } else if (inst.at) { inst.at = { ...inst.at, [axis]: n }; }
+    else inst[axis] = Math.round(n);
+    changed('all');
+  };
+  const pin = inst.at?.pin ?? '';
+  const val = (axis: 'x' | 'y') => (inst.at ? `${inst.at[axis]}${inst.at.pin === 'pct' ? '%' : ''}` : String(Math.round(inst[axis])));
+  return h('div', { class: 'card' },
+    h('div', { class: 'section-title' }, '📌 Where this copy goes'),
+    h('p', { class: 'hint tiny' }, inst.at
+      ? (inst.at.pin === 'pct' ? `Its middle at ${inst.at.x}% across, ${inst.at.y}% down the room: it moves with the screen's size and shape.` : `Pinned: x / y in from the ${PLACE_PINS.find(([k]) => k === pin)?.[1].replace(/^\S+\s/, '')}. It keeps that place on any screen.`)
+      : 'At x / y in the room. Type a % (50%) to keep it there on any screen, or pin it below.'),
+    h('div', { class: 'row2' },
+      field(inst.at && inst.at.pin !== 'pct' ? 'x (in from its pin)' : 'x', h('input', { value: val('x'), inputmode: 'decimal', onchange: (e: Event) => setXY('x', (e.target as HTMLInputElement).value) })),
+      field(inst.at && inst.at.pin !== 'pct' ? 'y (in from its pin)' : 'y', h('input', { value: val('y'), inputmode: 'decimal', onchange: (e: Event) => setXY('y', (e.target as HTMLInputElement).value) }))),
+    h('div', { class: 'place-pins' },
+      h('div', { class: 'pin-grid' }, PLACE_PINS.map(([k, label]) => h('button', { class: 'pin-btn' + (pin === k ? ' active' : ''), title: `Pin to the ${label}`, onclick: () => pinTo(pin === k ? '' : k) }, label.split(' ')[0]))),
+      h('div', { class: 'place-side' },
+        h('button', { class: 'btn small' + (pin === 'pct' ? ' active' : ''), onclick: () => pinTo(pin === 'pct' ? '' : 'pct') }, '% of the room'),
+        h('button', { class: 'btn small' + (!pin ? ' active' : ''), onclick: () => pinTo('') }, 'Not pinned'),
+        h('button', { class: 'btn small', title: 'Right in the middle (pinned there)', onclick: () => { inst.at = { pin: 'mc', x: 0, y: 0 }; changed('all'); } }, '🎯 Middle'))),
   );
 }
 
@@ -1274,6 +1330,7 @@ function renderGameTab(body: HTMLElement) {
     h('p', { class: 'hint' }, `Nodes: ${p.objects.length} · Rooms: ${roomsOf(p).length} · Placed: ${allPlaced(p).length} · Images: ${p.assets.filter((a) => a.mime.startsWith('image/')).length} · Sounds: ${p.assets.filter((a) => a.mime.startsWith('audio/')).length}`),
   );  // ▸ the cards fold (kept on this device): the game's own card starts open, a card in use starts open
   foldCards(body, 'game', (t) => t.includes('Game & screen') || t.includes('This room') || t.includes('Controls') || (t.includes('Random tables') && !!p.tables?.length) || (t.includes('Item types') && !!p.items?.length) || (t.includes('Recipes') && !!p.recipes?.length) || (t.includes('Currencies') && !!p.currencies?.length) || (t.includes('Shapes') && !!p.shapes?.length) || (t.includes('Game variables') && !!p.globals?.length) || (t.includes('Actions') && !!p.settings.actions?.length) || (t.includes('Stories') && !!p.stories?.length));
+  gameSections(body);
 }
 
 // ============================================================

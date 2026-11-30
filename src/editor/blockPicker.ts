@@ -32,7 +32,7 @@ export const PICKER_HEADINGS: Heading[] = [
       ['Joystick', ['joystick', 'joySpeed', 'thrustJoystick', 'steerJoystick', 'tankDrive', 'faceJoystick']],
       ['🎯 Aim & shoot', ['aimFinger', 'aimNearest', 'ifAimed', 'shootForward']],
       ['Edges', ['bounceEdges', 'wrapEdges', 'keepInside']],
-      ['Paths', ['followPath', 'stopPath']],
+      ['Paths', ['followPath', 'stopPath', 'pathTo']],
       ['👣 Walking', ['walkToward', 'walkDir', 'walkJoystick']],
       ['🐜 Wander & 🐦 flock', ['wander', 'flock']],
       ['3D', ['jump3d', 'setZ']],

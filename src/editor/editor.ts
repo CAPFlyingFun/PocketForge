@@ -32,17 +32,32 @@ import { addUiPiece, placeTemplate } from './uiPanel';
 import { uiSelected } from './uiEdit';
 import { newUiNode } from '../uiNodes';
 import { roomCameraFields, roomSheets } from './roomCard';
+import { endPreview, startPreview } from './state';
+import { TILE_SIZE } from '../tiles';
+import { openSpritePainter } from './spritePainter';
 import { SceneView } from './sceneView';
 import { changed, editRoom, loadAutosave, onChange, selectedObject, setProject, state, undoRedo } from './state';
 // (handy for poking at the editor from a debugger, as pfGame is for the game)
 (window as any).pfEditor = { state, changed: (w?: Parameters<typeof changed>[0]) => changed(w) };
 import { openSearch } from './codeHelp';
+import { openSearch as openFinder, searchHooks } from './search';
+import { openControlKits } from './controlKits';
+import { openRoomsOverview } from './roomsOverview';
+import { autoSnapshot, openSnapshots } from './snapshots';
+import { BLOCKS } from '../blocks';
+import { blockHelp } from '../blockHelp';
 import { roomMusicSheet } from './soundsPanel';
 import { is3dViewOpen, toggle3dView } from './scene3dView';
 import { GROUNDS } from '../terrain';
 import { canRedo, canUndo, historyCounts, historyReset, onHistory } from './history';
 import { newRoomName, roomsOf } from '../rooms';
 import type { Room, Transition, TransitionKind } from '../types';
+
+/** 📸 A whole project swapped in (a sample, a template, a file, a new one): the one before is kept as a snapshot first. */
+function keepAndSet(p: Project) {
+  void autoSnapshot(`before ${p.name || 'a new project'}`);
+  setProject(p);
+}
 
 export function startEditor(root: HTMLElement) {
   // Reopen what you were working on last time (if anything).
@@ -88,7 +103,13 @@ export function startEditor(root: HTMLElement) {
   window.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || document.querySelector('.play-overlay')) return;
     // (🔍 search: from anywhere, a code box too -- it puts a function where you were typing)
-    if (e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); return; }
+    if (e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      // (typing code: the code search puts a function where you were; anywhere else: search everything)
+      const t = e.target as HTMLElement;
+      if (t?.tagName === 'TEXTAREA') openSearch(); else openFinder();
+      return;
+    }
     // (typing in a box: the box's own undo)
     const t = e.target as HTMLElement;
     if (t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !['range', 'checkbox', 'color', 'radio'].includes((t as HTMLInputElement).type)) || t.isContentEditable)) return;
@@ -105,7 +126,7 @@ export function startEditor(root: HTMLElement) {
     nameEl,
     h('span', { class: 'spacer' }),
     netEl,
-    h('button', { class: 'icon-btn undo-btn', 'aria-label': 'Search', title: 'Search functions, blocks, your nodes (Ctrl/⌘+K)', onclick: () => openSearch() }, '🔍'),
+    h('button', { class: 'icon-btn undo-btn', 'aria-label': 'Search everything', title: 'Search everything: settings, blocks, code, nodes, UI, rooms (/ or Ctrl/⌘+K)', onclick: () => openFinder() }, '🔍'),
     undoBtn, redoBtn,
     layoutBtn,
     h('button', { class: 'btn play', 'data-tut': 'play', onclick: () => play() }, '▶ Play'),
@@ -215,7 +236,7 @@ export function startEditor(root: HTMLElement) {
     const p = state.project;
     const room = editRoom();
     const sel = selectedObject();
-    const toGame = (card: string) => { setOpen(`game:card:${card}`, true); scrollToCard = card; state.tab = 'game'; if (window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches) showTab('game'); changed('inspector'); };
+    const toGame = (card: string) => { try { localStorage.setItem('pocketforge-game-section', 'All'); } catch { /* fine */ } setOpen(`game:card:${card}`, true); scrollToCard = card; state.tab = 'game'; if (window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches) showTab('game'); changed('inspector'); };
     const objIcon = (o: ObjectDef) => o.sprite.shape === 'model' && o.sprite.model?.thumb
       ? h('img', { class: 'obj-icon', src: o.sprite.model.thumb, alt: '', style: { objectFit: 'contain', background: 'transparent' } })
       : h('span', { class: 'obj-icon', style: { background: o.sprite.shape === 'emoji' || o.sprite.shape === 'model' ? 'transparent' : o.sprite.color } }, o.sprite.shape === 'emoji' ? (o.sprite.emoji || '❓') : o.sprite.shape === 'image' ? '🖼️' : o.sprite.shape === 'sheet' ? '🧊' : o.sprite.shape === 'model' ? '🧍' : '');
@@ -293,6 +314,7 @@ export function startEditor(root: HTMLElement) {
       class: 'tool', title: 'Rooms', onclick: () => menu(more, [
         { label: '＋ New room', action: () => { const r = { id: uid(), name: newRoomName(p), scene: [] }; rooms.splice(at + 1, 0, r); pick(r.id); } },
         { label: '⧉ Copy this room', action: () => { const r = { ...JSON.parse(JSON.stringify(room)), id: uid(), name: newRoomName(p, room.name.replace(/\s*\d+$/, '') || 'Room') }; for (const i of r.scene) i.id = uid(); rooms.splice(at + 1, 0, r); pick(r.id); } },
+        { label: '🗂 All rooms…', action: () => openRoomsOverview() },
         { label: '✏️ Rename…', action: () => { const n = prompt('Room name:', room.name)?.trim(); if (n && n !== room.name) { renameRoomReferences(room.name, n); room.name = n; changed('all'); } } },
         { label: `📐 Size & camera…${room.width || room.height ? ` (${room.width ?? state.project.settings.width}×${room.height ?? state.project.settings.height})` : ''}`, action: () => roomCameraSheet(room) },
         { label: `🧊 3D…${room.view3d?.on ? ' (plays in 3D)' : ''}`, action: () => room3dSheet(room) },
@@ -324,6 +346,8 @@ export function startEditor(root: HTMLElement) {
         { label: '🎚 Slider', action: () => addUiPiece('slider', newUiNode) },
         { label: '☑ Checkbox', action: () => addUiPiece('check', newUiNode) },
         { label: '▾ Dropdown', action: () => addUiPiece('dropdown', newUiNode) },
+        '-',
+        { label: '🎮 Add controls for… (top-down, platformer, tank, car, crane, twin-stick)', action: () => openControlKits() },
         ...((state.project.uiTemplates ?? []).length ? ['-' as const, ...(state.project.uiTemplates ?? []).map((t) => ({ label: `⭐ ${t.name}`, action: () => placeTemplate(t) }))] : []),
       ]) }, '＋ More ▾'); return b; })(),
       h('select', { class: 'tool', title: 'Where ＋ puts it', onchange: (e: Event) => { state.uiAddTo = (e.target as HTMLSelectElement).value as typeof state.uiAddTo; } },
@@ -349,7 +373,43 @@ export function startEditor(root: HTMLElement) {
         const t: TileDef = { id: uid(), name: `Tile ${tiles.length + 1}`, emoji: '🟫', solid: true };
         (state.project.tiles ??= []).push(t); state.tileBrush = t.id; changed('scene'); tileSheet(t, renderToolbar);
       } }, '＋'),
+      // ▦ how they're laid: one by one, a box, an oval, a polygon (tap its corners), or a fill
+      h('select', { class: 'tool', title: 'How tiles are laid', onchange: (e: Event) => { state.tileShape = (e.target as HTMLSelectElement).value as typeof state.tileShape; state.polyPts = []; renderToolbar(); scene.draw(); } },
+        ([['paint', '✏️ Paint'], ['box', '▭ Box'], ['circle', '◯ Oval'], ['polygon', '⬠ Polygon'], ['fill', '🪣 Fill']] as const).map(([v, l]) => h('option', { value: v, selected: state.tileShape === v }, l))),
+      ...(state.tileShape === 'polygon' ? [
+        h('button', { class: 'tool', title: 'Fill the polygon', onclick: () => { scene.closePolygon(); renderToolbar(); } }, '✓ Fill it'),
+        h('button', { class: 'tool', title: 'Start the polygon again', onclick: () => { state.polyPts = []; scene.draw(); } }, '✕'),
+      ] : []),
+      h('button', { class: 'tool', title: 'The grid: cell size, shown while playing', onclick: () => gridSheet() }, '▦ Grid'),
     ];
+  }
+  /** ▦ The room's grid: its cell size (the tiles laid stay on their cells), and its lines while playing. */
+  function gridSheet() {
+    const room = editRoom();
+    const layer = (room.tiles ??= { size: TILE_SIZE, cells: {} });
+    sheet(`▦ ${room.name}'s grid`, h('div', null,
+      h('label', { class: 'field' }, h('span', null, 'Cell size (px)'), h('input', { type: 'number', inputmode: 'numeric', min: 8, max: 256, value: layer.size || TILE_SIZE, onchange: (e: Event) => { layer.size = Math.max(8, Math.min(256, Math.round(Number((e.target as HTMLInputElement).value) || TILE_SIZE))); changed('scene'); } })),
+      h('div', { class: 'row-btns' }, ...[16, 24, 32, 40, 48, 64].map((n) => h('button', { class: 'btn small', onclick: () => { layer.size = n; changed('scene'); } }, `${n}`))),
+      h('label', { class: 'field check' }, h('input', { type: 'checkbox', checked: !!layer.showGrid, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) layer.showGrid = true; else delete layer.showGrid; changed('scene'); } }), h('span', null, '▦ Show its lines while playing too (a board, a map)')),
+      h('p', { class: 'hint tiny' }, 'Every tile kind is a kind of cell: tap one in the toolbar twice to change its look (colour, emoji, picture, shape), whether it’s solid (a wall: paths go round it), and its path cost. Nodes find their way with 🧭 Find a way to… (Move › Paths); “When it steps onto a tile …” is an event.'),
+    ));
+  }
+
+  /** 📱 Preview on another screen: the room as a device shows it (the game's own size is kept and put back). */
+  function previewPicker(): HTMLElement {
+    const pv = state.preview, st = state.project.settings;
+    const own = pv ? { w: pv.w, h: pv.h } : { w: st.width, h: st.height };
+    const ds = [Math.round(Math.min(screen.width, screen.height)), Math.round(Math.max(screen.width, screen.height))];
+    const opts: [string, number, number][] = [
+      [`This game (${own.w}×${own.h})`, 0, 0],
+      ['📱 iPhone sideways', 932, 430], ['📱 iPhone upright', 430, 932],
+      ['iPad sideways', 1024, 768], ['iPad upright', 768, 1024],
+      ['🖥 PC / TV', 960, 540], [`This device sideways`, ds[1], ds[0]], [`This device upright`, ds[0], ds[1]],
+    ];
+    return h('select', { class: 'tool' + (pv ? ' active' : ''), title: '📱 Preview on another screen (your game’s size is kept)', onchange: (e: Event) => {
+      const i = Number((e.target as HTMLSelectElement).value), [name, w, hh] = opts[i];
+      if (!i) endPreview(); else startPreview(name, w, hh);
+    } }, opts.map(([name], i) => h('option', { value: i, selected: pv ? pv.name === name : i === 0 }, i === 0 ? (pv ? `↩ Back to ${name}` : `📱 ${name}`) : `Preview: ${name}`)));
   }
 
   /** ⛰ The Terrain tool's controls: raise, lower, flatten, smooth or paint a ground; the brush's size and strength. */
@@ -415,10 +475,34 @@ export function startEditor(root: HTMLElement) {
         },
       }, '🗑'),
       h('span', { class: 'spacer' }),
+      previewPicker(),
       h('button', { class: 'tool' + (state.snap ? ' active' : ''), onclick: () => { state.snap = !state.snap; renderToolbar(); } }, '▦ Snap'),
     );
   }
 
+  // 🔍 SEARCH EVERYTHING: where each hit goes (search.ts)
+  const upright = () => window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches;
+  /** (to a card of the inspector, opened, scrolled to: its title holds this) */
+  const toCard = (scope: string, has: string) => requestAnimationFrame(() => {
+    const t = [...right.querySelectorAll<HTMLElement>('.card > .section-title')].find((e) => (e.textContent ?? '').includes(has));
+    if (!t) return;
+    const card = t.parentElement as HTMLElement;
+    setOpen(`${scope}:card:${(t.textContent ?? '').trim()}`, true);
+    card.classList.remove('folded'); card.style.display = '';
+    t.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    card.classList.add('card-flash'); setTimeout(() => card.classList.remove('card-flash'), 1400);
+  });
+  searchHooks.toGameCard = (has) => { try { localStorage.setItem('pocketforge-game-section', 'All'); } catch { /* fine */ } state.tab = 'game'; if (upright()) showTab('game'); changed('inspector'); toCard('game', has); };
+  searchHooks.toNodeCard = (id, has) => { state.selectedObjectId = id; state.tab = 'object'; if (upright()) showTab('events'); changed('all'); if (has) toCard(id, has); };
+  searchHooks.selectUi = (owner, id) => { state.tool = 'ui'; state.tab = 'object'; state.uiSel = { owner, id }; if (owner !== 'room') state.selectedObjectId = owner; if (upright()) showTab('room'); changed('all'); };
+  searchHooks.openRoom = (id) => { state.roomId = id; state.selectedInstanceId = null; changed('all'); };
+  searchHooks.openBlockHelp = (id) => { const b = BLOCKS.find((x) => x.id === id); if (b) sheet(`🧩 ${b.label.replace(/\{(\w+)\}/g, '…')}`, h('div', null, h('p', null, blockHelp(id)?.help ?? ''), h('p', { class: 'hint tiny' }, `In the block picker: ${b.category}. Add it to an event with ＋ in an event.`))); };
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== '/' || e.ctrlKey || e.metaKey || document.querySelector('.play-overlay')) return;
+    const t = e.target as HTMLElement;
+    if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+    e.preventDefault(); openFinder();
+  });
   onChange((what) => {
     if (what === 'all') scene.refreshImages();
     renderTop();
@@ -509,7 +593,8 @@ export function startEditor(root: HTMLElement) {
   function fileMenu(anchor: HTMLElement) {
     menu(anchor, [
       { label: '🎓 Start a tutorial…', action: () => openAcademy() },
-      { label: '📄 New project', action: () => { if (confirm('Start a new empty project? (Save first if you want to keep this one.)')) setProject(blankProject()); } },
+      { label: '📸 Snapshots… (go back to an earlier version)', action: () => openSnapshots() },
+      { label: '📄 New project', action: () => { if (confirm('Start a new empty project? (Save first if you want to keep this one.)')) keepAndSet(blankProject()); } },
       { label: '📂 Open project (.zip)…', action: openProject },
       { label: '🧍 Live 3D models (any .glb, CCBS bodies)…', action: async () => { const m = await import('./liveModelPanel'); m.openModelPicker(null); } },
       { label: '🧊 Import 3D model (.glb) → sprites…', action: importModel },
@@ -517,6 +602,7 @@ export function startEditor(root: HTMLElement) {
       { label: '💾 Save project (.zip)', action: async () => {
         // (models kept only on this device go inside the zip, so it opens anywhere; downloadable ones stay links)
         const { withModelsInside } = await import('../modelBytes');
+        endPreview();
         try { saveProject(await withModelsInside(state.project, 'portable')); toast('Saved — check Files › Downloads 💾'); }
         catch (err) { alert('Could not save:\n' + (err as Error).message); }
       } },
@@ -530,12 +616,12 @@ export function startEditor(root: HTMLElement) {
       } },
       { label: '📥 Download PocketForge.html (offline copy)', action: () => { if (downloadEditorHtml()) toast('Saved PocketForge.html — open it from Files anytime'); else toast('Works in the built app (not dev mode).'); } },
       '-',
-      { label: '🐜 Load sample: Bug Catcher', action: () => { if (confirm('Load the Bug Catcher sample? (Save first if you want to keep this one.)')) setProject(bugCatcher()); } },
-      { label: '🐜 Load sample: Ant Bag Battle (merge & defend)', action: () => { if (confirm('Load the Ant Bag Battle sample? (Save first if you want to keep this one.)')) setProject(antBag()); } },
-      { label: '🧪 Load sample: Feature demos (sounds, alarms, paths, parents, tiles, camera, 3D, stories)', action: () => { if (confirm('Load the feature demos? (Save first if you want to keep this one.)')) setProject(featureDemos()); } },
+      { label: '🐜 Load sample: Bug Catcher', action: () => { if (confirm('Load the Bug Catcher sample? (Save first if you want to keep this one.)')) keepAndSet(bugCatcher()); } },
+      { label: '🐜 Load sample: Ant Bag Battle (merge & defend)', action: () => { if (confirm('Load the Ant Bag Battle sample? (Save first if you want to keep this one.)')) keepAndSet(antBag()); } },
+      { label: '🧪 Load sample: Feature demos (sounds, alarms, paths, parents, tiles, camera, 3D, stories)', action: () => { if (confirm('Load the feature demos? (Save first if you want to keep this one.)')) keepAndSet(featureDemos()); } },
       { label: '🧩 New from template… (tank, platformer, racer, tower defense, match-3, runner, twin-stick)', action: () => openTemplates() },
-      { label: '🐜 Load sample: Ant Trail (wander, carry, states, 🎮 a playable queen, flocking guards, smooth random)', action: () => { if (confirm('Load the Ant Trail sample? (Save first if you want to keep this one.)')) setProject(antTrail()); } },
-      { label: '🐜 Load sample: Ant Farm (3D ants walked by Bug motion, a queen raising workers)', action: () => { if (confirm('Load the Ant Farm? (Save first if you want to keep this one.)')) setProject(antFarm()); } },
+      { label: '🐜 Load sample: Ant Trail (wander, carry, states, 🎮 a playable queen, flocking guards, smooth random)', action: () => { if (confirm('Load the Ant Trail sample? (Save first if you want to keep this one.)')) keepAndSet(antTrail()); } },
+      { label: '🐜 Load sample: Ant Farm (3D ants walked by Bug motion, a queen raising workers)', action: () => { if (confirm('Load the Ant Farm? (Save first if you want to keep this one.)')) keepAndSet(antFarm()); } },
     ]);
   }
 
@@ -593,7 +679,7 @@ export function startEditor(root: HTMLElement) {
     const file = await pickFile('.zip,.json,application/zip,application/json');
     if (!file) return;
     try {
-      setProject(await openProjectFile(file));
+      keepAndSet(await openProjectFile(file));
       toast(`Opened ${state.project.name} 📂`);
     } catch (err) {
       alert('Could not open that file:\n' + (err as Error).message);
@@ -723,8 +809,20 @@ function tileSheet(t: TileDef, after: () => void) {
     ),
     h('label', { class: 'field' }, h('span', null, 'Image (fills the cell)'), h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) t.assetId = v; else delete t.assetId; save(); } },
       h('option', { value: '' }, '(none)'), images.map((a) => h('option', { value: a.id, selected: t.assetId === a.id }, a.name)))),
+    h('button', { class: 'btn small', onclick: () => {
+      // 🎨 draw (or redraw) its picture in the sprite painter
+      const was = images.find((x) => x.id === t.assetId);
+      openSpritePainter({ name: was?.name ?? t.name, dataUrl: was?.dataUrl, w: 32, h: 32, onSave: (url, name) => {
+        if (was) { was.dataUrl = url; was.name = name; } else { const a = { id: uid(), name, mime: 'image/png', dataUrl: url }; p.assets.push(a); t.assetId = a.id; }
+        changed('all'); close(); tileSheet(t, after);
+      } });
+    } }, t.assetId ? '🎨 Edit its picture' : '🎨 Draw a picture'),
+    h('label', { class: 'field' }, h('span', null, 'Colour drawn as'), h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) t.shape = v as TileDef['shape']; else delete t.shape; save(); } },
+      ([['', '▦ the whole cell'], ['round', '▢ a rounded square'], ['circle', '● a circle'], ['diamond', '◆ a diamond'], ['hex', '⬢ a hexagon']] as const).map(([v, l]) => h('option', { value: v, selected: (t.shape ?? '') === v }, l)))),
     h('label', { class: 'field check' }, h('input', { type: 'checkbox', checked: !!t.solid, onchange: (e: Event) => { t.solid = (e.target as HTMLInputElement).checked || undefined; save(); } }),
-      h('span', null, 'Solid — nodes set to "Stops at solid tiles" can’t go into it (walls, floors)')),
+      h('span', null, 'Solid — a wall: nodes set to "Stops at solid tiles" can’t go into it, and 🧭 paths go round it')),
+    h('label', { class: 'field' }, h('span', null, '🧭 Path cost (1 as usual; 3: avoided unless much shorter)'), h('input', { type: 'number', inputmode: 'decimal', step: 0.5, min: 0.1, max: 99, value: t.cost ?? 1, onchange: (e: Event) => { const v = Number((e.target as HTMLInputElement).value); if (v > 0 && v !== 1) t.cost = v; else delete t.cost; save(); } })),
+    h('p', { class: 'hint tiny' }, `Event: “When it steps onto a tile ${t.name}” (lava hurts, a door opens). Code: game.tileAt(x, y) is '${t.name}'.`),
     h('div', { class: 'section-title small' }, '🧊 In a 3D room'),
     h('div', { class: 'row2' },
       h('label', { class: 'field' }, h('span', null, 'Height (tiles; blank: a wall)'), h('input', { type: 'number', inputmode: 'decimal', step: 0.25, min: 0, max: 8, value: t.height ?? '', placeholder: t.solid ? 'wall' : '0',
@@ -825,7 +923,7 @@ function openTemplates() {
   let close = () => {};
   const body = h('div', { class: 'tpl-list' },
     h('p', { class: 'hint' }, 'A small working game to change: every rule is a block you can open. (Save first if you want to keep what you have.)'),
-    ...all.map((t) => h('button', { class: 'tpl-card', type: 'button', 'data-tpl': t.name, onclick: () => { close(); setProject(t.make()); toast(`${t.icon} ${t.name}: tap ▶ Play`, 1800); } },
+    ...all.map((t) => h('button', { class: 'tpl-card', type: 'button', 'data-tpl': t.name, onclick: () => { close(); keepAndSet(t.make()); toast(`${t.icon} ${t.name}: tap ▶ Play`, 1800); } },
       h('span', { class: 'tpl-icon' }, t.icon), h('span', { class: 'tpl-text' }, h('b', null, t.name), h('span', null, t.about)))),
   );
   close = sheet('🧩 New from template', body);
