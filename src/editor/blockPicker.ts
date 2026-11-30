@@ -54,6 +54,11 @@ export const PICKER_HEADINGS: Heading[] = [
     ] },
     { cat: 'Variables', icon: '🔢' },
     { cat: 'Score', icon: '❤️' },
+    { cat: 'Items', icon: '🎒', groups: [
+      ['Item types', ['itemNumber', 'itemInfo', 'ifItemTag']],
+      ['⚗️ Merge & craft', ['mergeTwo', 'ifMerge', 'mergePieces', 'craftList', 'ifCanCraft']],
+      ['💰 Currencies & 🛒 shop', ['earn', 'spend', 'ifAfford', 'buyItem', 'sellItem']],
+    ] },
     { cat: 'Lists', icon: '📋', groups: [
       ['Lists', ['listAdd', 'listRemove', 'listRemoveAt', 'listSetAt', 'listPick', 'listShuffle', 'listSort', 'listClear', 'ifInList']],
       ['For each', ['forEach', 'nextItem', 'endForEach']],

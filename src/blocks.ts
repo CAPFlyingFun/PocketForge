@@ -56,7 +56,7 @@ export interface BlockDef {
   toCode: (a: Record<string, string>) => string;
 }
 
-export type Category = 'Move' | 'Objects' | 'Score' | 'Variables' | 'Lists' | 'Shapes' | 'Grids' | 'Looks' | 'Draw' | 'Character' | 'Bug' | 'Animate' | 'Logic' | 'Sound' | 'Camera' | 'Game' | 'Code';
+export type Category = 'Move' | 'Objects' | 'Score' | 'Variables' | 'Lists' | 'Items' | 'Shapes' | 'Grids' | 'Looks' | 'Draw' | 'Character' | 'Bug' | 'Animate' | 'Logic' | 'Sound' | 'Camera' | 'Game' | 'Code';
 
 /** Colors for each category, so blocks are easy to tell apart at a glance. */
 export const CATEGORY_COLORS: Record<Category, string> = {
@@ -66,6 +66,7 @@ export const CATEGORY_COLORS: Record<Category, string> = {
   Variables: '#e2a03f',
   Character: '#d8608c',
   Lists: '#d4a017',
+  Items: '#c2577a',
   Shapes: '#2a9d8f',
   Grids: '#3d7ea6',
   Looks: '#9b59d0',
@@ -1234,6 +1235,116 @@ if (name !== undefined && !game.spawnOnGrid(String(name), ${str(a.board)}, 0, 0,
       const call = /\p{Extended_Pictographic}/u.test(name) ? `draw.icon(${str(name)}, ${x}, ${y}, ${W});` : `draw.image(${str(name)}, ${x}, ${y}, ${W}, ${H});`;
       return `${pre ? '{ ' + pre : ''}${call}${pre ? ' }' : ''}`;
     },
+  },
+  // ---------- 🎒 items, ⚗️ recipes, 💰 currencies (Game tab; items.ts) ----------
+  {
+    id: 'itemNumber', category: 'Items', label: '🎒 {into} = item {item}’s {stat}',
+    params: [
+      { key: 'item', label: 'Item (its name in "quotes", or a variable)', kind: 'expr', default: 'picked' },
+      { key: 'stat', label: 'Its number (from its type)', kind: 'text', default: 'attack' },
+      { key: 'into', label: 'Keep it in (a variable’s name)', kind: 'text', default: 'power' },
+    ],
+    toCode: (a) => `game.setVarNamed(${str(a.into || 'value')}, game.stat(${ex(a.item, "''")}, ${str(a.stat || 'attack')}), self);`,
+  },
+  {
+    id: 'itemInfo', category: 'Items', label: '🎒 {into} = item {item}’s {what}',
+    params: [
+      { key: 'item', label: 'Item (its name in "quotes", or a variable)', kind: 'expr', default: 'picked' },
+      { key: 'what', label: 'What', kind: 'choice', default: 'icon', options: [['icon', 'emoji / picture'], ['rarity', 'rarity'], ['shape', 'shape (on a grid)'], ['next', 'what two of it merge into'], ['object', 'its object']] },
+      { key: 'into', label: 'Keep it in (a variable’s name)', kind: 'text', default: 'icon' },
+    ],
+    toCode: (a) => `game.setVarNamed(${str(a.into || 'value')}, ${a.what === 'icon' || !a.what ? `game.itemIcon(${ex(a.item, "''")})` : `game.item(${ex(a.item, "''")})?.${a.what} ?? ''`}, self);`,
+  },
+  {
+    id: 'ifItemTag', category: 'Items', label: 'Only continue if item {item} {is} tagged {tag}',
+    params: [
+      { key: 'item', label: 'Item', kind: 'expr', default: 'picked' },
+      { key: 'is', label: 'It', kind: 'choice', default: 'is', options: [['is', 'is'], ['not', 'isn’t']] },
+      { key: 'tag', label: 'Tag', kind: 'text', default: 'weapon' },
+    ],
+    toCode: (a) => `if (${a.is === 'not' ? '' : '!'}game.hasTag(${ex(a.item, "''")}, ${str(a.tag || '')})) return; // stop here`,
+  },
+  {
+    id: 'mergeTwo', category: 'Items', label: '⚗️ {into} = what {a} and {b} merge into',
+    params: [
+      { key: 'a', label: 'One item', kind: 'expr', default: 'first' },
+      { key: 'b', label: 'The other', kind: 'expr', default: 'second' },
+      { key: 'into', label: 'Keep it in (a variable’s name; "" if they don’t merge)', kind: 'text', default: 'made' },
+    ],
+    toCode: (a) => `game.setVarNamed(${str(a.into || 'made')}, game.mergeOf(${ex(a.a, "''")}, ${ex(a.b, "''")}), self);`,
+  },
+  {
+    id: 'ifMerge', category: 'Items', label: 'Only continue if {a} and {b} {can} merge',
+    params: [
+      { key: 'a', label: 'One item', kind: 'expr', default: 'self.vars.item' },
+      { key: 'b', label: 'The other', kind: 'expr', default: 'other.vars.item' },
+      { key: 'can', label: 'They', kind: 'choice', default: 'can', options: [['can', 'can'], ['cant', 'can’t']] },
+    ],
+    toCode: (a) => `if (${a.can === 'cant' ? '' : '!'}game.mergeOf(${ex(a.a, "''")}, ${ex(a.b, "''")})) return; // stop here`,
+  },
+  {
+    id: 'mergePieces', category: 'Items', label: '⚗️ Merge me into the other piece (by their items)',
+    params: [{ key: 'var', label: 'Their item is in (a variable on each)', kind: 'text', default: 'item' }],
+    toCode: (a) => `{ const made = game.mergeOf(self.vars[${str(a.var || 'item')}], other.vars[${str(a.var || 'item')}]); if (!made) return; other.vars[${str(a.var || 'item')}] = made; const t = game.item(made); if (t?.icon) other.emoji = t.icon; if (t?.shape && other.onGrid) game.reshapePiece(other, t.shape); self.destroy(); }`,
+  },
+  {
+    id: 'craftList', category: 'Items', label: '⚗️ Craft {recipe} from list {list}',
+    params: [
+      { key: 'recipe', label: 'Recipe (its name)', kind: 'text', default: 'Sword' },
+      { key: 'list', label: 'List (a variable’s name)', kind: 'text', default: 'bag' },
+      { key: 'fail', label: 'If the list hasn’t got what it needs', kind: 'choice', default: 'stop', options: [['stop', 'stop here'], ['go', 'go on anyway']] },
+    ],
+    toCode: (a) => `${a.fail === 'go' ? '' : 'if (!'}game.craft(${str(a.recipe || '')}, game.listOf(${str(a.list || 'bag')}, self))${a.fail === 'go' ? ';' : ') return; // stop here'}`,
+  },
+  {
+    id: 'ifCanCraft', category: 'Items', label: 'Only continue if list {list} {can} make {recipe}',
+    params: [
+      { key: 'list', label: 'List', kind: 'text', default: 'bag' },
+      { key: 'can', label: 'It', kind: 'choice', default: 'can', options: [['can', 'can'], ['cant', 'can’t']] },
+      { key: 'recipe', label: 'Recipe', kind: 'text', default: 'Sword' },
+    ],
+    toCode: (a) => `if (${a.can === 'cant' ? '' : '!'}game.canCraft(${str(a.recipe || '')}, game.listOf(${str(a.list || 'bag')}, self))) return; // stop here`,
+  },
+  {
+    id: 'earn', category: 'Items', label: '💰 Earn {amount} {currency}',
+    params: [
+      { key: 'amount', label: 'How much', kind: 'expr', default: 5 },
+      { key: 'currency', label: 'Currency (Game tab › 💰)', kind: 'text', default: 'food' },
+    ],
+    toCode: (a) => `game.earn(${str(a.currency || 'food')}, ${ex(a.amount, '1')});`,
+  },
+  {
+    id: 'spend', category: 'Items', label: '💰 Pay {amount} {currency}',
+    params: [
+      { key: 'amount', label: 'How much', kind: 'expr', default: 10 },
+      { key: 'currency', label: 'Currency', kind: 'text', default: 'food' },
+      { key: 'fail', label: 'Not enough', kind: 'choice', default: 'stop', options: [['stop', 'stop here (nothing paid)'], ['go', 'go on (nothing paid)']] },
+    ],
+    toCode: (a) => `${a.fail === 'go' ? '' : 'if (!'}game.spend(${str(a.currency || 'food')}, ${ex(a.amount, '1')})${a.fail === 'go' ? ';' : ') return; // stop here'}`,
+  },
+  {
+    id: 'ifAfford', category: 'Items', label: 'Only continue if there’s {amount} {currency}',
+    params: [
+      { key: 'amount', label: 'At least', kind: 'expr', default: 10 },
+      { key: 'currency', label: 'Currency', kind: 'text', default: 'food' },
+    ],
+    toCode: (a) => `if (!game.canAfford({ [${str(a.currency || 'food')}]: ${ex(a.amount, '0')} })) return; // stop here`,
+  },
+  {
+    id: 'buyItem', category: 'Items', label: '🛒 Buy item {item} into {list}',
+    params: [
+      { key: 'item', label: 'Item (its name in "quotes", or a variable)', kind: 'expr', default: '"Sword"' },
+      { key: 'list', label: 'List (a variable’s name)', kind: 'text', default: 'bag' },
+    ],
+    toCode: (a) => `if (!game.buy(${ex(a.item, "''")}, game.listOf(${str(a.list || 'bag')}, self))) { game.message('Not enough to buy ' + ${ex(a.item, "''")}, 1); return; }`,
+  },
+  {
+    id: 'sellItem', category: 'Items', label: '💸 Sell item {item} from {list}',
+    params: [
+      { key: 'item', label: 'Item', kind: 'expr', default: 'picked' },
+      { key: 'list', label: 'List', kind: 'text', default: 'bag' },
+    ],
+    toCode: (a) => `if (!game.sell(${ex(a.item, "''")}, game.listOf(${str(a.list || 'bag')}, self))) return; // stop here`,
   },
   // ---------- 🖼 UI made in the UI tool ----------
   {

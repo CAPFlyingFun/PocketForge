@@ -6,7 +6,8 @@
 //   1 🔊 sounds & music   2 ⏰ alarms & ✨ particles   3 🛤 paths
 //   4 🧩 parent objects   5 🧱 tiles & 🎥 camera (a platformer)
 //   6 🧊 a 3D room with ⛰ terrain   7 📋 lists & 🎲 random tables   8 🧩 shapes   9 🔲 grids   10 🎯 aiming
-//   11 📊 bars, text and panels   12 🖼 UI made in the UI tool   13 🛒 a shop, settings and templates   14 💬 a story
+//   11 📊 bars, text and panels   12 🖼 UI made in the UI tool   13 🛒 a shop, settings and templates
+//   14 🎒 items, ⚗️ merging and crafting, 💰 currencies   15 💬 a story
 // (➡️ and 🔄 are 📌 on the screen: the camera doesn't carry them away)
 // ------------------------------------------------------------
 import type { Action, EventDef, ObjectDef, Project, Room } from '../types';
@@ -32,7 +33,22 @@ export function featureDemos(): Project {
     { id: 'hb-bar', name: 'Bar', kind: 'bar', space: 'room', x: 0, y: 12, w: 60, h: 9, value: 'value', max: 'max', bar: { kind: 'pill', colour: '#ff8a3d', back: '#1b1d22', lowAt: 0.3, lowColour: '#e24b4a', trail: true } },
     { id: 'hb-text', name: 'Number', kind: 'text', space: 'room', x: 0, y: 0, w: 60, h: 12, text: '{value}/{max}', size: 11, font: 'rounded', align: 'center', valign: 'middle' },
   ] }];
-  p.globals = [{ name: 'bag', value: ['🐜'] }, { name: 'picked', value: '' }, { name: 'ants', value: 0 }, { name: 'piece', value: 'XX/X.' }, { name: 'coins', value: 40 }, { name: 'shopItems', value: ['🍖 10', '🛡️ 25', '⚔️ 40', '🧪 15', '🪶 5', '👑 90', '🥚 20', '🍄 8'] }, { name: 'volume', value: 70 }, { name: 'music', value: true }, { name: 'level', value: 'Normal' }];
+  // 🎒 item types, ⚗️ recipes, 💰 currencies (room 14)
+  p.currencies = [{ id: 'cur-food', name: 'food', icon: '🍖', start: 30, max: 999 }, { id: 'cur-exp', name: 'exp', icon: '⭐', start: 0 }];
+  p.items = [
+    { id: 'it-ant', name: 'Ant', icon: '🐜', next: 'Beetle', tags: ['bug'], stats: { attack: 1 }, price: { food: 5 }, sell: { food: 2 } },
+    { id: 'it-beetle', name: 'Beetle', icon: '🪲', next: 'Scorpion', tags: ['bug'], stats: { attack: 3 }, sell: { food: 6 } },
+    { id: 'it-scorpion', name: 'Scorpion', icon: '🦂', tags: ['bug'], stats: { attack: 8 }, sell: { food: 20 } },
+    { id: 'it-stick', name: 'Stick', icon: '🪵', tags: ['wood'], price: { food: 2 }, sell: { food: 1 } },
+    { id: 'it-leaf', name: 'Leaf', icon: '🍃', tags: ['food'], price: { food: 1 }, sell: { food: 1 } },
+    { id: 'it-torch', name: 'Torch', icon: '🔥', tags: ['tool'], stats: { attack: 2 }, sell: { food: 4 } },
+    { id: 'it-sword', name: 'Sword', icon: '⚔️', tags: ['weapon'], stats: { attack: 5 }, sell: { food: 12 } },
+  ];
+  p.recipes = [
+    { id: 'rc-torch', name: 'Torch', merge: true, inputs: [{ item: 'Stick', count: 1 }, { item: 'Leaf', count: 1 }], output: 'Torch' },
+    { id: 'rc-sword', name: 'Sword', inputs: [{ item: 'Stick', count: 2 }, { item: '#bug', count: 1 }], output: 'Sword' },
+  ];
+  p.globals = [{ name: 'bag', value: ['🐜'] }, { name: 'picked', value: '' }, { name: 'ants', value: 0 }, { name: 'piece', value: 'XX/X.' }, { name: 'coins', value: 40 }, { name: 'shopItems', value: ['🍖 10', '🛡️ 25', '⚔️ 40', '🧪 15', '🪶 5', '👑 90', '🥚 20', '🍄 8'] }, { name: 'volume', value: 70 }, { name: 'music', value: true }, { name: 'level', value: 'Normal' }, { name: 'inv', value: ['Ant', 'Ant', 'Stick', 'Stick', 'Leaf'] }, { name: 'chosen', value: '' }];
   p.tables = [{ id: uid(), name: 'Pieces', rows: [
     { value: 'Ant piece', weight: 40 }, { value: 'Bite piece', weight: 25 }, { value: 'Acid piece', weight: 20 }, { value: 'Leaf piece', weight: 15 },
   ] }, { id: uid(), name: 'Summon', rows: [
@@ -260,6 +276,15 @@ export function featureDemos(): Project {
       ev('uiRelease', [b('uiShow', { how: 'hide', name: 'Shop', whose: 'room' })], 'Close'),
       ev('uiChange', [b('setVolume', { volume: 'volume' })], 'Volume'),
     ]),
+    // ---- 14 🎒 items: a bag of item names shown by the UI, buy, merge, craft, sell -- with food and EXP ----
+    emoji('workshop', 'Workshop', '⚒️', 8, [
+      ev('create', [b('code', { code: 'self.visible = false;\n' })]),
+      ev('uiRelease', [b('code', { code: '// a slot tapped: choose it\nchosen = game.uiIndex;\n' })], 'Inv slot'),
+      ev('uiRelease', [b('buyItem', { item: '"Ant"', list: 'inv' })], 'Buy ant'),
+      ev('uiRelease', [b('code', { code: '// merge the first two items that merge (two ants → a beetle, a stick and a leaf → a torch)\nfor (let i = 0; i < inv.length; i++) for (let j = i + 1; j < inv.length; j++) {\n  const made = game.mergeOf(inv[i], inv[j]);\n  if (made) { inv.splice(j, 1); inv[i] = made; game.earn("exp", 5); game.message(`⚗️ ${game.itemIcon(made)} ${made}!`, 1); return; }\n}\ngame.message("Nothing merges", 1);\n' })], 'Merge'),
+      ev('uiRelease', [b('code', { code: '// a sword needs 2 sticks and any bug (#bug)\nif (!game.canCraft("Sword", inv)) return game.message("⚔️ needs 2 🪵 and a bug", 1);\n' }), b('craftList', { recipe: 'Sword', list: 'inv', fail: 'stop' }), b('earn', { amount: 10, currency: 'exp' }), b('message', { text: '⚔️ Sword made!', seconds: 1 })], 'Craft'),
+      ev('uiRelease', [b('code', { code: '// sell the chosen one\nif (chosen === "" || chosen >= inv.length) return game.message("Tap an item first", 1);\ngame.sell(inv[chosen], inv);\nchosen = "";\n' })], 'Sell'),
+    ]),
     emoji('talk', 'Talk', '💬', 64, [
       ev('tapSelf', [b('playStory', { story: 'Hello' })]),
       ev('storyEnd', [b('message', { text: 'The end! ↩️ starts again', seconds: 2.5 }), b('burst', { kind: 'confetti', emoji: '', count: '', where: '' })], 'Hello'),
@@ -359,7 +384,26 @@ export function featureDemos(): Project {
       { id: 'slot-text', name: 'Slot text', kind: 'text', space: 'screen', parent: 'slot', x: 0, y: 0, w: 104, h: 64, text: '{item}', size: 18, font: 'rounded', align: 'center', valign: 'middle' },
     ],
   }));
-  const last = room('14 💬 Tap 💬 for a story', [at('talk', 368, 170)], { background: '#3a2f4a' });
+  rooms.push(room('14 🎒 Items: buy, merge, craft, sell', [at('workshop', 0, 0)], {
+    background: '#23302a',
+    ui: [
+      { id: 'w-money', name: 'Money', kind: 'text', space: 'screen', pin: 'tl', x: 14, y: 12, w: 260, h: 30, text: '🍖 {food}   ⭐ {exp}', size: 22, font: 'rounded', colour: '#ffd54a', valign: 'middle' },
+      { id: 'w-bag', name: 'Bag', kind: 'scroll', space: 'screen', pin: 'mc', x: 0, y: -24, w: 420, h: 170, fill: '#141a17', round: 14, repeat: 'inv', cellW: 74, cellH: 74, layout: 'grid', gap: 8, pad: 10 },
+      { id: 'w-slot', name: 'Inv slot', kind: 'panel', space: 'screen', parent: 'w-bag', x: 0, y: 0, w: 74, h: 74, fill: '#26332c', round: 12, border: '#4a6b57', borderW: 1, bind: { colour: "index === chosen ? '#3d6b52' : '#26332c'" } },
+      { id: 'w-icon', name: 'Inv icon', kind: 'text', space: 'screen', parent: 'w-slot', x: 0, y: 4, w: 74, h: 46, text: '', size: 32, align: 'center', valign: 'middle', outlineW: 0, bind: { text: 'game.itemIcon(item)' } },
+      { id: 'w-name', name: 'Inv name', kind: 'text', space: 'screen', parent: 'w-slot', x: 0, y: 50, w: 74, h: 18, text: '{item}', size: 11, align: 'center', valign: 'middle', colour: '#cfe8d8' },
+      { id: 'w-buttons', name: 'Buttons', kind: 'group', space: 'screen', pin: 'bc', x: 0, y: 12, w: 400, h: 44, layout: 'row', gap: 10, pad: 0 },
+      { id: 'w-buy', name: 'Buy ant', kind: 'panel', space: 'screen', parent: 'w-buttons', x: 0, y: 0, w: 92, h: 44, fill: '#2d5d8a', round: 10 },
+      { id: 'w-buy-t', name: 'Buy ant text', kind: 'text', space: 'screen', parent: 'w-buy', x: 0, y: 0, w: 92, h: 44, text: '🐜 Buy 5🍖', size: 15, font: 'rounded', align: 'center', valign: 'middle' },
+      { id: 'w-merge', name: 'Merge', kind: 'panel', space: 'screen', parent: 'w-buttons', x: 0, y: 0, w: 92, h: 44, fill: '#6b4a8a', round: 10 },
+      { id: 'w-merge-t', name: 'Merge text', kind: 'text', space: 'screen', parent: 'w-merge', x: 0, y: 0, w: 92, h: 44, text: '⚗️ Merge', size: 15, font: 'rounded', align: 'center', valign: 'middle' },
+      { id: 'w-craft', name: 'Craft', kind: 'panel', space: 'screen', parent: 'w-buttons', x: 0, y: 0, w: 92, h: 44, fill: '#8a5a2d', round: 10 },
+      { id: 'w-craft-t', name: 'Craft text', kind: 'text', space: 'screen', parent: 'w-craft', x: 0, y: 0, w: 92, h: 44, text: '⚔️ Craft', size: 15, font: 'rounded', align: 'center', valign: 'middle' },
+      { id: 'w-sell', name: 'Sell', kind: 'panel', space: 'screen', parent: 'w-buttons', x: 0, y: 0, w: 92, h: 44, fill: '#7a2d3d', round: 10 },
+      { id: 'w-sell-t', name: 'Sell text', kind: 'text', space: 'screen', parent: 'w-sell', x: 0, y: 0, w: 92, h: 44, text: '💸 Sell', size: 15, font: 'rounded', align: 'center', valign: 'middle' },
+    ],
+  }));
+  const last = room('15 💬 Tap 💬 for a story', [at('talk', 368, 170)], { background: '#3a2f4a' });
   last.scene[0] = at('again', 744, 344);
   rooms.push(last);
   p.rooms = rooms;

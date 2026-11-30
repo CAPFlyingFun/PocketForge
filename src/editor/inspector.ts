@@ -30,6 +30,7 @@ import { blockHelp } from '../blockHelp';
 import { openBlockPicker } from './blockPicker';
 import { foldCards, isOpen, setOpen } from './folds';
 import { renderUiPanel } from './uiPanel';
+import { currenciesCard, itemsCard, recipesCard } from './itemsCards';
 import { imageFileToAsset } from '../files';
 import { uid } from '../sample';
 import { STARTER_SHAPES, toShape } from '../shapes';
@@ -943,12 +944,15 @@ function renderGameTab(body: HTMLElement) {
     soundsCard(),
     storiesCard(),
     tablesCard(),
+    itemsCard(),
+    recipesCard(),
+    currenciesCard(),
     shapesCard(),
     varsCard('🌍 Game variables', 'Shared by everything (game.vars.name — or just its name), carried from room to room, and set back to these when the game starts or restarts. 💾 = saved on this device: the next play starts at the value it had.', () => (p.globals ??= []), () => { if (!p.globals?.length) delete p.globals; }),
     h('p', { class: 'hint' }, `Tip: 800 × 400 fits an iPhone held sideways, 400 × 800 held upright (📱 Portrait). This game is ${st.height > st.width ? 'upright' : st.height === st.width ? 'square' : 'sideways'}: played on a phone held the other way, it shows a hint to turn it.`),
     h('p', { class: 'hint' }, `Objects: ${p.objects.length} · Rooms: ${roomsOf(p).length} · Placed: ${allPlaced(p).length} · Images: ${p.assets.filter((a) => a.mime.startsWith('image/')).length} · Sounds: ${p.assets.filter((a) => a.mime.startsWith('audio/')).length}`),
   );  // ▸ the cards fold (kept on this device): the game's own card starts open, a card in use starts open
-  foldCards(body, 'game', (t) => t.includes('Game & screen') || (t.includes('Random tables') && !!p.tables?.length) || (t.includes('Shapes') && !!p.shapes?.length) || (t.includes('Game variables') && !!p.globals?.length) || (t.includes('Stories') && !!p.stories?.length));
+  foldCards(body, 'game', (t) => t.includes('Game & screen') || (t.includes('Random tables') && !!p.tables?.length) || (t.includes('Item types') && !!p.items?.length) || (t.includes('Recipes') && !!p.recipes?.length) || (t.includes('Currencies') && !!p.currencies?.length) || (t.includes('Shapes') && !!p.shapes?.length) || (t.includes('Game variables') && !!p.globals?.length) || (t.includes('Stories') && !!p.stories?.length));
 }
 
 // ============================================================

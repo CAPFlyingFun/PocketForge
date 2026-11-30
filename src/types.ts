@@ -493,6 +493,44 @@ export interface UiNode {
 }
 
 /** ⭐ A UI template: pieces made once, placed anywhere (each place hands it its inputs). */
+/** 🎒 An item type: an emoji or picture, its shape on a grid, its rarity, tags, numbers of its own, what two of it
+ *  merge into, the object that is it in the room, and what it costs. */
+export interface ItemType {
+  id: string;
+  name: string;
+  icon?: string;
+  shape?: string;
+  rarity?: string;
+  tags?: string[];
+  /** Its numbers (attack 3, heal 10, level 1). */
+  stats?: Record<string, number>;
+  /** Two of it merged make this item (its name). */
+  next?: string;
+  /** The object a copy of it is in the room (spawned for it). */
+  object?: string;
+  /** What it costs to buy (currency name → amount), and what it sells for. */
+  price?: Record<string, number>;
+  sell?: Record<string, number>;
+}
+/** ⚗️ A recipe: these items (by name, or "#tag" for any item with that tag) make that one. `merge`: two pieces
+ *  dropped on each other make it (exactly two inputs). */
+export interface Recipe {
+  id: string;
+  name: string;
+  inputs: { item: string; count: number }[];
+  output: string;
+  count?: number;
+  merge?: boolean;
+}
+/** 💰 A currency: a game variable named for it, starting at `start`, never above `max` (0: no most). */
+export interface Currency {
+  id: string;
+  name: string;
+  icon?: string;
+  start: number;
+  max?: number;
+}
+
 export interface UiTemplate {
   id: string;
   name: string;
@@ -568,6 +606,12 @@ export interface Project {
   globals?: VarDef[];
   /** 🎲 Random tables: named lists of entries, each with a weight (its share of the picks). */
   tables?: RandomTable[];
+  /** 🎒 Item types (Game tab): what an item is, by its name (items in lists are their names). */
+  items?: ItemType[];
+  /** ⚗️ Recipes (Game tab): what items make together -- by merging two, or crafting from a list. */
+  recipes?: Recipe[];
+  /** 💰 Currencies (Game tab): food, EXP, gold... each a game variable of its own, with a start and a most. */
+  currencies?: Currency[];
   /** 🧩 Named shapes (shapes.ts): "XX/X." -- an X a filled cell, rows split by "/". */
   shapes?: { id: string; name: string; text: string }[];
   /**

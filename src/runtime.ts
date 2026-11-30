@@ -15,6 +15,8 @@ import { findRoom, roomsOf } from './rooms';
 import { GameSound } from './sound';
 import { FrameRate } from './perf';
 import { DrawApi } from './drawApi';
+import { affords, canCraft as canCraftList, craft as craftList, craftable as craftableList, itemOf, mergeOf as mergeItems } from './items';
+import type { ItemType } from './types';
 import { drawUi, dropChoiceAt, optionsOf, pieceAt, rangeOf, scrollRange, widgetValue, type LivePiece, type UiBase, type UiEval } from './uiNodes';
 import type { UiNode } from './types';
 import { GridBoard, type PieceSpot, type CellState } from './grids';
@@ -1231,6 +1233,65 @@ export class Game {
     for (const r of rows) { at -= Math.max(0, r.weight); if (at < 0) return asValue(r.value); }
     return asValue(rows[rows.length - 1].value);
   }
+  // ============================================================
+  // 🎒 ITEMS, ⚗️ RECIPES, 💰 CURRENCIES (Game tab; items.ts) -- an item is its name
+  // ============================================================
+  /** An item type by its name (null if there's none). */
+  item(name: unknown): ItemType | null { return itemOf(this.project, name); }
+  /** An item's emoji (or its name, if it has none). */
+  itemIcon(name: unknown): string { return this.item(name)?.icon || String(name ?? ''); }
+  /** One of an item's numbers (attack, heal, level...). */
+  stat(name: unknown, stat: string, fallback = 0): number { const v = this.item(name)?.stats?.[stat]; return typeof v === 'number' ? v : fallback; }
+  /** Does an item have a tag? */
+  hasTag(name: unknown, tag: string): boolean { return !!this.item(name)?.tags?.includes(tag); }
+  /** What two items merge into ('' if they don't). */
+  mergeOf(a: unknown, b: unknown): string { return mergeItems(this.project, a, b); }
+  private recipe(name: string) {
+    const r = (this.project.recipes ?? []).find((x) => x.name === name);
+    if (!r) this.warnOnce(`No recipe called “${name}” (Game tab › ⚗️ Recipes)`);
+    return r;
+  }
+  /** Can a list (of item names) make a recipe? */
+  canCraft(recipe: string, list: unknown): boolean { return canCraftList(this.project, this.recipe(recipe), list); }
+  /** Make a recipe from a list: its inputs taken out, what it makes put in. False if the list hasn't got them. */
+  craft(recipe: string, list: unknown): boolean { return craftList(this.project, this.recipe(recipe), list); }
+  /** The recipes a list can make now (their names). */
+  craftable(list: unknown): string[] { return craftableList(this.project, list).map((r) => r.name); }
+  /** 💰 Add to a currency (never past its most). */
+  earn(currency: string, amount: number) {
+    const c = (this.project.currencies ?? []).find((x) => x.name === currency);
+    let v = (Number(this.vars[currency]) || 0) + (Number(amount) || 0);
+    if (c?.max) v = Math.min(c.max, v);
+    this.vars[currency] = Math.max(0, v);
+  }
+  /** 💰 Pay from a currency: false (and nothing paid) if there isn't enough. */
+  spend(currency: string, amount: number): boolean {
+    const have = Number(this.vars[currency]) || 0, n = Number(amount) || 0;
+    if (have < n) return false;
+    this.vars[currency] = have - n;
+    return true;
+  }
+  /** 💰 Can the currencies pay a price ({ food: 10, exp: 5 }), or an item's price (its name)? */
+  canAfford(price: Record<string, number> | string): boolean {
+    return affords(this.vars, typeof price === 'string' ? this.item(price)?.price : price);
+  }
+  /** 🛒 Buy an item: its price paid, its name put in a list. False if it can't be paid (nothing changes). */
+  buy(item: string, list?: unknown): boolean {
+    const t = this.item(item);
+    if (!t || !affords(this.vars, t.price)) return false;
+    for (const [cur, n] of Object.entries(t.price ?? {})) this.spend(cur, n);
+    if (Array.isArray(list)) list.push(item);
+    return true;
+  }
+  /** 💸 Sell an item out of a list: taken out (one), its sell price earned. False if the list hasn't got it. */
+  sell(item: string, list: unknown): boolean {
+    if (!Array.isArray(list)) return false;
+    const at = list.findIndex((x) => String(x) === item);
+    if (at < 0) return false;
+    list.splice(at, 1);
+    for (const [cur, n] of Object.entries(this.item(item)?.sell ?? {})) this.earn(cur, n);
+    return true;
+  }
   /** Change an entry's weight while playing (0: it can't come up; an entry the table hasn't got is added). */
   setWeight(table: string, value: string, weight: number) {
     const rows = this.tableRows.get(String(table));
@@ -1405,6 +1466,8 @@ export class Game {
     this.instances = [];
     // the game's own variables, at their starting values (a 💾 saved one at its saved value)
     this.vars = startVars(this.project.globals);
+    // 💰 each currency: a game variable of its own, at its start (a game variable of the same name wins)
+    for (const c of this.project.currencies ?? []) if (!(c.name in this.vars)) this.vars[c.name] = c.start;
     this.tableRows = new Map((this.project.tables ?? []).map((t) => [t.name, t.rows.map((r) => ({ ...r }))]));
     for (const v of this.project.globals ?? []) if (v.saved && this.saved.vars && v.name in this.saved.vars) this.vars[v.name] = this.saved.vars[v.name];
     this.score = this.project.settings.saveScore ? Number(this.saved.score ?? 0) : 0;
