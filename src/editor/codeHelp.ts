@@ -75,6 +75,8 @@ export const BUILT_IN: HelpItem[] = [
   S('self.aimAt(', 'self.aimAt(x, y, maxTurn?, smooth?)', '🎯 Turn its picture toward a point (maxTurn ° a frame; 0 at once; smooth 0..1 a lerp)', 'self.aimAt(game.pointer.x, game.pointer.y, 8)'),
   G('game.ui(', 'game.ui(name, self?)', '🖼 A piece of UI made in the UI tool: .show() .hide() .toggle() .set(setting, value) .reset() .shown', "game.ui('Pause menu').show()"),
   G('game.uiItem', 'game.uiItem', '🔁 In a UI event: the item of the repeated piece touched (a shop slot’s), and game.uiIndex its place', 'const [what, price] = String(game.uiItem).split(" ")'),
+  G('game.swipe', 'game.swipe', '👉 The last swipe (or arrow key): up, down, left, right', "if (game.swipe === 'up') …"),
+  G('game.best', 'game.best', '🏆 The best score on this device (Game tab: Keep a best score)', 'game.best'),
   G('game.timer(', 'game.timer(name, self?)', '⏲ A timer: .start(s, { repeat, offline }) .pause() .resume() .reset() .stop() · .progress .left .running .done', "game.timer('Build').start(30)"),
   G('game.setState(', 'game.setState(self, state)', '🔀 Put a copy in a state (rings leave / enter)', "game.setState(self, 'attack')"),
   S('self.state', 'self.state', '🔀 Its state now (and self.stateTime: seconds in it)', "if (self.state === 'idle') …"),

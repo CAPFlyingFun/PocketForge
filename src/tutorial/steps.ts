@@ -4,9 +4,9 @@
 // it", "press ▶ Play", "come back". Each brings its own words, what to point at, its check, its hints and its
 // "Do it for me", so a tutorial is mostly a list of these with its own wording where it wants it.
 // ------------------------------------------------------------
-import { BLOCK_MAP, EVENT_MAP, eventTitle } from '../blocks';
+import { BLOCK_MAP, EVENT_MAP, defaultArgs, eventTitle } from '../blocks';
 import type { Step, TutCtx } from './types';
-import { arg, ensureBlock, ensureEvent, ensureObject, ensurePlaced } from './ops';
+import { arg, ensureBlock, ensureEvent, ensureObject, ensurePlaced, same } from './ops';
 import { editorHooks } from './hooks';
 import { state } from '../editor/state';
 
@@ -168,6 +168,66 @@ export function playCheck(id: string, say: string, test: (c: TutCtx) => boolean,
       if (!c.game) editorHooks.play();
       c.seen.ok = true;
       return doIt(c);
+    },
+  };
+}
+
+/**
+ * A block added AND set up in one step ("Set dx to 20"): found by `match`'s boxes, so two of the same block in one
+ * event (Set dx, Set dy) are two steps. Points at ＋ Add block until there's one to set up, then at its boxes.
+ */
+export function blockWith(id: string, name: string, type: string, blockId: string, args: Record<string, string | number>, opts: { say: string; tip?: string; param?: string; match?: string[]; hints?: string[]; find?: string; before?: string }): Step {
+  const match = opts.match ?? Object.keys(args);
+  const defaults = defaultArgs(BLOCK_MAP[blockId], '');
+  const evOf = (c: TutCtx) => c.ev(name, type, opts.param);
+  const mine = (c: TutCtx) => evOf(c)?.actions.find((a) => a.block === blockId && match.every((k) => same(a.args[k], args[k])))
+    ?? evOf(c)?.actions.find((a) => a.block === blockId && !Object.keys(args).every((k) => same(a.args[k], args[k])) && match.every((k) => same(a.args[k], defaults[k]) || same(a.args[k], args[k])));
+  const find = opts.find ?? blockName(blockId).split(/[ (…]/).filter((w) => w.length > 3)[0] ?? '';
+  return {
+    id, where: 'inspector', obj: name, say: opts.say, tip: opts.tip,
+    target: (c) => {
+      if (pickerOpen()) {
+        const item = [...document.querySelectorAll(`.bp-item[data-id="${blockId}"]`)].find((e) => e.getBoundingClientRect().height > 0);
+        return item ? `.bp-item[data-id="${blockId}"] .bp-row || .bp-item[data-id="${blockId}"] .bp-acts .primary` : '.bp-find';
+      }
+      const ev = evOf(c);
+      const a = mine(c);
+      if (!ev || !a) return `${evSel(type, opts.param)} [data-tut="add-block"] || ${evSel(type, opts.param)} .event-title`;
+      // (its place in the event: the n-th block of its kind there)
+      const nth = ev.actions.filter((x) => x.block === blockId).indexOf(a);
+      const blocks = [...document.querySelectorAll(`${evSel(type, opts.param)} .block[data-block="${blockId}"]`)];
+      const el = blocks[nth] as HTMLElement | undefined;
+      if (!el) return `${evSel(type, opts.param)} .event-title`;
+      el.dataset.tutMine = id;
+      const wrong = Object.keys(args).find((k) => !same(a.args[k], args[k]));
+      if (!el.classList.contains('open')) return `[data-tut-mine="${id}"] .block-head`;
+      // (set up, but below the block it should come before: its ↑)
+      if (!wrong && opts.before) {
+        const b = ev.actions.findIndex((x) => x.block === opts.before);
+        if (b >= 0 && ev.actions.indexOf(a) > b) return `[data-tut-mine="${id}"] [aria-label="Move up"]`;
+      }
+      return wrong ? `[data-tut-mine="${id}"] [data-param="${wrong}"] input, [data-tut-mine="${id}"] [data-param="${wrong}"] select` : `[data-tut-mine="${id}"] .block-head`;
+    },
+    hints: opts.hints ?? [
+      `Add **${blockName(blockId)}** with **＋ Add block** in the event (🔍 search: ${find}).`,
+      `Then tap the block to open it and set: ${Object.entries(args).map(([k, v]) => `**${(BLOCK_MAP[blockId].params.find((p) => p.key === k)?.label ?? k).split(' (')[0]}** ${v}`).join(', ')}.`,
+    ],
+    check: (c) => {
+      const ev = evOf(c);
+      const a = ev?.actions.find((x) => x.block === blockId && Object.keys(args).every((k) => same(x.args[k], args[k])));
+      if (!a || !ev) return false;
+      if (opts.before) { const b = ev.actions.findIndex((x) => x.block === opts.before); if (b >= 0 && ev.actions.indexOf(a) > b) return false; }
+      return true;
+    },
+    doIt: () => {
+      const a = ensureBlock(name, type, blockId, args, opts.param, match);
+      if (opts.before) {
+        const ev = ensureEvent(name, type, opts.param);
+        const b = ev.actions.findIndex((x) => x.block === opts.before);
+        const i = ev.actions.indexOf(a);
+        if (b >= 0 && i > b) { ev.actions.splice(i, 1); ev.actions.splice(b, 0, a); }
+      }
+      return `I added **${blockName(blockId)}** set to ${Object.entries(args).map(([k, v]) => `${k} ${v}`).join(', ')}${opts.before ? `, above ${blockName(opts.before)}` : ''}.`;
     },
   };
 }

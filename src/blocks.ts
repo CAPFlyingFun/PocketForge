@@ -1537,7 +1537,7 @@ export interface EventTypeDef {
   label: string;
   icon: string;
   /** If the event needs a setting: what kind? */
-  param?: { kind: 'seconds' | 'object' | 'story' | 'alarm' | 'path' | 'fps' | 'ui' | 'name'; label: string; default: string };
+  param?: { kind: 'seconds' | 'object' | 'story' | 'alarm' | 'path' | 'fps' | 'ui' | 'name' | 'dir'; label: string; default: string };
 }
 
 export const EVENT_TYPES: EventTypeDef[] = [
@@ -1551,6 +1551,8 @@ export const EVENT_TYPES: EventTypeDef[] = [
   { type: 'pathEnd', label: 'When a path ends', icon: '🛤', param: { kind: 'path', label: 'Path', default: '' } },
   { type: 'tapScreen', label: 'When screen is tapped', icon: '👆' },
   { type: 'tapSelf', label: 'When this is tapped', icon: '🎯' },
+  // 👉 a quick swipe on the screen (or an arrow key / WASD on a keyboard)
+  { type: 'swipe', label: 'When swiped …', icon: '👉', param: { kind: 'dir', label: 'Way', default: 'up' } },
   { type: 'collision', label: 'When touching …', icon: '💥', param: { kind: 'object', label: 'Object', default: '' } },
   { type: 'offscreen', label: 'When it leaves the screen', icon: '🚪' },
   { type: 'draw', label: 'Draw (in the room)', icon: '🖌' },
@@ -1591,6 +1593,7 @@ export function eventTitle(ev: EventDef): string {
   if (ev.type === 'alarm') return `${def.icon} When alarm ${ev.param || '0'} rings`;
   if (ev.type === 'pathEnd') return `${def.icon} When path ${ev.param ? `"${ev.param}"` : '(any)'} ends`;
   if (ev.type === 'collision') return `${def.icon} When touching ${ev.param || '(pick object)'}`;
+  if (ev.type === 'swipe') return `${({ up: '👆', down: '👇', left: '👈', right: '👉' } as Record<string, string>)[ev.param ?? ''] ?? '👉'} When swiped ${ev.param && ev.param !== 'any' ? ev.param : '(any way)'}`;
   if (ev.type === 'fpsBelow') return `${def.icon} When FPS drops below ${ev.param || '30'}`;
   if (ev.type === 'fpsAbove') return `${def.icon} When FPS is back above ${ev.param || '30'}`;
   if (ev.type === 'storyEnd') return `${def.icon} When story ${ev.param ? `"${ev.param}"` : '(any)'} ends`;

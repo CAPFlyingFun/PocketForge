@@ -515,6 +515,9 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
     paramEl = h('input', { class: 'ev-param', type: 'number', step: '1', inputmode: 'numeric', value: ev.param ?? '30', onchange: (e: Event) => { ev.param = (e.target as HTMLInputElement).value; changed('inspector'); } });
   } else if (ev.type === 'atTime') {
     paramEl = h('input', { class: 'ev-param', type: 'number', step: '0.1', inputmode: 'decimal', value: ev.param ?? '2', onchange: (e: Event) => { ev.param = (e.target as HTMLInputElement).value; changed('inspector'); } });
+  } else if (ev.type === 'swipe') {
+    paramEl = h('select', { class: 'ev-param', onchange: (e: Event) => { ev.param = (e.target as HTMLSelectElement).value; changed('inspector'); } },
+      [['up', '👆 up'], ['down', '👇 down'], ['left', '👈 left'], ['right', '👉 right'], ['any', 'any way']].map(([v, l]) => h('option', { value: v, selected: (ev.param ?? 'up') === v }, l)));
   } else if (ev.type === 'alarm') {
     paramEl = h('select', { class: 'ev-param', onchange: (e: Event) => { ev.param = (e.target as HTMLSelectElement).value; changed('inspector'); } },
       Array.from({ length: 10 }, (_, i) => h('option', { value: String(i), selected: (ev.param ?? '0') === String(i) }, `Alarm ${i}`)));
@@ -906,6 +909,10 @@ function renderGameTab(body: HTMLElement) {
       h('label', { class: 'field check' },
         h('input', { type: 'checkbox', checked: st.showScore, onchange: (e: Event) => { st.showScore = (e.target as HTMLInputElement).checked; changed('scene'); } }),
         h('span', null, 'Show score'),
+      ),
+      h('label', { class: 'field check' },
+        h('input', { type: 'checkbox', 'data-tut': 'set-best', checked: !!st.bestScore, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) st.bestScore = true; else delete st.bestScore; changed('scene'); } }),
+        h('span', null, '🏆 Keep a best score (saved on this device, shown beside the score)'),
       ),
       field('Score is called', h('input', { value: st.scoreLabel ?? '', placeholder: 'Score', onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); if (v) st.scoreLabel = v; else delete st.scoreLabel; changed('scene'); } })),
       h('label', { class: 'field check' },

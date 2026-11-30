@@ -320,9 +320,29 @@ class Runner {
       if (where === 'game' && state.tab !== 'game') { state.tab = 'game'; changed('inspector'); }
       if (where === 'inspector' && state.tab !== 'object') { state.tab = 'object'; changed('inspector'); }
     }
+    // (inside a folded card or a folded event: opened)
+    requestAnimationFrame(() => this.unfold());
     if (scroll) {
       this.shownFor = null;
       requestAnimationFrame(() => { const t = this.findTarget(); t?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }); this.ring.classList.remove('pulse'); void this.ring.offsetWidth; this.ring.classList.add('pulse'); });
+    }
+  }
+
+  /** The step's control inside a folded card or event: unfold it (as tapping its title would). */
+  private unfold() {
+    const step = this.step;
+    if (!step?.target) return;
+    let sel: string | null;
+    try { sel = typeof step.target === 'function' ? step.target(this.ctx()) : step.target; } catch { sel = null; }
+    for (const one of (sel ?? '').split(' || ').filter(Boolean)) {
+      let el: Element | null = null;
+      try { el = document.querySelector(one); } catch { el = null; }
+      if (!el) continue;
+      if (visible(el)) return;
+      const card = el.closest('.card.folded');
+      if (card) { (card.querySelector('.fold-title') as HTMLElement | null)?.click(); return; }
+      const ev = el.closest('.event.folded');
+      if (ev) { (ev.querySelector('.event-title') as HTMLElement | null)?.click(); return; }
     }
   }
 

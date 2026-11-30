@@ -77,9 +77,14 @@ export function ensureEvent(name: string, type: string, param?: string): EventDe
 }
 
 /** A block in an object's event, added if it isn't there; `args` are set on it either way. */
-export function ensureBlock(name: string, type: string, blockId: string, args: Record<string, string | number> = {}, param?: string): Action {
+export function ensureBlock(name: string, type: string, blockId: string, args: Record<string, string | number> = {}, param?: string, match?: string[]): Action {
   const ev = ensureEvent(name, type, param);
-  let a = ev.actions.find((x) => x.block === blockId);
+  // (with `match`: the block whose boxes say these -- "Set dx" not "Set dy" -- or one not set up yet)
+  const defaults = BLOCK_MAP[blockId] ? defaultArgs(BLOCK_MAP[blockId], '') : {};
+  let a = match
+    ? ev.actions.find((x) => x.block === blockId && match.every((k) => same(x.args[k], args[k])))
+      ?? ev.actions.find((x) => x.block === blockId && match.every((k) => same(x.args[k], defaults[k])))
+    : ev.actions.find((x) => x.block === blockId);
   if (!a) {
     const other = state.project.objects.find((o) => o.name !== name)?.name ?? name;
     a = { block: blockId, args: defaultArgs(BLOCK_MAP[blockId], other) };
@@ -103,6 +108,9 @@ export function ensurePlaced(name: string, n: number, spots: [number, number][] 
   }
   changed('all');
 }
+
+/** Two block settings the same (5 and "5" alike; spaces ignored). */
+export function same(a: unknown, b: unknown) { return String(a ?? '').replace(/\s+/g, '') === String(b ?? '').replace(/\s+/g, ''); }
 
 /** A block's setting, as text. */
 export const arg = (a: Action | undefined, key: string) => String(a?.args[key] ?? '');

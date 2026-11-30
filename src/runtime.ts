@@ -663,6 +663,11 @@ export class Game {
   private lastT = 0;
   private lastT0 = 0;
   private tapped: { x: number; y: number; sx?: number; sy?: number } | null = null;
+  /** 👉 A swipe this frame (or an arrow key / WASD pressed): 'up' | 'down' | 'left' | 'right'. game.swipe: the last one. */
+  private swiped: string | null = null;
+  swipe = '';
+  /** (where and when a finger went down, to tell a swipe from a tap) */
+  private swipeFrom: { id: number; x: number; y: number; t: number } | null = null;
   private messages: { text: string; until: number }[] = [];
   private overText: string | null = null;
   /** 🚪 The rooms, and the one being played. */
@@ -677,6 +682,15 @@ export class Game {
   private snap: HTMLCanvasElement | null = null;
   /** 💾 What this game saved on the device last time. */
   private saved: SaveData = {};
+  /** 🏆 The best score reached in this game on this device (the game's "Keep a best score" setting). */
+  best = 0;
+  private bestKey() { return `pocketforge-best:${this.project.name || 'Untitled'}`; }
+  private bestKept = 0;
+  private keepBest() {
+    if (this.best <= this.bestKept) return;
+    this.bestKept = this.best;
+    try { localStorage.setItem(this.bestKey(), String(this.best)); } catch { /* not kept */ }
+  }
   private reported = new Set<string>();
   /** 🛤 A path of this room by its name. */
   pathNamed(name: string) { return this.rooms[this.roomIndex]?.paths?.find((p) => p.name === name); }
@@ -802,6 +816,7 @@ export class Game {
   ) {
     this.rooms = roomsOf(project);
     this.saved = readSave(project.name);
+    try { this.best = this.bestKept = Number(localStorage.getItem(this.bestKey()) ?? 0) || 0; } catch { this.best = 0; }
     this.rememberCharacters();
     this.width = this.viewW = project.settings.width;
     this.height = this.viewH = project.settings.height;
@@ -1553,7 +1568,7 @@ export class Game {
   set volume(v: number) { this.sound.volume = v; }
 
   /** Freeze the game and show a Game Over screen. Tap to restart. */
-  gameOver(text = 'Game Over') { this.saveGame(); this.overText = text; }
+  gameOver(text = 'Game Over') { this.saveGame(); this.keepBest(); this.overText = text; }
 
   /** Start over: the game's start room (or 💾 the last room reached), its variables at their start (or 💾 saved) values. */
   restart() {
@@ -1878,6 +1893,7 @@ export class Game {
 
   stop() {
     cancelAnimationFrame(this.raf);
+    this.keepBest();
     if (!this.stopped) this.saveGame();
     this.stopped = true;
     if (this.live && this.live === this.opts.live) this.live.releaseGame(); // (borrowed: given back, not thrown away)
@@ -2034,10 +2050,15 @@ export class Game {
 
     this.time += this.dt;
     this.stepTimers();
+    // 🏆 a new best (kept on the device at most once a second, and as the game stops)
+    if (this.project.settings.bestScore && Math.floor(this.score) > this.best) this.best = Math.floor(this.score);
+    if (this.best > this.bestKept && Math.floor(this.time) !== Math.floor(this.time - this.dt)) this.keepBest();
     this.particles.step(this.dt);
     this.readKeys();
     const tap = this.tapped;
     this.tapped = null;
+    const swiped = this.swiped;
+    this.swiped = null;
 
     // Copy the list: things spawned this frame start running next frame.
     const list = this.instances.slice();
@@ -2093,6 +2114,9 @@ export class Game {
           }
           case 'tapScreen':
             if (tap) this.run(ev, inst, null);
+            break;
+          case 'swipe':
+            if (swiped && (!ev.def.param || ev.def.param === 'any' || ev.def.param === swiped)) this.run(ev, inst, null);
             break;
           case 'tapSelf':
             // (📌 one on the screen: tapped where it is on the screen)
@@ -2906,7 +2930,7 @@ export class Game {
       ctx.font = 'bold 18px system-ui, sans-serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      const label = `${this.project.settings.scoreLabel || 'Score'}: ${Math.floor(this.score)}`;
+      const label = `${this.project.settings.scoreLabel || 'Score'}: ${Math.floor(this.score)}${this.project.settings.bestScore ? `   🏆 Best: ${this.best}` : ''}`;
       ctx.font = 'bold 18px system-ui, sans-serif';
       const bw = Math.max(130, ctx.measureText(label).width + 20);
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
@@ -3042,6 +3066,9 @@ export class Game {
     ctx.restore();
   }
 
+  /** 👉 A swipe (or an arrow key): rings "When swiped …" next frame. */
+  private swipeTo(dir: string) { this.swiped = dir; this.swipe = dir; }
+
   /** Arrow keys / WASD also drive game.joy (handy on a laptop or iPad keyboard). */
   private readKeys() {
     if (this.stick) return;
@@ -3087,6 +3114,7 @@ export class Game {
       const p = this.toGame(e.clientX, e.clientY);
       this.pointer = { x: p.x, y: p.y, down: true };
       this.pointerScreen = { x: p.sx, y: p.sy };
+      this.swipeFrom = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
       // 🔲 on a grid piece: a press (a tap if it isn't moved, a drag if it is)
       const piece = this.stopped || this.asking ? null : this.pieceUnder(p);
       if (piece) {
@@ -3138,6 +3166,13 @@ export class Game {
         return;
       }
       this.pointer.down = false;
+      // 👉 a quick, long enough move from where it went down: a swipe (the way it went most)
+      const sf = this.swipeFrom;
+      this.swipeFrom = null;
+      if (sf && sf.id === e.pointerId && !this.press?.dragging) {
+        const dx = e.clientX - sf.x, dy = e.clientY - sf.y;
+        if (Math.hypot(dx, dy) >= 30 && performance.now() - sf.t < 700) this.swipeTo(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+      }
       // 🔲 a press let go: a drag lands, an unmoved press is a tap (a turn, with "tap to turn")
       const pr = this.press;
       this.press = null;
@@ -3170,7 +3205,12 @@ export class Game {
     const hidden = () => { if (document.hidden) letGo(); };
     // (no text selection, copy menu, magnifier or picture drag while a control is held: iOS)
     const noMenu = (e: Event) => e.preventDefault();
-    const kd = (e: KeyboardEvent) => { this.sound.wake(); this.keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key); };
+    const KEY_SWIPE: Record<string, string> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' };
+    const kd = (e: KeyboardEvent) => {
+      // (an arrow key or WASD, newly pressed: a swipe that way)
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      if (!e.repeat && KEY_SWIPE[k] && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) this.swipeTo(KEY_SWIPE[k]);
+      this.sound.wake(); this.keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key); };
     const ku = (e: KeyboardEvent) => this.keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key);
 
     c.addEventListener('pointerdown', down);
