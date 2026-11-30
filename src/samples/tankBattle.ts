@@ -4,7 +4,8 @@
 //   🚜 Your tank: 🛡 Tank drive with the LEFT stick (or WASD / arrows) -- point where to go and it turns on the
 //      spot and drives; 🧭 the 🧭 button (C) turns the camera with the tank: then up drives, left / right turn.
 //      Tyre tracks behind it (👣 trail).
-//   🔫 Its turret 🔗 rides on it with its own aim: the RIGHT stick (or I J K L) turns it, 🔥 Fire shoots
+//   🕹 Both joysticks are pieces of UI (🖼 UI tool): move them, resize them, and set what up on each means.
+//   🔫 Its turret 🔗 rides on it with its own aim: the RIGHT stick (or I J K L) aims it from the tank's front, 🔥 Fire shoots
 //      (Space, the 🔥 button, a controller's RT) -- ⏳ ready every 0.45 s. It follows the tank's turn until
 //      it's aimed, and turns back 1.5 s after; 🔐 R (or Y) locks it to the tank, and unlocks it.
 //   🛻 Enemy tanks patrol (🐜 wander) until you're close, then 🔀 attack: their turrets aim at you and fire
@@ -126,8 +127,13 @@ export function tankBattle(): Project {
     camera: { follow: '@player', smooth: 0.85 },
     ui: [
       { id: uid(), name: 'Status', kind: 'text', space: 'screen', x: 0, y: 6, w: 260, h: 28, pin: 'tc', text: '❤️ {player.hp}   ⭐ {score}', size: 18, colour: '#ffffff', font: 'rounded', align: 'center', valign: 'middle', shadow: true } as any,
-      { id: panel, name: 'FireButton', kind: 'panel', space: 'screen', x: 46, y: 150, w: 76, h: 76, pin: 'br', fill: '#e05d6f', round: 38 } as any,
-      { id: camBtn, name: 'CameraButton', kind: 'panel', space: 'screen', x: 8, y: 50, w: 54, h: 54, pin: 'tl', fill: '#3d5a80', round: 27 } as any,
+      // 🕹 the two joysticks: pieces of UI to move, resize and set (🖼 UI tool). Left: up the screen (North up: point
+      // where to go; the camera Node up: tank controls). Right: from the tank's front -- the turret aims as the tank turns.
+      { id: uid(), name: 'MoveStick', kind: 'stick', space: 'screen', x: 52, y: 22, w: 130, h: 130, pin: 'bl', fill: '#ffffff', colour: '#ffffff', stick: { name: 'left', mode: 'fixed', show: 'always', up: 'screen', dead: 0.15 } } as any,
+      { id: uid(), name: 'AimStick', kind: 'stick', space: 'screen', x: 52, y: 22, w: 130, h: 130, pin: 'br', fill: '#ffffff', colour: '#ffffff', stick: { name: 'right', mode: 'fixed', show: 'always', up: 'node', dead: 0.15 } } as any,
+      { id: panel, name: 'FireButton', kind: 'panel', space: 'screen', x: 80, y: 172, w: 76, h: 76, pin: 'br', fill: '#e05d6f', round: 38 } as any,
+      // (in from the corner: clear of a phone's notch held sideways)
+      { id: camBtn, name: 'CameraButton', kind: 'panel', space: 'screen', x: 56, y: 14, w: 54, h: 54, pin: 'tl', fill: '#3d5a80', round: 27 } as any,
       { id: uid(), name: 'CameraLabel', kind: 'text', space: 'screen', parent: camBtn, x: 0, y: 0, w: 54, h: 54, text: '🧭', size: 24, colour: '#ffffff', align: 'center', valign: 'middle' } as any,
       { id: uid(), name: 'FireLabel', kind: 'text', space: 'screen', parent: panel, x: 0, y: 0, w: 76, h: 76, text: '🔥', size: 30, colour: '#ffffff', align: 'center', valign: 'middle' } as any,
     ],

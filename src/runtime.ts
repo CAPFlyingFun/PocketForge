@@ -17,7 +17,7 @@ import { FrameRate } from './perf';
 import { DrawApi } from './drawApi';
 import { affords, canCraft as canCraftList, craft as craftList, craftable as craftableList, itemOf, mergeOf as mergeItems } from './items';
 import type { ItemType } from './types';
-import { drawUi, dropChoiceAt, optionsOf, pieceAt, rangeOf, scrollRange, widgetValue, type LivePiece, type UiBase, type UiEval } from './uiNodes';
+import { drawUi, dropChoiceAt, optionsOf, pieceAt, rangeOf, scrollRange, stickRadius, widgetValue, type LivePiece, type UiBase, type UiEval } from './uiNodes';
 import type { UiNode } from './types';
 import { GridBoard, type PieceSpot, type CellState } from './grids';
 import { toShape, turnShape as turnShapeOf, flipShape as flipShapeOf, STARTER_SHAPES, type Shape } from './shapes';
@@ -69,6 +69,8 @@ export function noise1(t: number): number {
 }
 /** (a stick at rest: what a playable copy not controlled reads) */
 const NO_STICK = Object.freeze({ x: 0, y: 0 });
+/** 🕹 A joystick piece's stick: 'left', 'right' or its own name. */
+const stickName = (n: UiNode) => (n.stick?.name ?? '').trim() || 'left';
 /** (events a copy not controlled doesn't run: the player's input always, and when it stands idle the rest) */
 const INPUT_EVENTS = new Set(['keyPress', 'keyHold', 'keyRelease', 'actionPress', 'actionHold', 'actionRelease', 'tapScreen', 'swipe']);
 const IDLE_SKIPS = new Set([...INPUT_EVENTS, 'step', 'timer', 'atTime', 'alarm', 'stateStep']);
@@ -562,10 +564,42 @@ export class GameInstance {
     const eased = s > 0 && s < 1 ? turn * (1 - Math.pow(1 - s, k)) : turn;
     return maxTurn > 0 ? Math.max(-maxTurn * k, Math.min(maxTurn * k, eased)) : eased;
   }
-  /** 🕹 Face the way a joystick points ('left' or 'right' stick), turning as fast as `maxTurn` / `smooth` let it. */
-  faceStick(which: 'left' | 'right' = 'left', maxTurn = 0, smooth = 0) {
+  /**
+   * 🧭 What up on a stick means here: `frame` given ('screen', 'room', 'node'; true = 'node', false = 'screen'),
+   * or the stick's own setting (its 🕹 piece: no piece, up the screen).
+   */
+  stickFrame(which: string, frame?: unknown): 'screen' | 'room' | 'node' {
+    if (frame === true || frame === 'node' || frame === 'facing') return 'node';
+    if (frame === false || frame === 'screen') return 'screen';
+    if (frame === 'room') return 'room';
+    return this.game.stickUpIs(which);
+  }
+  /** (the way that's "ahead" for a stick turned to a node: what it rides on, or its own front) */
+  private get stickFront() { return this.attachedTo ? this.attachedTo.heading : this.facingAngle; }
+  /** 🧭 A stick's push as a way in the room, by what up on it means: the screen's, the room's, or the node's front. */
+  stickWay(which: string, frame?: unknown, front = this.facingAngle): { x: number; y: number } {
+    const j = this.game.stick(which), f = this.stickFrame(which, frame);
+    if (f === 'room') return { x: j.x, y: j.y };
+    if (f === 'screen') return this.game.toRoomWay(j.x, j.y);
+    const a = front * Math.PI / 180, ahead = -j.y, side = j.x;
+    // ahead: (cos, -sin) on the screen; its right: (sin, cos)
+    return { x: Math.cos(a) * ahead + Math.sin(a) * side, y: -Math.sin(a) * ahead + Math.cos(a) * side };
+  }
+  /**
+   * 🕹 Face the way a joystick points ('left' or 'right' stick), turning as fast as `maxTurn` / `smooth` let it.
+   * Up on the stick (`frame`, or the stick's own setting): up the screen, the room's north, or the NODE's front --
+   * riding on something (a turret on its tank), the front of what it rides on; on its own, left / right turn it.
+   */
+  faceStick(which: string = 'left', maxTurn = 0, smooth = 0, frame?: unknown) {
     const j = this.game.stick(which);
-    if (j.x !== 0 || j.y !== 0) this.turnToward(this.game.pointDirection(0, 0, j.x, j.y) + this.game.camRot, maxTurn, smooth);
+    if (j.x === 0 && j.y === 0) return;
+    if (this.stickFrame(which, frame) === 'node' && !this.attachedTo) {
+      const k = this.game.dt * 60;
+      this.angle = ((this.facingAngle - j.x * (maxTurn > 0 ? maxTurn : 4) * k) % 360 + 360) % 360;
+      return;
+    }
+    const w = this.stickWay(which, frame, this.stickFront);
+    this.turnToward(this.game.pointDirection(0, 0, w.x, w.y), maxTurn, smooth);
   }
   /**
    * 🛡 Tank drive: turns on the spot and drives ahead or back. 'point': push the stick the way to go (up the
@@ -573,16 +607,19 @@ export class GameInstance {
    * down drive ahead / back, left / right turn it on the spot; 'auto': 'tank' with a Node-up camera following it
    * (where 'point' would chase its own tail), 'point' otherwise.
    */
-  tankDrive(which: 'left' | 'right' = 'left', speed = 2, turn = 3, mode: 'auto' | 'point' | 'tank' = 'auto') {
+  tankDrive(which: string = 'left', speed = 2, turn = 3, mode: 'auto' | 'point' | 'tank' = 'auto') {
     const j = this.game.stick(which), k = this.game.dt * 60;
     const push = Math.min(1, Math.hypot(j.x, j.y));
-    const tank = mode === 'tank' || (mode === 'auto' && this.game.cam.turn === 'node' && this.game.cam.follow === this);
+    // (auto: tank controls when up on the stick is its front -- or up the screen, with a Node-up camera on it)
+    const up = this.stickFrame(which);
+    const tank = mode === 'tank' || (mode === 'auto' && (up === 'node' || (up === 'screen' && this.game.cam.turn === 'node' && this.game.cam.follow === this)));
     let v = 0;
     if (tank) {
       if (j.x) this.angle = ((this.facingAngle - j.x * turn * k) % 360 + 360) % 360;
       v = -j.y * speed;
     } else if (push > 0.15) {
-      const want = this.game.pointDirection(0, 0, j.x, j.y) + this.game.camRot;
+      const w = this.stickWay(which, up === 'node' ? 'screen' : up);
+      const want = this.game.pointDirection(0, 0, w.x, w.y);
       const off = (a: number) => ((((a - this.facingAngle) % 360) + 540) % 360) - 180;
       // (pushed well behind it: it backs up that way, its nose turned the other)
       const back = Math.abs(off(want)) > 150;
@@ -601,19 +638,15 @@ export class GameInstance {
    * 🕹 A joystick's push as a move: on the SCREEN (up is up -- "headless", like a drone), or turned to where it
    * FACES (up = ahead, down = back, left/right = a sidestep).
    */
-  stickMove(which: 'left' | 'right' = 'left', facing = false): { x: number; y: number } {
-    const j = this.game.stick(which);
-    // (up on the stick is up the SCREEN: with the camera turned, that's another way in the room)
-    if (!facing) return this.game.toRoomWay(j.x, j.y);
-    const a = this.facingAngle * Math.PI / 180, ahead = -j.y, side = j.x;
-    // ahead: (cos, -sin) on the screen; its right: (sin, cos)
-    return { x: Math.cos(a) * ahead + Math.sin(a) * side, y: -Math.sin(a) * ahead + Math.cos(a) * side };
+  stickMove(which: string = 'left', facing?: unknown): { x: number; y: number } {
+    // (up on the stick: up the SCREEN -- with the camera turned, another way in the room --, the room's, or where it faces)
+    return this.stickWay(which, facing, this.stickFront);
   }
   /**
    * 🚗 Steer like a car or a tank (classic Asteroids): left / right TURN it (`turn` degrees a frame at full push), up
    * pushes it ahead (`power`), down backs it up (if `reverse`), and it glides on, slowed by `friction`, to `max`.
    */
-  steer(which: 'left' | 'right' = 'left', turn = 4, power = 0.15, friction = 0.02, max = 6, reverse = true) {
+  steer(which: string = 'left', turn = 4, power = 0.15, friction = 0.02, max = 6, reverse = true) {
     const j = this.game.stick(which), k = this.game.dt * 60;
     if (j.x !== 0) this.angle = ((this.facingAngle - j.x * turn * k) % 360 + 360) % 360;
     let ahead = -j.y;
@@ -1076,7 +1109,7 @@ export class Game {
   joyIn = { x: 0, y: 0 };
   joy2In = { x: 0, y: 0 };
   /** A joystick by side: 'left' (game.joy) or 'right' (game.joy2). */
-  stick(which: string = 'left') { return which === 'right' ? this.joy2 : this.joy; }
+  stick(which: string = 'left') { return which === 'right' ? this.joy2 : which === 'left' || !which ? this.joy : this.inputOk() ? this.stickIn.get(which) ?? NO_STICK : NO_STICK; }
 
   // ---- engine internals ----
   private ctx: CanvasRenderingContext2D;
@@ -1243,6 +1276,8 @@ export class Game {
     const held = this.uiPress && !this.uiPress.scrolling ? this.uiPress.lp.src.name : null;
     const uiDown = this.uiDownIn; this.uiDownIn = new Set();
     const tapDown = this.tapDownIn; this.tapDownIn = false;
+    // 🎛 a joystick's assignments (its variables set; the actions it holds)
+    for (const a of this.stickBinds()) this.actionNow.add(a);
     for (const a of this.project.settings.actions ?? []) {
       // (held now -- or pressed and let go again since the last frame: a quick tap of a key or a button still counts)
       const on = (a.keys ?? []).some((k) => { const c = keyCode(k); return this.keys.has(c) || this.pressedNow.has(c); })
@@ -1269,12 +1304,100 @@ export class Game {
     return this.joyHereWas || this.joyHereR;
   }
   /** Whether the LEFT joystick is wanted in this room now. */
-  private get leftStickHere(): boolean { void this.joystickHere; return this.joyHereWas; }
+  private get leftStickHere(): boolean { void this.joystickHere; return this.joyHereWas && !this.stickPieces.some((l) => stickName(l.node) === 'left'); }
   /** (the objects that use the RIGHT joystick) */
   private joyObjectsR = new Set<string>();
   private joyHereR = false;
   /** Whether the right joystick is wanted in this room now. */
-  private get rightStickHere(): boolean { void this.joystickHere; return this.joyHereR; }
+  private get rightStickHere(): boolean { void this.joystickHere; return this.joyHereR && !this.stickPieces.some((l) => stickName(l.node) === 'right'); }
+  // ---------- 🕹 JOYSTICKS PLACED AS UI ----------
+  /** The 🕹 joystick pieces showing on the screen now (drawn last frame): they take the place of the automatic ones. */
+  private get stickPieces(): LivePiece[] {
+    if (this.stickPiecesAt !== this.frameNo) {
+      this.stickPiecesAt = this.frameNo;
+      this.stickPiecesWere = [];
+      for (const h of this.uiHits) if (h.screen) for (const l of h.live) if (l.node.kind === 'stick' && l.box.shown) this.stickPiecesWere.push(l);
+    }
+    return this.stickPiecesWere;
+  }
+  private stickPiecesAt = -1;
+  private stickPiecesWere: LivePiece[] = [];
+  /** Thumbs on joystick pieces (by touch): which stick, where its middle is (on the screen UI), how far it reaches. */
+  private stickTouch = new Map<number, { name: string; liveId: string; node: UiNode; ox: number; oy: number; r: number }>();
+  /** 🕹 Sticks named other than left / right: their push. */
+  private stickIn = new Map<string, { x: number; y: number }>();
+  /** (sticks let go where they were, not sprung back: the keys don't take them back to the middle) */
+  private stickKept = new Set<string>();
+  /** A stick's push, to set (left / right: game.joy / joy2; any other name its own). */
+  private stickSet(name: string, x: number, y: number) {
+    const j = name === 'left' ? this.joyIn : name === 'right' ? this.joy2In : (this.stickIn.get(name) ?? this.stickIn.set(name, { x: 0, y: 0 }).get(name)!);
+    j.x = x; j.y = y;
+  }
+  /** Is a joystick held by a thumb (or kept where it was left)? */
+  private stickHeld(name: string) {
+    for (const t of this.stickTouch.values()) if (t.name === name) return true;
+    return false;
+  }
+  /** A thumb down on a joystick piece? (true: it's the stick's) */
+  private stickDown(id: number, sx: number, sy: number): boolean {
+    const ps = this.stickPieces;
+    for (let i = ps.length - 1; i >= 0; i--) {
+      const l = ps[i], b = l.box, name = stickName(l.node);
+      if (sx < b.x || sx > b.x + b.w || sy < b.y || sy > b.y + b.h || this.stickHeld(name)) continue;
+      const floating = l.node.stick?.mode === 'floating';
+      const t = { name, liveId: l.id, node: l.node, ox: floating ? sx : b.x + b.w / 2, oy: floating ? sy : b.y + b.h / 2, r: stickRadius(l.node, b) };
+      this.stickTouch.set(id, t);
+      this.stickKept.delete(name);
+      this.stickTo(t, sx, sy);
+      return true;
+    }
+    return false;
+  }
+  /** A thumb on a stick moved: its push (its dead middle nothing; the rest -1..1). */
+  private stickTo(t: { name: string; node: UiNode; ox: number; oy: number; r: number }, sx: number, sy: number) {
+    let dx = (sx - t.ox) / Math.max(1, t.r), dy = (sy - t.oy) / Math.max(1, t.r);
+    const len = Math.hypot(dx, dy), dead = Math.max(0, Math.min(0.9, t.node.stick?.dead ?? 0.15));
+    if (len <= dead) { dx = 0; dy = 0; }
+    else { const m = Math.min(1, (len - dead) / (1 - dead)) / len; dx *= m; dy *= m; }
+    this.stickSet(t.name, dx, dy);
+  }
+  /** A thumb off a stick: back to the middle (or kept, if it doesn't spring back). */
+  private stickUp(id: number) {
+    const t = this.stickTouch.get(id);
+    if (!t) return false;
+    this.stickTouch.delete(id);
+    if (t.node.stick?.back === false) this.stickKept.add(t.name);
+    else this.stickSet(t.name, 0, 0);
+    return true;
+  }
+  /** 🧭 What up on a stick means: its piece's setting (no piece: up the screen). */
+  stickUpIs(name: string): 'screen' | 'room' | 'node' {
+    for (const l of this.stickPieces) if (stickName(l.node) === name) return l.node.stick?.up ?? 'screen';
+    return 'screen';
+  }
+  /** 🎛 A joystick's assignments: variables set and actions held, every frame. */
+  private stickBinds(): Set<string> {
+    const acts = new Set<string>();
+    for (const l of this.stickPieces) {
+      const binds = l.node.stick?.binds;
+      if (!binds?.length) continue;
+      const j = this.stick(stickName(l.node));
+      const mag = Math.min(1, Math.hypot(j.x, j.y)), ang = ((Math.atan2(-j.y, j.x) * 180 / Math.PI) + 360) % 360;
+      const near = (deg: number) => mag > 0.5 && Math.abs(((ang - deg + 540) % 360) - 180) <= 22.5;
+      for (const bd of binds.slice(0, 8)) {
+        if (!bd.name) continue;
+        const v = bd.part === 'x' ? j.x : bd.part === 'y' ? -j.y : bd.part === 'push' ? mag
+          : bd.part === 'up' ? (-j.y > 0.5 ? 1 : 0) : bd.part === 'down' ? (j.y > 0.5 ? 1 : 0) : bd.part === 'left' ? (j.x < -0.5 ? 1 : 0) : bd.part === 'right' ? (j.x > 0.5 ? 1 : 0)
+          : near(bd.part === 'upRight' ? 45 : bd.part === 'upLeft' ? 135 : bd.part === 'downLeft' ? 225 : 315) ? 1 : 0;
+        if (bd.to === 'action') { if (v > 0) acts.add(bd.name); continue; }
+        const val = Math.round(v * (bd.scale ?? 1) * 1000) / 1000;
+        const who = bd.to === 'pvar' ? this.controlled : null;
+        if (bd.to === 'pvar') { if (who) (who.vars as any)[bd.name] = val; }
+        else (this.vars as any)[bd.name] = val;
+      }
+    }
+    return acts;
+  }
   private stickL: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
   private stickR: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
   private cleanup: (() => void)[] = [];
@@ -3537,6 +3660,12 @@ export class Game {
       templates: this.project.uiTemplates,
       scroll: this.uiScroll,
       open: this.uiOpen,
+      stick: (n, liveId) => {
+        const name = stickName(n);
+        for (const t of this.stickTouch.values()) if (t.liveId === liveId && t.name === name) { const j = this.stick(name); return { on: true, ox: t.ox, oy: t.oy, x: j.x, y: j.y }; }
+        const j = this.stick(name);
+        return { on: false, ox: 0, oy: 0, x: j.x, y: j.y };
+      },
     };
   }
   private prepUiDraw() {
@@ -4076,14 +4205,16 @@ export class Game {
     this.readPad();
     const k = this.keys;
     // (the right stick: I J K L)
-    if (!this.stickR) {
-      this.joy2In.x = (k.has('l') ? 1 : 0) - (k.has('j') ? 1 : 0);
-      this.joy2In.y = (k.has('k') ? 1 : 0) - (k.has('i') ? 1 : 0);
-      if (this.padStick2) { this.joy2In.x = this.padStick2.x; this.joy2In.y = this.padStick2.y; }
+    // (a stick held by a thumb is the thumb's; one kept where it was let go stays, until a key or a controller moves it)
+    if (!this.stickR && !this.stickHeld('right')) {
+      const x = (k.has('l') ? 1 : 0) - (k.has('j') ? 1 : 0), y = (k.has('k') ? 1 : 0) - (k.has('i') ? 1 : 0), p = this.padStick2;
+      if (x || y || p || !this.stickKept.has('right')) { this.stickKept.delete('right'); this.joy2In.x = p ? p.x : x; this.joy2In.y = p ? p.y : y; }
     }
-    if (this.stickL) return;
+    if (this.stickL || this.stickHeld('left')) return;
     const x = (k.has('ArrowRight') || k.has('d') || k.has('Pad Right') ? 1 : 0) - (k.has('ArrowLeft') || k.has('a') || k.has('Pad Left') ? 1 : 0);
     const y = (k.has('ArrowDown') || k.has('s') || k.has('Pad Down') ? 1 : 0) - (k.has('ArrowUp') || k.has('w') || k.has('Pad Up') ? 1 : 0);
+    if (!x && !y && !this.padStick && this.stickKept.has('left')) return;
+    this.stickKept.delete('left');
     this.joyIn.x = x;
     this.joyIn.y = y;
     if (this.padStick) { this.joyIn.x = this.padStick.x; this.joyIn.y = this.padStick.y; }
@@ -4121,6 +4252,11 @@ export class Game {
         const q = this.toGame(e.clientX, e.clientY);
         if (this.uiDown(q)) { this.uiTouch = e.pointerId; this.pointer = { x: q.x, y: q.y, down: true }; return; }
       }
+      // 🕹 a joystick piece (placed in the UI)
+      if (!this.stopped && this.stickPieces.length) {
+        const q = this.toGame(e.clientX, e.clientY);
+        if (this.stickDown(e.pointerId, q.sx, q.sy)) return;
+      }
       // Left 40% of the screen = joystick (if the game uses one)
       if (this.leftStickHere && !this.stickL && localX < r.width * 0.4) {
         this.stickL = { id: e.pointerId, ox: localX, oy: e.clientY - r.top, x: 0, y: 0 };
@@ -4152,6 +4288,8 @@ export class Game {
     };
     const move = (e: PointerEvent) => {
       if (this.uiPress && e.pointerId === this.uiTouch) { this.uiMove(this.toGame(e.clientX, e.clientY)); return; }
+      const st = this.stickTouch.get(e.pointerId);
+      if (st) { const q = this.toGame(e.clientX, e.clientY); this.stickTo(st, q.sx, q.sy); return; }
       if (this.stickR && e.pointerId === this.stickR.id) {
         const r = c.getBoundingClientRect();
         let dx = (e.clientX - r.left - this.stickR.ox) / 40;
@@ -4189,6 +4327,7 @@ export class Game {
     };
     const up = (e: PointerEvent) => {
       if (this.uiTouch === e.pointerId) { this.uiTouch = -1; this.pointer.down = false; if (this.uiPress) this.uiUp(this.toGame(e.clientX, e.clientY)); return; }
+      if (this.stickUp(e.pointerId)) return;
       if (this.stickL && e.pointerId === this.stickL.id) {
         this.stickL = null;
         this.joyIn.x = 0;
@@ -4229,6 +4368,8 @@ export class Game {
       this.uiTouch = -1;
       if (this.stickL) { this.stickL = null; this.joyIn.x = 0; this.joyIn.y = 0; }
       this.stickR = null; this.joy2In.x = 0; this.joy2In.y = 0;
+      this.stickTouch.clear(); this.stickKept.clear();
+      for (const j of this.stickIn.values()) { j.x = 0; j.y = 0; }
       this.keys.clear();
       this.joyIn.x = 0; this.joyIn.y = 0;
       const pr = this.press;
@@ -4237,7 +4378,7 @@ export class Game {
       this.pointer.down = false;
     };
     const cancel = (e: PointerEvent) => {
-      if (e.pointerId === this.uiTouch || e.pointerId === this.stickL?.id || e.pointerId === this.stickR?.id || this.pointer.down) letGo();
+      if (e.pointerId === this.uiTouch || this.stickTouch.has(e.pointerId) || e.pointerId === this.stickL?.id || e.pointerId === this.stickR?.id || this.pointer.down) letGo();
     };
     const hidden = () => { if (document.hidden) letGo(); };
     // (no text selection, copy menu, magnifier or picture drag while a control is held: iOS)

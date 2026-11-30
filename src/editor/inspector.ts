@@ -517,7 +517,7 @@ export function varsCard(title: string, hint: string, list: () => VarDef[], tidy
   return h('div', { class: 'card' },
     h('div', { class: 'section-title' }, title),
     h('p', { class: 'hint tiny' }, hint),
-    rows.map((v, i) => h('div', { class: 'var-row' },
+    rows.map((v, i) => h('div', { class: 'var-row var-def' },
       h('input', { class: 'mono var-name', value: v.name, placeholder: 'name', spellcheck: false, autocapitalize: 'off', autocorrect: 'off', onchange: (e: Event) => { v.name = (e.target as HTMLInputElement).value.trim().replace(/[^\w]/g, '_'); changed('scene'); } }),
       Array.isArray(v.value)
         ? h('textarea', { class: 'mono var-value var-list', rows: Math.min(4, Math.max(1, Math.ceil(v.value.join(', ').length / 26))), placeholder: 'items, comma between',
@@ -531,6 +531,7 @@ export function varsCard(title: string, hint: string, list: () => VarDef[], tidy
           h('input', { type: 'number', inputmode: 'decimal', value: v.random.max, title: 'max', placeholder: 'max', 'aria-label': 'Highest', onchange: (e: Event) => { v.random!.max = Number((e.target as HTMLInputElement).value) || 0; changed('scene'); } }),
           h('label', { class: 'check', title: 'Whole numbers only' }, h('input', { type: 'checkbox', checked: v.random.whole, onchange: (e: Event) => { v.random!.whole = (e.target as HTMLInputElement).checked; changed('scene'); } }), 'whole numbers'))
         : h('input', { class: 'mono var-value', value: String(v.value), placeholder: 'value', onchange: (e: Event) => { v.value = parse((e.target as HTMLInputElement).value); changed('scene'); } }),
+      h('span', { class: 'var-break' }),
       h('button', {
         class: 'icon-btn dice' + (Array.isArray(v.value) ? ' on' : ''), title: '📋 Make it a list (or back to one value)', 'aria-label': 'List',
         onclick: () => {

@@ -119,7 +119,9 @@ const onWho = (a: Record<string, string>, call: string) => (a.who ? `for (const 
 /** 🕹 Which joystick a block reads: the left one (game.joy) or the right one (game.joy2). */
 const STICK: ParamDef = { key: 'stick', label: 'Which joystick', kind: 'choice', default: 'left', options: [['left', 'left (the left of the screen; arrow keys / WASD)'], ['right', 'right (the right of the screen; I J K L)']] };
 /** 🕹 Which way the stick moves it: as on the screen ("headless", up is up), or turned to where it faces (up = ahead, left/right = a sidestep). */
-const FRAME: ParamDef = { key: 'frame', label: 'Up on the stick is', kind: 'choice', default: 'screen', options: [['screen', 'up the screen (headless: like a drone)'], ['facing', 'where it faces (left/right sidestep)']] };
+const FRAME: ParamDef = { key: 'frame', label: 'Up on the stick is', kind: 'choice', default: '', options: [['', '🕹 the joystick’s own setting (up the screen, if it has none)'], ['screen', '📱 up the screen (headless: like a drone)'], ['room', '🗺 the room’s north (whatever the camera does)'], ['facing', '🔺 where it faces (left/right sidestep)']] };
+/** 🧭 What up on the stick means, as code (nothing: the joystick's own setting). */
+const frameArg = (a: Record<string, unknown>) => (a.frame === 'facing' ? ', true' : a.frame === 'screen' ? ', false' : a.frame === 'room' ? ", 'room'" : '');
 const stickOf = (a: Record<string, unknown>) => `'${a.stick === 'right' ? 'right' : 'left'}'`;
 const smoothArg = (v: unknown) => { const n = Number(v); return v === undefined || v === '' || n === 0 ? '' : Number.isFinite(n) ? `, ${n / 100}` : `, (${String(v)}) / 100`; };
 
@@ -173,7 +175,7 @@ export const BLOCKS: BlockDef[] = [
   {
     id: 'joystick', category: 'Move', label: 'Move with the {stick} joystick  speed {speed}',
     params: [{ key: 'speed', label: 'Speed', kind: 'expr', default: 4 }, STICK, FRAME],
-    toCode: (a) => `// the joystick's push, -1 to 1 (on-screen joystick or arrow keys)${a.frame === 'facing' ? ', turned to where it faces' : ''}\nconst j = self.stickMove(${stickOf(a)}, ${a.frame === 'facing'});\nself.x += j.x * ${ex(a.speed)} * dt * 60;\nself.y += j.y * ${ex(a.speed)} * dt * 60;`,
+    toCode: (a) => `// the joystick's push, -1 to 1 (on-screen joystick or arrow keys)${a.frame === 'facing' ? ', turned to where it faces' : ''}\nconst j = self.stickMove(${stickOf(a)}${frameArg(a)});\nself.x += j.x * ${ex(a.speed)} * dt * 60;\nself.y += j.y * ${ex(a.speed)} * dt * 60;`,
   },
   {
     id: 'joySpeed', category: 'Move', label: 'Walk with joystick  speed {speed} ({how})',
@@ -183,7 +185,7 @@ export const BLOCKS: BlockDef[] = [
       STICK, FRAME,
     ],
     // (sets its speed, so walls and solid tiles stop it -- the other joystick block moves it straight through)
-    toCode: (a) => `const j = self.stickMove(${stickOf(a)}, ${a.frame === 'facing'});\nself.hspeed = j.x * ${ex(a.speed, '3')};${a.how === 'side' ? '' : `
+    toCode: (a) => `const j = self.stickMove(${stickOf(a)}${frameArg(a)});\nself.hspeed = j.x * ${ex(a.speed, '3')};${a.how === 'side' ? '' : `
 self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
   },
   {
@@ -265,7 +267,7 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
       { key: 'max', label: 'Top speed', kind: 'expr', default: 6 },
       STICK, FRAME,
     ],
-    toCode: (a) => `// push by the joystick (or arrow keys), keep gliding, slow by the friction\nconst j = self.stickMove(${stickOf(a)}, ${a.frame === 'facing'});\nself.hspeed += j.x * ${ex(a.power, '0.15')} * dt * 60;\nself.vspeed += j.y * ${ex(a.power, '0.15')} * dt * 60;\nconst keep = Math.pow(1 - ${ex(a.friction, '0')}, dt * 60);\nself.hspeed *= keep; self.vspeed *= keep;\nconst sp = Math.hypot(self.hspeed, self.vspeed), most = ${ex(a.max, '6')};\nif (sp > most) { self.hspeed *= most / sp; self.vspeed *= most / sp; }`,
+    toCode: (a) => `// push by the joystick (or arrow keys), keep gliding, slow by the friction\nconst j = self.stickMove(${stickOf(a)}${frameArg(a)});\nself.hspeed += j.x * ${ex(a.power, '0.15')} * dt * 60;\nself.vspeed += j.y * ${ex(a.power, '0.15')} * dt * 60;\nconst keep = Math.pow(1 - ${ex(a.friction, '0')}, dt * 60);\nself.hspeed *= keep; self.vspeed *= keep;\nconst sp = Math.hypot(self.hspeed, self.vspeed), most = ${ex(a.max, '6')};\nif (sp > most) { self.hspeed *= most / sp; self.vspeed *= most / sp; }`,
   },
   {
     id: 'ifNear', category: 'Logic', label: 'Only continue if a {object} is within {px} px',
@@ -281,8 +283,9 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
       { key: 'turn', label: 'Turn speed (° a frame; 0 = at once)', kind: 'expr', default: 0 },
       STICK,
       { key: 'smooth', label: 'Smooth (lerp %: each frame closes this much of the gap; 0 = off)', kind: 'expr', default: 0 },
+      { ...FRAME, options: [FRAME.options![0], FRAME.options![1], FRAME.options![2], ['facing', '🔺 the node’s front (riding on something: its front; on its own: left / right turn it)']] },
     ],
-    toCode: (a) => `// turn its picture the way the stick points (0 a frame: at once)\nself.faceStick(${stickOf(a)}, ${ex(a.turn, '0')}, ${ex(a.smooth, '0')} / 100);`,
+    toCode: (a) => `// turn its picture the way the stick points (0 a frame: at once)\nself.faceStick(${stickOf(a)}, ${ex(a.turn, '0')}, ${ex(a.smooth, '0')} / 100${frameArg(a)});`,
   },
   {
     id: 'tankDrive', category: 'Move', label: '🛡 Tank drive with the {stick} joystick, speed {speed}, turning {turn}° a frame ({mode})',
@@ -290,7 +293,7 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
       STICK,
       { key: 'speed', label: 'Speed (px a frame)', kind: 'expr', default: 2 },
       { key: 'turn', label: 'Turning (degrees a frame)', kind: 'expr', default: 3 },
-      { key: 'mode', label: 'Controls', kind: 'choice', default: 'auto', options: [['auto', 'auto (point where to go; tank controls with a Node-up camera)'], ['point', 'point where to go (it turns, then drives)'], ['tank', 'tank controls (up / down drive, left / right turn on the spot)']] },
+      { key: 'mode', label: 'Controls', kind: 'choice', default: 'auto', options: [['auto', 'auto (by the joystick’s 🧭 up: its front → tank controls; screen / room → point where to go; tank controls with a Node-up camera)'], ['point', 'point where to go (it turns, then drives)'], ['tank', 'tank controls (up / down drive, left / right turn on the spot)']] },
     ],
     toCode: (a) => `self.tankDrive(${stickOf(a)}, ${ex(a.speed, '2')}, ${ex(a.turn, '3')}, ${str(a.mode || 'auto')});`,
   },

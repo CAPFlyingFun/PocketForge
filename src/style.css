@@ -341,6 +341,18 @@ textarea.code { resize: vertical; border-radius: 0; }
 .var-random { order: 10; flex-basis: 100%; display: flex; gap: 6px; align-items: center; min-width: 0; padding: 2px 0 6px; }
 .var-random input[type=number] { width: 0; flex: 1; min-width: 64px; font-size: 16px; padding: 8px; }
 .var-random .check { font-size: 12px; white-space: nowrap; color: var(--dim); }
+/* 📦 a node's / the game's variable: its name and value on one line, its buttons on the next (all on one line, a phone squeezed the value to a sliver) */
+.var-def { flex-wrap: wrap; padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.var-def .var-name { flex: 1 1 38%; width: auto; min-width: 0; }
+.var-def .var-value { flex: 1 1 52%; min-width: 0; }
+.var-def .var-random { order: 5; }
+.var-def > .var-break { order: 6; flex-basis: 100%; height: 0; }
+.var-def > .icon-btn, .var-def > .var-saved { order: 7; }
+.var-def > .var-saved { display: inline-flex; align-items: center; gap: 2px; }
+/* 🕹 a joystick's assignments */
+.stick-bind { border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 6px; margin: 6px 0; display: flex; flex-direction: column; gap: 4px; }
+.stick-bind-top { display: flex; gap: 6px; align-items: center; }
+.stick-bind-top select, .stick-bind-top input { flex: 1; min-width: 0; }
 .outfit-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
 .outfit-pick { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .outfit-pick img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 6px; background: #1b1c21; }

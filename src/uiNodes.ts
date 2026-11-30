@@ -38,6 +38,8 @@ export interface UiEval {
   /** How far each 📜 scroll box is scrolled, and which ▾ dropdown is open (by live id). */
   scroll?: Map<string, number>;
   open?: string | null;
+  /** 🕹 A joystick piece's state as it plays: where it's held (on), its push (-1..1). */
+  stick?(n: UiNode, liveId: string): { on: boolean; ox: number; oy: number; x: number; y: number } | null;
   /** In the editor: preview values, hidden pieces drawn faint, nothing skipped for its showIf. */
   editor?: boolean;
   /** (lag trails and live ids are kept apart by this) */
@@ -250,6 +252,21 @@ export function drawUi(draw: DrawApi, nodes: UiNode[], base: UiBase, e: UiEval):
         drawLabel(draw, String(widgetValue(n, e, sc) ?? '—'), { ...b, x: b.x + 10, w: b.w - 34 }, { ...n, align: 'left', valign: 'middle' }, colour);
         draw.text('▾', b.x + b.w - 12, b.y + b.h / 2, { size: (n.size ?? 18), colour: '#fff', align: 'center', valign: 'middle', outline: '' });
         if (e.open === `${e.key}:${lp.id}`) dropdown = lp;
+      } else if (n.kind === 'stick') {
+        // 🕹 a joystick: its base, and its knob pushed as far as the stick is (in the editor: at rest, its name on it)
+        const st = n.stick ?? {}, now = e.stick?.(n, lp.id) ?? null, floating = st.mode === 'floating';
+        if (e.editor && floating) draw.rect(b.x, b.y, b.w, b.h, 'rgba(255,255,255,0.35)', false);
+        const r = stickRadius(n, b);
+        const on = !!now?.on, a1 = draw.alpha;
+        if (st.show !== 'touch' || on || e.editor) {
+          const cx = on ? now!.ox : b.x + b.w / 2, cy = on ? now!.oy : b.y + b.h / 2;
+          draw.alpha = a1 * (on ? 0.5 : 0.26);
+          draw.circle(cx, cy, r, n.fill || '#ffffff');
+          draw.alpha = a1 * (on ? 0.9 : 0.5);
+          draw.circle(cx + (now?.x ?? 0) * r * 0.75, cy + (now?.y ?? 0) * r * 0.75, r * 0.44, colour ?? n.colour ?? '#ffffff');
+          draw.alpha = a1;
+          if (e.editor) draw.text(`🕹 ${st.name || 'left'}`, cx, cy + r + 10, { size: 13, colour: '#fff', align: 'center', valign: 'middle', outline: '#000000', outlineW: 3 });
+        }
       }
     } catch { /* a setting's code that fails draws nothing, and the game goes on */ }
     if (lp.clip) draw.unclip();
@@ -302,6 +319,11 @@ export function scrollRange(live: LivePiece[], box: LivePiece, _offset?: number)
   return Math.max(0, bottom + (box.node.pad ?? 8) - (box.box.y + box.box.h));
 }
 
+/** 🕹 A joystick's base: its radius (fixed: as big as its box; floating: its own size). */
+export function stickRadius(n: UiNode, b: { w: number; h: number }) {
+  return (n.stick?.mode === 'floating' ? (n.stick.size ?? 110) : Math.min(b.w, b.h)) / 2;
+}
+
 /** A piece that's new, of a kind, with its own starting look. */
 export function newUiNode(kind: UiNode['kind'], space: NonNullable<UiNode['space']>, id: string, name: string): UiNode {
   const base: UiNode = { id, name, kind, space, x: 12, y: 12, w: 120, h: 30, ...(space === 'screen' ? { pin: 'tl' as const } : {}) };
@@ -315,5 +337,6 @@ export function newUiNode(kind: UiNode['kind'], space: NonNullable<UiNode['space
   if (kind === 'check') return { ...base, w: 180, h: 30, varName: 'sound', text: 'Sound on', size: 18, colour: '#4fc3f7' };
   if (kind === 'dropdown') return { ...base, w: 180, h: 34, varName: 'level', options: 'Easy, Normal, Hard', size: 17 };
   if (kind === 'use') return { ...base, w: 64, h: 16 };
+  if (kind === 'stick') return { ...base, ...(space === 'screen' ? { pin: 'bl' as const, x: 30, y: 30 } : {}), w: 120, h: 120, fill: '#ffffff', colour: '#ffffff', stick: { name: 'left', mode: 'fixed', show: 'always', up: 'screen', dead: 0.15, back: true } };
   return { ...base, w: 40, h: 40, image: '⭐' };
 }

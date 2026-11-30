@@ -9,14 +9,14 @@
 import { h, mount } from '../ui';
 import { uid } from '../sample';
 import { ANCHORS } from '../uiDraw';
-import type { ObjectDef, UiNode, UiTemplate } from '../types';
+import type { ObjectDef, StickBind, UiNode, UiTemplate } from '../types';
 import { sheet, toast } from '../ui';
 import { setOpen } from './folds';
 import { changed, editRoom, selectedObject, state } from './state';
 import { field } from './inspector';
 import { tidyUi, uiListOf, uiSelected } from './uiEdit';
 
-export const KIND_ICON: Record<UiNode['kind'], string> = { text: '🔤', bar: '📊', panel: '▭', image: '🖼', group: '⬚', slider: '🎚', check: '☑', dropdown: '▾', scroll: '📜', use: '⭐' };
+export const KIND_ICON: Record<UiNode['kind'], string> = { text: '🔤', bar: '📊', panel: '▭', image: '🖼', group: '⬚', slider: '🎚', check: '☑', dropdown: '▾', scroll: '📜', use: '⭐', stick: '🕹' };
 const CONTAINER = new Set<UiNode['kind']>(['panel', 'group', 'scroll']);
 const SPACE_ICON = { screen: '📌', room: '🗺', follow: '🔗' } as const;
 
@@ -40,6 +40,53 @@ function check(label: string, get: () => boolean, set: (v: boolean) => void, aga
 function choose<T extends string>(get: () => T | undefined, set: (v: T) => void, options: [T, string][], again = false) {
   return h('select', { onchange: (e: Event) => { set((e.target as HTMLSelectElement).value as T); again ? rebuild() : redraw(); } },
     options.map(([v, l]) => h('option', { value: v, selected: (get() ?? options[0][0]) === v }, l)));
+}
+
+/** 🕹 A joystick's settings: which stick, fixed or floating, what up on it means, and its 🎛 assignments (up to 8). */
+const STICK_PARTS: [StickBind['part'], string][] = [
+  ['x', '← → (left -1 … right 1)'], ['y', '↓ ↑ (down -1 … up 1)'], ['push', '◎ how far it’s pushed (0 … 1)'],
+  ['up', '⬆️ pushed up'], ['down', '⬇️ pushed down'], ['left', '⬅️ pushed left'], ['right', '➡️ pushed right'],
+  ['upLeft', '↖️ up-left'], ['upRight', '↗️ up-right'], ['downLeft', '↙️ down-left'], ['downRight', '↘️ down-right'],
+];
+function stickSettings(n: UiNode): HTMLElement {
+  const st = (n.stick ??= { name: 'left' });
+  const binds = (st.binds ??= []);
+  const actions = (state.project.settings.actions ?? []).map((a) => a.name);
+  const bindRow = (bd: StickBind, i: number) => h('div', { class: 'stick-bind' },
+    h('div', { class: 'stick-bind-top' },
+      h('b', null, `${i + 1}.`),
+      choose(() => bd.part, (v) => { bd.part = v; }, STICK_PARTS, true),
+      h('button', { class: 'icon-btn', 'aria-label': 'Remove', onclick: () => { binds.splice(i, 1); rebuild(); } }, '🗑')),
+    h('div', { class: 'stick-bind-top' },
+      choose(() => bd.to, (v) => { bd.to = v; }, [['var', '🌐 sets a game variable'], ['pvar', '🎮 sets the player’s variable'], ['action', '🎮 holds an action']], true),
+      bd.to === 'action'
+        ? h('select', { onchange: (e: Event) => { bd.name = (e.target as HTMLSelectElement).value; redraw(); } },
+          h('option', { value: '' }, '(pick an action)'), [...new Set([...actions, ...(bd.name ? [bd.name] : [])])].map((a) => h('option', { value: a, selected: a === bd.name }, a)))
+        : txt(() => bd.name, (v) => { bd.name = v.trim().replace(/^global\./, '').replace(/[^\w]/g, '_'); }, 'cableSpeed')),
+    bd.to !== 'action' && field('Times (its value × this)', h('input', { type: 'number', inputmode: 'decimal', step: 0.1, value: bd.scale ?? 1, onchange: (e: Event) => { const v = Number((e.target as HTMLInputElement).value); if (isNaN(v) || v === 1) delete bd.scale; else bd.scale = v; redraw(); } })),
+  );
+  return h('div', null,
+    h('div', { class: 'section-title small' }, '🕹 Joystick'),
+    field('Which stick', choose(() => (st.name === 'right' ? 'right' : st.name && st.name !== 'left' ? 'own' : 'left'), (v) => { st.name = v === 'own' ? (st.name && st.name !== 'left' && st.name !== 'right' ? st.name : 'Stick2') : v; }, [['left', 'Left (game.joy; arrow keys / WASD too)'], ['right', 'Right (game.joy2; I J K L too)'], ['own', 'A name of its own…']], true)),
+    st.name && st.name !== 'left' && st.name !== 'right' && field('Its name (code: game.stick(\'name\'))', txt(() => st.name, (v) => { st.name = v.trim() || 'Stick2'; }, 'Aim')),
+    field('Kind', choose(() => st.mode ?? 'fixed', (v) => { st.mode = v; }, [['fixed', '📍 Fixed: always there'], ['floating', '👆 Floating: where the thumb lands']], true)),
+    field('Shows', choose(() => st.show ?? 'always', (v) => { st.show = v; }, [['always', 'always on the screen'], ['touch', 'only while touched']])),
+    st.mode === 'floating' && h('p', { class: 'hint tiny' }, '👆 Its box is where a thumb can start it: make it big (half the screen).'),
+    st.mode === 'floating' && field('Stick size (across)', h('input', { type: 'number', inputmode: 'numeric', value: st.size ?? 110, onchange: (e: Event) => { st.size = Math.max(30, Number((e.target as HTMLInputElement).value) || 110); redraw(); } })),
+    field('🧭 Up on the stick means', choose(() => st.up ?? 'screen', (v) => { st.up = v; }, [['screen', '📱 up the screen (turns with a Node-up camera)'], ['room', '🗺 the room’s north (whatever the camera does)'], ['node', '🔺 the node’s front (left / right its own)']])),
+    h('p', { class: 'hint tiny' }, '🔺 Node’s front: moving, up is ahead; 🕹 Face the stick on a turret riding a tank aims from the tank’s front; on its own, left / right turn it. 🛡 Tank drive (auto) gives tank controls. A block can still say otherwise.'),
+    h('div', { class: 'row2' },
+      field('Dead middle %', h('input', { type: 'number', inputmode: 'numeric', value: Math.round((st.dead ?? 0.15) * 100), onchange: (e: Event) => { st.dead = Math.max(0, Math.min(90, Number((e.target as HTMLInputElement).value) || 0)) / 100; redraw(); } })),
+      field('Base colour', colour(() => n.fill, (v) => { n.fill = v; }))),
+    h('div', { class: 'row2' },
+      field('Knob colour', colour(() => n.colour, (v) => { n.colour = v; })),
+      h('div', null)),
+    check('↩️ Springs back to the middle when let go (off: stays, like a throttle)', () => st.back !== false, (v) => { if (v) delete st.back; else st.back = false; }),
+    h('div', { class: 'section-title small' }, `🎛 What it does by itself (${binds.length} of 8)`),
+    h('p', { class: 'hint tiny' }, 'Each line: a part of the stick sets a variable or holds an action, every frame (a 🏗️ crane: ↓ ↑ → cableSpeed, ← → → boom; ⬆️ pushed up → an action that spawns). Blocks and code can read the stick too.'),
+    binds.map(bindRow),
+    binds.length < 8 && h('button', { class: 'btn small', onclick: () => { binds.push({ part: binds.some((b) => b.part === 'x') ? 'y' : 'x', to: 'var', name: '' }); rebuild(); } }, '＋ Assignment'),
+  );
 }
 
 /** The list of pieces, children under their parents: tap to select; ↑ ↓ to change their order. */
@@ -166,6 +213,7 @@ function pieceSettings(n: UiNode, list: UiNode[], owner: string): HTMLElement {
     n.kind === 'slider' && field('Colour', colour(() => n.colour, (v) => { n.colour = v; }, '#4fc3f7')),
     h('p', { class: 'hint tiny' }, `As it plays, a tap sets the variable, and “🎚 When UI “${n.name}” changes” rings.`),
   );
+  if (n.kind === 'stick') sections.push(stickSettings(n));
   if (n.kind === 'scroll') sections.push(
     h('div', { class: 'section-title small' }, '📜 Scroll box'),
     h('p', { class: 'hint tiny' }, 'What’s inside it scrolls up and down (drag), and shows only inside it.'),
@@ -237,12 +285,14 @@ export function addUiPiece(kind: UiNode['kind'], make: (kind: UiNode['kind'], sp
   const obj = selectedObject();
   const sel = uiSelected(p, room, state.uiSel);
   // (a ▭ panel, ⬚ group or 📜 scroll box selected: inside it; a ⭐ template being edited: into it)
-  const into = sel && CONTAINER.has(sel.node.kind) ? sel : null;
-  const tpl = state.uiTpl ? (p.uiTemplates ?? []).find((t) => t.id === state.uiTpl) : undefined;
-  const to = into ? (into.node.space ?? 'screen') : tpl ? 'room' : state.uiAddTo === 'follow' && !obj ? 'screen' : state.uiAddTo;
+  // (🕹 a joystick: always on the screen, the room's own)
+  const stickOnly = kind === 'stick';
+  const into = !stickOnly && sel && CONTAINER.has(sel.node.kind) ? sel : null;
+  const tpl = !stickOnly && state.uiTpl ? (p.uiTemplates ?? []).find((t) => t.id === state.uiTpl) : undefined;
+  const to = stickOnly ? 'screen' : into ? (into.node.space ?? 'screen') : tpl ? 'room' : state.uiAddTo === 'follow' && !obj ? 'screen' : state.uiAddTo;
   const owner = into ? state.uiSel!.owner : tpl ? `tpl:${tpl.id}` : to === 'follow' ? obj!.id : 'room';
   const list = uiListOf(p, room, owner)!;
-  const label = { text: 'Text', bar: 'Bar', panel: 'Panel', image: 'Picture', group: 'Group', slider: 'Slider', check: 'Checkbox', dropdown: 'Dropdown', scroll: 'Scroll box', use: 'Template' }[kind];
+  const label = { text: 'Text', bar: 'Bar', panel: 'Panel', image: 'Picture', group: 'Group', slider: 'Slider', check: 'Checkbox', dropdown: 'Dropdown', scroll: 'Scroll box', use: 'Template', stick: 'Joystick' }[kind];
   let k = 1; while (list.some((x) => x.name === `${label} ${k}`)) k++;
   const n = make(kind, to, uid(), `${label} ${k}`);
   if (into) { n.parent = into.node.id; n.x = 10; n.y = 10; delete n.pin; if (n.w > into.node.w - 20) n.w = Math.max(20, into.node.w - 20); }

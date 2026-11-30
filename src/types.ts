@@ -460,7 +460,7 @@ export interface UiNode {
   name: string;
   /** text, bar, panel, picture; 'group' (an unseen box that holds and lays out pieces); the widgets: 'slider',
    *  'check' (a checkbox), 'dropdown', 'scroll' (a box its pieces scroll in); 'use' (a ⭐ template, placed). */
-  kind: 'text' | 'bar' | 'panel' | 'image' | 'group' | 'slider' | 'check' | 'dropdown' | 'scroll' | 'use';
+  kind: 'text' | 'bar' | 'panel' | 'image' | 'group' | 'slider' | 'check' | 'dropdown' | 'scroll' | 'use' | 'stick';
   space?: 'screen' | 'room' | 'follow';
   pin?: 'tl' | 'tc' | 'tr' | 'ml' | 'mc' | 'mr' | 'bl' | 'bc' | 'br';
   x: number;
@@ -527,11 +527,45 @@ export interface UiNode {
   step?: number;
   /** A dropdown's choices: "Easy, Normal, Hard" (or code giving a list, after "=": =levels). */
   options?: string;
+  // ---- 🕹 a joystick ----
+  stick?: StickSettings;
   // ---- 👆 touches ----
   /** Takes every tap on it (and under it): a menu over the game. */
   modal?: boolean;
   /** While it shows, the game waits (a pause menu, a shop): only UI and its events go on. */
   pauses?: boolean;
+}
+
+/**
+ * 🕹 A joystick placed as a piece of UI. Its box is where it is (FIXED: the stick in the middle of it) or where a
+ * thumb can start it (FLOATING: it appears where the thumb lands). `fill` its base's colour, `colour` its knob's.
+ */
+export interface StickSettings {
+  /** Which joystick it is: 'left' (game.joy; arrow keys / WASD too), 'right' (game.joy2; I J K L), or a name of its own (game.stick('Aim')). */
+  name?: string;
+  mode?: 'fixed' | 'floating';
+  /** 'always' on the screen, or only while a thumb is on it ('touch'). */
+  show?: 'always' | 'touch';
+  /** What up on the stick means: up the SCREEN (it turns with a Node-up camera), the ROOM's north, or the NODE's front (left / right its own). */
+  up?: 'screen' | 'room' | 'node';
+  /** Its middle that does nothing (0..0.9 of its reach). */
+  dead?: number;
+  /** Springs back to the middle when let go (false: stays where it was left, like a throttle). */
+  back?: boolean;
+  /** A floating stick's size (its base, across). */
+  size?: number;
+  /** 🎛 Up to 8 things it does by itself: a part of it (a way it's pushed) sets a variable or holds an action. */
+  binds?: StickBind[];
+}
+/** 🎛 One of a joystick's assignments. */
+export interface StickBind {
+  /** 'x' (← → as -1..1), 'y' (↓ ↑ as -1..1, up +1), 'push' (how far, 0..1), or a way: up, down, left, right, upLeft, upRight, downLeft, downRight. */
+  part: 'x' | 'y' | 'push' | 'up' | 'down' | 'left' | 'right' | 'upLeft' | 'upRight' | 'downLeft' | 'downRight';
+  /** Sets a 🌐 game variable, a 🎮 player's (the controlled node's) variable, or holds a 🎮 action while pushed that way. */
+  to: 'var' | 'pvar' | 'action';
+  name: string;
+  /** (a variable: times this) */
+  scale?: number;
 }
 
 /** ⭐ A UI template: pieces made once, placed anywhere (each place hands it its inputs). */

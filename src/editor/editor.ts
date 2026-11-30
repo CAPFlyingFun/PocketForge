@@ -313,6 +313,7 @@ export function startEditor(root: HTMLElement) {
       h('button', { class: 'tool', onclick: () => addUiPiece('bar', newUiNode) }, '＋ 📊 Bar'),
       h('button', { class: 'tool', onclick: () => addUiPiece('panel', newUiNode) }, '＋ ▭ Panel'),
       h('button', { class: 'tool', onclick: () => addUiPiece('image', newUiNode) }, '＋ 🖼 Picture'),
+      h('button', { class: 'tool', onclick: () => addUiPiece('stick', newUiNode) }, '＋ 🕹 Joystick'),
       (() => { const b: HTMLButtonElement = h('button', { class: 'tool', onclick: () => menu(b, [
         { label: '⬚ Group (holds and lays out pieces)', action: () => addUiPiece('group', newUiNode) },
         { label: '📜 Scroll box', action: () => addUiPiece('scroll', newUiNode) },
