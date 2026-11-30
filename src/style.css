@@ -145,7 +145,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .event { background: var(--panel-2); border-radius: var(--radius); margin-bottom: 10px; overflow: hidden; border: 1px solid var(--line); }
 .event-head { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 8px; background: #33363f; }
 .event-title { font-weight: 600; white-space: nowrap; }
-.ev-param { width: 76px; min-width: 0; flex-shrink: 1; background: #1b1c21; border: 1px solid var(--line); border-radius: 6px; padding: 3px 5px; }
+.ev-param { width: 76px; min-width: 56px; flex-shrink: 1; background: #1b1c21; border: 1px solid var(--line); border-radius: 6px; padding: 3px 5px; }
 .blocks { padding: 6px; display: flex; flex-direction: column; gap: 4px; }
 .block { border-radius: 6px; background: #1f2127; border-left: 5px solid var(--cat, #555); }
 .block-head { width: 100%; display: flex; align-items: center; gap: 6px; background: none; border: 0; padding: 8px; text-align: left; }
