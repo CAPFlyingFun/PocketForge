@@ -444,3 +444,18 @@ textarea.code { resize: vertical; border-radius: 0; }
   .bp-sticky { top: -10px; }
   .bp-sec, .bp-top { scroll-margin-top: 52px; }
 }
+
+/* ▸ folding cards and events (kept on this device) */
+.fold-title { cursor: pointer; display: flex; align-items: center; gap: 6px; min-height: 32px; margin: -4px 0 2px; user-select: none; }
+.fold-title::before { content: '▸'; display: inline-block; transition: transform 0.15s; transform: rotate(90deg); font-size: 13px; }
+.card.folded .fold-title::before { transform: rotate(0deg); }
+.card.folded > :not(.section-title) { display: none !important; }
+.card.folded { padding-bottom: 6px; }
+.fold-chev { transition: transform 0.15s; transform: rotate(90deg); }
+.event.folded .fold-chev { transform: rotate(0deg); }
+.event.folded .blocks { display: none; }
+.event-title { cursor: pointer; }
+.fold-count { font-size: 11px; color: var(--dim); white-space: nowrap; display: none; }
+.event.folded .fold-count { display: inline; }
+.events-title { display: flex; align-items: center; gap: 6px; }
+.fold-all { margin-left: auto; display: flex; gap: 4px; text-transform: none; letter-spacing: 0; }

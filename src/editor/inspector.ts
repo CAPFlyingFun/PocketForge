@@ -28,6 +28,7 @@ function isPainted(o: (typeof OUTFITS)[number]): boolean {
 import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, blockSummary, defaultArgs, eventTitle, eventToCode, actionToCode, type Category } from '../blocks';
 import { blockHelp } from '../blockHelp';
 import { openBlockPicker } from './blockPicker';
+import { foldCards, isOpen, setOpen } from './folds';
 import { imageFileToAsset } from '../files';
 import { uid } from '../sample';
 import { STARTER_SHAPES, toShape } from '../shapes';
@@ -96,6 +97,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
 
   // --- Name + look ---
   const look = h('div', { class: 'card' },
+    h('div', { class: 'section-title' }, '🧩 Name & look'),
     field('Name', h('input', {
       value: obj.name,
       onchange: (e: Event) => {
@@ -168,10 +170,21 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
     varsCard('📦 Variables', `Each ${obj.name} starts with these (self.vars.name, or just its name). 💾 = saved on this device. Other objects read them with game.varOf("${obj.name}", "name") — the starting value if there's no ${obj.name} yet.`, () => (obj.vars ??= []), () => { if (!obj.vars?.length) delete obj.vars; }),
     gridCard(obj),
     collisionCard(obj),
-    h('div', { class: 'section-title' }, 'Events'),
+    h('div', { class: 'section-title events-title' }, 'Events',
+      obj.events.length > 1 && h('span', { class: 'fold-all' },
+        h('button', { class: 'btn small', onclick: () => { obj.events.forEach((ev, i) => setOpen(eventKey(obj, ev, i), false)); changed('inspector'); } }, 'Fold all'),
+        h('button', { class: 'btn small', onclick: () => { obj.events.forEach((ev, i) => setOpen(eventKey(obj, ev, i), true)); changed('inspector'); } }, 'Open all'))),
     events.length ? events : h('p', { class: 'hint' }, 'No events yet. Events say WHEN blocks run.'),
     h('button', { class: 'btn add-event', onclick: () => openEventPicker(obj) }, '＋ Add event'),
   );
+  // ▸ the cards fold (kept on this device): Name & look starts open, and a card in use (variables, a grid)
+  foldCards(body, obj.id, (t) => t.includes('Name & look') || (t.includes('Variables') && !!obj.vars?.length) || (t.includes('Grid') && !!obj.grid));
+}
+
+/** An event's fold key: its object, its kind and setting, and which of that kind it is. */
+function eventKey(obj: ObjectDef, ev: EventDef, ei: number) {
+  const nth = obj.events.slice(0, ei).filter((e) => e.type === ev.type && (e.param ?? '') === (ev.param ?? '')).length;
+  return `${obj.id}:ev:${ev.type}:${ev.param ?? ''}:${nth}`;
 }
 
 /** 🎲 Ask for a min and a max: hands back irandom(min, max) (whole numbers) or random(min, max). */
@@ -524,9 +537,17 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
     changed('inspector');
   };
 
-  return h('div', { class: 'event' },
+  // ▸ folds to one line: a few events start open, many start folded (an empty one always open)
+  const key = eventKey(obj, ev, ei);
+  const open = isOpen(key, obj.events.length <= 3 || ev.actions.length === 0);
+  const n = ev.actions.length;
+  const toggle = () => { setOpen(key, !wrap.classList.contains('folded') ? false : true); wrap.classList.toggle('folded'); chev.setAttribute('aria-expanded', String(!wrap.classList.contains('folded'))); };
+  const chev = h('button', { class: 'icon-btn fold-chev', 'aria-label': 'Fold or open this event', 'aria-expanded': String(open), onclick: toggle }, '▸');
+  const wrap = h('div', { class: `event${open ? '' : ' folded'}` },
     h('div', { class: 'event-head' },
-      h('span', { class: 'event-title' }, eventTitle(ev)),
+      chev,
+      h('span', { class: 'event-title', onclick: toggle }, eventTitle(ev)),
+      h('span', { class: 'fold-count' }, n === 1 ? '1 block' : `${n} blocks`),
       paramEl,
       h('span', { class: 'spacer' }),
       h('button', { class: 'icon-btn', onclick: () => moveEvent(-1), 'aria-label': 'Move up' }, '↑'),
@@ -542,6 +563,7 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
       h('button', { class: 'add-block', onclick: () => openPalette(obj, ev) }, '＋ Add block'),
     ),
   );
+  return wrap;
 }
 
 function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, ai: number, depth = 0) {
@@ -848,6 +870,7 @@ function renderGameTab(body: HTMLElement) {
   const setShape = (w: number, hh: number) => { st.width = w; st.height = hh; changed('all'); };
   mount(body,
     h('div', { class: 'card' },
+      h('div', { class: 'section-title' }, '🎮 Game & screen'),
       field('Game name', h('input', { value: p.name, onchange: (e: Event) => { p.name = (e.target as HTMLInputElement).value || 'Untitled'; changed('all'); } })),
       // 📱 the game's shape: sideways or upright (its rooms grow with it where they were the screen's size)
       field('Screen shape', h('div', { class: 'shape-chips' },
@@ -916,7 +939,8 @@ function renderGameTab(body: HTMLElement) {
     varsCard('🌍 Game variables', 'Shared by everything (game.vars.name — or just its name), carried from room to room, and set back to these when the game starts or restarts. 💾 = saved on this device: the next play starts at the value it had.', () => (p.globals ??= []), () => { if (!p.globals?.length) delete p.globals; }),
     h('p', { class: 'hint' }, `Tip: 800 × 400 fits an iPhone held sideways, 400 × 800 held upright (📱 Portrait). This game is ${st.height > st.width ? 'upright' : st.height === st.width ? 'square' : 'sideways'}: played on a phone held the other way, it shows a hint to turn it.`),
     h('p', { class: 'hint' }, `Objects: ${p.objects.length} · Rooms: ${roomsOf(p).length} · Placed: ${allPlaced(p).length} · Images: ${p.assets.filter((a) => a.mime.startsWith('image/')).length} · Sounds: ${p.assets.filter((a) => a.mime.startsWith('audio/')).length}`),
-  );
+  );  // ▸ the cards fold (kept on this device): the game's own card starts open, a card in use starts open
+  foldCards(body, 'game', (t) => t.includes('Game & screen') || (t.includes('Random tables') && !!p.tables?.length) || (t.includes('Shapes') && !!p.shapes?.length) || (t.includes('Game variables') && !!p.globals?.length) || (t.includes('Stories') && !!p.stories?.length));
 }
 
 // ============================================================
