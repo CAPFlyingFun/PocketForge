@@ -149,7 +149,8 @@ export interface CollisionMask {
 }
 
 export interface Sprite {
-  shape: 'rect' | 'circle' | 'image' | 'emoji' | 'sheet' | 'model';
+  /** 'none': nothing drawn (a controller: a spawner, a game manager); the room editor shows it as a dashed box. */
+  shape: 'rect' | 'circle' | 'image' | 'emoji' | 'sheet' | 'model' | 'none';
   color: string;
   w: number;
   h: number;

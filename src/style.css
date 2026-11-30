@@ -655,3 +655,6 @@ body.play-only, body.play-only * { -webkit-user-select: none; user-select: none;
 .tut-goals li.done { color: var(--ok); }
 .tut-goals li.now { color: var(--text); background: #ffd54a14; }
 .tut-ib.mode { font-size: 14px; }
+
+/* a condition box: wraps, grows to show all of it */
+textarea.cond { width: 100%; box-sizing: border-box; resize: none; overflow: hidden; min-height: 40px; line-height: 1.4; font-size: 15px; }

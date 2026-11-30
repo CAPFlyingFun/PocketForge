@@ -24,9 +24,11 @@ type Kind = 'obj' | 'num' | 'pos' | 'pick' | 'txt';
 export function chipKind(p: BlockParam): Kind {
   if (p.kind === 'object') return 'obj';
   if (p.kind === 'choice' || (p.kind as string) === 'dir') return 'pick';
-  if (p.kind === 'expr') return isPlace(p) ? 'pos' : 'num';
+  if (p.kind === 'expr') return isPlace(p) ? 'pos' : isCond(p) ? 'txt' : 'num';
   return 'txt';
 }
+// (a condition: code, not a number)
+const isCond = (p: BlockParam) => p.key === 'condition';
 const isPlace = (p: BlockParam) => /^(x|y|tx|ty)$/i.test(p.key) || /^(x|y)\b/i.test(p.label);
 const isY = (p: BlockParam) => /y$/i.test(p.key) || /^y\b/i.test(p.label);
 

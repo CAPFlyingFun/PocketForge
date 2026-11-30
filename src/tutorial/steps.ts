@@ -92,7 +92,7 @@ export function setArg(id: string, name: string, type: string, blockId: string, 
     say: opts.say, tip: opts.tip,
     target: () => {
       const blk = `${evSel(type, opts.param)} .block[data-block="${blockId}"]`;
-      return document.querySelector(`${blk}.open`) ? `${blk} [data-param="${key}"] input, ${blk} [data-param="${key}"] select` : `${blk} .block-head`;
+      return document.querySelector(`${blk}.open`) ? `${blk} [data-param="${key}"] input, ${blk} [data-param="${key}"] textarea, ${blk} [data-param="${key}"] select` : `${blk} .block-head`;
     },
     hints: opts.hints ?? ['Tap the block to open it: its boxes show under it.', `Then change the box, and tap away.`],
     check: (c) => ok(arg(c.block(name, type, blockId, opts.param), key)),
@@ -206,7 +206,7 @@ export function blockWith(id: string, name: string, type: string, blockId: strin
         const b = ev.actions.findIndex((x) => x.block === opts.before);
         if (b >= 0 && ev.actions.indexOf(a) > b) return `[data-tut-mine="${id}"] [aria-label="Move up"]`;
       }
-      return wrong ? `[data-tut-mine="${id}"] [data-param="${wrong}"] input, [data-tut-mine="${id}"] [data-param="${wrong}"] select` : `[data-tut-mine="${id}"] .block-head`;
+      return wrong ? `[data-tut-mine="${id}"] [data-param="${wrong}"] input, [data-tut-mine="${id}"] [data-param="${wrong}"] textarea, [data-tut-mine="${id}"] [data-param="${wrong}"] select` : `[data-tut-mine="${id}"] .block-head`;
     },
     hints: opts.hints ?? [
       `Add **${blockName(blockId)}** with **＋ Add block** in the event (🔍 search: ${find}).`,

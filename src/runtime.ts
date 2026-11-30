@@ -2993,7 +2993,7 @@ export class Game {
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
     for (const i of this.instances) {
       if (!i.alive || !i.visible || this.onScreen(i)) continue;
-      const how = i.obj.minimap ?? 'icon';
+      const how = i.obj.minimap ?? (i.obj.sprite.shape === 'none' ? 'hide' : 'icon');
       if (how === 'hide') continue;
       const me = i === this.cam.follow;
       if (how === 'icon') {
@@ -3434,6 +3434,8 @@ export function drawSprite(
     ctx.restore();
     return;
   }
+  // 👻 nothing to draw (a controller)
+  if (sprite.shape === 'none') return;
   if (sprite.shape === 'model') {
     // (the editor: its still picture; the game draws live models itself)
     const img = sprite.model?.thumb ? images.get(sprite.model.thumb) : undefined;

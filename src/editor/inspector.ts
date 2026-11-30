@@ -146,13 +146,14 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
       'data-tut': 'obj-look',
       onchange: (e: Event) => { s.shape = (e.target as HTMLSelectElement).value as any; changed('all'); },
     },
-      ([...(s.model ? ['model'] : []), ...(s.sheet ? ['sheet'] : []), 'emoji', 'rect', 'circle', 'image'] as const).map((v) =>
-        h('option', { value: v, selected: s.shape === v }, ({ model: '🧍 Live 3D model', sheet: '🧊 3D model sprites', emoji: '😀 Emoji', rect: '⬛ Box', circle: '⚫ Circle', image: '🖼️ Image' } as Record<string, string>)[v]),
+      ([...(s.model ? ['model'] : []), ...(s.sheet ? ['sheet'] : []), 'emoji', 'rect', 'circle', 'image', 'none'] as const).map((v) =>
+        h('option', { value: v, selected: s.shape === v }, ({ model: '🧍 Live 3D model', sheet: '🧊 3D model sprites', emoji: '😀 Emoji', rect: '⬛ Box', circle: '⚫ Circle', image: '🖼️ Image', none: '👻 None (not drawn: a controller)' } as Record<string, string>)[v]),
       ),
     )),
     s.shape !== 'model' && h('button', { class: 'btn small', onclick: async () => { const m = await import('./liveModelPanel'); m.openModelPicker(obj); } }, '🧍 Use a live 3D model…'),
     s.shape === 'model' && s.model && liveSlot(obj),
     s.shape === 'sheet' && s.sheet && sheetInfo(obj),
+    s.shape === 'none' && h('p', { class: 'hint tiny' }, '👻 Nothing is drawn in play: good for a spawner, a score keeper or a game manager. In the room it shows as a dashed box with its name, so you can still find it. (Its minimap setting: not shown.)'),
     s.shape === 'emoji' && field('Emoji', h('input', { 'data-tut': 'obj-emoji', value: s.emoji ?? '', oninput: (e: Event) => { s.emoji = (e.target as HTMLInputElement).value; changed('scene'); } })),
     (s.shape === 'rect' || s.shape === 'circle') && field('Color', h('input', { 'data-tut': 'obj-color', type: 'color', value: s.color, oninput: (e: Event) => { s.color = (e.target as HTMLInputElement).value; changed('scene'); } })),
     s.shape === 'image' && field('Image', h('button', {
@@ -166,7 +167,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
         changed('all');
       },
     }, s.assetId ? '🖼️ Change image…' : '🖼️ Pick image…')),
-    s.shape !== 'sheet' && s.shape !== 'model' && field('Art faces', h('select', {
+    s.shape !== 'sheet' && s.shape !== 'model' && s.shape !== 'none' && field('Art faces', h('select', {
       'data-tut': 'obj-facing',
       onchange: (e: Event) => { s.facing = Number((e.target as HTMLSelectElement).value); changed('scene'); },
     },
@@ -181,7 +182,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
       h('input', { type: 'checkbox', checked: !!obj.persistent, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) obj.persistent = true; else delete obj.persistent; changed('scene'); } }),
       h('span', null, '🔁 Keeps going between rooms (persistent)')),
     field('🗺 On the minimap', h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value as 'icon' | 'dot' | 'hide'; if (v === 'icon') delete obj.minimap; else obj.minimap = v; changed('scene'); } },
-      ([['icon', 'its picture'], ['dot', 'a dot'], ['hide', 'not shown']] as const).map(([v, l]) => h('option', { value: v, selected: (obj.minimap ?? 'icon') === v }, l)))),
+      ([['icon', 'its picture'], ['dot', 'a dot'], ['hide', 'not shown']] as const).map(([v, l]) => h('option', { value: v, selected: (obj.minimap ?? (obj.sprite.shape === 'none' ? 'hide' : 'icon')) === v }, l)))),
     h('label', { class: 'field check' },
       h('input', { type: 'checkbox', checked: !!obj.gui, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) obj.gui = true; else delete obj.gui; changed('scene'); } }),
       h('span', null, '📌 Stays on the screen (a button, a panel): placed where it is on the screen; the camera doesn’t move it')),
@@ -741,6 +742,20 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
             (p.options ?? []).map(([v, label]) => h('option', { value: v, selected: v === (val || String(p.default)) }, label)));
         } else if (p.kind === 'code') {
           input = withAutocomplete(h('textarea', { class: 'code', rows: 6, spellcheck: false, autocapitalize: 'off', autocorrect: 'off', value: val, oninput: (e: Event) => set((e.target as HTMLTextAreaElement).value) }) as HTMLTextAreaElement);
+        } else if (p.key === 'condition') {
+          // (a condition is code that can run long: a box that wraps and grows to show all of it, and no 🎲 --
+          // a random number isn't a condition)
+          const grow = (t: HTMLTextAreaElement) => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; };
+          const box = h('textarea', {
+            class: 'mono cond', rows: 1, value: val,
+            spellcheck: false, autocapitalize: 'off', autocorrect: 'off',
+            oninput: (e: Event) => { const t = e.target as HTMLTextAreaElement; grow(t); set(t.value); },
+            // (Enter: done, not a new line)
+            onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && !document.querySelector('.ac-list:not([hidden]) .ac-item')) { e.preventDefault(); (e.target as HTMLElement).blur(); } },
+          }) as HTMLTextAreaElement;
+          withAutocomplete(box);
+          requestAnimationFrame(() => grow(box));
+          input = box;
         } else {
           const box = h('input', {
             value: val,
@@ -762,7 +777,7 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
         f.dataset.param = p.key;
         return f;
       }),
-      def.params.some((p) => p.kind === 'expr') && h('p', { class: 'hint tiny' }, 'Tip: number boxes also take code, like irandom(1, 5), self.vars.hp or game.varOf("Player", "hp"). 🎲 = a random number.'),
+      def.params.some((p) => p.kind === 'expr' && p.key !== 'condition') && h('p', { class: 'hint tiny' }, 'Tip: number boxes also take code, like irandom(1, 5), self.vars.hp or game.varOf("Player", "hp"). 🎲 = a random number.'),
       h('div', { class: 'block-tools' },
         h('button', { class: 'icon-btn', onclick: () => moveBlock(-1), 'aria-label': 'Move up' }, '↑'),
         h('button', { class: 'icon-btn', onclick: () => moveBlock(1), 'aria-label': 'Move down' }, '↓'),

@@ -413,11 +413,13 @@ export function filledCall(it: HelpItem): { text: string; first: [number, number
   return { text, first: [a, b] };
 }
 
-/** Run `fn` again just after the tap now under way ends (its click), or in 600 ms if none comes. */
+/** Run `fn` again just after the tap now under way ends (its click, which does nothing else), or in 600 ms if none comes. */
 function afterTap(fn: () => void) {
   let done = false;
   const go = () => { if (done) return; done = true; window.removeEventListener('click', on, true); setTimeout(fn, 0); };
-  const on = () => go();
+  // (and that click is swallowed: the list is gone from under the finger, and it would land on whatever is
+  // beneath -- another block's settings, "+ Add block", a chip)
+  const on = (e: Event) => { e.preventDefault(); e.stopPropagation(); go(); };
   window.addEventListener('click', on, true);
   setTimeout(go, 600);
 }
@@ -451,9 +453,17 @@ export function withAutocomplete<T extends HTMLTextAreaElement | HTMLInputElemen
       return;
     }
     putIn(box, it.insert + close, range.start, range.end);
-    if (quote && !close) { const c = (box.selectionStart ?? 0) + 1; box.setSelectionRange(c, c); }
-    hide();
-    box.focus();
+    // a name picked inside quotes: on past its closing quote -- and past the bracket after it, so what's typed
+    // next ("< 250") goes after the call, not in it
+    let c = box.selectionStart ?? 0;
+    if (quote) {
+      if (!close) c += 1;
+      if (box.value[c] === ')') c += 1;
+    }
+    const place = () => { box.focus(); box.setSelectionRange(c, c); };
+    hide(); place();
+    // (the finger lifting lands on the box under the list, which is gone, and would put the caret there)
+    afterTap(place);
   };
   const show = () => {
     const at = box.selectionStart ?? box.value.length;

@@ -508,6 +508,20 @@ export class SceneView {
       }
       const { w, h } = sizeOf(inst, obj);
       drawSprite(ctx, sprite, inst.x, inst.y, w, h, obj.sprite.color, obj.sprite.emoji ?? '', this.images);
+      // 👻 not drawn in play (a controller): here a dashed box with its name, so it can be found and moved
+      if (obj.sprite.shape === 'none') {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 1.5 / this.scale;
+        ctx.setLineDash([5 / this.scale, 4 / this.scale]);
+        ctx.strokeRect(inst.x, inst.y, w, h);
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(255,255,255,0.7)';
+        ctx.font = `${Math.max(9, Math.min(14, h / 3))}px system-ui, sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('👻 ' + obj.name, inst.x + w / 2, inst.y + h / 2, Math.max(w, 60));
+        ctx.restore();
+      }
       // 🔲 a board: its cells, as they'll be in play
       if (obj.grid) drawGridCells(ctx, obj.grid, inst.x, inst.y);
       if (inst.id === state.selectedInstanceId) {
