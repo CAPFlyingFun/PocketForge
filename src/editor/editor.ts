@@ -426,6 +426,8 @@ export function startEditor(root: HTMLElement) {
       handleName.textContent = piece ? `🖼 ${piece.name}` : o ? `${o.sprite.shape === 'emoji' ? (o.sprite.emoji || '') + ' ' : ''}${o.name}` : 'Nothing selected';
       // (a piece of UI picked with the sheet down: up it comes, to show its settings)
       if (what === 'selection' && piece && sheetAt === 'peek') setSheet('half');
+      // (on 🚪 Room the sheet is for what's picked in the room: nothing picked, no sheet)
+      inspSheet.classList.toggle('none-picked', !piece && !state.selectedInstanceId);
     }
     scene.draw();
   });
@@ -434,6 +436,12 @@ export function startEditor(root: HTMLElement) {
   // 🎓 a tutorial in progress on this project carries on where it was
   resumeOnLoad();
   helloAcademy(firstTime);
+
+  // ---------- 📱 the page never left scrolled ----------
+  // An iPhone scrolls the whole page to keep a box above its keyboard, and doesn't always scroll it back when the
+  // keyboard goes: the editor (and a game started then) sat a strip up the screen with a gap under it.
+  window.visualViewport?.addEventListener('resize', () => { if (!isTyping()) unshift(); });
+  document.addEventListener('focusout', () => setTimeout(() => { if (!isTyping()) unshift(); }, 50));
 
   // ---------- online / offline badge ----------
   const updateNet = () => {
@@ -593,6 +601,8 @@ export function startEditor(root: HTMLElement) {
     // (one game at a time; and the ▶ button doesn't keep the keyboard's focus, so a Space or Enter later can't press it again)
     if (document.querySelector('.play-overlay')) return;
     (document.activeElement as HTMLElement | null)?.blur?.();
+    // (an iPhone may have left the page scrolled or zoomed after its keyboard: the game would start a strip short)
+    unshift();
     consoleEl.replaceChildren();
     consoleEl.classList.remove('has');
     const canvas = h('canvas', { class: 'play-canvas' });
@@ -803,4 +813,16 @@ async function checkForUpdates() {
   if (!confirm(`A newer PocketForge is out:\n${found}\n(you have ${__PF_VERSION__})\n\nYour project is backed up. Load the new one now?`)) return;
   try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch { /* fine */ }
   location.reload();
+}
+
+/** Is a text box being typed in? */
+function isTyping(): boolean {
+  const a = document.activeElement as HTMLElement | null;
+  return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable);
+}
+/** Put the page back where it belongs (scrolled to the top: the editor scrolls inside its panels, never the page). */
+function unshift() {
+  if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
+  const se = document.scrollingElement as HTMLElement | null;
+  if (se && se.scrollTop) se.scrollTop = 0;
 }

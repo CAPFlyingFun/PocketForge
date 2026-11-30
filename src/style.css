@@ -28,6 +28,8 @@ html, body {
   font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
+  /* (a double tap never zooms the page on an iPhone: zoomed, the editor and the game were drawn off by a strip) */
+  touch-action: manipulation;
   overscroll-behavior: none;
 }
 #app { height: 100%; display: flex; flex-direction: column; }
@@ -264,6 +266,8 @@ textarea.code { resize: vertical; border-radius: 0; }
   .layout.pt-room > .insp-sheet[data-at="peek"] { height: var(--sheet-px, 46px); }
   .layout.pt-room > .insp-sheet[data-at="full"] { height: var(--sheet-px, calc(100dvh - 150px)); }
   .layout.pt-room > .insp-sheet[data-at="peek"] > .right { display: none; }
+  /* (nothing picked in the room: no sheet, all the room shows) */
+  .layout.pt-room > .insp-sheet.none-picked { display: none; }
   .layout.pt-room .sheet-handle { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; touch-action: none; cursor: grab; position: relative; flex: none; }
   .sheet-grip { position: absolute; left: 50%; top: 6px; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: #555b66; }
   .sheet-name { font-weight: 600; font-size: 14px; padding-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
