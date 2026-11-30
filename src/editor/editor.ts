@@ -9,8 +9,11 @@
 //   │         │   console (errors)            │                  │
 //   └─────────┴──────────────────────────────┴──────────────────┘
 // ------------------------------------------------------------
+import { helloAcademy, openAcademy } from '../tutorial/academyScreen';
+import { resumeOnLoad } from '../tutorial/engine';
+import { editorHooks, playWatch } from '../tutorial/hooks';
 import type { TileDef } from '../types';
-import type { ObjectDef } from '../types';
+import type { ObjectDef, Project } from '../types';
 import { existingStudio, PREVIEW_ID } from './studioRef';
 import { Game } from '../runtime';
 import { blankProject, bugCatcher, uid } from '../sample';
@@ -39,12 +42,14 @@ export function startEditor(root: HTMLElement) {
   // Reopen what you were working on last time (if anything).
   const saved = loadAutosave();
   if (saved) state.project = saved;
+  const firstTime = !saved;
   // (the Character Builder's bodies kept as plain models: one copy shared with its live characters)
   void import('../modelStore').then((m) => m.shareWithBuilder()).catch(() => {});
   state.selectedObjectId = state.project.objects[0]?.id ?? null;
   historyReset(state.project);
 
   const scene = new SceneView();
+  scene.canvas.dataset.tut = 'scene';
   scene.refreshImages();
 
   // ---------- top bar ----------
@@ -54,6 +59,7 @@ export function startEditor(root: HTMLElement) {
   const viewBtn: HTMLButtonElement = h('button', { class: 'menu-btn', onclick: () => viewMenu(viewBtn) }, 'View');
   const helpBtn: HTMLButtonElement = h('button', {
     class: 'menu-btn', onclick: () => menu(helpBtn, [
+      { label: '🎓 Academy — learn by making games', action: () => openAcademy() },
       { label: '❓ How PocketForge works', action: () => showHelp() },
       { label: '🔄 Check for updates', action: () => void checkForUpdates() },
       '-',
@@ -95,7 +101,7 @@ export function startEditor(root: HTMLElement) {
     h('button', { class: 'icon-btn undo-btn', 'aria-label': 'Search', title: 'Search functions, blocks, your objects (Ctrl/⌘+K)', onclick: () => openSearch() }, '🔍'),
     undoBtn, redoBtn,
     layoutBtn,
-    h('button', { class: 'btn play', onclick: () => play() }, '▶ Play'),
+    h('button', { class: 'btn play', 'data-tut': 'play', onclick: () => play() }, '▶ Play'),
   );
 
   // ---------- panels ----------
@@ -162,6 +168,12 @@ export function startEditor(root: HTMLElement) {
   }
   setSheet(sheetAt);
   showTab(ptTab);
+  // 🎓 what a tutorial may ask of the editor (tutorial/hooks.ts)
+  editorHooks.showTab = showTab;
+  editorHooks.setSheet = setSheet;
+  editorHooks.tab = () => ptTab;
+  editorHooks.play = () => play();
+  editorHooks.playProject = (p) => play(p);
   // 🖥 SIDEWAYS / DESKTOP LAYOUTS: ⚖️ Even (as it was), 🔨 Build (the room big, the inspector narrow),
   // 🧩 Code (the inspector wide for events and code). Kept on this device.
   type DockLayout = 'even' | 'build' | 'code';
@@ -229,11 +241,11 @@ export function startEditor(root: HTMLElement) {
     drawTree();
     const sel = selectedObject();
     mount(left,
-      h('div', { class: 'panel-head' }, h('span', null, 'Assets'), h('button', { class: 'icon-btn', onclick: addObject, 'aria-label': 'New object', title: 'New object' }, '＋')),
+      h('div', { class: 'panel-head' }, h('span', null, 'Assets'), h('button', { class: 'icon-btn', 'data-tut': 'new-object', onclick: addObject, 'aria-label': 'New object', title: 'New object' }, '＋')),
       h('div', { class: 'tree-search' }, treeFind),
       treeBox,
       sel && h('div', { class: 'obj-actions' },
-        h('button', { class: 'btn small', onclick: duplicateObject }, '⧉ Copy'),
+        h('button', { class: 'btn small', 'data-tut': 'copy-object', onclick: duplicateObject }, '⧉ Copy'),
         h('button', { class: 'btn small danger', onclick: deleteObject }, '🗑 Delete'),
       ),
     );
@@ -368,6 +380,7 @@ export function startEditor(root: HTMLElement) {
       h('button', { class: 'tool' + (state.tool === 'move' ? ' active' : ''), onclick: () => { state.tool = 'move'; renderToolbar(); } }, '✋ Move'),
       h('button', {
         class: 'tool' + (state.tool === 'place' ? ' active' : ''),
+        'data-tut': 'tool-place',
         disabled: !obj,
         onclick: () => { state.tool = 'place'; renderToolbar(); },
       }, `➕ Place ${obj ? obj.name : ''}`),
@@ -417,6 +430,9 @@ export function startEditor(root: HTMLElement) {
   });
   scene.onSized = () => renderToolbar();
   changed('all');
+  // 🎓 a tutorial in progress on this project carries on where it was
+  resumeOnLoad();
+  helloAcademy(firstTime);
 
   // ---------- online / offline badge ----------
   const updateNet = () => {
@@ -474,6 +490,7 @@ export function startEditor(root: HTMLElement) {
   // ---------- menus ----------
   function fileMenu(anchor: HTMLElement) {
     menu(anchor, [
+      { label: '🎓 Start a tutorial…', action: () => openAcademy() },
       { label: '📄 New project', action: () => { if (confirm('Start a new empty project? (Save first if you want to keep this one.)')) setProject(blankProject()); } },
       { label: '📂 Open project (.zip)…', action: openProject },
       { label: '🧍 Live 3D models (any .glb, CCBS bodies)…', action: async () => { const m = await import('./liveModelPanel'); m.openModelPicker(null); } },
@@ -571,7 +588,7 @@ export function startEditor(root: HTMLElement) {
   }
 
   // ---------- play ----------
-  function play() {
+  function play(other?: Project) {
     consoleEl.replaceChildren();
     consoleEl.classList.remove('has');
     const canvas = h('canvas', { class: 'play-canvas' });
@@ -579,15 +596,15 @@ export function startEditor(root: HTMLElement) {
     // (the editor's 3D drawer, if it has one, is lent to the game: one canvas, and her preview's room is handed over)
     const studio = existingStudio();
     studio?.ccbsLend(PREVIEW_ID);
-    const game = new Game(structuredClone(state.project), canvas, {
+    const game = new Game(structuredClone(other ?? state.project), canvas, {
       live: studio,
-      startRoom: editRoom().id,
+      startRoom: other ? undefined : editRoom().id,
       onLog: (msg, kind) => {
         log(msg, kind);
         if (kind === 'error') { errors.textContent = '⚠️ ' + msg; errors.classList.add('show'); }
       },
     });
-    const stop = () => { game.stop(); overlay.remove(); studio?.setLog((msg) => toast(msg, 4000)); };
+    const stop = () => { game.stop(); overlay.remove(); studio?.setLog((msg) => toast(msg, 4000)); if (playWatch.game === game) playWatch.game = null; editorHooks.stop = () => {}; };
     const overlay = h('div', { class: 'play-overlay' },
       canvas,
       errors,
@@ -604,11 +621,14 @@ export function startEditor(root: HTMLElement) {
           return h('span', { class: 'debug-btns' }, step, pause, bug);
         })(),
         (() => { const b = h('button', { class: 'icon-btn big', 'aria-label': 'Mute', onclick: () => { game.sound.muted = !game.sound.muted; b.textContent = game.sound.muted ? '🔇' : '🔊'; } }, game.sound.muted ? '🔇' : '🔊'); return b; })(),
-        h('button', { class: 'icon-btn big', onclick: stop, 'aria-label': 'Stop' }, '■'),
+        h('button', { class: 'icon-btn big', 'data-tut': 'stop', onclick: stop, 'aria-label': 'Stop' }, '■'),
       ),
     );
     document.body.appendChild(overlay);
     (window as any).pfGame = game; // handy for poking at the running game from a debugger
+    // 🎓 the Academy watches the game being played (a tutorial's step: "fly the ship", "score a point")
+    playWatch.game = game; playWatch.plays++;
+    editorHooks.stop = stop;
     game.start();
   }
 

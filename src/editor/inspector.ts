@@ -102,6 +102,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
   const look = h('div', { class: 'card' },
     h('div', { class: 'section-title' }, '🧩 Name & look'),
     field('Name', h('input', {
+      'data-tut': 'obj-name',
       value: obj.name,
       onchange: (e: Event) => {
         const old = obj.name;
@@ -121,7 +122,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
     s.shape !== 'model' && h('button', { class: 'btn small', onclick: async () => { const m = await import('./liveModelPanel'); m.openModelPicker(obj); } }, '🧍 Use a live 3D model…'),
     s.shape === 'model' && s.model && liveSlot(obj),
     s.shape === 'sheet' && s.sheet && sheetInfo(obj),
-    s.shape === 'emoji' && field('Emoji', h('input', { value: s.emoji ?? '', oninput: (e: Event) => { s.emoji = (e.target as HTMLInputElement).value; changed('scene'); } })),
+    s.shape === 'emoji' && field('Emoji', h('input', { 'data-tut': 'obj-emoji', value: s.emoji ?? '', oninput: (e: Event) => { s.emoji = (e.target as HTMLInputElement).value; changed('scene'); } })),
     (s.shape === 'rect' || s.shape === 'circle') && field('Color', h('input', { type: 'color', value: s.color, oninput: (e: Event) => { s.color = (e.target as HTMLInputElement).value; changed('scene'); } })),
     s.shape === 'image' && field('Image', h('button', {
       class: 'btn small',
@@ -135,9 +136,10 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
       },
     }, s.assetId ? '🖼️ Change image…' : '🖼️ Pick image…')),
     s.shape !== 'sheet' && s.shape !== 'model' && field('Art faces', h('select', {
+      'data-tut': 'obj-facing',
       onchange: (e: Event) => { s.facing = Number((e.target as HTMLSelectElement).value); changed('scene'); },
     },
-      [[0, '→ Right (normal)'], [90, '↑ Up'], [180, '← Left'], [270, '↓ Down']].map(([v, label]) =>
+      [[0, '→ Right (normal)'], [45, '↗ Up-right (like 🚀 ✈️)'], [90, '↑ Up'], [135, '↖ Up-left'], [180, '← Left'], [270, '↓ Down']].map(([v, label]) =>
         h('option', { value: v, selected: (s.facing ?? 0) === v }, label)),
     )),
     field('Layer', h('input', {
@@ -160,8 +162,8 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
       // (not itself, nor one whose parent chain leads back to it)
       state.project.objects.filter((o) => o.id !== obj.id && !descendsFrom(o, obj.id)).map((o) => h('option', { value: o.id, selected: obj.parent === o.id }, o.name)))),
     h('div', { class: 'row2' },
-      field('Width', h('input', { type: 'number', inputmode: 'numeric', value: s.w, onchange: (e: Event) => { s.w = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); changed('scene'); } })),
-      field('Height', h('input', { type: 'number', inputmode: 'numeric', value: s.h, onchange: (e: Event) => { s.h = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); changed('scene'); } })),
+      field('Width', h('input', { 'data-tut': 'obj-w', type: 'number', inputmode: 'numeric', value: s.w, onchange: (e: Event) => { s.w = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); changed('scene'); } })),
+      field('Height', h('input', { 'data-tut': 'obj-h', type: 'number', inputmode: 'numeric', value: s.h, onchange: (e: Event) => { s.h = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); changed('scene'); } })),
     ),
   );
 
@@ -178,7 +180,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
         h('button', { class: 'btn small', onclick: () => { obj.events.forEach((ev, i) => setOpen(eventKey(obj, ev, i), false)); changed('inspector'); } }, 'Fold all'),
         h('button', { class: 'btn small', onclick: () => { obj.events.forEach((ev, i) => setOpen(eventKey(obj, ev, i), true)); changed('inspector'); } }, 'Open all'))),
     events.length ? events : h('p', { class: 'hint' }, 'No events yet. Events say WHEN blocks run.'),
-    h('button', { class: 'btn add-event', onclick: () => openEventPicker(obj) }, '＋ Add event'),
+    h('button', { class: 'btn add-event', 'data-tut': 'add-event', onclick: () => openEventPicker(obj) }, '＋ Add event'),
   );
   // ▸ the cards fold (kept on this device): Name & look starts open, and a card in use (variables, a grid)
   foldCards(body, obj.id, (t) => t.includes('Name & look') || (t.includes('Variables') && !!obj.vars?.length) || (t.includes('Grid') && !!obj.grid));
@@ -559,7 +561,7 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
   const n = ev.actions.length;
   const toggle = () => { setOpen(key, !wrap.classList.contains('folded') ? false : true); wrap.classList.toggle('folded'); chev.setAttribute('aria-expanded', String(!wrap.classList.contains('folded'))); };
   const chev = h('button', { class: 'icon-btn fold-chev', 'aria-label': 'Fold or open this event', 'aria-expanded': String(open), onclick: toggle }, '▸');
-  const wrap = h('div', { class: `event${open ? '' : ' folded'}` },
+  const wrap = h('div', { class: `event${open ? '' : ' folded'}`, 'data-ev': ev.type, 'data-evparam': ev.param ?? '' },
     h('div', { class: 'event-head' },
       chev,
       h('span', { class: 'event-title', onclick: toggle }, eventTitle(ev)),
@@ -576,7 +578,7 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
     ),
     h('div', { class: 'blocks' },
       (() => { const depth = blockDepths(ev); return ev.actions.map((a, ai) => renderBlock(obj, ev, ei, a, ai, depth[ai])); })(),
-      h('button', { class: 'add-block', onclick: () => openPalette(obj, ev) }, '＋ Add block'),
+      h('button', { class: 'add-block', 'data-tut': 'add-block', onclick: () => openPalette(obj, ev) }, '＋ Add block'),
     ),
   );
   return wrap;
@@ -690,7 +692,9 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
             }, '🎲'))
             : box;
         }
-        return field(p.label, input);
+        const f = field(p.label, input);
+        f.dataset.param = p.key;
+        return f;
       }),
       def.params.some((p) => p.kind === 'expr') && h('p', { class: 'hint tiny' }, 'Tip: number boxes also take code, like irandom(1, 5), self.vars.hp or game.varOf("Player", "hp"). 🎲 = a random number.'),
       h('div', { class: 'block-tools' },
@@ -707,7 +711,7 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
     )
     : null;
 
-  return h('div', { class: 'block' + (open ? ' open' : ''), style: { '--cat': color, marginLeft: depth ? `${Math.min(depth, 4) * 14}px` : '' } as any },
+  return h('div', { class: 'block' + (open ? ' open' : ''), 'data-block': action.block, style: { '--cat': color, marginLeft: depth ? `${Math.min(depth, 4) * 14}px` : '' } as any },
     h('button', { class: 'block-head', onclick: toggle }, summary, h('span', { class: 'chev' }, open ? '▾' : '▸')),
     fields,
   );
@@ -742,7 +746,7 @@ export function openBlockInfo(id: string, action?: Action) {
 function openEventPicker(obj: ObjectDef) {
   const close = sheet('Add event — WHEN should blocks run?', h('div', { class: 'grid-list' },
     EVENT_TYPES.map((et) => h('button', {
-      class: 'pick',
+      class: 'pick', 'data-tut': `event-type:${et.type}`,
       onclick: () => {
         const ev: EventDef = { type: et.type, actions: [] };
         if (et.param) ev.param = et.param.kind === 'object' ? (state.project.objects.find((o) => o.id !== obj.id)?.name ?? '') : et.param.default;

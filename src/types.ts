@@ -595,6 +595,8 @@ export interface Project {
   format: 'pocketforge';
   version: 1;
   name: string;
+  /** 🎓 Made by a PocketForge Academy tutorial (its id and the tutorial's version): the tutorial carries on in it. */
+  tutorial?: { id: string; version: number };
   settings: ProjectSettings;
   objects: ObjectDef[];
   /** The rooms (levels), in order: the game starts in the first. */

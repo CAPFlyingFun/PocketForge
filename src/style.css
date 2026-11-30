@@ -545,3 +545,61 @@ textarea.code { resize: vertical; border-radius: 0; }
 .item-rarity { width: 84px; }
 .item-fields { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 2px 52px; }
 .check-inline { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--dim); white-space: nowrap; }
+
+/* ---------- 🎓 the Academy: the coach card, the ring, the tutorial list ---------- */
+.tut-ring { position: fixed; z-index: 69; pointer-events: none; border: 3px solid #ffd54a; border-radius: 10px; display: none;
+  box-shadow: 0 0 0 9999px rgba(0,0,0,0.22), 0 0 14px 2px rgba(255,213,74,0.8); transition: left .15s, top .15s, width .15s, height .15s; }
+.tut-ring.on { display: block; animation: tut-pulse 1.4s ease-in-out infinite; }
+.tut-ring.pulse { animation: tut-pulse .35s ease-in-out 4; }
+@keyframes tut-pulse { 0%, 100% { border-color: #ffd54a; } 50% { border-color: #fff3c4; box-shadow: 0 0 0 9999px rgba(0,0,0,0.22), 0 0 22px 6px rgba(255,213,74,0.9); } }
+.tut-card { position: fixed; z-index: 70; left: calc(8px + var(--sl)); right: calc(8px + var(--sr)); margin: 0 auto; max-width: 560px;
+  background: #1b2233; border: 1px solid #ffd54a; border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,0.6); padding: 8px 10px 9px;
+  max-height: 42vh; overflow-y: auto; font-size: 14px; }
+.tut-card.top { top: calc(6px + var(--st)); }
+.tut-card.bottom { bottom: calc(6px + var(--sb)); }
+.tut-card.passed { border-color: var(--ok); }
+.tut-card.folded { padding: 5px 8px; }
+.tut-head { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); }
+.tut-title { font-weight: 700; color: #ffd54a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.tut-sub { font-weight: 500; color: var(--dim); }
+.tut-count { white-space: nowrap; }
+.tut-btns { display: flex; gap: 2px; }
+.tut-ib { background: transparent; border: 0; color: var(--text); font-size: 15px; min-width: 32px; min-height: 32px; border-radius: 6px; }
+.tut-ib:disabled { opacity: .35; }
+.tut-ib:active { background: #ffffff1a; }
+.tut-say { margin: 4px 2px 2px; line-height: 1.4; }
+.tut-say.one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.tut-say b { color: #fff; }
+.tut-tick { color: var(--ok); font-weight: 800; }
+.tut-tip { margin: 3px 2px; color: var(--dim); font-size: 12.5px; }
+.tut-hints, .tut-did { margin: 5px 0 2px; padding: 6px 8px; border-radius: 8px; background: #ffd54a1a; font-size: 13px; }
+.tut-did { background: #3ccf7a22; }
+.tut-hint + .tut-hint { margin-top: 4px; }
+.tut-learned { margin: 4px 0; padding-left: 20px; }
+.tut-learned li { margin: 2px 0; }
+.tut-foot { display: flex; gap: 6px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+.tut-foot .spacer { flex: 1; }
+.tut-foot .btn { min-height: 34px; }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--dim); }
+.tut-menu { position: relative; z-index: 1; background: #1b2233; display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.tut-pill { position: fixed; z-index: 70; left: calc(10px + var(--sl)); bottom: calc(70px + var(--sb)); background: #1b2233; color: #ffd54a;
+  border: 1px solid #ffd54a; border-radius: 20px; padding: 8px 14px; font-weight: 700; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
+.academy .hint { margin-top: 0; }
+.acad-row { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--line); }
+.acad-row.soon { opacity: .55; }
+.acad-n { color: var(--dim); width: 18px; text-align: right; font-size: 12px; }
+.acad-ico { font-size: 26px; }
+.acad-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.acad-name { font-weight: 700; }
+.acad-level { margin-left: 8px; font-size: 11px; font-weight: 600; color: #ffd54a; border: 1px solid #ffd54a66; border-radius: 10px; padding: 0 6px; }
+.acad-blurb { color: var(--dim); font-size: 12.5px; }
+.acad-status { font-size: 12px; color: var(--accent); }
+.acad-acts { display: flex; flex-direction: column; gap: 5px; align-items: stretch; }
+.tut-card.in-play { right: calc(64px + var(--sr)); margin: 0; max-width: 520px; }
+.tut-card.side-left { right: auto; width: min(470px, 50vw); margin: 0; }
+.tut-card.side-right { left: auto; width: min(470px, 50vw); margin: 0; }
+.tut-card.in-play.side-left { right: auto; }
+.tut-foot { position: sticky; bottom: -9px; background: #1b2233; padding-bottom: 2px; }
+.tut-pill.hello { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 12px; }
+.tut-hello-go { background: none; border: 0; color: #ffd54a; font-weight: 700; font-size: 13px; padding: 6px 2px; }
+.tut-hello-x { background: none; border: 0; color: var(--dim); min-width: 32px; min-height: 32px; }

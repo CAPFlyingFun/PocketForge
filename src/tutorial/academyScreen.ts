@@ -1,0 +1,78 @@
+// tutorial/academyScreen.ts
+// ------------------------------------------------------------
+// 🎓 POCKETFORGE ACADEMY: the list of tutorials (Help › 🎓 Academy, File › 🎓 Start a tutorial). Every tutorial is
+// open from the first day; the order is only a suggestion. A tutorial in progress says where it is (Continue), a
+// finished one can be played again or started over, and the ones still being written say so.
+// ------------------------------------------------------------
+import { h, sheet } from '../ui';
+import { ASTEROIDS } from './asteroids';
+import { TUTORIALS, resumeTutorial, startTutorial } from './engine';
+import { getProject, records } from './academy';
+import { editorHooks } from './hooks';
+
+TUTORIALS.push(ASTEROIDS);
+
+/** The thirteen of the plan, in its order: the ones not written yet are listed as coming. */
+const PLANNED: { title: string; icon: string; level: string; blurb: string }[] = [
+  { title: 'Asteroids', icon: '🚀', level: 'Start', blurb: '' },
+  { title: 'Catch the Fruit', icon: '🍎', level: 'Start', blurb: 'A basket that follows your finger, falling fruit, lives.' },
+  { title: 'Flappy Bug', icon: '🐞', level: 'Start', blurb: 'Tap to flap through gaps; a saved high score.' },
+  { title: 'Snake', icon: '🐍', level: 'Start → Builder', blurb: 'A snake that grows as it eats and ends when it bites itself.' },
+  { title: 'Tiny Platformer', icon: '🏃', level: 'Builder', blurb: 'Run and jump on tiles, coins, a door to the next room.' },
+  { title: 'Bug Invaders', icon: '👾', level: 'Builder', blurb: 'Marching rows of bugs, a turret, shields.' },
+  { title: 'Health and HUD', icon: '❤️', level: 'Builder', blurb: 'Health bars on every enemy, a coin panel, a pause menu.' },
+  { title: 'Loot Box', icon: '🎁', level: 'Systems', blurb: 'Drops by rarity into a list you can see.' },
+  { title: 'Bag Puzzle', icon: '🎒', level: 'Systems', blurb: 'Shaped pieces in a grid bag; merge two the same.' },
+  { title: 'Tower Defence', icon: '🗼', level: 'Systems', blurb: 'Towers that aim, a shop, waves.' },
+  { title: '3D Walker', icon: '🧍', level: '3D', blurb: 'Your Character Builder character walks a 3D room.' },
+  { title: '3D Bug Farm', icon: '🐜', level: '3D', blurb: 'Ants that wander, eat and multiply.' },
+  { title: 'Ant Bag Battle (mini)', icon: '⚔️', level: '3D', blurb: 'Everything together: the capstone.' },
+];
+
+export function openAcademy() {
+  const r = records();
+  const body = h('div', { class: 'academy' },
+    h('p', { class: 'hint' }, 'Build real games step by step. Every tutorial is open — the order is just a suggestion. Your own project is put aside while you learn and comes back when you leave.'),
+    PLANNED.map((pl, n) => {
+      const tut = TUTORIALS.find((t) => t.title === pl.title);
+      const fin = tut && r.finished[tut.id];
+      const going = tut && r.active?.tut === tut.id && r.active.step !== '__end';
+      const lessonsDone = tut ? (r.lessons[tut.id] ?? []).length : 0;
+      const status = !tut ? 'Coming soon' : going ? `In progress · lesson ${Math.min(lessonsDone + 1, tut.lessons.length)} of ${tut.lessons.length}` : fin ? `✓ Finished${fin.times > 1 ? ` ×${fin.times}` : ''}` : `${tut.lessons.length} lessons · ~${tut.minutes} min`;
+      return h('div', { class: 'acad-row' + (tut ? '' : ' soon') },
+        h('span', { class: 'acad-n' }, String(n + 1)),
+        h('span', { class: 'acad-ico' }, pl.icon),
+        h('span', { class: 'acad-main' },
+          h('span', { class: 'acad-name' }, pl.title, h('span', { class: 'acad-level' }, pl.level)),
+          h('span', { class: 'acad-blurb' }, tut?.blurb ?? pl.blurb),
+          h('span', { class: 'acad-status' }, status)),
+        tut && h('span', { class: 'acad-acts' },
+          going
+            ? h('button', { class: 'btn small primary', onclick: () => { close(); void resumeTutorial(); } }, '▶ Continue')
+            : h('button', { class: 'btn small primary', 'data-tut': `academy-start:${tut.id}`, onclick: () => { close(); void startTutorial(tut); } }, fin ? '↺ Replay' : '▶ Start'),
+          going && h('button', { class: 'btn small', onclick: () => { if (confirm(`Start ${tut.title} again from the beginning? (Where you are now is kept until then.)`)) { close(); void startTutorial(tut); } } }, '↺ Start over'),
+          fin && h('button', {
+            class: 'btn small', title: 'Play the game you made, without the lessons',
+            onclick: async () => {
+              const p = await getProject(`done:${tut.id}`).catch(() => null);
+              if (!p) return;
+              close();
+              editorHooks.playProject(p);
+            },
+          }, '🎮 Play mine')),
+      );
+    }),
+    h('p', { class: 'hint tiny' }, 'Coming next: Practice and Challenge modes, a feature finder ("where is the health bar again?"), short one-feature lessons, and the Creator Profile.'),
+  );
+  const close = sheet('🎓 PocketForge Academy', body, { wide: true });
+}
+
+/** 🎓 The first time PocketForge is opened on a device: a small offer of the first tutorial (once; never in the way). */
+export function helloAcademy(firstTime: boolean) {
+  const KEY = 'pocketforge-academy-hello';
+  try { if (!firstTime || localStorage.getItem(KEY)) return; localStorage.setItem(KEY, '1'); } catch { return; }
+  const pill = h('div', { class: 'tut-pill hello' },
+    h('button', { class: 'tut-hello-go', onclick: () => { pill.remove(); void startTutorial(ASTEROIDS); } }, '🎓 New here? Make Asteroids in 12 minutes ▶'),
+    h('button', { class: 'tut-hello-x', 'aria-label': 'No thanks', onclick: () => pill.remove() }, '✕'));
+  document.body.append(pill);
+}

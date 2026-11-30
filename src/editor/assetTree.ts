@@ -141,7 +141,7 @@ function searchKind(p: Project, kind: TreeKind, q: string): HTMLElement {
 }
 
 function itemRow(i: TreeItem, path?: string) {
-  return h('button', { class: 'obj-item' + (i.active ? ' active' : ''), 'data-id': i.id, onclick: () => i.onTap() },
+  return h('button', { class: 'obj-item' + (i.active ? ' active' : ''), 'data-id': i.id, 'data-tut': `asset:${i.label}`, onclick: () => i.onTap() },
     typeof i.icon === 'string' ? h('span', { class: 'obj-icon' }, i.icon) : i.icon,
     h('span', { class: 'obj-name' }, i.label, path ? h('span', { class: 'tree-path' }, `📁 ${path}`) : null),
     i.count !== undefined ? h('span', { class: 'obj-count' }, i.count) : null);
