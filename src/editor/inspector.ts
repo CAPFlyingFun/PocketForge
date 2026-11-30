@@ -27,6 +27,7 @@ function isPainted(o: (typeof OUTFITS)[number]): boolean {
 }
 import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, blockSummary, defaultArgs, eventTitle, eventToCode, actionToCode, type Category } from '../blocks';
 import { blockHelp } from '../blockHelp';
+import { openBlockPicker } from './blockPicker';
 import { imageFileToAsset } from '../files';
 import { uid } from '../sample';
 import { STARTER_SHAPES, toShape } from '../shapes';
@@ -717,46 +718,22 @@ function openEventPicker(obj: ObjectDef) {
 
 /** Pop-up block palette, grouped by category. */
 function openPalette(obj: ObjectDef, ev: EventDef) {
-  const cats = [...new Set(BLOCKS.map((b) => b.category))] as Category[];
   const firstOther = state.project.objects.find((o) => o.id !== obj.id)?.name ?? obj.name;
-  // 🔍 a word narrows the palette to the blocks that have it
-  const find = h('input', { class: 'search-box', type: 'search', placeholder: '🔍 Find a block…', spellcheck: false, autocapitalize: 'off', autocorrect: 'off',
-    oninput: () => {
-      const q = (find as HTMLInputElement).value.trim().toLowerCase();
-      body.querySelectorAll<HTMLElement>('.block-pick').forEach((el) => { el.hidden = !!q && !(el.textContent ?? '').toLowerCase().includes(q) && !(el.dataset.cat ?? '').toLowerCase().includes(q); });
-      body.querySelectorAll<HTMLElement>('.palette-cat').forEach((c) => { c.hidden = ![...c.querySelectorAll<HTMLElement>('.block-pick')].some((b) => !b.hidden); });
-    } }) as HTMLInputElement;
-  const body = h('div', null,
-    find,
-    cats.map((cat) => h('div', { class: 'palette-cat' },
-      h('div', { class: 'palette-cat-title', style: { color: CATEGORY_COLORS[cat] } }, cat),
-      h('div', { class: 'grid-list' },
-        BLOCKS.filter((b) => b.category === cat).map((b) => h('button', {
-          class: 'pick block-pick', 'data-cat': cat,
-          style: { '--cat': CATEGORY_COLORS[cat] } as any,
-          onclick: () => {
-            const args = defaultArgs(b, firstOther);
-            // Animation boxes start on this object's first animation
-            // (smart picks: a "walk"/"run" animation for moving, a "still"/"idle" one for standing)
-            const anims = animNamesOf(obj);
-            const find = (re: RegExp) => anims.find((a) => re.test(a));
-            b.params.forEach((p) => {
-              if (p.kind !== 'anim') return;
-              if (p.key === 'still') args[p.key] = find(/still|idle|stand/i) ?? '';
-              else if (p.key === 'moving') args[p.key] = find(/walk|run|move/i) ?? anims[0] ?? '';
-              else args[p.key] = anims[0] ?? '';
-            });
-            ev.actions.push({ block: b.id, args });
-            close();
-            changed('inspector');
-          },
-        },
-          h('span', { class: 'pick-label' }, b.label.replace(/\{(\w+)\}/g, (_, k) => `[${b.params.find((p) => p.key === k)?.label ?? k}]`)),
-          blockHelp(b.id) ? h('span', { class: 'pick-help' }, blockHelp(b.id)!.help) : null)),
-      ),
-    )),
-  );
-  const close = sheet('Add block', body, { wide: true });
+  openBlockPicker((b) => {
+    const args = defaultArgs(b, firstOther);
+    // Animation boxes start on this object's first animation
+    // (smart picks: a "walk"/"run" animation for moving, a "still"/"idle" one for standing)
+    const anims = animNamesOf(obj);
+    const find = (re: RegExp) => anims.find((a) => re.test(a));
+    b.params.forEach((p) => {
+      if (p.kind !== 'anim') return;
+      if (p.key === 'still') args[p.key] = find(/still|idle|stand/i) ?? '';
+      else if (p.key === 'moving') args[p.key] = find(/walk|run|move/i) ?? anims[0] ?? '';
+      else args[p.key] = anims[0] ?? '';
+    });
+    ev.actions.push({ block: b.id, args });
+    changed('inspector');
+  }, (id) => openBlockInfo(id));
 }
 
 // ============================================================
