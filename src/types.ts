@@ -224,6 +224,8 @@ export interface ObjectDef {
    * becomes where the carried one stands.
    */
   persistent?: boolean;
+  /** 🗺 How it shows on the minimap: its own picture (the default), a dot in its colour, or not at all. */
+  minimap?: 'icon' | 'dot' | 'hide';
   /** 📌 It stays on the screen, over the room (GameMaker's Draw GUI): its x, y are on the screen, the camera doesn't move it -- buttons, a score panel. */
   gui?: boolean;
   /** 🔲 A board: a grid of cells that pieces (any objects) sit on (grids.ts). */

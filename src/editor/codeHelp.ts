@@ -95,6 +95,11 @@ export const BUILT_IN: HelpItem[] = [
   S('self.aimAtNearest(', 'self.aimAtNearest(name, maxTurn?, range?, smooth?)', '🎯 Turn its picture toward the nearest of an object in range; hands it back', "const t = self.aimAtNearest('Enemy', 6, 250)"),
   S('self.aimOff(', 'self.aimOff(x, y)', '🎯 How many degrees its picture points away from a point', 'if (self.aimOff(t.cx, t.cy) < 10) self.shoot("Bullet")'),
   S('self.shoot(', 'self.shoot(name, speed?, spread?, ahead?)', '🔫 Shoot a copy of an object where its picture points', "self.shoot('Bullet', 9, 0, 30)"),
+  S('self.turnToward(', 'self.turnToward(angle, maxTurn?, smooth?)', '🔄 Turn its picture toward an angle, at most maxTurn ° a frame (smooth 0..1: a lerp)', 'self.turnToward(90, 4)'),
+  S('self.faceStick(', "self.faceStick(which, maxTurn?, smooth?)", "🕹 Face the way a joystick points ('left' or 'right'), turning as fast as you say", "self.faceStick('left', 5)"),
+  S('self.stickMove(', "self.stickMove(which, facing?)", "🕹 A joystick's push {x, y}: on the screen, or turned to where it faces (up = ahead, left/right = sidestep)", "const j = self.stickMove('left', true); self.x += j.x * 3"),
+  S('self.steer(', 'self.steer(which, turn, power, friction, max, reverse?)', '🚗 Steer like a car / tank / Asteroids: left-right turn, up pushes ahead', "self.steer('left', 4, 0.15, 0.02, 6)"),
+  G('game.joy2', 'game.joy2', '🕹 The RIGHT joystick: .x, .y from -1 to 1 (I J K L on a keyboard)', "self.faceStick('right', 6)"),
   S('self.directionTo(', 'self.directionTo(x, y)', 'The angle from its middle to a point (point_direction)', 'self.angle = self.directionTo(game.pointer.x, game.pointer.y)'),
   G('game.pointDirection(', 'game.pointDirection(x1, y1, x2, y2)', 'The angle from point A to point B (GameMaker’s point_direction)', 'game.pointDirection(self.cx, self.cy, game.pointer.x, game.pointer.y)'),
   G('game.pointDistance(', 'game.pointDistance(x1, y1, x2, y2)', 'The distance between two points (point_distance)', ''),
@@ -389,6 +394,10 @@ export function filledCall(it: HelpItem): { text: string; first: [number, number
     if (/^(r|radius|size)$/.test(k)) return '16';
     if (k === 'min') return '1';
     if (k === 'max') return '10';
+    if (k === 'which') return "'left'";
+    if (/^(facing|reverse)$/.test(k)) return 'true';
+    if (k === 'maxturn' || k === 'turn') return '4';
+    if (k === 'smooth' || k === 'friction') return k === 'smooth' ? '0' : '0.02';
     if (/turn|angle|deg|direction|dir/.test(k)) return '0';
     if (/speed|step|power/.test(k)) return '3';
     if (/secs?|seconds|time/.test(k)) return '1';

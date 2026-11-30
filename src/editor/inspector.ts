@@ -180,6 +180,8 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
     h('label', { class: 'field check' },
       h('input', { type: 'checkbox', checked: !!obj.persistent, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) obj.persistent = true; else delete obj.persistent; changed('scene'); } }),
       h('span', null, '🔁 Keeps going between rooms (persistent)')),
+    field('🗺 On the minimap', h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value as 'icon' | 'dot' | 'hide'; if (v === 'icon') delete obj.minimap; else obj.minimap = v; changed('scene'); } },
+      ([['icon', 'its picture'], ['dot', 'a dot'], ['hide', 'not shown']] as const).map(([v, l]) => h('option', { value: v, selected: (obj.minimap ?? 'icon') === v }, l)))),
     h('label', { class: 'field check' },
       h('input', { type: 'checkbox', checked: !!obj.gui, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) obj.gui = true; else delete obj.gui; changed('scene'); } }),
       h('span', null, '📌 Stays on the screen (a button, a panel): placed where it is on the screen; the camera doesn’t move it')),

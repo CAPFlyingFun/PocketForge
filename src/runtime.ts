@@ -457,15 +457,68 @@ export class GameInstance {
   // 🎯 AIMING (a turret, a tower, an archer): the PICTURE turns (its angle), not the way it moves
   /** Turn its picture toward a point, at most `maxTurn` degrees a frame (0: at once) -- the short way round. */
   /** `smooth` (0..1): a LERP -- each frame it closes that share of the gap (0.1: a soft swing that slows as it arrives; 0: off). */
-  aimAt(x: number, y: number, maxTurn = 0, smooth = 0) {
-    const want = this.directionTo(x, y);
-    const turn = ((((want - (this.angleUsed ? this.angle : 0)) % 360) + 540) % 360) - 180;
-    // the lerp, kept the same at any frame rate: (1 - smooth) of the gap is left after each 60th of a second
-    const s = Math.min(1, Math.max(0, smooth));
-    const eased = s > 0 && s < 1 ? turn * (1 - Math.pow(1 - s, this.game.dt * 60)) : turn;
-    const step = maxTurn > 0 ? Math.max(-maxTurn * this.game.dt * 60, Math.min(maxTurn * this.game.dt * 60, eased)) : eased;
-    this.angle = (((this.angleUsed ? this.angle : 0) + step) % 360 + 360) % 360;
+  aimAt(x: number, y: number, maxTurn = 0, smooth = 0) { return this.turnToward(this.directionTo(x, y), maxTurn, smooth); }
+  /**
+   * 🔄 Turn its picture toward an angle, the short way round: at most `maxTurn` degrees a frame (0: at once), and
+   * `smooth` (0..1) a lerp -- each frame it closes that share of the gap (a soft swing that slows as it arrives).
+   * How far it still has to go.
+   */
+  turnToward(want: number, maxTurn = 0, smooth = 0) {
+    // (not turned yet: it points the way its picture faces)
+    const from = this.angleUsed ? this.angle : (this.facing ?? this.obj.sprite.facing ?? 0);
+    const turn = ((((want - from) % 360) + 540) % 360) - 180;
+    const step = this.turnStep(turn, maxTurn, smooth);
+    this.angle = ((from + step) % 360 + 360) % 360;
     return Math.abs(turn - step);
+  }
+  /** The same for the way it MOVES (its direction). */
+  turnDirToward(want: number, maxTurn = 0, smooth = 0) {
+    const turn = ((((want - this.direction) % 360) + 540) % 360) - 180;
+    const step = this.turnStep(turn, maxTurn, smooth);
+    this.direction = ((this.direction + step) % 360 + 360) % 360;
+    return Math.abs(turn - step);
+  }
+  /** (this frame's share of a turn: the lerp, kept the same at any frame rate, then held to maxTurn) */
+  private turnStep(turn: number, maxTurn: number, smooth: number) {
+    const k = this.game.dt * 60;
+    const s = Math.min(1, Math.max(0, smooth));
+    const eased = s > 0 && s < 1 ? turn * (1 - Math.pow(1 - s, k)) : turn;
+    return maxTurn > 0 ? Math.max(-maxTurn * k, Math.min(maxTurn * k, eased)) : eased;
+  }
+  /** 🕹 Face the way a joystick points ('left' or 'right' stick), turning as fast as `maxTurn` / `smooth` let it. */
+  faceStick(which: 'left' | 'right' = 'left', maxTurn = 0, smooth = 0) {
+    const j = this.game.stick(which);
+    if (j.x !== 0 || j.y !== 0) this.turnToward(this.game.pointDirection(0, 0, j.x, j.y), maxTurn, smooth);
+  }
+  /** Where it faces (its picture's angle, or the way its picture faces if it hasn't turned). */
+  get facingAngle() { return this.angleUsed ? this.angle : (this.facing ?? this.obj.sprite.facing ?? 0); }
+  /**
+   * 🕹 A joystick's push as a move: on the SCREEN (up is up -- "headless", like a drone), or turned to where it
+   * FACES (up = ahead, down = back, left/right = a sidestep).
+   */
+  stickMove(which: 'left' | 'right' = 'left', facing = false): { x: number; y: number } {
+    const j = this.game.stick(which);
+    if (!facing) return { x: j.x, y: j.y };
+    const a = this.facingAngle * Math.PI / 180, ahead = -j.y, side = j.x;
+    // ahead: (cos, -sin) on the screen; its right: (sin, cos)
+    return { x: Math.cos(a) * ahead + Math.sin(a) * side, y: -Math.sin(a) * ahead + Math.cos(a) * side };
+  }
+  /**
+   * 🚗 Steer like a car or a tank (classic Asteroids): left / right TURN it (`turn` degrees a frame at full push), up
+   * pushes it ahead (`power`), down backs it up (if `reverse`), and it glides on, slowed by `friction`, to `max`.
+   */
+  steer(which: 'left' | 'right' = 'left', turn = 4, power = 0.15, friction = 0.02, max = 6, reverse = true) {
+    const j = this.game.stick(which), k = this.game.dt * 60;
+    if (j.x !== 0) this.angle = ((this.facingAngle - j.x * turn * k) % 360 + 360) % 360;
+    let ahead = -j.y;
+    if (!reverse && ahead < 0) ahead = 0;
+    const a = this.facingAngle * Math.PI / 180;
+    this.hspeed += Math.cos(a) * ahead * power * k;
+    this.vspeed -= Math.sin(a) * ahead * power * k;
+    const keep = Math.pow(1 - Math.min(1, Math.max(0, friction)), k);
+    this.hspeed *= keep; this.vspeed *= keep;
+    const sp = Math.hypot(this.hspeed, this.vspeed);
+    if (max > 0 && sp > max) { this.hspeed *= max / sp; this.vspeed *= max / sp; }
   }
   /** Aim at the nearest of an object within `range` pixels (0: any distance); the one it aims at (null: none). */
   aimAtNearest(name: string, maxTurn = 0, range = 0, smooth = 0, which: 'nearest' | 'farthest' | 'random' = 'nearest'): GameInstance | null {
@@ -676,6 +729,10 @@ export class Game {
   hud = '';
   /** Joystick direction from -1 to 1 (on-screen stick, arrow keys or WASD). */
   joy = { x: 0, y: 0 };
+  /** 🕹 The RIGHT joystick (the right of the screen; I J K L on a keyboard), when a game uses one: aim a turret, turn. */
+  joy2 = { x: 0, y: 0 };
+  /** A joystick by side: 'left' (game.joy) or 'right' (game.joy2). */
+  stick(which: string = 'left') { return which === 'right' ? this.joy2 : this.joy; }
 
   // ---- engine internals ----
   private ctx: CanvasRenderingContext2D;
@@ -812,10 +869,20 @@ export class Game {
       this.joyHereAt = this.time;
       const names = this.project.objects.filter((o) => this.joyObjects.has(o.id)).map((o) => o.name);
       this.joyHereWas = this.instances.some((i) => i.alive && names.some((n) => this.isA(i, n)));
+      const namesR = this.project.objects.filter((o) => this.joyObjectsR.has(o.id)).map((o) => o.name);
+      this.joyHereR = namesR.length > 0 && this.instances.some((i) => i.alive && namesR.some((n) => this.isA(i, n)));
     }
-    return this.joyHereWas;
+    return this.joyHereWas || this.joyHereR;
   }
-  private stick: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
+  /** Whether the LEFT joystick is wanted in this room now. */
+  private get leftStickHere(): boolean { void this.joystickHere; return this.joyHereWas; }
+  /** (the objects that use the RIGHT joystick) */
+  private joyObjectsR = new Set<string>();
+  private joyHereR = false;
+  /** Whether the right joystick is wanted in this room now. */
+  private get rightStickHere(): boolean { void this.joystickHere; return this.joyHereR; }
+  private stickL: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
+  private stickR: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
   private cleanup: (() => void)[] = [];
   private scale = 1;
   private offX = 0;
@@ -848,9 +915,19 @@ export class Game {
 
     // Show the on-screen joystick only if the game actually uses it -- and only in a room with something that does
     // (in a room without, it would catch taps on the left of the screen for nothing).
-    const joyBlock = (a: { block: string; args: Record<string, unknown> }) => ['joystick', 'joySpeed', 'walkJoystick', 'thrustJoystick', 'faceJoystick'].includes(a.block) || (a.block === 'code' && (String(a.args.code).includes('game.joy') || String(a.args.code).includes('walkJoystick')));
-    this.joyObjects = new Set(project.objects.filter((o) => o.events.some((e) => e.actions.some(joyBlock))).map((o) => o.id));
-    this.usesJoystick = this.joyObjects.size > 0;
+    // (which stick a block uses: its "stick" box, 'right' or the left one; code: game.joy2 / stick('right') is the right)
+    const STICK_BLOCKS = ['joystick', 'joySpeed', 'walkJoystick', 'thrustJoystick', 'faceJoystick', 'steerJoystick'];
+    const usesSide = (a: { block: string; args: Record<string, unknown> }, side: 'left' | 'right') => {
+      if (STICK_BLOCKS.includes(a.block)) return (a.args.stick === 'right' ? 'right' : 'left') === side;
+      const code = a.block === 'code' || a.block === 'ifCode' ? String(a.args.code ?? a.args.condition ?? '') : '';
+      if (side === 'right') return /game\.joy2|stick\(\s*['"]right/.test(code);
+      return /game\.joy\b(?!2)|walkJoystick|stick\(\s*\)|stick\(\s*['"]left/.test(code);
+    };
+    const usersOf = (side: 'left' | 'right') => new Set(project.objects.filter((o) => o.events.some((e) => e.actions.some((a) => usesSide(a, side)))).map((o) => o.id));
+    this.joyObjects = usersOf('left');
+    this.joyObjectsR = usersOf('right');
+    // (a game with only a right stick still draws it: the left one's flag says "a stick at all")
+    this.usesJoystick = this.joyObjects.size > 0 || this.joyObjectsR.size > 0;
 
     this.sound = new GameSound(project.assets, (m) => this.warnOnce(m), project.settings.silentSound !== false);
     this.tiles = tileDefs(project.tiles);
@@ -2900,13 +2977,25 @@ export class Game {
         ctx.fillRect(x + cx * cell * k, y + cy * cell * k, Math.max(1, cell * k), Math.max(1, cell * k));
       }
     }
+    // each copy as its own little picture (an object may ask for a dot, or not to be shown: its 🗺 setting)
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
     for (const i of this.instances) {
       if (!i.alive || !i.visible || this.onScreen(i)) continue;
+      const how = i.obj.minimap ?? 'icon';
+      if (how === 'hide') continue;
       const me = i === this.cam.follow;
+      if (how === 'icon') {
+        // (its size on the map, but never too small to tell what it is, nor bigger than a fifth of the map)
+        const s = Math.min(size / 5, Math.max(me ? 9 : 7, Math.max(i.w, i.h) * k));
+        const sw = i.w >= i.h ? s : s * i.w / i.h, sh = i.h >= i.w ? s : s * i.h / i.w;
+        drawSprite(ctx, i.obj.sprite, x + i.cx * k - sw / 2, y + i.cy * k - sh / 2, sw, sh, i.color, i.emoji, this.images, i.angleUsed ? i.angle - (i.facing ?? i.obj.sprite.facing ?? 0) : 0, i.flipX, i.flipY);
+        continue;
+      }
       ctx.fillStyle = me ? '#fff' : i.color || '#ffcc66';
       const r = me ? 3 : 2;
       ctx.fillRect(x + i.cx * k - r, y + i.cy * k - r, r * 2, r * 2);
     }
+    ctx.restore();
     // what the camera sees
     ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1;
     ctx.strokeRect(x + this.cam.x * k, y + this.cam.y * k, (this.viewW / this.cam.zoom) * k, (this.viewH / this.cam.zoom) * k);
@@ -3017,12 +3106,11 @@ export class Game {
 
   /** On the screen's own pixels: the joystick, and the old room going away. */
   private drawScreen(ctx: CanvasRenderingContext2D, dpr: number, ch: number) {
-    // On-screen joystick (drawn in screen space, not game space)
-    if (this.joystickHere) {
+    // On-screen joysticks (drawn in screen space, not game space): the left one, and the right one if it's used
+    const pad = (s: { ox: number; oy: number } | null, homeX: number, homeY: number, j: { x: number; y: number }) => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const s = this.stick;
-      const baseX = s ? s.ox : 80;
-      const baseY = s ? s.oy : ch - 80;
+      const baseX = s ? s.ox : homeX;
+      const baseY = s ? s.oy : homeY;
       ctx.globalAlpha = s ? 0.5 : 0.22;
       ctx.fillStyle = '#fff';
       ctx.beginPath();
@@ -3030,10 +3118,13 @@ export class Game {
       ctx.fill();
       ctx.globalAlpha = s ? 0.85 : 0.4;
       ctx.beginPath();
-      ctx.arc(baseX + this.joy.x * 40, baseY + this.joy.y * 40, 22, 0, Math.PI * 2);
+      ctx.arc(baseX + j.x * 40, baseY + j.y * 40, 22, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
-    }
+    };
+    const cw = this.canvas.getBoundingClientRect().width;
+    if (this.leftStickHere) pad(this.stickL, 80, ch - 80, this.joy);
+    if (this.joystickHere && this.rightStickHere) pad(this.stickR, cw - 80, ch - 80, this.joy2);
     // 🎬 the old room going away, over everything
     this.drawSnap(ctx);
   }
@@ -3105,8 +3196,13 @@ export class Game {
 
   /** Arrow keys / WASD also drive game.joy (handy on a laptop or iPad keyboard). */
   private readKeys() {
-    if (this.stick) return;
     const k = this.keys;
+    // (the right stick: I J K L)
+    if (!this.stickR) {
+      this.joy2.x = (k.has('l') ? 1 : 0) - (k.has('j') ? 1 : 0);
+      this.joy2.y = (k.has('k') ? 1 : 0) - (k.has('i') ? 1 : 0);
+    }
+    if (this.stickL) return;
     const x = (k.has('ArrowRight') || k.has('d') ? 1 : 0) - (k.has('ArrowLeft') || k.has('a') ? 1 : 0);
     const y = (k.has('ArrowDown') || k.has('s') ? 1 : 0) - (k.has('ArrowUp') || k.has('w') ? 1 : 0);
     this.joy.x = x;
@@ -3141,8 +3237,13 @@ export class Game {
         if (this.uiDown(q)) { this.uiTouch = e.pointerId; this.pointer = { x: q.x, y: q.y, down: true }; return; }
       }
       // Left 40% of the screen = joystick (if the game uses one)
-      if (this.joystickHere && !this.stick && localX < r.width * 0.4) {
-        this.stick = { id: e.pointerId, ox: localX, oy: e.clientY - r.top, x: 0, y: 0 };
+      if (this.leftStickHere && !this.stickL && localX < r.width * 0.4) {
+        this.stickL = { id: e.pointerId, ox: localX, oy: e.clientY - r.top, x: 0, y: 0 };
+        return;
+      }
+      // …and the right 40% = the right joystick (if one is used)
+      if (this.joystickHere && this.rightStickHere && !this.stickR && localX > r.width * 0.6) {
+        this.stickR = { id: e.pointerId, ox: localX, oy: e.clientY - r.top, x: 0, y: 0 };
         return;
       }
       const p = this.toGame(e.clientX, e.clientY);
@@ -3166,10 +3267,20 @@ export class Game {
     };
     const move = (e: PointerEvent) => {
       if (this.uiPress && e.pointerId === this.uiTouch) { this.uiMove(this.toGame(e.clientX, e.clientY)); return; }
-      if (this.stick && e.pointerId === this.stick.id) {
+      if (this.stickR && e.pointerId === this.stickR.id) {
         const r = c.getBoundingClientRect();
-        let dx = (e.clientX - r.left - this.stick.ox) / 40;
-        let dy = (e.clientY - r.top - this.stick.oy) / 40;
+        let dx = (e.clientX - r.left - this.stickR.ox) / 40;
+        let dy = (e.clientY - r.top - this.stickR.oy) / 40;
+        const len = Math.hypot(dx, dy);
+        if (len > 1) { dx /= len; dy /= len; }
+        this.joy2.x = dx;
+        this.joy2.y = dy;
+        return;
+      }
+      if (this.stickL && e.pointerId === this.stickL.id) {
+        const r = c.getBoundingClientRect();
+        let dx = (e.clientX - r.left - this.stickL.ox) / 40;
+        let dy = (e.clientY - r.top - this.stickL.oy) / 40;
         const len = Math.hypot(dx, dy);
         if (len > 1) { dx /= len; dy /= len; }
         this.joy.x = dx;
@@ -3193,10 +3304,16 @@ export class Game {
     };
     const up = (e: PointerEvent) => {
       if (this.uiTouch === e.pointerId) { this.uiTouch = -1; this.pointer.down = false; if (this.uiPress) this.uiUp(this.toGame(e.clientX, e.clientY)); return; }
-      if (this.stick && e.pointerId === this.stick.id) {
-        this.stick = null;
+      if (this.stickL && e.pointerId === this.stickL.id) {
+        this.stickL = null;
         this.joy.x = 0;
         this.joy.y = 0;
+        return;
+      }
+      if (this.stickR && e.pointerId === this.stickR.id) {
+        this.stickR = null;
+        this.joy2.x = 0;
+        this.joy2.y = 0;
         return;
       }
       this.pointer.down = false;
@@ -3225,7 +3342,8 @@ export class Game {
     const letGo = () => {
       if (this.uiPress) { this.uiPress = null; }
       this.uiTouch = -1;
-      if (this.stick) { this.stick = null; this.joy.x = 0; this.joy.y = 0; }
+      if (this.stickL) { this.stickL = null; this.joy.x = 0; this.joy.y = 0; }
+      this.stickR = null; this.joy2.x = 0; this.joy2.y = 0;
       this.keys.clear();
       this.joy.x = 0; this.joy.y = 0;
       const pr = this.press;
@@ -3234,7 +3352,7 @@ export class Game {
       this.pointer.down = false;
     };
     const cancel = (e: PointerEvent) => {
-      if (e.pointerId === this.uiTouch || e.pointerId === this.stick?.id || this.pointer.down) letGo();
+      if (e.pointerId === this.uiTouch || e.pointerId === this.stickL?.id || e.pointerId === this.stickR?.id || this.pointer.down) letGo();
     };
     const hidden = () => { if (document.hidden) letGo(); };
     // (no text selection, copy menu, magnifier or picture drag while a control is held: iOS)

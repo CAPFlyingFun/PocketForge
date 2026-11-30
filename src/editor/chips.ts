@@ -32,6 +32,8 @@ const isY = (p: BlockParam) => /y$/i.test(p.key) || /^y\b/i.test(p.label);
 
 /** A value as the sentence shows it ("self.x" reads "my x"). */
 export function chipText(p: BlockParam, v: unknown): string {
+  // (a box an older save doesn't have yet reads its starting value: what the block does with it)
+  if (v === undefined && p.default !== undefined && p.default !== '') v = p.default;
   if (v === undefined || v === '') return p.blank ?? '?';
   const s = String(v);
   const opt = p.options?.find(([val]) => val === s);

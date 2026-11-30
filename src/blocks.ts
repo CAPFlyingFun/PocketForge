@@ -96,6 +96,11 @@ const WHO: ParamDef = { key: 'who', label: 'Which character', kind: 'object', de
 const onWho = (a: Record<string, string>, call: string) => (a.who ? `for (const o of game.all(${str(a.who)})) o.${call};` : `self.${call};`);
 
 /** 🎯 a smooth (lerp) % as the aim's 4th argument: nothing when off, so older blocks make the code they did. */
+/** 🕹 Which joystick a block reads: the left one (game.joy) or the right one (game.joy2). */
+const STICK: ParamDef = { key: 'stick', label: 'Which joystick', kind: 'choice', default: 'left', options: [['left', 'left (the left of the screen; arrow keys / WASD)'], ['right', 'right (the right of the screen; I J K L)']] };
+/** 🕹 Which way the stick moves it: as on the screen ("headless", up is up), or turned to where it faces (up = ahead, left/right = a sidestep). */
+const FRAME: ParamDef = { key: 'frame', label: 'Up on the stick is', kind: 'choice', default: 'screen', options: [['screen', 'up the screen (headless: like a drone)'], ['facing', 'where it faces (left/right sidestep)']] };
+const stickOf = (a: Record<string, unknown>) => `'${a.stick === 'right' ? 'right' : 'left'}'`;
 const smoothArg = (v: unknown) => { const n = Number(v); return v === undefined || v === '' || n === 0 ? '' : Number.isFinite(n) ? `, ${n / 100}` : `, (${String(v)}) / 100`; };
 
 /** A text with {name}s in it becomes a `template` that puts each variable's value there ({score}: the score). */
@@ -146,19 +151,20 @@ export const BLOCKS: BlockDef[] = [
     toCode: () => `self.x = random(0, game.width - self.w);\nself.y = random(0, game.height - self.h);`,
   },
   {
-    id: 'joystick', category: 'Move', label: 'Move with joystick  speed {speed}',
-    params: [{ key: 'speed', label: 'Speed', kind: 'expr', default: 4 }],
-    toCode: (a) => `// game.joy.x / game.joy.y go from -1 to 1 (on-screen joystick or arrow keys)\nself.x += game.joy.x * ${ex(a.speed)} * dt * 60;\nself.y += game.joy.y * ${ex(a.speed)} * dt * 60;`,
+    id: 'joystick', category: 'Move', label: 'Move with the {stick} joystick  speed {speed}',
+    params: [{ key: 'speed', label: 'Speed', kind: 'expr', default: 4 }, STICK, FRAME],
+    toCode: (a) => `// the joystick's push, -1 to 1 (on-screen joystick or arrow keys)${a.frame === 'facing' ? ', turned to where it faces' : ''}\nconst j = self.stickMove(${stickOf(a)}, ${a.frame === 'facing'});\nself.x += j.x * ${ex(a.speed)} * dt * 60;\nself.y += j.y * ${ex(a.speed)} * dt * 60;`,
   },
   {
     id: 'joySpeed', category: 'Move', label: 'Walk with joystick  speed {speed} ({how})',
     params: [
       { key: 'speed', label: 'Speed', kind: 'expr', default: 3 },
       { key: 'how', label: 'Which ways', kind: 'choice', default: 'all', options: [['all', 'all ways (top-down, 3D)'], ['side', 'left & right only (platformer)']] },
+      STICK, FRAME,
     ],
     // (sets its speed, so walls and solid tiles stop it -- the other joystick block moves it straight through)
-    toCode: (a) => `self.hspeed = game.joy.x * ${ex(a.speed, '3')};${a.how === 'side' ? '' : `
-self.vspeed = game.joy.y * ${ex(a.speed, '3')};`}`,
+    toCode: (a) => `const j = self.stickMove(${stickOf(a)}, ${a.frame === 'facing'});\nself.hspeed = j.x * ${ex(a.speed, '3')};${a.how === 'side' ? '' : `
+self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
   },
   {
     id: 'jump2d', category: 'Move', label: 'Jump {power} (if standing on a solid tile)',
@@ -200,9 +206,12 @@ self.vspeed = game.joy.y * ${ex(a.speed, '3')};`}`,
     toCode: (a) => `const target = game.nearest(${str(a.object)}, self);\nif (target) self.direction = self.directionTo(target.cx, target.cy);`,
   },
   {
-    id: 'pointToFinger', category: 'Move', label: 'Point direction at finger',
-    params: [],
-    toCode: () => `if (game.pointer.down) self.direction = self.directionTo(game.pointer.x, game.pointer.y);`,
+    id: 'pointToFinger', category: 'Move', label: 'Point direction at finger (turn {turn}° a frame)',
+    params: [
+      { key: 'turn', label: 'Turn speed (° a frame; 0 = at once)', kind: 'expr', default: 0 },
+      { key: 'smooth', label: 'Smooth (lerp %: each frame closes this much of the gap; 0 = off)', kind: 'expr', default: 0 },
+    ],
+    toCode: (a) => `if (game.pointer.down) self.turnDirToward(self.directionTo(game.pointer.x, game.pointer.y), ${ex(a.turn, '0')}, ${ex(a.smooth, '0')} / 100);`,
   },
   {
     id: 'angleFromDir', category: 'Looks', label: 'Face moving direction (angle = direction)',
@@ -234,8 +243,9 @@ self.vspeed = game.joy.y * ${ex(a.speed, '3')};`}`,
       { key: 'power', label: 'Push (how hard the joystick pushes)', kind: 'expr', default: 0.15 },
       { key: 'friction', label: 'Friction (0 = glides forever, 0.02 = slows gently, 0.1 = stops fast)', kind: 'expr', default: 0.01 },
       { key: 'max', label: 'Top speed', kind: 'expr', default: 6 },
+      STICK, FRAME,
     ],
-    toCode: (a) => `// push by the joystick (or arrow keys), keep gliding, slow by the friction\nself.hspeed += game.joy.x * ${ex(a.power, '0.15')} * dt * 60;\nself.vspeed += game.joy.y * ${ex(a.power, '0.15')} * dt * 60;\nconst keep = Math.pow(1 - ${ex(a.friction, '0')}, dt * 60);\nself.hspeed *= keep; self.vspeed *= keep;\nconst sp = Math.hypot(self.hspeed, self.vspeed), most = ${ex(a.max, '6')};\nif (sp > most) { self.hspeed *= most / sp; self.vspeed *= most / sp; }`,
+    toCode: (a) => `// push by the joystick (or arrow keys), keep gliding, slow by the friction\nconst j = self.stickMove(${stickOf(a)}, ${a.frame === 'facing'});\nself.hspeed += j.x * ${ex(a.power, '0.15')} * dt * 60;\nself.vspeed += j.y * ${ex(a.power, '0.15')} * dt * 60;\nconst keep = Math.pow(1 - ${ex(a.friction, '0')}, dt * 60);\nself.hspeed *= keep; self.vspeed *= keep;\nconst sp = Math.hypot(self.hspeed, self.vspeed), most = ${ex(a.max, '6')};\nif (sp > most) { self.hspeed *= most / sp; self.vspeed *= most / sp; }`,
   },
   {
     id: 'ifNear', category: 'Logic', label: 'Only continue if a {object} is within {px} px',
@@ -246,9 +256,26 @@ self.vspeed = game.joy.y * ${ex(a.speed, '3')};`}`,
     toCode: (a) => `if (!(self.distanceTo(${str(a.object)}) <= ${ex(a.px, '200')})) return; // stop here`,
   },
   {
-    id: 'faceJoystick', category: 'Looks', label: 'Face joystick direction',
-    params: [],
-    toCode: () => `if (game.joy.x !== 0 || game.joy.y !== 0) self.angle = game.pointDirection(0, 0, game.joy.x, game.joy.y);`,
+    id: 'faceJoystick', category: 'Looks', label: 'Face the {stick} joystick (turn {turn}° a frame)',
+    params: [
+      { key: 'turn', label: 'Turn speed (° a frame; 0 = at once)', kind: 'expr', default: 0 },
+      STICK,
+      { key: 'smooth', label: 'Smooth (lerp %: each frame closes this much of the gap; 0 = off)', kind: 'expr', default: 0 },
+    ],
+    toCode: (a) => `// turn its picture the way the stick points (0 a frame: at once)\nself.faceStick(${stickOf(a)}, ${ex(a.turn, '0')}, ${ex(a.smooth, '0')} / 100);`,
+  },
+  {
+    // 🚗 classic Asteroids / a car / a tank: left-right TURN it, up pushes it ahead, down backs up
+    id: 'steerJoystick', category: 'Move', label: '🚗 Steer with the {stick} joystick: turn {turn}° a frame, push {power}',
+    params: [
+      { key: 'turn', label: 'Turn speed (° a frame at a full push left or right)', kind: 'expr', default: 4 },
+      { key: 'power', label: 'Push ahead (how hard up pushes)', kind: 'expr', default: 0.15 },
+      STICK,
+      { key: 'friction', label: 'Friction (0 = glides forever, 0.02 = slows gently, 0.1 = stops fast)', kind: 'expr', default: 0.02 },
+      { key: 'max', label: 'Top speed', kind: 'expr', default: 6 },
+      { key: 'reverse', label: 'Down on the stick', kind: 'choice', default: 'yes', options: [['yes', 'backs it up'], ['no', 'does nothing (no reverse, like Asteroids)']] },
+    ],
+    toCode: (a) => `// left / right turn it, up pushes it the way it faces, and it glides on\nself.steer(${stickOf(a)}, ${ex(a.turn, '4')}, ${ex(a.power, '0.15')}, ${ex(a.friction, '0.02')}, ${ex(a.max, '6')}, ${a.reverse !== 'no'});`,
   },
   {
     id: 'setAngle', category: 'Looks', label: 'Set angle {deg}°',
