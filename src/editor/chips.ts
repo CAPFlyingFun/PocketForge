@@ -1,0 +1,177 @@
+// ============================================================
+// 🟣🟡🟢 SENTENCE BLOCKS: a block reads as a line, and each part you can change is a coloured word
+// ============================================================
+// Tapping a coloured word opens a little helper for just that part (the "mini tutorial"): the
+// choices that make sense there, each with a line on what it does, and a box to type it yourself.
+// The block's full form (▸) is still there for everything at once.
+//
+// Colours (one kind each, as GDevelop does):
+//   purple  an object        (Rock, Pebble)
+//   yellow  a number         (250, irandom(1, 5))
+//   green   a place: x or y  (my x, tap x)
+//   pink    a choice         (nearest, farthest)
+//   blue    text and the rest
+import type { Action } from '../types';
+import { BLOCK_MAP, type ParamDef as BlockParam } from '../blocks';
+import { allPlaced } from '../rooms';
+import { h, sheet } from '../ui';
+import { state } from './state';
+import { withAutocomplete } from './codeHelp';
+
+type Kind = 'obj' | 'num' | 'pos' | 'pick' | 'txt';
+
+/** Which colour a part is. */
+export function chipKind(p: BlockParam): Kind {
+  if (p.kind === 'object') return 'obj';
+  if (p.kind === 'choice' || (p.kind as string) === 'dir') return 'pick';
+  if (p.kind === 'expr') return isPlace(p) ? 'pos' : 'num';
+  return 'txt';
+}
+const isPlace = (p: BlockParam) => /^(x|y|tx|ty)$/i.test(p.key) || /^(x|y)\b/i.test(p.label);
+const isY = (p: BlockParam) => /y$/i.test(p.key) || /^y\b/i.test(p.label);
+
+/** A value as the sentence shows it ("self.x" reads "my x"). */
+export function chipText(p: BlockParam, v: unknown): string {
+  if (v === undefined || v === '') return p.blank ?? '?';
+  const s = String(v);
+  const opt = p.options?.find(([val]) => val === s);
+  if (opt) return opt[1].split(' (')[0];
+  const said: Record<string, string> = {
+    'self.x': 'my x', 'self.y': 'my y', 'self.cx': 'my x', 'self.cy': 'my y',
+    'game.pointer.x': 'tap x', 'game.pointer.y': 'tap y',
+  };
+  if (said[s]) return said[s];
+  const near = /^game\.nearest\('([^']+)', self\)\?\.(c?)(x|y) \?\? 0$/.exec(s);
+  if (near) return `${near[1]}'s ${near[3]}`;
+  const rnd = /^(i?random)\(([^,]+),\s*([^)]+)\)$/.exec(s);
+  if (rnd) return `random ${rnd[2].trim()}–${rnd[3].trim()}`;
+  return s.length > 22 ? s.slice(0, 20) + '…' : s;
+}
+
+/**
+ * The block's line, its parts as coloured words. `set` changes one part (as its box in the form does);
+ * `more` opens the full form (a part this helper has nothing better for).
+ */
+export function sentence(action: Action, set: (key: string, v: string) => void, more: () => void): Node[] {
+  const def = BLOCK_MAP[action.block];
+  if (!def) return [document.createTextNode(action.block)];
+  const out: Node[] = [];
+  const bits = def.label.split(/(\{\w+\})/);
+  const paramOf = (bit: string | undefined) => { const m = /^\{(\w+)\}$/.exec(bit ?? ''); return m ? def.params.find((q) => q.key === m[1]) : undefined; };
+  bits.forEach((bit, i) => {
+    const p = paramOf(bit);
+    if (!p) {
+      // "at x{x} y{y}": the part already says "my x", so the letter goes ("at my x, my y")
+      const next = paramOf(bits[i + 1]);
+      if (next && chipKind(next) === 'pos') {
+        bit = bit.replace(/\b[xy]\s*$/i, '');
+        if (!bit.trim() && i > 0 && paramOf(bits[i - 1]) && chipKind(paramOf(bits[i - 1])!) === 'pos') bit = ', ';
+      }
+      if (bit) out.push(document.createTextNode(bit));
+      return;
+    }
+    out.push(h('button', {
+      class: `bchip k-${chipKind(p)}`, type: 'button', 'data-chip': p.key,
+      'aria-label': `${p.label}: ${chipText(p, action.args[p.key])}. Tap to change`,
+      onclick: (e: Event) => { e.stopPropagation(); openChip(action, p, (v) => set(p.key, v), more); },
+    }, chipText(p, action.args[p.key])));
+  });
+  return out;
+}
+
+/** A row in a helper: a name and one line on what it does. */
+const choice = (title: string, desc: string, on: boolean, act: () => void, arrow = false) =>
+  h('button', { class: 'chip-choice' + (on ? ' on' : ''), type: 'button', onclick: act },
+    h('span', { class: 'chip-choice-text' }, h('b', null, title), h('span', null, desc)),
+    arrow ? h('span', { class: 'chip-arrow' }, '›') : null);
+
+/** The helper for one part. */
+export function openChip(action: Action, p: BlockParam, set: (v: string) => void, more: () => void) {
+  const kind = chipKind(p);
+  const cur = String(action.args[p.key] ?? '');
+  let close = () => {};
+  const use = (v: string) => { set(v); close(); };
+  const others = state.project.objects;
+  const body = h('div', { class: `chip-sheet k-${kind}` });
+  const say = (t: string) => body.append(h('p', { class: 'chip-hint' }, t));
+
+  // ✏️ type it: every helper ends with a box (code welcome, suggestions as you type)
+  const typeIt = (placeholder: string) => {
+    const box = withAutocomplete(h('input', { value: cur, placeholder, spellcheck: false, autocapitalize: 'off', autocorrect: 'off', class: 'mono' }) as HTMLInputElement);
+    body.append(h('div', { class: 'chip-type' },
+      h('label', { class: 'chip-type-label' }, '✏️ Type it', box),
+      h('button', { class: 'btn primary', type: 'button', onclick: () => use(box.value) }, 'Use')));
+  };
+
+  if (kind === 'obj') {
+    say(p.blank ? `Which object? (or ${p.blank})` : 'Which object? Tick more than one and it takes any of them.');
+    const chosen = new Set(cur.split(',').map((n) => n.trim()).filter(Boolean));
+    if (p.blank) body.append(choice(`(${p.blank})`, 'Leave it empty', !cur, () => use('')));
+    for (const o of others) {
+      const box = h('input', { type: 'checkbox', checked: chosen.has(o.name), 'aria-label': `Also ${o.name}`, onclick: (e: Event) => e.stopPropagation(), onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) chosen.add(o.name); else chosen.delete(o.name); } });
+      const n = allPlaced(state.project).filter((i) => i.objectId === o.id).length;
+      body.append(h('div', { class: 'chip-obj' + (chosen.has(o.name) ? ' on' : '') }, box,
+        h('button', { class: 'chip-obj-name', type: 'button', onclick: () => use(o.name) },
+          h('span', { class: 'chip-emoji' }, o.sprite.emoji ?? '⬜'), h('b', null, o.name), h('span', null, o.id === state.selectedObjectId ? 'this object' : n ? `${n} placed` : 'made in play'))));
+    }
+    body.append(h('button', { class: 'btn primary', type: 'button', onclick: () => { const v = others.filter((o) => chosen.has(o.name)).map((o) => o.name).join(', '); if (v) use(v); } }, 'Use the ticked ones'));
+  } else if (kind === 'pick') {
+    say(p.label);
+    for (const [val, label] of p.options ?? []) {
+      const [name, why] = label.split(' (');
+      body.append(choice(name, why ? why.replace(/\)$/, '') : '', val === cur, () => use(val)));
+    }
+  } else if (kind === 'pos') {
+    const axis = isY(p) ? 'y' : 'x';
+    say(axis === 'x' ? 'x is left to right across the room. Which x?' : 'y is top to bottom down the room. Which y?');
+    body.append(
+      choice(`My ${axis}`, 'Where this object is', cur === `self.${axis}` || cur === `self.c${axis}`, () => use(`self.${axis}`)),
+      choice(`Tap / mouse ${axis}`, 'Follows the finger, or the mouse on a computer', cur === `game.pointer.${axis}`, () => use(`game.pointer.${axis}`)),
+      choice(`Another object’s ${axis}`, 'Pick one next: the nearest copy of it', /game\.nearest/.test(cur), () => {
+        body.replaceChildren(h('p', { class: 'chip-hint' }, `Whose ${axis}? (the nearest one of them)`),
+          ...others.map((o) => choice(`${o.sprite.emoji ?? ''} ${o.name}`.trim(), `The nearest ${o.name}’s ${axis}`, false, () => use(`game.nearest('${o.name}', self)?.c${axis} ?? 0`))));
+      }, true),
+      choice('A number', axis === 'x' ? `A fixed spot: 0 is the left edge, ${state.project.settings.width} the right` : `A fixed spot: 0 is the top, ${state.project.settings.height} the bottom`, /^-?\d/.test(cur), () => (body.querySelector('.chip-type input') as HTMLInputElement | null)?.focus()),
+      choice('Random', 'Somewhere between two numbers you pick', /random\(/.test(cur), () => randomIn(cur, use)),
+    );
+    typeIt(`a number, or code like game.pointer.${axis} + 20`);
+  } else if (kind === 'num') {
+    say(p.label);
+    const nums = h('div', { class: 'chip-nums' }, quickNumbers(p, cur).map((n) => h('button', { class: 'btn small' + (String(n) === cur ? ' on' : ''), type: 'button', onclick: () => use(String(n)) }, String(n))));
+    body.append(nums,
+      choice('Random', 'A new random number each time it runs', /random\(/.test(cur), () => randomIn(cur, use)));
+    const vars = [...(state.project.globals ?? []).map((v) => ({ code: `game.vars.${v.name}`, name: v.name, who: 'game' })),
+      ...(state.project.objects.find((o) => o.id === state.selectedObjectId)?.vars ?? []).map((v) => ({ code: `self.vars.${v.name}`, name: v.name, who: 'this object' }))];
+    for (const v of vars.slice(0, 6)) body.append(choice(`Variable: ${v.name}`, `Its value (${v.who})`, cur === v.code, () => use(v.code)));
+    typeIt('a number, or code like irandom(1, 5)');
+  } else {
+    say(p.label);
+    typeIt(p.kind === 'text' ? 'type here' : '');
+  }
+  body.append(h('button', { class: 'btn small chip-more', type: 'button', onclick: () => { close(); more(); } }, '▸ All of this block’s settings'));
+  close = sheet(p.label.split(' (')[0], body);
+  (body.querySelector('.chip-choice.on, .chip-obj.on .chip-obj-name') as HTMLElement | null)?.scrollIntoView?.({ block: 'nearest' });
+}
+
+/** A few good numbers for a box (around its current value). */
+function quickNumbers(p: BlockParam, cur: string): number[] {
+  const n = Number(cur);
+  const base = Number.isFinite(n) && cur !== '' ? n : Number(p.default ?? 1) || 1;
+  if (/turn|angle|deg|°/i.test(p.label)) return [0, 2, 4, 6, 10, 90, 180];
+  if (/px|pixel|within|range|distance/i.test(p.label + p.key)) return [50, 100, 150, 200, 250, 400];
+  if (/second|time|every/i.test(p.label)) return [0.1, 0.25, 0.5, 1, 2, 5];
+  const steps = [base / 4, base / 2, base, base * 2, base * 4].map((v) => Math.round(v * 100) / 100);
+  return [...new Set(steps.filter((v) => v !== 0 || base === 0))];
+}
+
+/** 🎲 Between two numbers. */
+function randomIn(cur: string, use: (v: string) => void) {
+  const m = /(i?random)\(\s*([^,]+)\s*,\s*([^)]+)\)/.exec(cur);
+  const min = h('input', { type: 'number', inputmode: 'decimal', value: m ? m[2] : 1 }) as HTMLInputElement;
+  const max = h('input', { type: 'number', inputmode: 'decimal', value: m ? m[3] : 6 }) as HTMLInputElement;
+  const whole = h('input', { type: 'checkbox', checked: !m || m[1] === 'irandom' }) as HTMLInputElement;
+  const close = sheet('🎲 Random', h('div', null,
+    h('div', { class: 'row2' }, h('label', { class: 'field' }, h('span', null, 'From'), min), h('label', { class: 'field' }, h('span', null, 'To'), max)),
+    h('label', { class: 'field check' }, whole, h('span', null, 'Whole numbers only')),
+    h('button', { class: 'btn primary', type: 'button', onclick: () => { close(); use(`${whole.checked ? 'irandom' : 'random'}(${Number(min.value) || 0}, ${Number(max.value) || 0})`); } }, 'Use it')));
+}

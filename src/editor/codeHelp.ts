@@ -360,6 +360,59 @@ function putIn(box: HTMLTextAreaElement | HTMLInputElement, text: string, from: 
   box.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+/**
+ * A function put in WHOLE, its boxes filled with a working example to change ("game.nearest(" ->
+ * game.nearest('Rock', self)): an object's name is one of yours, a place is this object's, and the
+ * rest a sensible number. Its first box comes back selected, so typing replaces it (and inside its
+ * quotes your objects are listed). Left-out boxes (marked "?") stay out.
+ */
+export function filledCall(it: HelpItem): { text: string; first: [number, number] } | null {
+  if (!it.insert.endsWith('(')) return null;
+  const args = /\(([^)]*)\)\s*$/.exec(it.label)?.[1];
+  if (args === undefined) return null;
+  const names = args.split(',').map((a) => a.trim()).filter((a) => a && !a.endsWith('?') && !a.endsWith('…'));
+  const me = state.project.objects.find((o) => o.id === state.selectedObjectId);
+  const other = state.project.objects.find((o) => o !== me)?.name ?? me?.name ?? 'Thing';
+  const room = roomsOf(state.project)[0]?.name ?? 'Room 1';
+  const fill = (a: string): string => {
+    const k = a.toLowerCase();
+    if (/^(name|obj|object|objectname|kind|what)$/.test(k)) return `'${other}'`;
+    if (/room/.test(k)) return `'${room}'`;
+    if (/^(from|inst|instance|who|target)$/.test(k)) return 'self';
+    if (/^(x|x1|cx)$/.test(k)) return 'self.cx';
+    if (/^(y|y1|cy)$/.test(k)) return 'self.cy';
+    if (k === 'x2') return 'game.pointer.x';
+    if (k === 'y2') return 'game.pointer.y';
+    if (/colou?r|back/.test(k)) return "'#ffffff'";
+    if (/text|msg|label|message/.test(k)) return "'Hello'";
+    if (/^(w|width|h|height)$/.test(k)) return '32';
+    if (/^(r|radius|size)$/.test(k)) return '16';
+    if (k === 'min') return '1';
+    if (k === 'max') return '10';
+    if (/turn|angle|deg|direction|dir/.test(k)) return '0';
+    if (/speed|step|power/.test(k)) return '3';
+    if (/secs?|seconds|time/.test(k)) return '1';
+    if (/key/.test(k)) return "'Space'";
+    if (/list|table/.test(k)) return '[]';
+    return '1';
+  };
+  if (!names.length) return { text: it.insert + ')', first: [it.insert.length + 1, it.insert.length + 1] };
+  const vals = names.map(fill);
+  const text = it.insert + vals.join(', ') + ')';
+  let a = it.insert.length, b = a + vals[0].length;
+  if (/^'.*'$/.test(vals[0])) { a += 1; b -= 1; }
+  return { text, first: [a, b] };
+}
+
+/** Run `fn` again just after the tap now under way ends (its click), or in 600 ms if none comes. */
+function afterTap(fn: () => void) {
+  let done = false;
+  const go = () => { if (done) return; done = true; window.removeEventListener('click', on, true); setTimeout(fn, 0); };
+  const on = () => go();
+  window.addEventListener('click', on, true);
+  setTimeout(go, 600);
+}
+
 /** Give a code box autocomplete. Safe to call on any textarea / input that holds code. */
 export function withAutocomplete<T extends HTMLTextAreaElement | HTMLInputElement>(box: T): T {
   const list = h('div', { class: 'ac-list', hidden: true });
@@ -370,6 +423,24 @@ export function withAutocomplete<T extends HTMLTextAreaElement | HTMLInputElemen
     if (!it) return;
     // (a name in quotes: its closing quote too, and the caret after it)
     const close = quote && box.value[range.end] !== quote ? quote : '';
+    // a function: whole, with an example in its boxes, its first box selected to type over
+    const whole = !quote && box.value[range.end] !== '(' ? filledCall(it) : null;
+    if (whole) {
+      // (where first: putting it in runs the box's own input, which moves `range`)
+      const at = range.start, a = at + whole.first[0], b = at + whole.first[1];
+      putIn(box, whole.text, at, range.end);
+      const pick = () => {
+        box.focus();
+        box.setSelectionRange(a, b);
+        // (inside its quotes: your objects, ready to tap)
+        if (a !== b && box.value[a - 1] === "'") { show(); box.setSelectionRange(a, b); } else hide();
+      };
+      hide(); pick();
+      // the finger lifting lands on the box under the list (the list is gone) and puts the caret at
+      // the end: pick its first box again once that has happened
+      afterTap(pick);
+      return;
+    }
     putIn(box, it.insert + close, range.start, range.end);
     if (quote && !close) { const c = (box.selectionStart ?? 0) + 1; box.setSelectionRange(c, c); }
     hide();
@@ -379,7 +450,8 @@ export function withAutocomplete<T extends HTMLTextAreaElement | HTMLInputElemen
     const at = box.selectionStart ?? box.value.length;
     const { start, word, quoted } = wordAt(box.value, at);
     items = matchesFor(word, quoted, box.value.slice(0, at));
-    range = { start, end: at };
+    // (a selected name in quotes is replaced by the one picked)
+    range = { start, end: quoted ? Math.max(at, box.selectionEnd ?? at) : at };
     quote = quoted ? box.value[start - 1] ?? '' : '';
     pick = -1;
     if (!items.length) { hide(); return; }
@@ -387,7 +459,9 @@ export function withAutocomplete<T extends HTMLTextAreaElement | HTMLInputElemen
       class: 'ac-item', type: 'button',
       // (pointerdown, not click: the box keeps its focus and its keyboard on a phone)
       onpointerdown: (e: Event) => { e.preventDefault(); accept(i); },
-    }, h('span', { class: 'ac-label' }, it.label), h('span', { class: 'ac-desc' }, it.desc))));
+    }, h('span', { class: 'ac-label' }, it.label), h('span', { class: 'ac-desc' }, it.desc),
+      // (a real example, as tapping puts it in: change any part after)
+      (() => { const f = filledCall(it); return f ? h('span', { class: 'ac-ex' }, '→ ' + f.text) : null; })())));
     // under the box, or over it when the keyboard would cover it
     const r = box.getBoundingClientRect();
     const room = (window.visualViewport?.height ?? window.innerHeight) - r.bottom;

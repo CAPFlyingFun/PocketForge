@@ -7,6 +7,7 @@
 // ------------------------------------------------------------
 import { PART_NAMES } from '../partMotion';
 import { openSearch, withAutocomplete } from './codeHelp';
+import { sentence } from './chips';
 import { soundPicker, soundsCard } from './soundsPanel';
 import type { PartName } from '../types';
 import type { IdleMotion, Story } from '../types';
@@ -621,12 +622,20 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
   const key = `${obj.id}:${ei}:${ai}`;
   const open = state.openBlocks.has(key);
   const color = def ? CATEGORY_COLORS[def.category] : '#555';
-  const summary = h('span', { class: 'block-summary' }, blockSummary(action));
+  // 🟣🟡🟢 the block's line: tap a coloured part to change just it (chips.ts); ▸ opens all its settings
+  const chipSet = (k: string, v: string) => {
+    const p = def?.params.find((q) => q.key === k);
+    action.args[k] = p?.kind === 'expr' && v.trim() !== '' && !isNaN(Number(v)) ? Number(v) : v;
+    changed('inspector');
+  };
+  const summary = h('span', { class: 'block-summary' });
+  const redraw = () => summary.replaceChildren(...sentence(action, chipSet, () => { if (!open) toggle(); }));
 
   const toggle = () => {
     if (open) state.openBlocks.delete(key); else state.openBlocks.add(key);
     changed('inspector');
   };
+  redraw();
   const moveBlock = (dir: -1 | 1) => {
     const j = ai + dir;
     if (j < 0 || j >= ev.actions.length) return;
@@ -646,7 +655,7 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
         const set = (v: string) => {
           // Plain numbers are stored as numbers; anything else (like random(1,5)) as text/code.
           action.args[p.key] = p.kind === 'expr' && v.trim() !== '' && !isNaN(Number(v)) ? Number(v) : v;
-          summary.textContent = blockSummary(action);
+          redraw();
           changed('scene'); // autosave without redrawing this panel (so the keyboard stays open)
         };
         let input: HTMLElement;
@@ -741,7 +750,7 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
     : null;
 
   return h('div', { class: 'block' + (open ? ' open' : ''), 'data-block': action.block, style: { '--cat': color, marginLeft: depth ? `${Math.min(depth, 4) * 14}px` : '' } as any },
-    h('button', { class: 'block-head', onclick: toggle }, summary, h('span', { class: 'chev' }, open ? '▾' : '▸')),
+    h('div', { class: 'block-head', onclick: toggle }, summary, h('button', { class: 'chev', type: 'button', 'aria-label': open ? 'Close its settings' : 'All its settings', 'aria-expanded': open ? 'true' : 'false', onclick: (e: Event) => { e.stopPropagation(); toggle(); } }, open ? '▾' : '▸')),
     fields,
   );
 }
