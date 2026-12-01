@@ -5,8 +5,8 @@
 // backup, an exported game -- each step from its version on is applied in turn, so every old project keeps opening.
 // A project from a NEWER PocketForge than this one is opened as it is, and said so.
 //   1  the first format
-//   2  🧩 mechanics may live in a project (Project.mechanics, a node's mechanics, an event's "from"): optional fields,
-//      so nothing of a version 1 project changes
+//   2  🧩 mechanics may live in a project (Project.mechanics, a node's mechanics, an event's "from"): optional fields;
+//      🎥 view defaults (views.ts): a model at the game's camera angle follows it (ModelLook.inheritView)
 // ------------------------------------------------------------
 import type { Project } from './types';
 
@@ -15,7 +15,18 @@ export const PROJECT_VERSION = 2;
 
 /** Each step: from a version to the next, what it changes (in words), and the change. */
 const STEPS: Record<number, { what: string; step: (p: Project) => void }> = {
-  1: { what: 'mechanics may live in a project (nothing to change)', step: () => {} },
+  1: {
+    what: 'mechanics may live in a project; a 3D model seen from the game’s own camera angle follows it (views.ts)',
+    step: (p) => {
+      // (🎥 the game's 3D view used to be copied into every model as it was changed: a model at the game's angle now
+      // follows it, so it sees the same; one at an angle of its own keeps it)
+      const game = typeof p.settings.view3d === 'number' ? p.settings.view3d : 0;
+      for (const o of p.objects) {
+        const m = o.sprite.model;
+        if (m && m.inheritView === undefined && m.elevation === game) m.inheritView = true;
+      }
+    },
+  },
 };
 
 /** What upgrading did: the version it was in, and whether it's from a newer PocketForge than this one. */

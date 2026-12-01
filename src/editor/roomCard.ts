@@ -15,6 +15,8 @@ import { changed, editRoom, state } from './state';
 import { addUiPiece, BUTTON_JOBS } from './uiPanel';
 import { newUiNode } from '../uiNodes';
 import { openControlKits } from './controlKits';
+import { gameView } from '../views';
+import { viewPick } from './viewPick';
 
 /** (the room's other sheets, opened from here: set by the editor) */
 export const roomSheets: { transition?: (r: Room) => void; music?: (r: Room) => void; threeD?: (r: Room) => void; toRoom?: () => void } = {};
@@ -75,6 +77,9 @@ export function roomCard(): HTMLElement {
     h('div', { class: 'section-title' }, `🚪 This room: ${room.name} & 🎥 camera`),
     h('p', { class: 'hint tiny' }, 'The room picked above the scene (🚪). Its ⋯ menu has the same, and more rooms.'),
     lab('🎨 Background', h('input', { type: 'color', value: room.background ?? p.settings.background, oninput: (e: Event) => { room.background = (e.target as HTMLInputElement).value; changed('scene'); } })),
+    // 🎥 the camera angle its live 3D models are seen from, over the game's (views.ts) -- shown once it has any
+    p.objects.some((o) => o.sprite.shape === 'model' && o.sprite.model) && lab('🎥 3D models seen from', viewPick(room.viewAngle, { ...gameView(p), name: 'the game' },
+      (v) => { if (v === undefined) delete room.viewAngle; else room.viewAngle = v; changed('scene'); again(); }, 'room-view')),
     h('div', { class: 'row-btns' },
       roomSheets.transition && h('button', { class: 'btn small', onclick: () => roomSheets.transition!(room) }, '🎬 Transition…'),
       roomSheets.music && h('button', { class: 'btn small', onclick: () => roomSheets.music!(room) }, `🎵 Music${room.music ? `: ${room.music}` : '…'}`),

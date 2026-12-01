@@ -79,8 +79,12 @@ export interface ModelLook {
   url?: string;
   /** Its name, for the lists. */
   name: string;
-  /** Camera height angle: 0 = side view, 90 = straight down (like the sprite importer). */
+  /** Camera height angle: 0 = side view, 90 = straight down (like the sprite importer). With `inheritView`, the angle
+   *  its box was fitted at (views.ts: what it's seen from is then its room's or the game's). */
   elevation: number;
+  /** 🎥 Its camera angle FOLLOWS its room's (Room.viewAngle) or the game's (ProjectSettings.view3d): one setting, game →
+   *  room → node → copy, each over the one before, ↺ back to it. Left out: its own `elevation` (as every model was). */
+  inheritView?: boolean;
   /** Extra turn so the model faces RIGHT at direction 0. */
   yaw: number;
   /** 1 = the model fills its box; bigger = closer. */
@@ -322,6 +326,8 @@ export interface CopyOwn {
   layer?: number;
   /** It starts hidden (self.visible is false: code can show it). */
   hidden?: boolean;
+  /** 🎥 A live 3D model: its own camera angle (0 side … 90 top-down), over its node's (views.ts). */
+  view?: number;
 }
 
 /** An imported file: images, sprite sheets, 3D models (.glb). */
@@ -370,7 +376,8 @@ export interface ProjectSettings {
   showScore: boolean;
   /** Draw every object's collision mask while playing (for tuning). */
   showMasks?: boolean;
-  /** The 3D camera live models start with: 0 side (platformer), 30 ¾, 55 high, 90 top-down. */
+  /** 🎥 The camera angle the game's live 3D models are seen from: 0 side (platformer), 30 ¾, 55 high, 90 top-down -- the
+   *  first of the view settings (views.ts: game → room → node → copy). */
   view3d?: number;
   /** What the score is called on screen ("Score" when left out): "Coins", "Bugs"... */
   scoreLabel?: string;
@@ -552,6 +559,9 @@ export interface Room {
   terrain?: Terrain;
   /** 🎬 Played in 3D (on), and its 3D camera: yaw, pitch, distance (room pixels), wall (a solid tile's height in cells), fov. */
   view3d?: { on?: boolean; yaw?: number; pitch?: number; distance?: number; wall?: number; fov?: number };
+  /** 🎥 The camera angle its live 3D models are seen from (0 side … 90 top-down), over the game's (its 3D view);
+   *  the models that follow (ModelLook.inheritView) take it. Left out: the game's (views.ts). */
+  viewAngle?: number;
   /** 🖼 Its UI, made in the UI tool (uiNodes.ts): pinned to the screen, or at a place in the room. */
   ui?: UiNode[];
 }

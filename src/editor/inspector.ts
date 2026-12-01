@@ -53,6 +53,8 @@ import { STARTER_SHAPES, toShape } from '../shapes';
 import { gridCells } from '../grids';
 import { h, menu, mount, pickFile, sheet, toast } from '../ui';
 import { changed, editRoom, selectedObject, state } from './state';
+import { nodeView } from '../views';
+import { viewPick } from './viewPick';
 import { allPlaced, roomsOf } from '../rooms';
 import { allIds, codeName, isIdName, nameClashes, renameInCode, retagNode } from '../names';
 
@@ -516,6 +518,13 @@ function renderCopyTab(body: HTMLElement, obj: ObjectDef, copy: Instance) {
       h('input', { type: 'color', value: look.color, 'aria-label': 'This copy’s colour', oninput: (e: Event) => { setOwn(copy, 'color', (e.target as HTMLInputElement).value); typing(); }, onchange: done }),
       () => resetOwn(copy, 'color')),
     s.shape !== 'emoji' && s.shape !== 'rect' && s.shape !== 'circle' && h('p', { class: 'hint tiny' }, `Its picture is every ${obj.name}'s (🔷 Every ${obj.name} › Look).`),
+    // 🎥 a live 3D model: the camera angle it's seen from, over its node's (views.ts)
+    s.shape === 'model' && s.model && (() => {
+      const before = nodeView(state.project, editRoom(), s.model);
+      return ownRow('🎥 Camera angle', own.view !== undefined,
+        viewPick(own.view, { ...before, name: `${obj.name}’s` }, (v) => { setOwn(copy, 'view', v); done(); }, 'copy-view'),
+        () => resetOwn(copy, 'view'));
+    })(),
     ownRow('Size (width × height)', (copy.sx ?? 1) !== 1 || (copy.sy ?? 1) !== 1,
       h('div', { class: 'row2 own-size' },
         h('input', { type: 'number', inputmode: 'numeric', value: w, 'aria-label': 'Width', placeholder: String(s.w), onchange: (e: Event) => size('sx', (e.target as HTMLInputElement).value) }),
@@ -1795,7 +1804,7 @@ function renderGameTab(body: HTMLElement) {
         h('span', null, '💾 Start again at the last room reached'),
       ),
       h('button', { class: 'btn small', onclick: () => { if (confirm(`Erase what "${p.name}" saved on this device? The next play starts fresh.`)) { try { localStorage.removeItem(saveKey(p.name)); } catch { /* fine */ } toast('Saved game erased'); } } }, '🗑 Erase saved game (this device)'),
-      field('3D view', h('select', {
+      field('🎥 3D models seen from (the game’s; a room or a model may have its own)', h('select', {
         onchange: (e: Event) => {
           // every live model's camera at once, its box reshaped to fit (its longer side kept)
           const v = Number((e.target as HTMLSelectElement).value);
