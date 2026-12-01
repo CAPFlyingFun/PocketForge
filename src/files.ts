@@ -100,7 +100,8 @@ function validate(raw: any): Project {
   return {
     ...rest,
     format: 'pocketforge',
-    version: 1,
+    // (📄 its own version: setProject brings an older one up to date, projectFormat.ts)
+    version: Number.isInteger(raw.version) && raw.version >= 1 ? raw.version : 1,
     name: raw.name || 'Untitled',
     settings: { width: 800, height: 400, background: '#2d3a2e', showScore: true, ...raw.settings },
     objects: raw.objects ?? [],

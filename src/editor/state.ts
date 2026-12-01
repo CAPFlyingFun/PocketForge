@@ -10,6 +10,7 @@ import { bugCatcher } from '../sample';
 import { toast } from '../ui';
 import { historyMove, historyReset, historyTake } from './history';
 import { ensureIds } from '../names';
+import { NEWER_TEXT, upgradeProject } from '../projectFormat';
 
 export type Tool = 'move' | 'place' | 'scale' | 'tiles' | 'path' | 'terrain' | 'ui';
 export type InspectorTab = 'object' | 'code' | 'game';
@@ -130,8 +131,10 @@ export function pickedIds(): string[] {
   return state.selectedIds.includes(one) ? state.selectedIds : [one];
 }
 
-/** Swap in a different project (New / Open / Sample). */
+/** Swap in a different project (New / Open / Sample). An older one is brought up to date first (projectFormat.ts). */
 export function setProject(p: Project) {
+  const up = upgradeProject(p);
+  if (up.newer) toast(NEWER_TEXT, 5000);
   state.preview = null;
   state.project = p;
   roomsOf(p);

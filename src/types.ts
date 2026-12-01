@@ -805,7 +805,8 @@ export interface RoomCamera {
 /** A whole game project. */
 export interface Project {
   format: 'pocketforge';
-  version: 1;
+  /** 📄 Its format's version (projectFormat.ts: an older one is brought up to date as it opens). */
+  version: number;
   name: string;
   /** 🎓 Made by a PocketForge Academy tutorial (its id and the tutorial's version): the tutorial carries on in it. */
   tutorial?: { id: string; version: number };
