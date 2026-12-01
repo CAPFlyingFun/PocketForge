@@ -288,6 +288,21 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
     toCode: (a) => `// turn its picture the way the stick points (0 a frame: at once)\nself.faceStick(${stickOf(a)}, ${ex(a.turn, '0')}, ${ex(a.smooth, '0')} / 100${frameArg(a)});`,
   },
   {
+    id: 'sendMessage', category: 'Game', label: '📨 Send message {message} to {to}',
+    params: [
+      { key: 'message', label: 'Message', kind: 'text', default: 'hit' },
+      { key: 'to', label: 'To (a node: every copy; blank: everything)', kind: 'object', default: '' },
+    ],
+    toCode: (a) => `// 📨 every copy it's sent to runs its "When it gets message" events (now)\ngame.send(${str(a.message || 'hit')}${a.to ? `, ${str(a.to)}` : ''});`,
+  },
+  {
+    id: 'moveWithFinger', category: 'Move', label: '✋ Move with the finger{snap}',
+    params: [{ key: 'snap', label: 'How', kind: 'choice', default: '', options: [['', ' (smoothly, as it moves)'], [' cell by cell', ' cell by cell (snapped to the grid, under the finger)']] }],
+    toCode: (a) => a.snap
+      ? `// ✋ dragged: onto the grid cell under the finger (use it in "While this is dragged")\n{ const s = (game.roomTiles && game.roomTiles.size) || 40; self.x = Math.floor(game.drag.x / s) * s + (s - self.w) / 2; self.y = Math.floor(game.drag.y / s) * s + (s - self.h) / 2; }`
+      : `// ✋ moves as the finger does (use it in "While this is dragged")\nself.x += game.drag.dx; self.y += game.drag.dy;`,
+  },
+  {
     id: 'pathTo', category: 'Move', label: '🧭 Find a way to {target} round the solid tiles, speed {speed} ({ways})',
     params: [
       { key: 'target', label: 'To (a node: the nearest)', kind: 'object', default: '' },
@@ -1783,11 +1798,106 @@ export interface EventTypeDef {
   icon: string;
   /** If the event needs a setting: what kind? */
   param?: { kind: 'seconds' | 'object' | 'story' | 'alarm' | 'path' | 'fps' | 'ui' | 'name' | 'dir' | 'key' | 'action'; label: string; default: string };
+  /** What it's for, in a line (the ＋ Event picker shows it). */
+  help?: string;
 }
+/**
+ * ⏱ How an event rings: ONCE (a moment: pressed, made, touched down), EVERY frame while something lasts (held, dragged,
+ * touching), when something ENDS (let go, a drag dropped, a path's end, a room's end, destroyed), or when something is
+ * CANCELLED (taken away before it could end).
+ */
+export const EVENT_WHEN: Record<string, 'once' | 'every' | 'end' | 'cancel'> = {
+  step: 'every', stepBegin: 'every', stepEnd: 'every', timer: 'every', keyHold: 'every', actionHold: 'every', dragging: 'every',
+  twoFingers: 'every', stateStep: 'every', uiHold: 'every', collision: 'every', draw: 'every', drawUnder: 'every', drawGui: 'every',
+  releaseSelf: 'end', dragEnd: 'end', twoFingersEnd: 'end', keyRelease: 'end', actionRelease: 'end', pathEnd: 'end', roomEnd: 'end',
+  destroyed: 'end', animEnd: 'end', stateExit: 'end', storyEnd: 'end', timerDone: 'end', uiRelease: 'end', fingerOff: 'end',
+  lostControl: 'end', noHealth: 'end', noLives: 'end',
+  touchCancel: 'cancel', dropFailed: 'cancel',
+};
+export const WHEN_BADGE = { once: '① once', every: '🔁 every frame', end: '🏁 when it ends', cancel: '✖ when cancelled' } as const;
+/** (a line on what each of the first events is for: the ＋ Event picker shows it) */
+const OLD_HELP: Record<string, string> = {
+  create: 'Once, as it’s made (placed in the room, or spawned): set its variables, its speed.',
+  roomStart: 'Every time a room starts with it in it (a persistent node: each room).',
+  step: 'Every frame (60 a second): move it, check things, keep score.',
+  timer: 'Again and again, every so many seconds ("1-3": a new random wait each time).',
+  atTime: 'Once, this many seconds after it’s made: a shot that fades, a bomb’s fuse.',
+  alarm: 'When one of its 10 alarms (set with ⏰ Set alarm) runs down to 0.',
+  timerDone: 'When a named countdown (⏱ Start timer) runs out.',
+  pathEnd: 'When it reaches the end of its path (🛤 Follow path).',
+  tapScreen: 'A tap anywhere on the game.',
+  tapSelf: 'A quick tap on it (down and up, not moved).',
+  swipe: 'A quick swipe on the screen (or an arrow key / WASD).',
+  keyPress: 'The moment a key (or a controller button) goes down.',
+  keyHold: 'Every frame while a key is held.',
+  keyRelease: 'The moment a key is let go.',
+  actionPress: 'An action (Game tab › Actions: its keys, buttons and taps) starts.',
+  actionHold: 'Every frame while an action is held.',
+  actionRelease: 'An action stops.',
+  collision: 'Every frame it touches a node (other is what it touches).',
+  offscreen: 'It leaves the room (goes past its edges).',
+  draw: 'Draw shapes and text in the room, over the nodes.',
+  drawUnder: 'Draw in the room under everything (roads, grids, shadows).',
+  drawGui: 'Draw on the screen (scores, bars) — it stays put when the camera moves.',
+  noHealth: 'The game’s health (Game tab) reaches 0.',
+  noLives: 'The game’s lives run out.',
+  stateEnter: 'It changes into a state (🔀 Set state).',
+  stateStep: 'Every frame while it’s in a state.',
+  stateExit: 'It changes out of a state.',
+  tileEnter: 'It steps onto a cell of a tile (blank: any tile): lava, a door, a coin.',
+  gotControl: 'The player takes control of it (🎮 playable nodes).',
+  lostControl: 'The player switches to another node.',
+  storyEnd: 'A story (Game tab › Stories) finishes.',
+  uiPress: 'A piece of its UI is pressed.',
+  uiRelease: 'A piece of its UI is tapped (let go on it).',
+  uiHold: 'Every frame a piece of its UI is held.',
+  uiChange: 'A slider, checkbox or dropdown of its UI changes.',
+  fpsBelow: 'The game slows below this many frames a second: turn effects down.',
+  fpsAbove: 'It’s back above: turn them up again.',
+};
+
+/** 🗂 The ＋ Event picker's groups (like GameMaker's Add Event), each event type in one. */
+export const EVENT_GROUPS: [string, string[]][] = [
+  ['🌱 Start & end', ['create', 'destroyed', 'roomStart', 'roomEnd', 'gameStart']],
+  ['🔁 Every frame & time', ['stepBegin', 'step', 'stepEnd', 'timer', 'atTime', 'alarm', 'timerDone', 'fpsBelow', 'fpsAbove']],
+  ['👆 Touching it (finger / mouse)', ['tapSelf', 'pressSelf', 'holdSelf', 'releaseSelf', 'doubleTapSelf', 'dragStart', 'dragging', 'dragEnd', 'flickSelf', 'touchCancel', 'fingerOn', 'fingerOff']],
+  ['📱 The screen', ['tapScreen', 'doubleTapScreen', 'holdScreen', 'swipe', 'twoFingers', 'twoFingersEnd']],
+  ['⌨️ Keys & 🎮 actions', ['keyPress', 'keyHold', 'keyRelease', 'actionPress', 'actionHold', 'actionRelease']],
+  ['💥 Touching & places', ['collision', 'tileEnter', 'hitEdge', 'offscreen', 'leaveView', 'pathEnd']],
+  ['🎞 Looks & states', ['animEnd', 'stateEnter', 'stateStep', 'stateExit']],
+  ['📨 Messages', ['message']],
+  ['🎮 Player & game', ['gotControl', 'lostControl', 'noHealth', 'noLives', 'storyEnd']],
+  ['🖼 Draw', ['drawUnder', 'draw', 'drawGui']],
+  ['🧩 Grid pieces & UI', ['pickedUp', 'dropped', 'droppedOnPiece', 'dropFailed', 'pieceDroppedOn', 'piecePlaced', 'cellTapped', 'uiPress', 'uiRelease', 'uiHold', 'uiChange']],
+];
 
 export const EVENT_TYPES: EventTypeDef[] = [
   { type: 'create', label: 'When created', icon: '✨' },
   { type: 'roomStart', label: 'When a room starts', icon: '🚪' },
+  { type: 'destroyed', label: 'When destroyed', icon: '💀', help: 'As it goes (destroyed by a block or code): drop loot, add score, an explosion. Not when the room changes.' },
+  { type: 'roomEnd', label: 'When the room ends', icon: '🚪', help: 'Just before the game goes to another room (or this one again): save, tidy up.' },
+  { type: 'gameStart', label: 'When the game starts', icon: '🎬', help: 'Once, on the game’s first frame (not when a room starts again).' },
+  { type: 'stepBegin', label: 'Every frame, first', icon: '🌅', help: 'Every frame before anything moves or any other event runs (GameMaker’s Begin Step).' },
+  { type: 'stepEnd', label: 'Every frame, last', icon: '🌇', help: 'Every frame after everything moved and touched (End Step): follow something exactly, tidy up.' },
+  { type: 'pressSelf', label: 'When this is pressed (finger down on it)', icon: '👇', help: 'The moment a finger (or the mouse) goes down on it, before it’s let go.' },
+  { type: 'holdSelf', label: 'When this is held for … seconds', icon: '✊', param: { kind: 'seconds', label: 'Seconds held (without moving)', default: '0.5' }, help: 'A long press: held still on it this long. Pick up a tower, open a menu, sell it.' },
+  { type: 'releaseSelf', label: 'When this is let go', icon: '☝️', help: 'A finger that went down on it lifts (wherever it is then).' },
+  { type: 'doubleTapSelf', label: 'When this is double-tapped', icon: '👆', help: 'Two quick taps on it.' },
+  { type: 'dragStart', label: 'When a drag on this starts', icon: '✋', help: 'A finger that went down on it moves. game.drag has where it is.' },
+  { type: 'dragging', label: 'While this is dragged (every frame)', icon: '✋', help: 'Every frame of a drag that began on it: move it with game.drag.dx / dy (or ✋ Move with the finger).' },
+  { type: 'dragEnd', label: 'When a drag on this ends', icon: '🫳', help: 'Dropped: snap it to a cell, check where it landed.' },
+  { type: 'flickSelf', label: 'When this is flicked …', icon: '💨', param: { kind: 'dir', label: 'Way', default: 'any' }, help: 'A fast drag let go: throw it, swipe it away.' },
+  { type: 'touchCancel', label: 'When a touch on this is cancelled', icon: '✖', help: 'Its finger was taken away before it was let go: the app lost focus, a pinch began. Put a dragged piece back.' },
+  { type: 'fingerOn', label: 'When the finger comes onto this', icon: '🫵', help: 'A finger held down (or the mouse) moves onto it: light it up, show a tip.' },
+  { type: 'fingerOff', label: 'When the finger goes off this', icon: '🫵', help: 'The finger (or the mouse) leaves it.' },
+  { type: 'doubleTapScreen', label: 'When the screen is double-tapped', icon: '👆', help: 'Two quick taps anywhere.' },
+  { type: 'holdScreen', label: 'When the screen is held for … seconds', icon: '✊', param: { kind: 'seconds', label: 'Seconds held (without moving)', default: '0.6' }, help: 'A long press anywhere (on a node too).' },
+  { type: 'twoFingers', label: 'While two fingers pinch / turn (every frame)', icon: '🤏', help: 'game.twoFingers: scale (1 as they began), angle (degrees turned), dx / dy (their middle’s move this frame).' },
+  { type: 'twoFingersEnd', label: 'When two fingers let go', icon: '🤏', help: 'A pinch or a twist ends.' },
+  { type: 'hitEdge', label: 'When it touches the room’s edge', icon: '🧱', help: 'Once each time it goes partly out of the room: bounce it, stop it.' },
+  { type: 'leaveView', label: 'When it leaves the camera’s view', icon: '🎥', help: 'Gone off what the camera shows (the room may go on past it). “When it leaves the screen” is for leaving the room.' },
+  { type: 'animEnd', label: 'When its animation ends …', icon: '🎞', param: { kind: 'name', label: 'Animation (blank: any)', default: '' }, help: 'Its sprite sheet animation went past its last frame: change to another, destroy it after an explosion.' },
+  { type: 'message', label: 'When it gets message …', icon: '📨', param: { kind: 'name', label: 'Message', default: 'hit' }, help: 'Sent with 📨 Send message (or game.send(\'hit\', \'Enemy\')): one node tells others to do something. Who sent it is “other”.' },
   { type: 'gotControl', label: 'When the player takes control of me', icon: '🎮' },
   { type: 'lostControl', label: 'When the player stops controlling me', icon: '🎮' },
   { type: 'storyEnd', label: 'When a story ends', icon: '💬', param: { kind: 'story', label: 'Story', default: '' } },
@@ -1839,6 +1949,7 @@ export const EVENT_TYPES: EventTypeDef[] = [
   { type: 'uiChange', label: 'When UI … changes (a slider, checkbox, dropdown)', icon: '🎚', param: { kind: 'ui', label: 'UI piece', default: '' } },
 ];
 
+for (const e of EVENT_TYPES) if (!e.help && OLD_HELP[e.type]) e.help = OLD_HELP[e.type];
 export const EVENT_MAP: Record<string, EventTypeDef> = Object.fromEntries(EVENT_TYPES.map((e) => [e.type, e]));
 
 /**

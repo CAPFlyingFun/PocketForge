@@ -721,3 +721,9 @@ textarea.cond { width: 100%; box-sizing: border-box; resize: none; overflow: hid
 /* 🔍 a card found by search: a short glow */
 .card.card-flash { box-shadow: 0 0 0 2px var(--accent, #3b82f6); transition: box-shadow 0.3s; }
 .inspector .card, .card { scroll-margin-top: 96px; }
+/* ＋ Event: in groups, each with what it's for; ones it has already are marked */
+.event-find { width: 100%; font-size: 16px; margin-bottom: 8px; }
+.event-pick { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; }
+.event-pick small { color: var(--dim, #9aa0ad); font-size: 11px; line-height: 1.3; }
+.event-pick.has { outline: 1px solid var(--accent, #3b82f6); }
+.event-pick small.when-every { color: #93c5fd; } .event-pick small.when-end { color: #86efac; } .event-pick small.when-cancel { color: #fca5a5; }

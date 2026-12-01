@@ -110,6 +110,17 @@ export function controlsCard(): HTMLElement {
       h('button', { class: 'btn small', onclick: () => add('stick') }, '＋ 🕹 Joystick'),
       h('button', { class: 'btn small', onclick: () => add('button') }, '＋ 🔘 Button'),
       h('button', { class: 'btn small primary', onclick: () => openControlKits() }, '🎮 Add controls for…')),
+    h('div', { class: 'section-title small' }, '👆 Touches on nodes'),
+    (() => {
+      const t = (p.settings.touch ??= {});
+      const num = (label: string, v: number, set: (n: number) => void, step = 1) => lab(label, h('input', { type: 'number', inputmode: 'decimal', step, value: v, onchange: (e: Event) => { set(Number((e.target as HTMLInputElement).value)); changed('scene'); } }));
+      return h('div', null,
+        h('div', { class: 'row2' },
+          num('Still a tap / hold within (px; further: a drag)', t.tolerance ?? 10, (n) => { if (n > 0 && n !== 10) t.tolerance = n; else delete t.tolerance; }),
+          num('Double tap: taps within (s)', t.doubleGap ?? 0.35, (n) => { if (n > 0 && n !== 0.35) t.doubleGap = n; else delete t.doubleGap; }, 0.05)),
+        tick('A touch on a node is its alone (not a screen tap, swipe or hold too)', t.consume !== false, (v) => { if (v) delete t.consume; else t.consume = false; changed('scene'); }),
+        h('p', { class: 'hint tiny' }, 'Each event’s own settings say the rest: how long a hold is (✊ When this is held for … seconds). Several fingers each touch their own node; a drag keeps its node until it’s let go.'));
+    })(),
     h('div', { class: 'section-title small' }, '🎮 Actions'),
     acts.length
       ? acts.map((a) => h('div', { class: 'hint tiny control-act' }, h('b', null, a.name), ' · ',

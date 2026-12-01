@@ -70,6 +70,10 @@ export function noise1(t: number): number {
 }
 /** (a stick at rest: what a playable copy not controlled reads) */
 const NO_STICK = Object.freeze({ x: 0, y: 0 });
+/** 👆 A finger (or the mouse) on the game: the node it's on, where it began and is (room px; screen px), and when. */
+interface Finger { id: number; inst: GameInstance | null; x0: number; y0: number; x: number; y: number; cx: number; cy: number; cx0: number; cy0: number; t0: number; moved: boolean; dragging: boolean; fired: Set<object>; trail: { sx: number; sy: number; t: number }[]; lx: number; ly: number }
+/** (a touch event waiting to ring: on a node, or the screen's) */
+interface TouchQ { inst: GameInstance | null; type: string; param?: string; finger?: Finger }
 /** 🕹 A joystick piece's stick: 'left', 'right' or its own name. */
 const stickName = (n: UiNode) => (n.stick?.name ?? '').trim() || 'left';
 /** (events a copy not controlled doesn't run: the player's input always, and when it stands idle the rest) */
@@ -633,6 +637,12 @@ export class GameInstance {
     this.hspeed = Math.cos(a) * v;
     this.vspeed = -Math.sin(a) * v;
   }
+  /** (👆 finger on it, 🎥 in view, 🧱 at the room's edge: what each such event last saw) */
+  readonly overBy = new Map<object, boolean>();
+  readonly viewWasBy = new Map<object, boolean>();
+  readonly edgeWasBy = new Map<object, boolean>();
+  /** (its "When destroyed" has rung) */
+  goneRung = false;
   /** (🧱 the cell each "steps onto a tile" event last saw it in) */
   readonly tileWasBy = new Map<object, string>();
   // ---------- 🧭 PATH-FINDING over the room's tiles ----------
@@ -1194,7 +1204,7 @@ export class Game {
   private raf = 0;
   private lastT = 0;
   private lastT0 = 0;
-  private tapped: { x: number; y: number; sx?: number; sy?: number } | null = null;
+  private tapped: { x: number; y: number; sx?: number; sy?: number; consumed?: boolean } | null = null;
   /** 👉 A swipe this frame (or an arrow key / WASD pressed): 'up' | 'down' | 'left' | 'right'. game.swipe: the last one. */
   private swiped: string | null = null;
   swipe = '';
@@ -1462,14 +1472,19 @@ export class Game {
   /** Fingers on the game itself (not on UI or a stick), by touch: where they are on the screen. */
   private freeTouch = new Map<number, { x: number; y: number }>();
   /** Two fingers held: their ids, how far apart they began, the zoom then, and their middle (screen px). */
-  private gesture: { a: number; b: number; d0: number; z0: number; mx: number; my: number } | null = null;
+  private gesture: { a: number; b: number; d0: number; z0: number; mx: number; my: number; a0: number } | null = null;
   /** (a finger of a pinch that's still down: its lift isn't a tap) */
   private gestureLeft = new Set<number>();
   private gestureStart() {
     const c = this.cam;
-    if (this.gesture || this.freeTouch.size !== 2 || !(c.pinch || c.look) || this.stopped) return false;
+    if (this.gesture || this.freeTouch.size !== 2 || !(c.pinch || c.look || this.listensFor('twoFingers') || this.listensFor('twoFingersEnd')) || this.stopped) return false;
     const [[a, pa], [b, pb]] = [...this.freeTouch.entries()];
-    this.gesture = { a, b, d0: Math.max(10, Math.hypot(pa.x - pb.x, pa.y - pb.y)), z0: c.zoom, mx: (pa.x + pb.x) / 2, my: (pa.y + pb.y) / 2 };
+    // (a finger already on a node -- dragging a piece -- is that node's: two pieces can be moved at once)
+    if (this.fingers.get(a)?.inst || this.fingers.get(b)?.inst) return false;
+    this.gesture = { a, b, d0: Math.max(10, Math.hypot(pa.x - pb.x, pa.y - pb.y)), z0: c.zoom, mx: (pa.x + pb.x) / 2, my: (pa.y + pb.y) / 2, a0: Math.atan2(pb.y - pa.y, pb.x - pa.x) };
+    Object.assign(this.twoFingers, { active: true, scale: 1, angle: 0, dx: 0, dy: 0 });
+    // (the first finger's touch is a pinch's now: cancelled as a touch)
+    this.fingersCancel();
     // (the first finger's press is no tap, drag or swipe now)
     this.pointer.down = false; this.tapped = null; this.tapDownIn = false; this.swipeFrom = null;
     if (this.press && !this.press.dragging) this.press = null;
@@ -1478,8 +1493,11 @@ export class Game {
   private gestureMove() {
     const g = this.gesture!, c = this.cam, pa = this.freeTouch.get(g.a), pb = this.freeTouch.get(g.b);
     if (!pa || !pb) return;
-    if (c.pinch) this.zoomTo(g.z0 * Math.hypot(pa.x - pb.x, pa.y - pb.y) / g.d0);
+    const scale = Math.hypot(pa.x - pb.x, pa.y - pb.y) / g.d0;
+    if (c.pinch) this.zoomTo(g.z0 * scale);
     const mx = (pa.x + pb.x) / 2, my = (pa.y + pb.y) / 2;
+    const tf = this.twoFingers, turn = ((Math.atan2(pb.y - pa.y, pb.x - pa.x) - g.a0) * 180 / Math.PI + 540) % 360 - 180;
+    tf.scale = scale; tf.angle = -turn; tf.dx += (mx - g.mx) / Math.max(0.01, this.scale); tf.dy += (my - g.my) / Math.max(0.01, this.scale);
     if (c.look) {
       // (the room moves with the fingers: the camera the other way, turned as the view is)
       const k = 1 / Math.max(0.01, this.scale * c.zoom), w = this.toRoomWay(-(mx - g.mx) * k, -(my - g.my) * k);
@@ -1492,6 +1510,8 @@ export class Game {
     this.freeTouch.delete(id);
     if (!g || (id !== g.a && id !== g.b)) return false;
     this.gesture = null;
+    this.twoFingers.active = false;
+    this.touchIn.push({ inst: null, type: 'twoFingersEnd' });
     this.gestureLeft.add(id === g.a ? g.b : g.a);
     return true;
   }
@@ -3113,8 +3133,8 @@ export class Game {
   }
 
   /** Run one event safely — a bug in your code shows an error instead of crashing. */
-  private run(ev: CompiledEvent, self: GameInstance, other: GameInstance | null) {
-    if (!ev.fn || !self.alive) return;
+  private run(ev: CompiledEvent, self: GameInstance, other: GameInstance | null, evenGone = false) {
+    if (!ev.fn || (!self.alive && !evenGone)) return;
     const was = this.curSelf, wasOther = this.curOther;
     this.curSelf = self; this.curOther = other;
     try {
@@ -3126,6 +3146,133 @@ export class Game {
       }
     } finally { this.curSelf = was; this.curOther = wasOther; }
   }
+  /** Every event of a kind on a copy (its param, if given, matching). */
+  private runType(inst: GameInstance, type: string, param?: string, other: GameInstance | null = null, evenGone = false) {
+    for (const ev of this.events.get(inst.obj.id) ?? []) if (ev.def.type === type && (param === undefined || (ev.def.param ?? '') === param)) this.run(ev, inst, other, evenGone);
+  }
+  /** (does any node listen for this kind of event? — so the work for it is done only then) */
+  private listensFor(type: string) {
+    let k = this.listensCache.get(type);
+    if (k === undefined) {
+      k = false;
+      for (const evs of this.events.values()) if (evs.some((e) => e.def.type === type)) { k = true; break; }
+      this.listensCache.set(type, k);
+    }
+    return k;
+  }
+  private listensCache = new Map<string, boolean>();
+  // ---------- 📨 MESSAGES (GameMaker's user events, by name) ----------
+  /**
+   * 📨 Send a message: every copy it's sent to (a name: every copy of that node, a copy, a list; none: everything)
+   * runs its "When it gets message …" events for it, at once. The sender is their `other`.
+   */
+  send(message: string, to?: unknown) {
+    const name = String(message ?? '').trim();
+    if (!name) return;
+    const from = this.curSelf;
+    let who: GameInstance[];
+    if (to == null || to === '' || to === 'all') who = this.instances.filter((i) => i.alive);
+    else if (to instanceof GameInstance) who = [to];
+    else if (Array.isArray(to) && to.every((t) => t instanceof GameInstance)) who = to as GameInstance[];
+    else who = this.all(this.namesOf(to as Names));
+    for (const i of who) this.runType(i, 'message', name, from);
+  }
+  // ---------- 👆 TOUCHES ON A NODE: pressed, held, let go, double-tapped, dragged, flicked, cancelled ----------
+  // Every finger is its own (several at once: two pieces dragged together). A finger is on the top node under it
+  // that listens for touches on itself; it is that node's until it lifts (its drag captured: it goes on following
+  // the finger wherever it goes). Moved further than the touch settings' tolerance, a hold becomes a drag. The app
+  // losing focus, or a pinch starting, CANCELS it ("When a touch on this is cancelled"; no let-go, no drag end).
+  /** Every finger (or the mouse) on the game now, by touch id. */
+  private fingers = new Map<number, Finger>();
+  /** (touch events waiting for the next frame, and those of this frame) */
+  private touchIn: TouchQ[] = [];
+  private touchNow: TouchQ[] = [];
+  private lastTapAt: { inst: GameInstance | null; t: number; sx: number; sy: number } | null = null;
+  /** ✋ What a drag is doing now: where its finger is (room px, as the camera moves and zooms too), how far it moved since the last frame, where it began. In a node's drag events: that node's finger. */
+  readonly drag = { x: 0, y: 0, dx: 0, dy: 0, startX: 0, startY: 0, active: false, fingers: 0 };
+  /** ✌️ Two fingers now: how far apart against when they began (1: the same), how far they've turned (degrees), and their middle's move. */
+  readonly twoFingers = { active: false, scale: 1, angle: 0, dx: 0, dy: 0 };
+  private static TOUCH_SELF = ['pressSelf', 'holdSelf', 'releaseSelf', 'doubleTapSelf', 'dragStart', 'dragging', 'dragEnd', 'flickSelf', 'touchCancel'];
+  /** 👆 The game's touch settings: how far a finger may move and still be a hold or a tap (screen px), and whether a touch on a node is its alone (not the screen's too). */
+  private get touchSet() { const t = this.project.settings.touch ?? {}; return { tolerance: Math.max(2, t.tolerance ?? 10), consume: t.consume !== false, doubleGap: Math.max(0.15, t.doubleGap ?? 0.35) }; }
+  /** The top node under a point that listens for touches on itself (no other finger's). */
+  private touchTarget(x: number, y: number): GameInstance | null {
+    const taken = new Set([...this.fingers.values()].map((f) => f.inst));
+    for (let k = this.instances.length - 1; k >= 0; k--) {
+      const i = this.instances[k];
+      if (!i.alive || !i.visible || taken.has(i)) continue;
+      const evs = this.events.get(i.obj.id);
+      if (!evs?.some((e) => Game.TOUCH_SELF.includes(e.def.type))) continue;
+      if (this.masks.inside(i, x, y)) return i;
+    }
+    return null;
+  }
+  private fingerDown(id: number, x: number, y: number, sx: number, sy: number) {
+    const inst = this.touchTarget(x, y);
+    this.fingers.set(id, { id, inst, x0: x, y0: y, x, y, cx: sx, cy: sy, cx0: sx, cy0: sy, t0: this.time, moved: false, dragging: false, fired: new Set(), trail: [{ sx, sy, t: performance.now() }], lx: x, ly: y });
+    if (inst) {
+      this.touchIn.push({ inst, type: 'pressSelf' });
+      // (its touch captured: the finger stays this node's wherever it goes)
+      try { this.canvas.setPointerCapture(id); } catch { /* fine */ }
+    }
+    return inst;
+  }
+  private fingerMove(id: number, sx: number, sy: number) {
+    const f = this.fingers.get(id);
+    if (!f) return;
+    f.cx = sx; f.cy = sy;
+    const q = this.toGame(sx, sy); f.x = q.x; f.y = q.y;
+    f.trail.push({ sx, sy, t: performance.now() }); if (f.trail.length > 8) f.trail.shift();
+    if (!f.moved && Math.hypot(sx - f.cx0, sy - f.cy0) > this.touchSet.tolerance) {
+      f.moved = true;
+      if (f.inst) { f.dragging = true; this.touchIn.push({ inst: f.inst, type: 'dragStart', finger: f }); }
+    }
+  }
+  private fingerUp(id: number) {
+    const f = this.fingers.get(id);
+    if (!f) return;
+    this.fingers.delete(id);
+    const now = performance.now();
+    if (f.inst) this.touchIn.push({ inst: f.inst, type: 'releaseSelf' });
+    if (f.dragging) {
+      this.touchIn.push({ inst: f.inst, type: 'dragEnd', finger: f });
+      // (a fast drag let go: a flick, its way)
+      const a = f.trail.find((q) => now - q.t < 120) ?? f.trail[0], dt = Math.max(1, now - a.t) / 1000;
+      const vx = (f.cx - a.sx) / dt, vy = (f.cy - a.sy) / dt;
+      if (Math.hypot(vx, vy) > 700) this.touchIn.push({ inst: f.inst, type: 'flickSelf', param: Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : (vy > 0 ? 'down' : 'up') });
+    }
+    // (a quick tap twice on the same place: a double tap)
+    if (!f.moved && this.time - f.t0 < 0.35) {
+      const l = this.lastTapAt, ts = this.touchSet;
+      if (l && now - l.t < ts.doubleGap * 1000 && Math.hypot(l.sx - f.cx, l.sy - f.cy) < 30) {
+        if (!(f.inst && ts.consume)) this.touchIn.push({ inst: null, type: 'doubleTapScreen' });
+        if (f.inst && l.inst === f.inst) this.touchIn.push({ inst: f.inst, type: 'doubleTapSelf' });
+        this.lastTapAt = null;
+      } else this.lastTapAt = { inst: f.inst, t: now, sx: f.cx, sy: f.cy };
+    }
+  }
+  /** ✖ Every touch cancelled (the app lost focus, a pinch began): a node's "touch cancelled", no let-go, no drag end. */
+  private fingersCancel(keep?: number) {
+    for (const f of [...this.fingers.values()]) {
+      if (f.id === keep) continue;
+      if (f.inst) this.touchIn.push({ inst: f.inst, type: 'touchCancel', finger: f });
+      this.fingers.delete(f.id);
+    }
+  }
+  /** ✋ game.drag set from one finger (moved: how far since the last frame it was asked). */
+  private dragOf(f: Finger, moved: boolean, active = moved) {
+    const d = this.drag;
+    Object.assign(d, { x: f.x, y: f.y, startX: f.x0, startY: f.y0, active: active && f.dragging, dx: moved ? f.x - f.lx : 0, dy: moved ? f.y - f.ly : 0 });
+    if (moved) { f.lx = f.x; f.ly = f.y; }
+  }
+  /** (a touch event of this frame for this copy (null: the screen's), its param matching) */
+  private touched(inst: GameInstance | null, type: string, param?: string) {
+    return this.touchNow.some((q) => q.type === type && (inst === null || q.inst === inst) && (!param || param === 'any' || !q.param || q.param === param));
+  }
+  /** (a mouse is over the game: it counts as a finger for "comes onto / goes off it") */
+  private pointerHover = false;
+  /** (the game's first frame has run its "When the game starts") */
+  private gameStarted = false;
   /** (who the code running now is about: GameMaker's functions act on it) */
   curSelf: GameInstance | null = null;
   curOther: GameInstance | null = null;
@@ -3159,6 +3306,8 @@ export class Game {
       if (g.phase === 'out' && g.t < 0) { /* (a win message shown first) */ }
       else if (g.phase === 'out' && g.t >= outFor) {
         if (this.snapKind(g.tr.kind)) this.takeSnap();
+        // 🚪 the room ending: its copies' "When the room ends" first
+        if (this.listensFor('roomEnd')) for (const i of this.instances) if (i.alive) this.runType(i, 'roomEnd');
         this.saveGame(); this.placeRoom(g.to); this.saveGame(); g.phase = 'hold'; g.t = 0;
       }
       else if (g.phase === 'hold' && g.t >= g.tr.hold) { g.phase = 'in'; g.t = 0; }
@@ -3182,8 +3331,19 @@ export class Game {
 
     // Copy the list: things spawned this frame start running next frame.
     const list = this.instances.slice();
+    // 👆 this frame's touches on nodes (and the drag's move since the last frame)
+    this.touchNow = this.touchIn; this.touchIn = [];
+    // (a finger held still while the camera moves or zooms is on another place of the room now)
+    for (const f of this.fingers.values()) { const q = this.toGame(f.cx, f.cy); f.x = q.x; f.y = q.y; }
+    this.drag.fingers = this.fingers.size;
+    // ✌️ two fingers: how far their middle moved since the last frame
+    const twoMoved = { dx: this.twoFingers.dx, dy: this.twoFingers.dy }; this.twoFingers.dx = 0; this.twoFingers.dy = 0;
 
     for (const inst of list) inst.beginFrame();
+    // 🌅 the start of every frame: before anything moves or anything else runs
+    if (this.listensFor('stepBegin')) for (const inst of list) if (inst.alive) this.runType(inst, 'stepBegin');
+    // 🎬 the game's first frame
+    if (!this.gameStarted) { this.gameStarted = true; if (this.listensFor('gameStart')) for (const inst of list) this.runType(inst, 'gameStart'); }
     // ❤️ ran out last frame: rung this frame
     this.outNow = this.outNext;
     this.outNext = { health: false, lives: false };
@@ -3259,7 +3419,7 @@ export class Game {
             break;
           }
           case 'tapScreen':
-            if (tap) this.run(ev, inst, null);
+            if (tap && !tap.consumed) this.run(ev, inst, null);
             break;
           case 'keyPress': if (ev.def.param && this.keyPressed(ev.def.param)) this.run(ev, inst, null); break;
           case 'keyHold': if (ev.def.param && this.keyHeld(ev.def.param)) this.run(ev, inst, null); break;
@@ -3279,6 +3439,57 @@ export class Game {
               for (const o of list) if (o !== inst && o.alive && this.isA(o, ev.def.param) && inst.touches(o)) this.run(ev, inst, o);
             }
             break;
+          case 'pressSelf': case 'releaseSelf': case 'doubleTapSelf': case 'dragStart': case 'dragEnd': case 'touchCancel':
+            for (const q of this.touchNow) if (q.inst === inst && q.type === ev.def.type) { if (q.finger) this.dragOf(q.finger, false, q.type === 'dragStart'); this.run(ev, inst, null); }
+            break;
+          case 'flickSelf':
+            if (this.touched(inst, 'flickSelf', ev.def.param || 'any')) this.run(ev, inst, null);
+            break;
+          case 'dragging':
+            for (const f of this.fingers.values()) if (f.dragging && f.inst === inst) { this.dragOf(f, true); this.run(ev, inst, null); }
+            break;
+          case 'holdSelf': case 'holdScreen': {
+            // ✊ held this long without moving further than the tolerance (once a touch)
+            const sec = Math.max(0.05, Number(ev.def.param) || 0.5), screen = ev.def.type === 'holdScreen';
+            for (const f of this.fingers.values()) {
+              if (f.moved || this.time - f.t0 < sec || f.fired.has(ev)) continue;
+              if (screen ? (f.inst && this.touchSet.consume) : f.inst !== inst) continue;
+              f.fired.add(ev); this.dragOf(f, false, false); this.run(ev, inst, null);
+              if (screen) break;
+            }
+            break;
+          }
+          case 'doubleTapScreen': case 'twoFingersEnd':
+            if (this.touched(null, ev.def.type)) this.run(ev, inst, null);
+            break;
+          case 'twoFingers':
+            if (this.twoFingers.active) { const was = { dx: this.twoFingers.dx, dy: this.twoFingers.dy }; Object.assign(this.twoFingers, twoMoved); this.run(ev, inst, null); Object.assign(this.twoFingers, was); }
+            break;
+          case 'fingerOn': case 'fingerOff': {
+            // (the finger -- or a mouse -- comes onto it / goes off it)
+            const over = (this.pointer.down || this.pointerHover) && this.masks.inside(inst, this.pointer.x, this.pointer.y);
+            const was = inst.overBy.get(ev) ?? false;
+            inst.overBy.set(ev, over);
+            if (over !== was && over === (ev.def.type === 'fingerOn')) this.run(ev, inst, null);
+            break;
+          }
+          case 'leaveView': {
+            // 🎥 left the camera's view (the room may go on past it)
+            const vx = this.cam.x, vy = this.cam.y, vw = this.viewW / this.cam.zoom, vh = this.viewH / this.cam.zoom;
+            const on = inst.x + inst.w > vx && inst.x < vx + vw && inst.y + inst.h > vy && inst.y < vy + vh;
+            const was = inst.viewWasBy.get(ev);
+            inst.viewWasBy.set(ev, on);
+            if (!on && was) this.run(ev, inst, null);
+            break;
+          }
+          case 'hitEdge': {
+            // 🧱 touches the room's edge (partly out of it), once each time
+            const out = inst.x < 0 || inst.y < 0 || inst.x + inst.w > this.width || inst.y + inst.h > this.height;
+            const was = inst.edgeWasBy.get(ev) ?? false;
+            inst.edgeWasBy.set(ev, out);
+            if (out && !was) this.run(ev, inst, null);
+            break;
+          }
           case 'offscreen': {
             const on = inst.x + inst.w > 0 && inst.x < this.width && inst.y + inst.h > 0 && inst.y < this.height;
             if (!on && inst.wasOnScreen) this.run(ev, inst, null);
@@ -3347,8 +3558,12 @@ export class Game {
       // Sheet animation: move to the next frame(s), looping around.
       const anim = inst.currentAnim;
       if (anim && anim.frames > 0) {
+        const before = inst.imageIndex;
         inst.imageIndex += inst.imageSpeed * this.dt * 60;
+        // 🎞 past its last frame (or, backwards, its first): "When its animation ends"
+        const looped = inst.imageIndex >= anim.frames || inst.imageIndex < 0;
         inst.imageIndex = ((inst.imageIndex % anim.frames) + anim.frames) % anim.frames;
+        if (looped && before !== inst.imageIndex) for (const ev of this.events.get(inst.obj.id) ?? []) if (ev.def.type === 'animEnd' && (!ev.def.param || ev.def.param === inst.anim)) this.run(ev, inst, null);
       }
     }
 
@@ -3368,6 +3583,10 @@ export class Game {
       const a = (i.angleUsed ? i.angle : i.direction) * Math.PI / 180;
       c.x = i.cx + Math.cos(a) * i.carryAhead - c.w / 2; c.y = i.cy - Math.sin(a) * i.carryAhead - c.h / 2; c.hspeed = c.vspeed = 0;
     }
+    // 🌇 the end of every frame: after everything moved and touched
+    if (this.listensFor('stepEnd')) for (const inst of this.instances) if (inst.alive) this.runType(inst, 'stepEnd');
+    // 💀 destroyed this frame: its "When destroyed" (once, as it goes)
+    if (this.listensFor('destroyed')) for (const i of this.instances) if (!i.alive && !i.goneRung) { i.goneRung = true; this.runType(i, 'destroyed', undefined, null, true); }
     for (const i of this.instances) if (!i.alive) { this.masks.forget(i.id); if (i.tag && this.tags.get(i.tag) === i && !this.placedIds.has(i.tag)) { this.tags.delete(i.tag); this.nameSet.delete(i.tag); } }
     for (const i of this.instances) if (!i.alive && i.onGrid) this.takeOffGrid(i);
     this.instances = this.instances.filter((i) => i.alive);
@@ -4450,7 +4669,10 @@ export class Game {
       const p = this.toGame(e.clientX, e.clientY);
       this.pointer = { x: p.x, y: p.y, down: true };
       this.pointerScreen = { x: p.sx, y: p.sy };
-      this.swipeFrom = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
+      const onNode = this.fingerDown(e.pointerId, p.x, p.y, e.clientX, e.clientY);
+      // (a touch on a node that listens for it is that node's: not the screen's tap or swipe too, unless the game says so)
+      const mine = !!onNode && this.touchSet.consume;
+      this.swipeFrom = mine ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
       // 🔲 on a grid piece: a press (a tap if it isn't moved, a drag if it is)
       const piece = this.stopped || this.asking ? null : this.pieceUnder(p);
       if (piece) {
@@ -4458,7 +4680,7 @@ export class Game {
         this.press = { piece, sx: p.sx, sy: p.sy, gx: (scr ? p.sx : p.x) - piece.x, gy: (scr ? p.sy : p.y) - piece.y, screen: scr, dragging: false };
         return;
       }
-      this.tapped = p; this.tapDownIn = true;
+      this.tapped = mine ? { ...p, consumed: true } : p; this.tapDownIn = true;
       // 🔲 a board's cell tapped
       for (const b of this.instances) {
         if (!b.alive || !b.grid || !this.hasEvent(b, 'cellTapped')) continue;
@@ -4474,6 +4696,9 @@ export class Game {
       if (ft) { ft.x = e.clientX; ft.y = e.clientY; }
       if (this.gesture) { if (ft) this.gestureMove(); return; }
       if (this.gestureLeft.has(e.pointerId)) return;
+      if (this.fingers.has(e.pointerId)) this.fingerMove(e.pointerId, e.clientX, e.clientY);
+      // (a mouse over the game, no button down: where it is, for "finger comes onto / goes off it")
+      if (e.pointerType === 'mouse' && !this.pointer.down) { const q = this.toGame(e.clientX, e.clientY); this.pointer.x = q.x; this.pointer.y = q.y; this.pointerHover = true; }
       if (this.stickR && e.pointerId === this.stickR.id) {
         const r = c.getBoundingClientRect();
         let dx = (e.clientX - r.left - this.stickR.ox) / 40;
@@ -4514,6 +4739,7 @@ export class Game {
       if (this.stickUp(e.pointerId)) return;
       if (this.gestureEnd(e.pointerId)) return;
       if (this.gestureLeft.delete(e.pointerId)) return;
+      this.fingerUp(e.pointerId);
       if (this.stickL && e.pointerId === this.stickL.id) {
         this.stickL = null;
         this.joyIn.x = 0;
@@ -4556,6 +4782,8 @@ export class Game {
       this.stickR = null; this.joy2In.x = 0; this.joy2In.y = 0;
       this.stickTouch.clear(); this.stickKept.clear();
       this.freeTouch.clear(); this.gesture = null; this.gestureLeft.clear();
+      // (the app lost focus: every touch cancelled)
+      this.fingersCancel(); this.drag.active = false; this.twoFingers.active = false;
       for (const j of this.stickIn.values()) { j.x = 0; j.y = 0; }
       this.keys.clear();
       this.joyIn.x = 0; this.joyIn.y = 0;
@@ -4595,6 +4823,9 @@ export class Game {
     window.addEventListener('blur', letGo);
     window.addEventListener('pagehide', letGo);
     document.addEventListener('visibilitychange', hidden);
+    const leave = () => { this.pointerHover = false; };
+    c.addEventListener('pointerleave', leave);
+    this.cleanup.push(() => c.removeEventListener('pointerleave', leave));
     c.addEventListener('contextmenu', noMenu);
     c.addEventListener('selectstart', noMenu);
     c.addEventListener('dragstart', noMenu);

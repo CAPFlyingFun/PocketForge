@@ -32,7 +32,7 @@ export function outfitNames(male: boolean, paintedOnly = true): string[] {
 function isPainted(o: (typeof OUTFITS)[number]): boolean {
   return (o.paint?.length ?? 0) > 0 && !o.procedural && !o.skirt && o.garments.every((g) => g === 'bikini');
 }
-import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, EVENT_MAP, blockSummary, defaultArgs, eventTitle, secondsRange, IF_OPENERS, joinsAbove, eventToCode, actionToCode, type Category } from '../blocks';
+import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, EVENT_GROUPS, EVENT_WHEN, WHEN_BADGE, EVENT_MAP, blockSummary, defaultArgs, eventTitle, secondsRange, IF_OPENERS, joinsAbove, eventToCode, actionToCode, type Category } from '../blocks';
 import { blockHelp } from '../blockHelp';
 import { openBlockPicker } from './blockPicker';
 import { foldCards, isOpen, setOpen } from './folds';
@@ -1018,20 +1018,34 @@ export function openBlockInfo(id: string, action?: Action) {
   ));
 }
 
-/** Pop-up list of event types ("WHEN ..."). */
+/**
+ * Pop-up list of event types ("WHEN ..."), in groups like GameMaker's Add Event, each with a line on what it's for;
+ * a search box finds one by any word.
+ */
 function openEventPicker(obj: ObjectDef) {
-  const close = sheet('Add event — WHEN should blocks run?', h('div', { class: 'grid-list' },
-    EVENT_TYPES.map((et) => h('button', {
-      class: 'pick', 'data-tut': `event-type:${et.type}`,
-      onclick: () => {
-        const ev: EventDef = { type: et.type, actions: [] };
-        if (et.param) ev.param = et.param.kind === 'object' ? (state.project.objects.find((o) => o.id !== obj.id)?.name ?? '') : et.param.default;
-        obj.events.push(ev);
-        close();
-        changed('inspector');
-      },
-    }, `${et.icon} ${et.label}`)),
-  ));
+  const add = (et: (typeof EVENT_TYPES)[number]) => {
+    const ev: EventDef = { type: et.type, actions: [] };
+    if (et.param) ev.param = et.param.kind === 'object' ? (state.project.objects.find((o) => o.id !== obj.id)?.name ?? '') : et.param.default;
+    obj.events.push(ev);
+    close();
+    changed('inspector');
+  };
+  const has = new Set(obj.events.map((e) => e.type));
+  const button = (et: (typeof EVENT_TYPES)[number]) => h('button', { class: 'pick event-pick' + (has.has(et.type) ? ' has' : ''), 'data-tut': `event-type:${et.type}`, 'data-find': `${et.label} ${et.help ?? ''} ${et.type}`.toLowerCase(), onclick: () => add(et) },
+    h('span', null, `${et.icon} ${et.label}`), h('small', { class: 'when-' + (EVENT_WHEN[et.type] ?? 'once') }, WHEN_BADGE[EVENT_WHEN[et.type] ?? 'once'] + (et.help ? ` · ${et.help}` : '')));
+  const grouped = new Set(EVENT_GROUPS.flatMap(([, ts]) => ts));
+  const rest = EVENT_TYPES.filter((e) => !grouped.has(e.type));
+  const body = h('div', { class: 'event-picker' },
+    h('input', { class: 'event-find', placeholder: '🔍 Find an event (hold, drag, destroyed, key…)', oninput: (e: Event) => {
+      const q = (e.target as HTMLInputElement).value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      body.querySelectorAll<HTMLElement>('.event-pick').forEach((b) => { b.style.display = q.every((w) => (b.dataset.find ?? '').includes(w)) ? '' : 'none'; });
+      body.querySelectorAll<HTMLElement>('.event-group').forEach((g) => { g.style.display = [...g.querySelectorAll<HTMLElement>('.event-pick')].some((b) => b.style.display !== 'none') ? '' : 'none'; });
+    } }),
+    [...EVENT_GROUPS, ...(rest.length ? [['⚙️ Other', rest.map((e) => e.type)] as [string, string[]]] : [])].map(([name, types]) => h('div', { class: 'event-group' },
+      h('div', { class: 'section-title small' }, name),
+      h('div', { class: 'grid-list' }, types.map((t) => EVENT_MAP[t]).filter(Boolean).map(button)))),
+  );
+  const close = sheet('Add event — WHEN should blocks run?', body);
 }
 
 /** Pop-up block palette, grouped by category. */

@@ -28,7 +28,7 @@ export const PICKER_HEADINGS: Heading[] = [
   { name: 'Game', sections: [
     { cat: 'Move', icon: '🏃', groups: [
       ['Speed & direction', ['setSpeed', 'setDirSpeed', 'turnBy', 'dirFromAngle', 'gravity', 'jump2d']],
-      ['Position', ['moveBy', 'jumpTo', 'jumpRandom', 'followFinger', 'moveTowardObject', 'pointToObject', 'pointToFinger']],
+      ['Position', ['moveBy', 'jumpTo', 'jumpRandom', 'followFinger', 'moveWithFinger', 'moveTowardObject', 'pointToObject', 'pointToFinger']],
       ['Joystick', ['joystick', 'joySpeed', 'thrustJoystick', 'steerJoystick', 'tankDrive', 'faceJoystick']],
       ['🎯 Aim & shoot', ['aimFinger', 'aimNearest', 'ifAimed', 'shootForward']],
       ['Edges', ['bounceEdges', 'wrapEdges', 'keepInside']],
@@ -86,6 +86,7 @@ export const PICKER_HEADINGS: Heading[] = [
   { name: 'System', sections: [
     { cat: 'Game', icon: '🎮', groups: [
       ['On screen', ['setHud', 'message', 'say', 'askText', 'uiShow', 'uiSet']],
+      ['📨 Messages', ['sendMessage']],
       ['Rooms & stories', ['gotoRoom', 'nextRoom', 'restartRoom', 'playStory']],
       ['Win & lose', ['gameOver', 'youWin', 'restart']],
       ['💾 Saving', ['saveGame', 'eraseSave', 'saveSlot', 'loadSlot']],

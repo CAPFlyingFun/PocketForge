@@ -285,6 +285,10 @@ export interface GameAction {
 export interface ProjectSettings {
   /** 🎮 Who the player controls as the game starts: a copy's ID or a node's name (left out: the first playable copy). */
   startControl?: string;
+  /** 👆 Touches on nodes: how far a finger may move and still be a tap / hold (screen px, 10; further, it's a drag),
+   *  whether a touch on a node that listens for it is its alone (not the screen's tap / swipe / hold too: true), and
+   *  the most time between a double tap's two taps (s, 0.35). */
+  touch?: { tolerance?: number; consume?: boolean; doubleGap?: number };
   width: number;
   height: number;
   /**
