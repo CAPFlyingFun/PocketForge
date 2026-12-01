@@ -48,6 +48,7 @@ import { BLOCKS } from '../blocks';
 import { blockHelp } from '../blockHelp';
 import { roomMusicSheet } from './soundsPanel';
 import { is3dViewOpen, toggle3dView } from './scene3dView';
+import { roomStage, deletePicked } from './roomStage';
 import { GROUNDS } from '../terrain';
 import { canRedo, canUndo, historyCounts, historyReset, onHistory } from './history';
 import { newRoomName, roomsOf } from '../rooms';
@@ -70,7 +71,11 @@ export function startEditor(root: HTMLElement) {
   historyReset(state.project);
 
   const scene = new SceneView();
+  /** (the room fitted again round what floats over it, once the stage is made: roomStage.ts) */
+  let fitStage = () => {};
   scene.canvas.dataset.tut = 'scene';
+  // (for the editor's own checks: where a copy is on the screen)
+  (window as any).pfEditor.scene = scene;
   scene.refreshImages();
 
   // ---------- top bar ----------
@@ -118,7 +123,7 @@ export function startEditor(root: HTMLElement) {
     else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); undoRedo(1); }
   });
   // (the layout button: ⚖️ → 🔨 → 🧩; sideways only -- upright has its tabs)
-  const layoutBtn = h('button', { class: 'icon-btn undo-btn layout-btn', 'aria-label': 'Layout', onclick: () => setDocks(dockLayout === 'even' ? 'build' : dockLayout === 'build' ? 'code' : 'even') }, '⚖️') as HTMLButtonElement;
+  const layoutBtn = h('button', { class: 'icon-btn undo-btn layout-btn', 'aria-label': 'Layout', onclick: () => setDocks(dockLayout === 'room' ? 'even' : dockLayout === 'even' ? 'build' : dockLayout === 'build' ? 'code' : 'room') }, '⚖️') as HTMLButtonElement;
   const topbar = h('header', { class: 'topbar' },
     h('span', { class: 'logo' }, '⚒️ PocketForge'),
     fileBtn, viewBtn, helpBtn,
@@ -149,14 +154,20 @@ export function startEditor(root: HTMLElement) {
   const UPRIGHT = 'pocketforge-upright';
   const kept = (() => { try { return JSON.parse(localStorage.getItem(UPRIGHT) ?? '{}'); } catch { return {}; } })() as { tab?: PtTab; sheet?: SheetAt };
   let ptTab: PtTab = kept.tab ?? 'room';
-  let sheetAt: SheetAt = kept.sheet ?? 'half';
+  // (v1.13: it starts down -- the room, its tools and the picked copy's card show; a panel comes up when asked for)
+  let sheetAt: SheetAt = 'peek';
+  void kept.sheet;
   const keepUpright = () => { try { localStorage.setItem(UPRIGHT, JSON.stringify({ tab: ptTab, sheet: sheetAt })); } catch { /* not kept */ } };
-  const ptBtn = (t: PtTab, icon: string, label: string) => h('button', { class: 'pt-tab', 'data-pt': t, onclick: () => showTab(t) }, h('span', { class: 'pt-ico' }, icon), h('span', null, label));
+  // (🧩 Events, tapped: the picked node's events, big; the other tabs: not)
+  const ptBtn = (t: PtTab, icon: string, label: string) => h('button', { class: 'pt-tab', 'data-pt': t, onclick: () => { const was = state.eventsView; state.eventsView = t === 'events'; showTab(t); if (was !== state.eventsView) changed('inspector'); } }, h('span', { class: 'pt-ico' }, icon), h('span', null, label));
   const tabs = h('nav', { class: 'portrait-tabs' }, ptBtn('room', '🚪', 'Room'), ptBtn('objects', '🔷', 'Nodes'), ptBtn('events', '🧩', 'Events'), ptBtn('game', '⚙️', 'Game'));
   // the sheet's handle: what is selected, and a bar to pull it up or down (a tap: peek → half → full → peek)
   const handleName = h('span', { class: 'sheet-name' });
   const handle = h('div', { class: 'sheet-handle', role: 'button', 'aria-label': 'Pull the inspector up or down' }, h('span', { class: 'sheet-grip' }), handleName);
-  const inspSheet = h('div', { class: 'insp-sheet' }, handle, right);
+  const drawerTitle = h('b', { class: 'drawer-title' });
+  const drawerHead = h('div', { class: 'drawer-head' }, drawerTitle, h('span', { class: 'spacer' }),
+    h('button', { class: 'icon-btn', 'aria-label': 'Close', title: 'Close', onclick: () => closeDrawers() }, '✕'));
+  const inspSheet = h('div', { class: 'insp-sheet' }, handle, drawerHead, right);
   const layout = h('div', { class: 'layout' }, left, center, tabs, inspSheet);
   function showTab(t: PtTab) {
     ptTab = t;
@@ -173,6 +184,7 @@ export function startEditor(root: HTMLElement) {
     inspSheet.style.removeProperty('--sheet-px');
     inspSheet.dataset.at = at;
     keepUpright();
+    requestAnimationFrame(() => fitStage());
   }
   // pull it: follows the finger, and lands on the nearest of peek / half / full
   {
@@ -198,24 +210,47 @@ export function startEditor(root: HTMLElement) {
   setSheet(sheetAt);
   showTab(ptTab);
   // 🎓 what a tutorial may ask of the editor (tutorial/hooks.ts)
-  editorHooks.showTab = showTab;
+  // (a lesson's "the inspector", or a search's card: all of a node's settings, not its events alone)
+  editorHooks.showTab = (t) => { if (t === 'events' && state.eventsView) { state.eventsView = false; changed('inspector'); } showTab(t); };
+  editorHooks.showEvents = () => {
+    state.eventsView = true;
+    if (state.tab !== 'object') state.tab = 'object';
+    if (upright()) showTab('events');
+    changed('inspector');
+  };
+  editorHooks.leaveEvents = () => {
+    state.eventsView = false;
+    if (upright()) showTab('room');
+    changed('inspector');
+  };
   editorHooks.setSheet = setSheet;
   editorHooks.tab = () => ptTab;
   editorHooks.play = () => play();
   editorHooks.playProject = (p) => play(p);
   // 🖥 SIDEWAYS / DESKTOP LAYOUTS: ⚖️ Even (as it was), 🔨 Build (the room big, the inspector narrow),
   // 🧩 Code (the inspector wide for events and code). Kept on this device.
-  type DockLayout = 'even' | 'build' | 'code';
-  const DOCKS = 'pocketforge-docks';
-  let dockLayout: DockLayout = (() => { try { return (localStorage.getItem(DOCKS) as DockLayout) || 'even'; } catch { return 'even'; } })();
-  function setDocks(l: DockLayout) {
+  // 🎮 ROOM (v1.13): the room fills the screen, the tools down the left, the nodes along the bottom, a toolbar by the
+  // copy you pick, and the panels slide in as drawers -- the start on a phone held sideways (bigger screens start Even).
+  type DockLayout = 'even' | 'build' | 'code' | 'room';
+  const DOCKS = 'pocketforge-docks2';
+  const phoneSideways = () => window.matchMedia('(orientation: landscape) and (max-height: 500px)').matches;
+  // (until a layout is picked, it follows the screen: 🎮 Room on a phone held sideways, ⚖️ Even on a bigger one --
+  // also after the phone is turned)
+  let layoutPicked = (() => { try { return !!localStorage.getItem(DOCKS); } catch { return false; } })();
+  let dockLayout: DockLayout = (() => { try { return (localStorage.getItem(DOCKS) as DockLayout) || (phoneSideways() ? 'room' : 'even'); } catch { return 'even'; } })();
+  window.addEventListener('resize', () => { const want = phoneSideways() ? 'room' : 'even'; if (!layoutPicked && want !== dockLayout) setDocks(want, false); });
+  function setDocks(l: DockLayout, picked = true) {
     dockLayout = l;
-    for (const k of ['even', 'build', 'code']) layout.classList.toggle('docks-' + k, k === l);
-    layoutBtn.textContent = l === 'code' ? '🧩' : l === 'build' ? '🔨' : '⚖️';
-    layoutBtn.title = `Layout: ${l === 'code' ? '🧩 Code (wide inspector)' : l === 'build' ? '🔨 Build (big room)' : '⚖️ Even'} — tap to change`;
-    try { localStorage.setItem(DOCKS, l); } catch { /* not kept */ }
+    for (const k of ['even', 'build', 'code', 'room']) layout.classList.toggle('docks-' + k, k === l);
+    layoutBtn.textContent = l === 'code' ? '🧩' : l === 'build' ? '🔨' : l === 'room' ? '🎮' : '⚖️';
+    layoutBtn.title = `Layout: ${l === 'code' ? '🧩 Code (wide inspector)' : l === 'build' ? '🔨 Build (big room)' : l === 'room' ? '🎮 Room (the room big, panels slide in)' : '⚖️ Even'} — tap to change`;
+    closeDrawers();
+    if (picked) { layoutPicked = true; try { localStorage.setItem(DOCKS, l); } catch { /* not kept */ } }
   }
-  setDocks(dockLayout);
+  /** (🎮 Room layout: the panels are drawers -- the nodes from the left, the inspector from the right) */
+  function closeDrawers() { layout.classList.remove('drawer-open', 'assets-open'); fitStage(); }
+  const roomLayout = () => dockLayout === 'room' && !upright();
+  setDocks(dockLayout, layoutPicked);
 
   mount(root, topbar, layout);
 
@@ -447,36 +482,34 @@ export function startEditor(root: HTMLElement) {
     const obj = selectedObject();
     mount(toolbar,
       roomPicker(),
-      h('button', { class: 'tool' + (state.tool === 'move' ? ' active' : ''), onclick: () => { state.tool = 'move'; renderToolbar(); } }, '✋ Move'),
+      h('button', { class: 'tool tool-pick' + (state.tool === 'move' ? ' active' : ''), onclick: () => { state.tool = 'move'; renderToolbar(); } }, '✋ Move'),
       h('button', {
-        class: 'tool' + (state.tool === 'place' ? ' active' : ''),
+        class: 'tool tool-pick' + (state.tool === 'place' ? ' active' : ''),
         'data-tut': 'tool-place',
         disabled: !obj,
         onclick: () => { state.tool = 'place'; renderToolbar(); },
       }, `➕ Place ${obj ? obj.name : ''}`),
-      h('button', { class: 'tool' + (state.tool === 'scale' ? ' active' : ''), onclick: () => { state.tool = 'scale'; renderToolbar(); scene.draw(); } }, '⤢ Scale'),
-      h('button', { class: 'tool' + (state.tool === 'tiles' ? ' active' : ''), title: 'Paint tiles (floors, walls)', onclick: () => { state.tool = 'tiles'; renderToolbar(); scene.draw(); } }, '🧱 Tiles'),
-      h('button', { class: 'tool' + (state.tool === 'path' ? ' active' : ''), title: 'Draw paths to follow', onclick: () => { state.tool = 'path'; renderToolbar(); scene.draw(); } }, '🛤 Path'),
-      h('button', { class: 'tool' + (state.tool === 'terrain' ? ' active' : ''), title: 'Shape and paint the ground', onclick: () => { state.tool = 'terrain'; renderToolbar(); scene.draw(); } }, '⛰ Terrain'),
-      h('button', { class: 'tool' + (state.tool === 'ui' ? ' active' : ''), title: 'Design the UI: text, bars, panels, pictures', onclick: () => { state.tool = 'ui'; state.tab = 'object'; changed('all'); } }, '🖼 UI'),
-      h('button', { class: 'tool' + (is3dViewOpen() ? ' active' : ''), title: 'Look round the room in 3D', onclick: () => toggle3dView(sceneWrap, scene.pictures, renderToolbar) }, '🎬 3D'),
+      h('button', { class: 'tool tool-pick' + (state.tool === 'scale' ? ' active' : ''), onclick: () => { state.tool = 'scale'; renderToolbar(); scene.draw(); } }, '⤢ Scale'),
+      h('button', { class: 'tool tool-pick' + (state.tool === 'tiles' ? ' active' : ''), title: 'Paint tiles (floors, walls)', onclick: () => { state.tool = 'tiles'; renderToolbar(); scene.draw(); } }, '🧱 Tiles'),
+      h('button', { class: 'tool tool-pick' + (state.tool === 'path' ? ' active' : ''), title: 'Draw paths to follow', onclick: () => { state.tool = 'path'; renderToolbar(); scene.draw(); } }, '🛤 Path'),
+      h('button', { class: 'tool tool-pick' + (state.tool === 'terrain' ? ' active' : ''), title: 'Shape and paint the ground', onclick: () => { state.tool = 'terrain'; renderToolbar(); scene.draw(); } }, '⛰ Terrain'),
+      h('button', { class: 'tool tool-pick' + (state.tool === 'ui' ? ' active' : ''), title: 'Design the UI: text, bars, panels, pictures', onclick: () => { state.tool = 'ui'; state.tab = 'object'; changed('all'); } }, '🖼 UI'),
+      h('button', { class: 'tool tool-pick' + (is3dViewOpen() ? ' active' : ''), title: 'Look round the room in 3D', onclick: () => toggle3dView(sceneWrap, scene.pictures, renderToolbar) }, '🎬 3D'),
       ...scaleControls(),
       ...(state.tool === 'tiles' ? tileControls() : []),
       ...(state.tool === 'path' ? pathControls() : []),
       ...(state.tool === 'terrain' ? terrainControls() : []),
       ...(state.tool === 'ui' ? uiControls() : []),
       h('button', {
-        class: 'tool',
+        class: 'tool tool-pick',
         disabled: !state.selectedInstanceId,
-        onclick: () => {
-          const room = editRoom(); room.scene = room.scene.filter((i) => i.id !== state.selectedInstanceId);
-          state.selectedInstanceId = null;
-          changed('scene');
-        },
+        title: 'Delete the picked copies',
+        onclick: () => deletePicked(),
       }, '🗑'),
       h('span', { class: 'spacer' }),
-      previewPicker(),
-      h('button', { class: 'tool' + (state.snap ? ' active' : ''), onclick: () => { state.snap = !state.snap; renderToolbar(); } }, '▦ Snap'),
+      // (🎮 Room layout: these two are in the strip's ⋯ instead)
+      (() => { const pp = previewPicker(); pp.classList.add('room-hide'); return pp; })(),
+      h('button', { class: 'tool room-hide' + (state.snap ? ' active' : ''), onclick: () => { state.snap = !state.snap; renderToolbar(); } }, '▦ Snap'),
     );
   }
 
@@ -493,20 +526,76 @@ export function startEditor(root: HTMLElement) {
     card.classList.add('card-flash'); setTimeout(() => card.classList.remove('card-flash'), 1400);
   });
   searchHooks.toGameCard = (has) => { try { localStorage.setItem('pocketforge-game-section', 'All'); } catch { /* fine */ } state.tab = 'game'; if (upright()) showTab('game'); changed('inspector'); toCard('game', has); };
-  searchHooks.toNodeCard = (id, has) => { state.selectedObjectId = id; state.tab = 'object'; if (upright()) showTab('events'); changed('all'); if (has) toCard(id, has); };
+  searchHooks.toNodeCard = (id, has) => { state.selectedObjectId = id; state.tab = 'object'; state.eventsView = false; if (upright()) showTab('events'); changed('all'); if (has) toCard(id, has); };
   searchHooks.selectUi = (owner, id) => { state.tool = 'ui'; state.tab = 'object'; state.uiSel = { owner, id }; if (owner !== 'room') state.selectedObjectId = owner; if (upright()) showTab('room'); changed('all'); };
   searchHooks.openRoom = (id) => { state.roomId = id; state.selectedInstanceId = null; changed('all'); };
   searchHooks.openBlockHelp = (id) => { const b = BLOCKS.find((x) => x.id === id); if (b) sheet(`🧩 ${b.label.replace(/\{(\w+)\}/g, '…')}`, h('div', null, h('p', null, blockHelp(id)?.help ?? ''), h('p', { class: 'hint tiny' }, `In the block picker: ${b.category}. Add it to an event with ＋ in an event.`))); };
+  // 🎮 THE STAGE over the room (roomStage.ts): the tools, the nodes, the picked copy's toolbar and card
+  /** The inspector at a card ("A|B": the first of them there is): a drawer sideways, the sheet pulled up upright. */
+  const openPanel = (card?: string, opts?: { thisCopy?: boolean }) => {
+    const o = selectedObject();
+    if (opts?.thisCopy === true && o) state.thisCopyOf = o.id;
+    if (opts?.thisCopy === false) state.thisCopyOf = null;
+    state.tab = 'object';
+    if (upright()) { showTab('room'); setSheet('full'); }
+    else if (roomLayout()) {
+      layout.classList.remove('assets-open'); layout.classList.add('drawer-open');
+      const inst = editRoom().scene.find((i) => i.id === state.selectedInstanceId);
+      drawerTitle.textContent = `${o?.name ?? 'Node'}${inst?.name ? ` · ${inst.name}` : ''}`;
+    }
+    changed('inspector');
+    if (!card || !o) return;
+    // (a setting that isn't a card of its own: 🎮 Playable, in Name & look)
+    if (card === 'Playable') { requestAnimationFrame(() => right.querySelector('[data-tut="obj-playable"]')?.closest('.field')?.scrollIntoView({ block: 'center', behavior: 'smooth' })); return; }
+    const want = card.split('|').find((c) => [...right.querySelectorAll('.card > .section-title')].some((t) => (t.textContent ?? '').includes(c)));
+    toCard(state.thisCopyOf === o.id ? `${o.id}:copy` : o.id, want ?? card);
+  };
+  const stage = roomStage(sceneWrap, {
+    scene,
+    openPanel,
+    openEvents: () => editorHooks.showEvents(),
+    openNodes: () => { if (upright()) showTab('objects'); else if (roomLayout()) { layout.classList.remove('drawer-open'); layout.classList.add('assets-open'); } },
+    openCamera: () => roomCameraSheet(editRoom()),
+    addNode: () => addObject(),
+    setTool: (t) => {
+      state.tool = t;
+      if (t === 'ui') { state.tab = 'object'; changed('all'); return; }
+      renderToolbar(); scene.draw(); stage.draw();
+    },
+    moreTools: (anchor) => menu(anchor, [
+      { label: '⛰ Terrain: shape and paint the ground', action: () => { state.tool = 'terrain'; renderToolbar(); scene.draw(); stage.draw(); } },
+      { label: '🖼 UI: text, bars, panels, pictures', action: () => { state.tool = 'ui'; state.tab = 'object'; changed('all'); } },
+      { label: `🎬 Look round in 3D${is3dViewOpen() ? ' (on)' : ''}`, action: () => toggle3dView(sceneWrap, scene.pictures, renderToolbar) },
+      '-',
+      { label: `▦ Snap to the grid: ${state.snap ? 'on' : 'off'}`, action: () => { state.snap = !state.snap; renderToolbar(); stage.draw(); toast(state.snap ? '▦ Snap on' : '▦ Snap off', 1000); } },
+      { label: '📱 Preview on a device…', action: () => { const pp = previewPicker(); sheet('📱 Preview on a device', h('div', { class: 'field' }, pp)); } },
+    ]),
+  });
+  fitStage = () => stage.fit();
   window.addEventListener('keydown', (e) => {
     if (e.key !== '/' || e.ctrlKey || e.metaKey || document.querySelector('.play-overlay')) return;
     const t = e.target as HTMLElement;
     if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable)) return;
     e.preventDefault(); openFinder();
   });
+  // ⚡ the events, big: over everything held sideways or on a bigger screen (upright, the 🧩 Events tab is them)
+  const syncEvents = () => layout.classList.toggle('events-full', state.eventsView && !upright());
+  window.addEventListener('resize', syncEvents);
   onChange((what) => {
+    syncEvents();
+    // (the drawer's title: the node and the copy it shows now -- another copy picked while it's open)
+    if (layout.classList.contains('drawer-open')) {
+      const o = selectedObject(), inst = editRoom().scene.find((i) => i.id === state.selectedInstanceId);
+      drawerTitle.textContent = `${o?.name ?? 'Node'}${inst?.name && inst.objectId === o?.id ? ` · ${inst.name}` : ''}`;
+    }
     if (what === 'all') scene.refreshImages();
     renderTop();
     if (what !== 'inspector') { renderLeft(); renderToolbar(); }
+    stage.draw();
+    // (🎮 Room layout: a node picked from the drawer of nodes -- the drawer goes, the room shows)
+    if (what === 'selection' && layout.classList.contains('assets-open') && !state.selectedInstanceId) layout.classList.remove('assets-open');
+    // (nothing picked: no drawer of its settings)
+    if ((what === 'selection' || what === 'all') && !selectedObject()) layout.classList.remove('drawer-open');
     if (what === 'all' || what === 'inspector' || what === 'selection') renderInspector(right);
     if (scrollToCard) {
       const t = [...right.querySelectorAll<HTMLElement>('.section-title')].find((e) => (e.textContent ?? '').trim() === scrollToCard);
@@ -632,6 +721,7 @@ export function startEditor(root: HTMLElement) {
       { label: '⛶ Scene only', action: () => { state.showLeft = false; state.showRight = false; changed('selection'); } },
       { label: '▤ Show everything', action: () => { state.showLeft = true; state.showRight = true; changed('selection'); } },
       '-',
+      { label: (dockLayout === 'room' ? '✓ ' : '　') + '🎮 Room layout (the room big, panels slide in)', action: () => setDocks('room') },
       { label: (dockLayout === 'even' ? '✓ ' : '　') + '⚖️ Even layout', action: () => setDocks('even') },
       { label: (dockLayout === 'build' ? '✓ ' : '　') + '🔨 Build layout (big room)', action: () => setDocks('build') },
       { label: (dockLayout === 'code' ? '✓ ' : '　') + '🧩 Code layout (wide inspector)', action: () => setDocks('code') },

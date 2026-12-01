@@ -70,7 +70,7 @@ export const CATCH_FRUIT: Tutorial = {
           match: ['object'], find: 'create',
           say: 'Add **Create … at x … y …**: **Fruit**, **X random(20, 760)**, **Y 60**.',
           tip: 'Or tap the 🎲 by X: Min 20, Max 760, and untick whole numbers if you like.',
-          hints: ['Add **Create … at x … y …** with ＋ Add block, then open it.', 'Node **Fruit**; in X type random(20, 760); in Y type 60.'],
+          hints: ['Add **Create … at x … y …** with ＋ Add action, then open it.', 'Node **Fruit**; in X type random(20, 760); in Y type 60.'],
         }),
         pressPlay('c2-play', '▶ **Play**: fruit falls from the cloud.'),
         playCheck('c2-see', 'Watch the fruit fall.', (c) => (c.game?.all('Fruit').length ?? 0) > 0, () => 'It drops one every second — wait a moment.', ['Wait a second: the cloud drops one every second.']),

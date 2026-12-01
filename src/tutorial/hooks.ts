@@ -13,6 +13,10 @@ export type SheetAt = 'peek' | 'half' | 'full';
 export const editorHooks = {
   /** 📱 Held upright: show one of the bottom tabs. */
   showTab: (_t: PtTab) => {},
+  /** ⚡ A node's events, big (the room's ⚡ Events, an events list's ⤢ Big). */
+  showEvents: () => {},
+  /** ‹ From the big events back to the room. */
+  leaveEvents: () => {},
   /** 📱 Held upright: how far the inspector sheet is pulled up over the room. */
   setSheet: (_at: SheetAt) => {},
   /** ▶ Play the game (from the room being edited). */

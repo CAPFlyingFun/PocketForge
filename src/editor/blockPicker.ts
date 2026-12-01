@@ -28,7 +28,7 @@ export const PICKER_HEADINGS: Heading[] = [
   { name: 'Game', sections: [
     { cat: 'Move', icon: '🏃', groups: [
       ['Speed & direction', ['setSpeed', 'setDirSpeed', 'turnBy', 'dirFromAngle', 'gravity', 'jump2d']],
-      ['Position', ['moveBy', 'jumpTo', 'jumpRandom', 'followFinger', 'moveWithFinger', 'moveTowardObject', 'pointToObject', 'pointToFinger']],
+      ['Position', ['moveBy', 'jumpTo', 'jumpRandom', 'jumpToPoint', 'followFinger', 'moveWithFinger', 'moveTowardObject', 'pointToObject', 'pointToFinger']],
       ['Joystick', ['joystick', 'joySpeed', 'thrustJoystick', 'steerJoystick', 'tankDrive', 'faceJoystick']],
       ['🎯 Aim & shoot', ['aimFinger', 'aimNearest', 'ifAimed', 'shootForward']],
       ['Edges', ['bounceEdges', 'wrapEdges', 'keepInside']],
@@ -57,7 +57,7 @@ export const PICKER_HEADINGS: Heading[] = [
       ['⏰ Alarms', ['setAlarm', 'cancelAlarm']],
       ['⏲ Timers', ['timerStart', 'timerControl', 'timerRead', 'ifTimer']],
       ['🔀 States', ['setState', 'ifState']],
-      ['🤲 Carrying', ['ifCarrying']],
+      ['🤲 Carrying & 🔗 riding', ['ifCarrying', 'ifRiding']],
       ['⏳ Cooldowns', ['ifReady']],
     ] },
     { cat: 'Variables', icon: '🔢' },
@@ -74,7 +74,12 @@ export const PICKER_HEADINGS: Heading[] = [
     ] },
   ] },
   { name: 'World', sections: [
-    { cat: 'Objects', icon: '🔷' },
+    { cat: 'Objects', icon: '🔷', groups: [
+      ['Make & destroy', ['spawn', 'spawnRandom', 'spawnAtPoint', 'destroySelf', 'destroyOther']],
+      ['📍 Points & 🔗 riding', ['attachAtPoint', 'letGo', 'attachTo', 'lockTurn', 'detach']],
+      ['🪢 Joints', ['joinTo', 'unjoin']],
+      ['🤲 Carrying', ['pickUp', 'dropIt']],
+    ] },
     { cat: 'Shapes', icon: '🧩' },
     { cat: 'Grids', icon: '🔲', groups: [
       ['Pieces', ['gridSpawn', 'gridSpawnFrom', 'ifGridRoom', 'gridMoveMe', 'gridTurnMe', 'gridShapeMe', 'gridTakeOff', 'forEachTouching']],
@@ -134,9 +139,13 @@ export const shortLabel = (b: BlockDef) => b.label.replace(/\{(\w+)\}/g, '…');
  * Open the picker. `onPick(block)` is called with the block chosen (the caller adds it); it closes itself after.
  * `info(id)` opens a block's ℹ️ page.
  */
-export function openBlockPicker(onPick: (b: BlockDef) => void, info: (id: string) => void) {
+export function openBlockPicker(onPick: (b: BlockDef) => void, info: (id: string) => void, only?: { fits: (b: BlockDef) => boolean; title: string }) {
   const k = kept();
-  const sections = pickerSections();
+  // (＋ Add condition: only the checks -- the sections and the top rows without them)
+  const fits = (b: BlockDef) => !only || only.fits(b);
+  const sections = pickerSections()
+    .map((x) => ({ ...x, groups: x.groups.map(([g, bs]) => [g, bs.filter(fits)] as [string, BlockDef[]]).filter(([, bs]) => bs.length) }))
+    .filter((x) => x.groups.length);
   let openRow: HTMLElement | null = null;
 
   const pick = (b: BlockDef) => {
@@ -187,7 +196,7 @@ export function openBlockPicker(onPick: (b: BlockDef) => void, info: (id: string
     const btn = wrap.querySelectorAll<HTMLButtonElement>('.bp-acts .btn')[2];
     if (btn) btn.textContent = k.fav.includes(id) ? '★ Favorite' : '☆ Favorite';
   };
-  const byId = (id: string) => BLOCKS.find((b) => b.id === id);
+  const byId = (id: string) => BLOCKS.find((b) => b.id === id && fits(b));
 
   // ⭐ favorites / 🕘 recent / start here
   const top = h('div', { class: 'bp-top' });
@@ -268,6 +277,6 @@ export function openBlockPicker(onPick: (b: BlockDef) => void, info: (id: string
     h('button', { class: 'btn small', onclick: () => { for (const s of secEls) setOpen(s.cat, true); } }, 'Open all'));
 
   const root = h('div', { class: 'bp' }, nav, h('div', { class: 'bp-main' }, h('div', { class: 'bp-sticky' }, find), list, tools));
-  const close = sheet('＋ Add block', root, { wide: true });
+  const close = sheet(only?.title ?? '＋ Add action', root, { wide: true });
   return close;
 }

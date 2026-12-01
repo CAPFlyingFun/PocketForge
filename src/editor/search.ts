@@ -115,6 +115,7 @@ const SETTINGS: SettingDef[] = [
   n('Node events', 'events when create step collision key alarm timer blocks code', 'Node › Events', 'Events'),
   n('Player control (this node)', 'playable player control keys move speed jump', 'Node › Player control', 'Player control'),
   n('Collision mask', 'collision hitbox mask box touching solid overlap', 'Node › Collision mask', 'Collision mask'),
+  n('Behaviours (draggable, grid snapping…)', 'behaviour behavior behaviours preset ready made drag draggable drop hold move pick up grid snap snapping cell one per cell', 'Node › 🧲 Behaviours', 'Behaviours'),
   n('Grid board', 'grid board cells chess tiles tetris rows columns', 'Node › Grid (a board)', 'Grid'),
   n('Node shapes', 'shape cells pieces', 'Node › Shapes', 'Shapes'),
   n('Copy ID', 'id name placed copy Ship1 identifier', 'Node › This copy’s ID', 'ID'),

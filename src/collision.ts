@@ -19,6 +19,7 @@
 import type { CollisionMask, ObjectDef } from './types';
 import { drawSprite } from './runtime';
 import type { GameInstance } from './runtime';
+import { pivotOf } from './points';
 
 /** Precise masks are worked out at this many pixels on their longer side. */
 const MASK_RES = 96;
@@ -89,11 +90,13 @@ export class Masks {
     const m = maskOf(inst.obj);
     const r = this.rect(inst);
     const t = this.turn(inst);
+    // 📍 turned round its pivot, as its art is (points.ts; its middle when it has none)
+    const pv = pivotOf(inst.obj.sprite), ox = pv.x * inst.w, oy = pv.y * inst.h;
     ctx.save();
-    ctx.translate(inst.x + inst.w / 2, inst.y + inst.h / 2);
+    ctx.translate(inst.x + ox, inst.y + oy);
     ctx.rotate((-t.angle * Math.PI) / 180);
     ctx.scale(t.flipX ? -1 : 1, t.flipY ? -1 : 1);
-    ctx.translate(-inst.w / 2, -inst.h / 2);
+    ctx.translate(-ox, -oy);
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = 'rgba(255,60,60,0.95)';
     ctx.fillStyle = 'rgba(255,60,60,0.28)';
@@ -153,7 +156,9 @@ export class Masks {
   /** A game point in the instance's own box (unturned, unflipped). */
   private toLocal(inst: GameInstance, px: number, py: number) {
     const t = this.turn(inst);
-    const cx = inst.x + inst.w / 2, cy = inst.y + inst.h / 2;
+    // (📍 round its pivot, as its art turns)
+    const pv = pivotOf(inst.obj.sprite), ox = pv.x * inst.w, oy = pv.y * inst.h;
+    const cx = inst.x + ox, cy = inst.y + oy;
     let dx = px - cx, dy = py - cy;
     if (t.angle % 360) {
       // drawn turned by -angle (counter-clockwise on screen); undo it
@@ -163,17 +168,18 @@ export class Masks {
     }
     if (t.flipX) dx = -dx;
     if (t.flipY) dy = -dy;
-    return { x: dx + inst.w / 2, y: dy + inst.h / 2 };
+    return { x: dx + ox, y: dy + oy };
   }
 
   /** The mask's outer box in the game. */
   private bounds(inst: GameInstance) {
     const r = this.rect(inst), t = this.turn(inst);
-    const cx = inst.x + inst.w / 2, cy = inst.y + inst.h / 2;
+    const pv = pivotOf(inst.obj.sprite), ox = pv.x * inst.w, oy = pv.y * inst.h;
+    const cx = inst.x + ox, cy = inst.y + oy;
     const a = (-t.angle * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const [lx, ly] of [[r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]]) {
-      let dx = lx - inst.w / 2, dy = ly - inst.h / 2;
+      let dx = lx - ox, dy = ly - oy;
       if (t.flipX) dx = -dx;
       if (t.flipY) dy = -dy;
       const wx = cx + dx * c - dy * s, wy = cy + dx * s + dy * c;

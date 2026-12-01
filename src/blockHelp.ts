@@ -7,6 +7,8 @@
 // the code the block makes, so the blocks teach the code.
 // ------------------------------------------------------------
 
+import { POINT_BLOCK_HELP } from './pointBlocks';
+
 export interface BlockHelp {
   /** One line: what it does. */
   help: string;
@@ -242,6 +244,8 @@ const H: Record<string, BlockHelp> = {
   bugBite: { help: 'A live 3D bug snaps its jaws once.' },
   bugJaws: { help: 'Holds a live 3D bug’s jaws open.' },
   bugFeed: { help: 'A live 3D bug works its jaws in small strokes (eating).' },
+  // ---- 📍 Points, 🔗 riding, 🪢 joints (pointBlocks.ts) ----
+  ...POINT_BLOCK_HELP,
 };
 
 /** What a block does (null when it has no page yet). */

@@ -112,7 +112,7 @@ export function knownVars(p: Project): KnownVar[] {
   return [...out.values()];
 }
 /** (a copy's own built-in values: not variables of yours) */
-export const SELF_PROPS = new Set(['x', 'y', 'cx', 'cy', 'w', 'h', 'speed', 'direction', 'hspeed', 'vspeed', 'gravity', 'angle', 'alpha', 'visible', 'layer', 'color', 'emoji', 'anim', 'imageIndex', 'imageSpeed', 'flipX', 'flipY', 'z', 'vars', 'alive', 'friction', 'facing']);
+export const SELF_PROPS = new Set(['x', 'y', 'cx', 'cy', 'w', 'h', 'speed', 'direction', 'hspeed', 'vspeed', 'gravity', 'angle', 'alpha', 'visible', 'layer', 'color', 'emoji', 'anim', 'imageIndex', 'imageSpeed', 'flipX', 'flipY', 'z', 'vars', 'alive', 'friction', 'facing', 'dragging']);
 
 /** ⚠️ A node's own variable with the same name as a global one: in that node's code the name means its own. */
 export function nameClashes(p: Project): { name: string; node: string }[] {

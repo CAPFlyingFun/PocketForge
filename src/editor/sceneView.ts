@@ -15,13 +15,15 @@ import { anchorFor, placedAt } from '../anchor';
 import { TILE_SIZE, cellKey, cellsInBox, cellsInCircle, cellsInPolygon, drawGridLines, drawTiles, floodCells, tileDefs } from '../tiles';
 import { TERRAIN_CELL, dab, drawTerrain2D, terrainHeight } from '../terrain';
 import { uid } from '../sample';
-import { changed, editRoom, selectedObject, state } from './state';
+import { changed, editRoom, pickedIds, selectedObject, state } from './state';
 import type { Instance, ObjectDef, UiNode } from '../types';
 import { DrawApi } from '../drawApi';
 import { drawUi, type LivePiece, type UiBox } from '../uiNodes';
 import { toShape } from '../shapes';
 import { aroundView, editorScreenAspect } from '../screenShape';
 import { grow, nudge, previewEval, uiSelected } from './uiEdit';
+import { markPlacedPoints } from './pointsEditor';
+import { pivotOf, turnArt } from '../points';
 import { toast } from '../ui';
 
 /** A placed copy's size in the scene (its object's size times its own scale). */
@@ -42,7 +44,12 @@ export class SceneView {
   private scale = 1;
   private offX = 0;
   private offY = 0;
-  private drag: { id: string; dx: number; dy: number } | null = null;
+  /** ✋ Copies being dragged (☑ all the ones picked together), each with where it started; the finger's start. */
+  private drag: { id: string; dx: number; dy: number; x0: number; y0: number; starts: { id: string; x: number; y: number }[]; moved: boolean } | null = null;
+  /** ☑ A long press on a copy picks it together with the others (or takes it out). */
+  private press: { timer: number; x: number; y: number } | null = null;
+  /** 🔄 Its turn handle being dragged: round its middle. */
+  private turning: { id: string; cx: number; cy: number } | null = null;
   /** 🔍 The view's own zoom (1: the whole room fits) and pan (screen pixels): pinch or two fingers, drag empty space, the mouse wheel. */
   private vz = 1;
   private panX = 0;
@@ -212,7 +219,7 @@ export class SceneView {
     this.draw();
   }
   /** A resize in progress: where it started and the size it started at. */
-  private sizing: { id: string; x: number; y: number; sx: number; sy: number; w: number; h: number } | null = null;
+  private sizing: { id: string; x: number; y: number; sx: number; sy: number; w: number; h: number; ax: number; ay: number; fx: -1 | 1; fy: -1 | 1 } | null = null;
 
   constructor() {
     this.canvas = document.createElement('canvas');
@@ -360,15 +367,25 @@ export class SceneView {
     // Check from the top-most (last drawn: highest layer, 🔹 a copy's own layer too) down.
     const layerOf = (i: Instance) => i.own?.layer ?? p.objects.find((o) => o.id === i.objectId)?.layer ?? 0;
     const order = editRoom().scene.slice().sort((a, b) => layerOf(a) - layerOf(b));
+    // (🔒 a locked copy is found only where nothing that isn't locked is: a background doesn't get in the way)
+    const found = this.hitIn(order.filter((i) => !i.locked), x, y);
+    return found ?? this.hitIn(order.filter((i) => i.locked), x, y);
+  }
+
+  private hitIn(order: Instance[], x: number, y: number) {
+    const p = state.project;
     for (let i = order.length - 1; i >= 0; i--) {
       const inst = order[i];
       const obj = p.objects.find((o) => o.id === inst.objectId);
       if (!obj) continue;
       const { w, h } = sizeOf(inst, obj);
-      // (🔹 a copy turned of its own is found where it's drawn: the point turned back round its middle)
-      const a = ((inst.own?.angle ?? 0) * Math.PI) / 180, cx = inst.x + w / 2, cy = inst.y + h / 2;
-      const lx = (x - cx) * Math.cos(a) - (y - cy) * Math.sin(a), ly = (x - cx) * Math.sin(a) + (y - cy) * Math.cos(a);
-      if (Math.abs(lx) <= w / 2 && Math.abs(ly) <= h / 2) return inst;
+      // (🔹 a copy turned or mirrored is found where it's drawn: the point turned back round its 📍 pivot)
+      const look = lookOf(inst, obj), pv = pivotOf(obj.sprite), cx = inst.x + pv.x * w, cy = inst.y + pv.y * h;
+      const a = (look.angle * Math.PI) / 180;
+      let lx = (x - cx) * Math.cos(a) - (y - cy) * Math.sin(a);
+      const ly = (x - cx) * Math.sin(a) + (y - cy) * Math.cos(a);
+      if (look.flipX) lx = -lx;
+      if (lx >= -pv.x * w && lx <= (1 - pv.x) * w && ly >= -pv.y * h && ly <= (1 - pv.y) * h) return inst;
     }
     return null;
   }
@@ -391,13 +408,30 @@ export class SceneView {
     }
     if (state.tool === 'path') { this.pathDown(pt); this.canvas.setPointerCapture(e.pointerId); return; }
     if (state.tool === 'ui' && this.uiDown(e, pt)) return;
-    // The selected copy's corner handle resizes it (with ✋ Move or ⤢ Scale).
+    // The picked copy's handles (with ✋ Move or ⤢ Scale; not on a 🔒 locked one): 🔄 its turn handle over it, and its
+    // four corners to size it (not on a copy turned of its own: its size is in 🔹 This copy › Size)
     const sel = editRoom().scene.find((i) => i.id === state.selectedInstanceId);
     const selObj = sel && state.project.objects.find((o) => o.id === sel.objectId);
-    if (sel && selObj && state.tool !== 'place' && !sel.own?.angle) {
+    if (sel && selObj && state.tool !== 'place' && !sel.locked && pickedIds().length < 2) {
       const { w, h } = sizeOf(sel, selObj);
       const reach = 22 / this.scale; // (a finger's reach, in scene pixels)
-      if (Math.hypot(pt.x - (sel.x + w), pt.y - (sel.y + h)) < reach) { this.startSizing(e, sel, selObj, pt); return; }
+      const t = this.turnHandle(sel, w, h);
+      if (Math.hypot(pt.x - t.x, pt.y - t.y) < reach) {
+        const pv = pivotOf(selObj.sprite);
+        this.turning = { id: sel.id, cx: sel.x + pv.x * w, cy: sel.y + pv.y * h };
+        this.canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+      if (!sel.own?.angle) {
+        // (a corner is taken from round it; on the copy itself only right at the corner, so a small copy can still be
+        // dragged by its middle)
+        const inside = pt.x > sel.x && pt.x < sel.x + w && pt.y > sel.y && pt.y < sel.y + h;
+        const near = inside ? Math.min(reach, 9 / this.scale, Math.min(w, h) / 4) : reach;
+        for (const [fx, fy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
+          const cx = fx > 0 ? sel.x + w : sel.x, cy = fy > 0 ? sel.y + h : sel.y;
+          if (Math.hypot(pt.x - cx, pt.y - cy) < near) { this.startSizing(e, sel, selObj, pt, fx, fy); return; }
+        }
+      }
     }
     const hit = this.hit(pt.x, pt.y);
     if (hit && state.tool === 'scale') {
@@ -410,9 +444,18 @@ export class SceneView {
       return;
     }
     if (hit && state.tool === 'move') {
+      // (the ones picked before this press: a long press adds this one to them, or takes it out)
+      const before = pickedIds();
+      const together = state.selectedIds.length > 1 && state.selectedIds.includes(hit.id) && before.includes(hit.id);
+      if (!together) state.selectedIds = [hit.id];
       state.selectedInstanceId = hit.id;
       state.selectedObjectId = hit.objectId; // also show its object in the inspector
-      this.drag = { id: hit.id, dx: pt.x - hit.x, dy: pt.y - hit.y };
+      // (✋ all the picked ones move together; 🔒 locked ones stay)
+      const room = editRoom();
+      const starts = pickedIds().map((id) => room.scene.find((i) => i.id === id)).filter((i): i is Instance => !!i && !i.locked).map((i) => ({ id: i.id, x: i.x, y: i.y }));
+      this.drag = { id: hit.id, dx: pt.x - hit.x, dy: pt.y - hit.y, x0: pt.x, y0: pt.y, starts, moved: false };
+      // (☑ held still for a moment: picked together with the others, or taken out)
+      this.press = { x: e.clientX, y: e.clientY, timer: window.setTimeout(() => this.longPress(hit.id, before), 480) };
       this.canvas.setPointerCapture(e.pointerId);
       changed('selection');
       return;
@@ -434,9 +477,10 @@ export class SceneView {
     this.canvas.setPointerCapture(e.pointerId);
   }
 
-  private startSizing(e: PointerEvent, inst: Instance, obj: ObjectDef, pt: { x: number; y: number }) {
+  /** A corner taken (fx / fy: -1 its left / top, 1 its right / bottom): the opposite corner stays where it is. */
+  private startSizing(e: PointerEvent, inst: Instance, obj: ObjectDef, pt: { x: number; y: number }, fx: -1 | 1 = 1, fy: -1 | 1 = 1) {
     const { w, h } = sizeOf(inst, obj);
-    this.sizing = { id: inst.id, x: pt.x, y: pt.y, sx: inst.sx ?? 1, sy: inst.sy ?? 1, w, h };
+    this.sizing = { id: inst.id, x: pt.x, y: pt.y, sx: inst.sx ?? 1, sy: inst.sy ?? 1, w, h, ax: fx > 0 ? inst.x : inst.x + w, ay: fy > 0 ? inst.y : inst.y + h, fx, fy };
     this.canvas.setPointerCapture(e.pointerId);
   }
 
@@ -449,7 +493,7 @@ export class SceneView {
     const clamp = (v: number) => Math.max(SCALE_MIN, Math.min(SCALE_MAX, v));
     // (Snap: to tenths of its size)
     const round = (v: number) => (state.snap ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100);
-    const kx = (s.w + pt.x - s.x) / s.w, ky = (s.h + pt.y - s.y) / s.h;
+    const kx = (s.w + (pt.x - s.x) * s.fx) / s.w, ky = (s.h + (pt.y - s.y) * s.fy) / s.h;
     if (state.scaleLinked) {
       const k = Math.abs(kx - 1) > Math.abs(ky - 1) ? kx : ky; // (the way the finger went furthest)
       inst.sx = round(clamp(s.sx * k));
@@ -458,6 +502,10 @@ export class SceneView {
       inst.sx = round(clamp(s.sx * kx));
       inst.sy = round(clamp(s.sy * ky));
     }
+    // (taken by a left or top corner: its right or bottom edge stays put)
+    const nw = obj.sprite.w * inst.sx, nh = obj.sprite.h * inst.sy;
+    if (s.fx < 0) inst.x = Math.round(s.ax - nw);
+    if (s.fy < 0) inst.y = Math.round(s.ay - nh);
     this.draw();
     this.onSized?.();
   }
@@ -482,19 +530,85 @@ export class SceneView {
       return;
     }
     if (this.sizing) { this.resize(this.toScene(e)); return; }
+    if (this.turning) { this.turn(this.toScene(e)); return; }
     if (!this.drag) return;
-    const pt = this.toScene(e);
-    const inst = editRoom().scene.find((i) => i.id === this.drag!.id);
-    if (!inst) return;
-    inst.x = this.snap(pt.x - this.drag.dx);
-    inst.y = this.snap(pt.y - this.drag.dy);
-    // (📌 pinned: its pin's numbers follow where it's dragged to)
-    if (inst.at) {
-      const p = state.project, room = editRoom(), o = p.objects.find((x) => x.id === inst.objectId);
-      if (o) { const { w, h } = sizeOf(inst, o); inst.at = anchorFor(inst.at.pin, inst.x, inst.y, w, h, Math.max(p.settings.width, room.width ?? 0), Math.max(p.settings.height, room.height ?? 0)); }
+    if (this.press && Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) > 8) this.endPress();
+    const pt = this.toScene(e), d = this.drag;
+    if (!d.moved && Math.hypot(pt.x - d.x0, pt.y - d.y0) * this.scale < 4) return;
+    d.moved = true;
+    const room = editRoom(), p = state.project;
+    // (🔒 only locked ones picked: they stay, and say so once)
+    if (!d.starts.length) { if (!this.toldLocked) { this.toldLocked = true; toast('🔒 Locked: unlock it (its 🔒 in the toolbar) to move it'); } return; }
+    // (the one under the finger snaps; the others keep their places round it)
+    const lead = d.starts.find((q) => q.id === d.id) ?? d.starts[0];
+    const nx = this.snap(lead.x + (pt.x - d.x0)), ny = this.snap(lead.y + (pt.y - d.y0));
+    for (const q of d.starts) {
+      const inst = room.scene.find((i) => i.id === q.id);
+      if (!inst) continue;
+      inst.x = q.x + (nx - lead.x);
+      inst.y = q.y + (ny - lead.y);
+      // (📌 pinned: its pin's numbers follow where it's dragged to)
+      if (inst.at) {
+        const o = p.objects.find((x) => x.id === inst.objectId);
+        if (o) { const { w, h } = sizeOf(inst, o); inst.at = anchorFor(inst.at.pin, inst.x, inst.y, w, h, Math.max(p.settings.width, room.width ?? 0), Math.max(p.settings.height, room.height ?? 0)); }
+      }
     }
     this.draw();
   }
+  private toldLocked = false;
+
+  /** ☑ A long press on a copy: picked together with the ones picked before, or taken out of them. */
+  private longPress(id: string, before: string[]) {
+    this.press = null;
+    if (this.drag?.moved) return;
+    const room = editRoom();
+    const ids = before.includes(id) && before.length > 1 ? before.filter((x) => x !== id) : [...new Set([...before, id])];
+    state.selectedIds = ids.filter((x) => room.scene.some((i) => i.id === x));
+    state.selectedInstanceId = state.selectedIds.includes(id) ? id : state.selectedIds[state.selectedIds.length - 1] ?? null;
+    const o = room.scene.find((i) => i.id === state.selectedInstanceId);
+    if (o) state.selectedObjectId = o.objectId;
+    this.drag = null;
+    navigator.vibrate?.(15);
+    toast(state.selectedIds.length > 1 ? `☑ ${state.selectedIds.length} picked: drag one to move them all` : '☑ One picked', 1400);
+    changed('selection');
+  }
+  private endPress() { if (this.press) { clearTimeout(this.press.timer); this.press = null; } }
+
+  /** 🔄 The turn handle dragged round its middle: 🔹 the copy's own turn (in 15° steps with ▦ Snap). */
+  private turn(pt: { x: number; y: number }) {
+    const t = this.turning!, inst = editRoom().scene.find((i) => i.id === t.id);
+    if (!inst) return;
+    let deg = (Math.atan2(-(pt.x - t.cx), -(pt.y - t.cy)) * 180) / Math.PI;
+    deg = ((deg % 360) + 360) % 360;
+    deg = state.snap ? Math.round(deg / 15) * 15 % 360 : Math.round(deg);
+    if (deg) (inst.own ??= {}).angle = deg;
+    else if (inst.own) { delete inst.own.angle; if (!Object.keys(inst.own).length) delete inst.own; }
+    this.draw();
+  }
+
+  /** 🔄 Where a copy's turn handle is: over its 📍 pivot, past its top, turned with it (it turns round its pivot). */
+  private turnHandle(inst: Instance, w: number, h: number) {
+    const obj = state.project.objects.find((o) => o.id === inst.objectId);
+    const pv = obj ? pivotOf(obj.sprite) : { x: 0.5, y: 0.5 };
+    const a = ((inst.own?.angle ?? 0) * Math.PI) / 180, d = pv.y * h + 26 / this.scale;
+    return { x: inst.x + pv.x * w - d * Math.sin(a), y: inst.y + pv.y * h - d * Math.cos(a) };
+  }
+
+  /** Where a copy is on the screen (CSS pixels, from the canvas's top-left): for the toolbar that floats by it. */
+  screenBox(id: string): { x: number; y: number; w: number; h: number } | null {
+    const inst = editRoom().scene.find((i) => i.id === id);
+    const obj = inst && state.project.objects.find((o) => o.id === inst.objectId);
+    if (!inst || !obj) return null;
+    const { w, h } = sizeOf(inst, obj);
+    // (a turned one: the box round it as turned)
+    const a = ((inst.own?.angle ?? 0) * Math.PI) / 180, c = Math.abs(Math.cos(a)), sn = Math.abs(Math.sin(a));
+    const bw = w * c + h * sn, bh = w * sn + h * c, cx = inst.x + w / 2, cy = inst.y + h / 2;
+    return { x: (cx - bw / 2) * this.scale + this.offX, y: (cy - bh / 2) * this.scale + this.offY, w: bw * this.scale, h: bh * this.scale };
+  }
+  /** 🎮 Room kept clear round the edges (CSS pixels) for what floats over it: the room fits inside the rest. */
+  insets = { l: 0, t: 0, r: 0, b: 0 };
+  /** Told after each drawing of the room (the floating toolbar follows). */
+  onDrawn: (() => void) | null = null;
 
   private up() {
     if (this.uiDrag) { this.uiDrag = null; changed('scene'); return; }
@@ -513,11 +627,16 @@ export class SceneView {
       this.panning = null;
       return;
     }
+    this.endPress();
     if (this.sizing) { this.sizing = null; changed('scene'); }
-    if (this.drag) { this.drag = null; changed('scene'); }
+    if (this.turning) { this.turning = null; changed('all'); }
+    if (this.drag) { const moved = this.drag.moved; this.drag = null; this.toldLocked = false; if (moved) changed('scene'); }
   }
 
-  draw() {
+  /** Draw the room, then tell whatever floats over it (the copy's toolbar) to follow. */
+  draw() { this.drawRoom(); this.onDrawn?.(); }
+
+  private drawRoom() {
     const { canvas, ctx } = this;
     const p = state.project;
     const dpr = window.devicePixelRatio || 1;
@@ -540,13 +659,15 @@ export class SceneView {
       bx = Math.min(0, s.x); by = Math.min(0, s.y);
       bw = Math.max(RW, s.x + s.w) - bx; bh = Math.max(RH, s.y + s.h) - by;
     }
-    this.scale = Math.min((cw - pad * 2) / bw, (ch - pad * 2) / bh) * this.vz;
+    // (🎮 what floats over the room -- the tools, the nodes, a drawer -- is kept clear of it: insets)
+    const ins = this.insets, iw = Math.max(80, cw - ins.l - ins.r), ih = Math.max(80, ch - ins.t - ins.b);
+    this.scale = Math.min((iw - pad * 2) / bw, (ih - pad * 2) / bh) * this.vz;
     // (zoomed in: kept from scrolling past the room's edges by more than a little)
     if (this.vz <= 1) { this.panX = 0; this.panY = 0; }
     const lim = (pan: number, size: number, view: number) => { const spare = Math.max(0, (size * this.scale - view) / 2 + 40); return Math.max(-spare, Math.min(spare, pan)); };
-    this.panX = lim(this.panX, bw, cw); this.panY = lim(this.panY, bh, ch);
-    this.offX = (cw - bw * this.scale) / 2 - bx * this.scale + this.panX;
-    this.offY = (ch - bh * this.scale) / 2 - by * this.scale + this.panY;
+    this.panX = lim(this.panX, bw, iw); this.panY = lim(this.panY, bh, ih);
+    this.offX = ins.l + (iw - bw * this.scale) / 2 - bx * this.scale + this.panX;
+    this.offY = ins.t + (ih - bh * this.scale) / 2 - by * this.scale + this.panY;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#16171b';
@@ -587,6 +708,7 @@ export class SceneView {
     // Instances
     // (by layer, as the game draws them: 🔹 a copy's own layer too)
     const layerOf = (i: Instance) => i.own?.layer ?? p.objects.find((o) => o.id === i.objectId)?.layer ?? 0;
+    const picked = pickedIds();
     for (const inst of editRoom().scene.slice().sort((a, b) => layerOf(a) - layerOf(b))) {
       const obj = p.objects.find((o) => o.id === inst.objectId);
       if (!obj) continue;
@@ -632,17 +754,34 @@ export class SceneView {
       }
       // 🔲 a board: its cells, as they'll be in play
       if (obj.grid) drawGridCells(ctx, obj.grid, inst.x, inst.y);
+      // ☑ picked together with the one the panels show: a lighter outline
+      if (inst.id !== state.selectedInstanceId && picked.includes(inst.id)) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(77,163,255,0.85)'; ctx.lineWidth = 2 / this.scale; ctx.setLineDash([3 / this.scale, 3 / this.scale]);
+        turnArt(ctx, obj.sprite, inst.x, inst.y, w, h, look.angle, look.flipX, false);
+        ctx.strokeRect(inst.x - 3, inst.y - 3, w + 6, h + 6);
+        ctx.restore();
+      }
+      // 🔒 locked: a small lock on it (picked or not)
+      if (inst.locked) {
+        ctx.save();
+        const fs = 11 / this.scale;
+        ctx.font = `${fs}px system-ui, "Apple Color Emoji", sans-serif`; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+        ctx.fillText('🔒', inst.x + w + 2 / this.scale, inst.y - fs - 1 / this.scale);
+        ctx.restore();
+      }
       if (inst.id === state.selectedInstanceId) {
         ctx.strokeStyle = '#4da3ff';
         ctx.lineWidth = 2 / this.scale;
         ctx.setLineDash([6 / this.scale, 4 / this.scale]);
-        // (🔹 a copy turned of its own: its outline turned with it)
+        // (🔹 a copy turned or mirrored: its outline turned with it, round its 📍 pivot as the art is)
         ctx.save();
-        ctx.translate(inst.x + w / 2, inst.y + h / 2);
-        ctx.rotate((-look.angle * Math.PI) / 180);
-        ctx.strokeRect(-w / 2 - 3, -h / 2 - 3, w + 6, h + 6);
-        ctx.restore();
+        turnArt(ctx, obj.sprite, inst.x, inst.y, w, h, look.angle, look.flipX, false);
+        ctx.strokeRect(inst.x - 3, inst.y - 3, w + 6, h + 6);
         ctx.setLineDash([]);
+        // 📍 its pivot (✛) and points, where they are as it's placed (turned with it)
+        markPlacedPoints(ctx, obj, inst.x, inst.y, w, h, this.scale);
+        ctx.restore();
         // 🏷️ its ID (code reaches this one copy by it)
         if (inst.name) {
           ctx.save();
@@ -658,16 +797,23 @@ export class SceneView {
           ctx.fillText('🏷️ ' + inst.name, inst.x - 3 + 4 / this.scale, ty + fs * 0.2);
           ctx.restore();
         }
-        // its corner handle: drag it to resize (not on a turned copy: its size is in the panel's 🔹 Size)
-        if (state.tool !== 'place' && !look.angle) {
+        // its handles (not on a 🔒 locked one, nor with several picked): 🔄 a turn handle over it, and its four
+        // corners to size it (not on a copy turned of its own: its size is in the panel's 🔹 Size)
+        if (state.tool !== 'place' && !inst.locked && picked.length < 2) {
           const r = 7 / this.scale;
+          ctx.save();
           ctx.fillStyle = '#4da3ff';
           ctx.strokeStyle = '#fff';
           ctx.lineWidth = 1.5 / this.scale;
-          ctx.beginPath();
-          ctx.rect(inst.x + w - r, inst.y + h - r, r * 2, r * 2);
-          ctx.fill();
-          ctx.stroke();
+          if (!look.angle && (!look.flipX || pivotOf(obj.sprite).x === 0.5)) for (const [cx, cy] of [[inst.x, inst.y], [inst.x + w, inst.y], [inst.x, inst.y + h], [inst.x + w, inst.y + h]]) {
+            ctx.beginPath(); ctx.rect(cx - r, cy - r, r * 2, r * 2); ctx.fill(); ctx.stroke();
+          }
+          const pv = pivotOf(obj.sprite), t = this.turnHandle(inst, w, h), a = (look.angle * Math.PI) / 180, top = { x: inst.x + pv.x * w - (pv.y * h + 3) * Math.sin(a), y: inst.y + pv.y * h - (pv.y * h + 3) * Math.cos(a) };
+          ctx.strokeStyle = '#4da3ff'; ctx.lineWidth = 2 / this.scale;
+          ctx.beginPath(); ctx.moveTo(top.x, top.y); ctx.lineTo(t.x, t.y); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#4da3ff'; ctx.lineWidth = 2.5 / this.scale;
+          ctx.beginPath(); ctx.arc(t.x, t.y, r * 1.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.restore();
         }
       }
     }

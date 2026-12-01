@@ -1,0 +1,224 @@
+// behaviours/index.ts
+// ------------------------------------------------------------
+// 🧲 BEHAVIOURS: the list of them, and everything done with one on a node --
+// add it, set it, switch it off, remove it, make its events (for the game),
+// turn it into events (for you), and add the events it offers with one tap.
+//
+// A behaviour RUNS AS THE EVENTS IT MAKES: runtime.ts compile() takes
+// behaviourEvents(node) -- the events of every behaviour on it that isn't off,
+// in order -- before the node's own events. "⇄ Turn into events" puts those same
+// events in the node's own list (in a group named after the behaviour) and takes
+// the behaviour off, so the two never both run.
+//
+// ADDING A BEHAVIOUR: one file of its own (draggable.ts is the pattern: its
+// settings, and its events written from them -- make.ts has the rules its code
+// keeps to), then one line in BEHAVIOURS below. Nothing else changes: the
+// card, the picker, the game, "Turn into events" and the test all read it here.
+// ------------------------------------------------------------
+import type { EventDef, ObjectDef, Project } from '../types';
+import type { BehaviourDef, BehaviourHost, BehaviourUse, OptionalEvent, SettingDef, Settings, SettingValue } from './types';
+import { draggable } from './draggable';
+import { gridSnap } from './gridSnap';
+
+export type { BehaviourDef, BehaviourHost, BehaviourUse, OptionalEvent, SettingDef, Settings, SettingValue } from './types';
+
+/** 🧲 Every behaviour, in the order the ＋ Add behaviour picker lists them (in their groups). */
+export const BEHAVIOURS: BehaviourDef[] = [draggable, gridSnap];
+export const BEHAVIOUR_MAP: Record<string, BehaviourDef> = Object.fromEntries(BEHAVIOURS.map((b) => [b.id, b]));
+/** The picker's groups, in order (a behaviour in a group that isn't here is listed after them). */
+export const BEHAVIOUR_GROUPS = ['👆 Touch & placing', '🏃 Moving', '🧠 Thinking (AI)', '❤️ Health & fighting', '✨ Looks & effects', '🎒 Items'];
+
+// ------------------------------------------------------------
+// A node's behaviours
+// ------------------------------------------------------------
+/** A node's behaviours, as the project keeps them (none: an empty list). */
+export function usesOf(obj: ObjectDef): BehaviourUse[] {
+  return (obj as BehaviourHost).behaviours ?? [];
+}
+/** Whether a node has a behaviour (switched on or off). */
+export const hasBehaviour = (obj: ObjectDef, id: string) => usesOf(obj).some((u) => u.id === id);
+
+/** A behaviour's settings as they start (every setting's default). */
+export function defaultSettings(def: BehaviourDef): Settings {
+  return Object.fromEntries(def.settings.map((s) => [s.key, s.default]));
+}
+/** A behaviour's settings as set: its defaults, then what was changed (a setting left out is its default). */
+export function settingsOf(use: BehaviourUse): Settings {
+  const def = BEHAVIOUR_MAP[use.id];
+  return { ...(def ? defaultSettings(def) : {}), ...(use.settings ?? {}) };
+}
+/** The settings shown as it's set now (some show only when another one asks for them). */
+export function shownSettings(use: BehaviourUse): SettingDef[] {
+  const def = BEHAVIOUR_MAP[use.id];
+  if (!def) return [];
+  const s = settingsOf(use);
+  return def.settings.filter((x) => !x.shown || x.shown(s));
+}
+/**
+ * Set one of its settings: a number kept between its smallest and biggest (an empty box is its `blank`, or its
+ * default), on / off as true or false. A setting back at its default is left out of the project.
+ */
+export function setSetting(use: BehaviourUse, key: string, value: SettingValue) {
+  const sd = BEHAVIOUR_MAP[use.id]?.settings.find((x) => x.key === key);
+  let v: SettingValue = value;
+  if (sd?.kind === 'number') {
+    if (typeof v === 'string' && v.trim() === '') v = sd.blank !== undefined ? '' : sd.default;
+    else {
+      const n = Number(v);
+      v = Number.isFinite(n) ? Math.max(sd.min ?? -Infinity, Math.min(sd.max ?? Infinity, n)) : sd.default;
+    }
+  } else if (sd?.kind === 'bool') v = v === true || v === 'true';
+  use.settings ??= {};
+  if (sd && v === sd.default) delete use.settings[key];
+  else use.settings[key] = v;
+}
+/** A few words on how it's set ("after a 0.4 s hold · across only"). */
+export function summaryOf(use: BehaviourUse): string {
+  const def = BEHAVIOUR_MAP[use.id];
+  return def?.summary ? def.summary(settingsOf(use)) : '';
+}
+/** ⚠️ What to tell about it on this node (null: nothing). */
+export function warnOf(use: BehaviourUse, obj: ObjectDef): string | null {
+  const def = BEHAVIOUR_MAP[use.id];
+  return def?.warn ? def.warn(settingsOf(use), obj) : null;
+}
+
+/** ＋ Put a behaviour on a node, at its defaults (null: there's no such behaviour, or the node has it already). */
+export function addBehaviour(obj: ObjectDef, id: string): BehaviourUse | null {
+  if (!BEHAVIOUR_MAP[id] || hasBehaviour(obj, id)) return null;
+  const use: BehaviourUse = { id, settings: {} };
+  ((obj as BehaviourHost).behaviours ??= []).push(use);
+  return use;
+}
+/** 🗑 Take a behaviour off a node (the list goes when it's empty, so the node is as it was before). */
+export function removeBehaviour(obj: ObjectDef, index: number): BehaviourUse | null {
+  const host = obj as BehaviourHost;
+  const [gone] = host.behaviours?.splice(index, 1) ?? [];
+  if (host.behaviours && !host.behaviours.length) delete host.behaviours;
+  return gone ?? null;
+}
+/** ⏸ Switch a behaviour off (kept with its settings, not in the game) or on again. */
+export function setOff(use: BehaviourUse, off: boolean) {
+  if (off) use.off = true; else delete use.off;
+}
+
+// ------------------------------------------------------------
+// The events a behaviour makes
+// ------------------------------------------------------------
+/**
+ * ⚡ The events one behaviour makes, as it's set, each in a group named after it ("Draggable") -- for the game
+ * (the group changes nothing about how they run) and for "Turn into events". New ones each time.
+ */
+export function eventsOf(use: BehaviourUse, obj: ObjectDef, group?: string): EventDef[] {
+  const def = BEHAVIOUR_MAP[use.id];
+  if (!def) return [];
+  return def.events(settingsOf(use), obj).map((e) => ({ ...e, group: group ?? def.name }));
+}
+/**
+ * 🎮 FOR THE GAME (runtime.ts compile()): the events of every behaviour on a node that isn't switched off, in the
+ * order they were added -- to run before the node's own events. A behaviour this PocketForge doesn't know (from a
+ * newer one) makes none; so does one that's on the node twice, after its first.
+ */
+export function behaviourEvents(obj: ObjectDef): EventDef[] {
+  const out: EventDef[] = [];
+  const seen = new Set<string>();
+  for (const use of usesOf(obj)) {
+    if (use.off || seen.has(use.id) || !BEHAVIOUR_MAP[use.id]) continue;
+    seen.add(use.id);
+    try { out.push(...eventsOf(use, obj)); } catch (err) { console.warn(`🧲 ${use.id} on ${obj.name}: its events couldn't be made`, err); }
+  }
+  return out;
+}
+
+/** The group names that events turned from behaviours have ("Draggable", "Draggable 2"…). */
+function isBehaviourGroup(group: string | undefined): boolean {
+  if (!group) return false;
+  return BEHAVIOURS.some((b) => group === b.name || new RegExp(`^${b.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\d+$`).test(group));
+}
+/** A group name for a behaviour's events that the node isn't using yet ("Draggable", else "Draggable 2"…). */
+function freeGroup(obj: ObjectDef, name: string): string {
+  const used = new Set(obj.events.map((e) => e.group));
+  if (!used.has(name)) return name;
+  let n = 2;
+  while (used.has(`${name} ${n}`)) n++;
+  return `${name} ${n}`;
+}
+
+/**
+ * ⇄ TURN INTO EVENTS: the behaviour's events go into the node's own list -- in a group named after it, switched off
+ * if the behaviour was -- and the behaviour is taken off, so the two never both run. They go first (behaviours run
+ * before a node's own events), after any turned from behaviours before (so they keep the order they ran in).
+ * The events put in (none: there's no behaviour there).
+ */
+export function turnIntoEvents(obj: ObjectDef, index: number): EventDef[] {
+  const use = usesOf(obj)[index];
+  const def = use && BEHAVIOUR_MAP[use.id];
+  if (!use || !def) return [];
+  const evs = eventsOf(use, obj, freeGroup(obj, def.name)).map((e) => (use.off ? { ...e, off: true } : e));
+  removeBehaviour(obj, index);
+  let at = 0;
+  while (at < obj.events.length && isBehaviourGroup(obj.events[at].group)) at++;
+  obj.events.splice(at, 0, ...evs);
+  return evs;
+}
+
+// ------------------------------------------------------------
+// 📨 The events a behaviour offers to add with one tap
+// ------------------------------------------------------------
+/** The events a behaviour offers, as it's set now. */
+export function optionalOf(use: BehaviourUse): OptionalEvent[] {
+  const def = BEHAVIOUR_MAP[use.id];
+  if (!def) return [];
+  const s = settingsOf(use);
+  return (def.optional ?? []).filter((o) => !o.shown || o.shown(s));
+}
+/** Whether the node has one of them already (an event of the same type and setting, unless it says otherwise). */
+export function hasOptional(obj: ObjectDef, use: BehaviourUse, key: string): boolean {
+  const o = BEHAVIOUR_MAP[use.id]?.optional?.find((x) => x.key === key);
+  if (!o) return false;
+  if (o.has) return o.has(obj);
+  const want = o.make(settingsOf(use), obj);
+  return obj.events.some((e) => e.type === want.type && (e.param ?? '') === (want.param ?? ''));
+}
+/** ＋ Add one of them to the node's own events, at the end (null: it has it already, or there's no such one). */
+export function addOptional(obj: ObjectDef, use: BehaviourUse, key: string): EventDef | null {
+  const o = BEHAVIOUR_MAP[use.id]?.optional?.find((x) => x.key === key);
+  if (!o || hasOptional(obj, use, key)) return null;
+  const ev = o.make(settingsOf(use), obj);
+  obj.events.push(ev);
+  return ev;
+}
+
+// ------------------------------------------------------------
+// Keeping them right as the project changes
+// ------------------------------------------------------------
+/**
+ * ✏️ A node renamed: every behaviour setting that names it ("Can't be put on: Rock, Tower") follows. How many
+ * settings changed.
+ */
+export function renameNodeInBehaviours(project: Project, from: string, to: string): number {
+  if (!from || from === to) return 0;
+  let n = 0;
+  for (const obj of project.objects) for (const use of usesOf(obj)) {
+    const def = BEHAVIOUR_MAP[use.id];
+    for (const sd of def?.settings ?? []) {
+      if (sd.kind !== 'object') continue;
+      const v = use.settings?.[sd.key];
+      if (typeof v !== 'string' || !v.trim()) continue;
+      const names = v.split(',').map((x) => x.trim());
+      if (!names.includes(from)) continue;
+      use.settings[sd.key] = names.map((x) => (x === from ? to : x)).join(', ');
+      n++;
+    }
+  }
+  return n;
+}
+
+/** 🔍 Behaviours whose name, what they do, or search words have every word typed (all of them for nothing typed). */
+export function findBehaviours(typed: string): BehaviourDef[] {
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
+  return BEHAVIOURS.filter((b) => {
+    const hay = `${b.name} ${b.what} ${b.words ?? ''} ${b.group}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+}

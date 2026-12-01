@@ -49,9 +49,12 @@ export function startVars(list: VarDef[] | undefined): Record<string, any> {
   return out;
 }
 import { eventToCode, liveActions, secondsRange } from './blocks';
+import { behaviourEvents } from './behaviours';
 import type { LiveModels, LiveDraw, Cell } from './live3d';
 import { modelBytes } from './modelBytes';
 import { Masks } from './collision';
+// 📍 pivots, points, riding on a point, joints (points.ts)
+import { drawOrder, drawPointMarks, faceFront, joinOn, leadsTo, pivotOf, placeFor, placeRider, pointAt as pointOn, rideOn, turnArt, updateAttachments, type AttachAt, type AttachOptions, type Joint, type JoinOptions } from './points';
 import { allIds, codeName, idBase } from './names';
 
 /** 🏷️ (what a node is, in code: Rock in [Rock, Pebble] knows its name by this) */
@@ -72,7 +75,7 @@ export function noise1(t: number): number {
 /** (a stick at rest: what a playable copy not controlled reads) */
 const NO_STICK = Object.freeze({ x: 0, y: 0 });
 /** 👆 A finger (or the mouse) on the game: the node it's on, where it began and is (room px; screen px), and when. */
-interface Finger { id: number; inst: GameInstance | null; x0: number; y0: number; x: number; y: number; cx: number; cy: number; cx0: number; cy0: number; t0: number; moved: boolean; dragging: boolean; fired: Set<object>; trail: { sx: number; sy: number; t: number }[]; lx: number; ly: number }
+interface Finger { id: number; inst: GameInstance | null; x0: number; y0: number; x: number; y: number; cx: number; cy: number; cx0: number; cy0: number; t0: number; moved: boolean; dragging: boolean; fired: Set<object>; trail: { sx: number; sy: number; t: number }[]; lx: number; ly: number; mx?: number; my?: number }
 /** (a touch event waiting to ring: on a node, or the screen's) */
 interface TouchQ { inst: GameInstance | null; type: string; param?: string; finger?: Finger }
 /** 🕹 A joystick piece's stick: 'left', 'right' or its own name. */
@@ -248,7 +251,7 @@ export class GameInstance {
   grid: GridBoard<GameInstance> | null = null;
   /** Where it sits on a grid, if it's a piece on one. */
   onGrid: PieceSpot<GameInstance> | null = null;
-  /** (being dragged by a finger) */
+  /** (being dragged by a finger: a 🔲 board's piece, or ✋ Draggable's -- self.dragging in code) */
   dragging = false;
   /** Its column and row on its grid (-1: not on one). */
   get gridCol() { return this.onGrid?.col ?? -1; }
@@ -542,7 +545,8 @@ export class GameInstance {
   // 🎯 AIMING (a turret, a tower, an archer): the PICTURE turns (its angle), not the way it moves
   /** Turn its picture toward a point, at most `maxTurn` degrees a frame (0: at once) -- the short way round. */
   /** `smooth` (0..1): a LERP -- each frame it closes that share of the gap (0.1: a soft swing that slows as it arrives; 0: off). */
-  aimAt(x: number, y: number, maxTurn = 0, smooth = 0) { return this.turnToward(this.directionTo(x, y), maxTurn, smooth); }
+  /** (measured from its pivot -- what it turns round, so a turret's barrel lines up on the point -- its middle unless it has one) */
+  aimAt(x: number, y: number, maxTurn = 0, smooth = 0) { const p = pointOn(this, ''); return this.turnToward(this.game.pointDirection(p.x, p.y, x, y), maxTurn, smooth); }
   /**
    * 🔄 Turn its picture toward an angle, the short way round: at most `maxTurn` degrees a frame (0: at once), and
    * `smooth` (0..1) a lerp -- each frame it closes that share of the gap (a soft swing that slows as it arrives).
@@ -743,7 +747,9 @@ export class GameInstance {
   }
   /** How far off (degrees) its picture points from a point. */
   aimOff(x: number, y: number) {
-    const want = this.directionTo(x, y);
+    // (from its pivot, as it aims)
+    const p = pointOn(this, '');
+    const want = this.game.pointDirection(p.x, p.y, x, y);
     return Math.abs(((((want - (this.angleUsed ? this.angle : (this.facing ?? this.obj.sprite.facing ?? 0))) % 360) + 540) % 360) - 180);
   }
   /** Shoot a copy of an object out of its middle, where its picture points (± a random spread), at `speed`. */
@@ -753,7 +759,9 @@ export class GameInstance {
     const r = (a * Math.PI) / 180;
     const def = this.game.objectNamed(name);
     const w = def?.sprite.w ?? 0, h = def?.sprite.h ?? 0;
-    const b = this.game.spawn(name, this.cx + Math.cos(r) * ahead - w / 2, this.cy - Math.sin(r) * ahead - h / 2);
+    // 📍 from its pivot (its middle unless it has one), the shot's own pivot there
+    const from = pointOn(this, ''), sp = def ? pivotOf(def.sprite) : { x: 0.5, y: 0.5 };
+    const b = this.game.spawn(name, from.x + Math.cos(r) * ahead - sp.x * w, from.y - Math.sin(r) * ahead - sp.y * h);
     if (b) { b.direction = a; b.speed = speed; b.angle = a; }
     return b;
   }
@@ -906,15 +914,35 @@ export class GameInstance {
   /** (its angle against the carrier's, when it turns with it) */
   attachAngle = 0;
   /**
-   * 🔗 Ride on another copy (a node: its nearest; an ID; a copy): kept `ox` px ahead of its middle and `oy` px to
-   * its left as it moves and turns. `turns`: turn with it (a hat) -- or keep my own aim (a turret, false).
-   * `dies`: destroyed with it (true). Returns what it's on.
+   * 📍 How it rides on a POINT (points.ts: the point, a step from it, growing with it, drawn just above / below it,
+   * its turn against it). null: the old way -- `attachOff` px from its carrier's middle.
    */
-  attachTo(what: unknown, ox = 0, oy = 0, turns: boolean | 'own' | 'with' | 'follow' = false, dies = true, back = 1.5): GameInstance | null {
-    const to = what instanceof GameInstance ? what : typeof what === 'string' && this.game.tags.get(what)?.alive ? this.game.tags.get(what)! : this.game.nearest(what, this);
+  attachAt: AttachAt | null = null;
+  /** 🪢 Its joint: hanging from another copy's point by a pin, a rope or a spring (null: none). points.ts */
+  joint: Joint | null = null;
+  /** (a copy from what code or a block names: a copy, an ID, or a node -- its nearest copy) */
+  private copyFor(what: unknown): GameInstance | null {
+    if (what instanceof GameInstance) return what;
+    if (typeof what === 'string' && this.game.tags.get(what)?.alive) return this.game.tags.get(what)!;
+    return this.game.nearest(what, this);
+  }
+  /**
+   * 🔗 Ride on another copy (a node: its nearest; an ID; a copy), two ways:
+   *   📍 self.attachTo(Hull, { point: 'Turret', turn: false }) -- on one of its points (left out: its pivot), with MY
+   *      pivot there; turning with it (true, the default: mirrored with it too), by my own aim (false) or 'follow';
+   *      growing with it (scale), drawn just 'above' or 'below' it (draw), destroyed with it or let go (dies), a step
+   *      from the point (ahead, left). points.ts
+   *   🔗 self.attachTo(Body, ox, oy, turns, dies, back) -- the old way: `ox` px ahead of its middle and `oy` px to its
+   *      left; `turns`: turn with it (a hat) -- or keep my own aim (a turret, false); `dies`: destroyed with it (true).
+   * Returns what it's on.
+   */
+  attachTo(what: unknown, ox: unknown = 0, oy = 0, turns: boolean | 'own' | 'with' | 'follow' = false, dies = true, back = 1.5): GameInstance | null {
+    const to = this.copyFor(what);
     if (!to || to === this) return null;
-    // (no rings: it can't ride on what rides on it)
-    for (let p: GameInstance | null = to; p; p = p.attachedTo) if (p === this) return null;
+    if (ox && typeof ox === 'object') return rideOn(this, to, ox as AttachOptions, this.game.time) ? to : null;
+    // (no rings: it can't ride on what rides on it -- or on what hangs from it)
+    if (leadsTo(to, this)) return null;
+    this.attachAt = null; this.joint = null;
     this.attachedTo = to; this.attachOff = { x: Number(ox) || 0, y: Number(oy) || 0 }; this.attachDies = dies !== false;
     this.attachMode = turns === true ? 'with' : turns === false ? 'own' : turns === 'with' || turns === 'follow' ? turns : 'own';
     this.attachBack = Math.max(0, Number(back) || 0);
@@ -926,7 +954,60 @@ export class GameInstance {
     return to;
   }
   /** 🔗 Get off what it rides on (it stays where it is). */
-  detach() { this.attachedTo = null; }
+  detach() { this.attachedTo = null; this.attachAt = null; }
+  /** 🔗 What it rides on (null: nothing) -- the same as attachedTo. */
+  get parentNode(): GameInstance | null { return this.attachedTo; }
+  /** 🔗 The copies riding on it now. */
+  get children(): GameInstance[] { return this.game.childrenOf(this); }
+  /** 🔗 Riding on something now (that node, or a list of them; left out: anything)? */
+  isRiding(what?: unknown): boolean {
+    const p = this.attachedTo;
+    return !!p && p.alive && (what == null || what === '' || this.game.isA(p, what));
+  }
+  /** 📍 Where one of its points is in the room now ('': its pivot), and the way its art points there: { x, y, angle }. */
+  pointAt(name = ''): { x: number; y: number; angle: number } {
+    const p = pointOn(this, name);
+    if (!p.found) this.game.warnOnce(`📍 ${this.name} has no point called "${name}" (its 📍 Pivot & points): its pivot is used`);
+    return { x: p.x, y: p.y, angle: p.angle };
+  }
+  /**
+   * 📍 Make a copy of a node at one of my points -- ITS pivot there -- facing the way my art points (+ `turn`
+   * degrees, ± a random `spread`), moving at `speed`: a shell from my Muzzle. self.spawnAt('Shell', 'Muzzle', 10)
+   */
+  spawnAt(what: Names, point = '', speed = 0, turn = 0, spread = 0): GameInstance | null {
+    let name = this.game.namesOf(what);
+    // ("Rock, Pebble": one of them at random, as game.spawn picks)
+    if (name.includes(',')) { const ns = name.split(',').map((n) => n.trim()).filter(Boolean); name = ns[Math.floor(Math.random() * ns.length)] ?? name; }
+    const def = this.game.objectNamed(name);
+    const at = this.pointAt(point);
+    const a = at.angle + (Number(turn) || 0) + (spread > 0 ? (Math.random() * 2 - 1) * spread : 0);
+    const top = def ? placeFor(def.sprite, def.sprite.w, def.sprite.h, at) : at;
+    const b = this.game.spawn(name, top.x, top.y);
+    if (b) { faceFront(b, a); b.direction = a; b.speed = Number(speed) || 0; }
+    return b;
+  }
+  /** 📍 Put me (my pivot) on another copy's point, once (a node: its nearest copy). Whether there was one. */
+  jumpToPoint(what: unknown, point = ''): boolean {
+    const to = this.copyFor(what);
+    if (!to || to === this) return false;
+    const top = placeFor(this.obj.sprite, this.w, this.h, to.pointAt(point));
+    this.x = top.x; this.y = top.y;
+    return true;
+  }
+  /**
+   * 🪢 Hang from another copy's point by a 'rope' (never further than its length), a 'pin' (swinging round it at its
+   * length) or a 'spring' (pulled back to its place): self.joinTo(Crane, { kind: 'rope', point: 'Hook', length: 120 }).
+   * One joint at a time; it gets off whatever it rode on. Returns what it hangs from. points.ts
+   */
+  joinTo(what: unknown, opts: JoinOptions = {}): GameInstance | null {
+    const to = this.copyFor(what);
+    if (!to || to === this) return null;
+    return joinOn(this, to, opts ?? {}) ? to : null;
+  }
+  /** 🪢 Let go of its joint (it keeps the speed it had). */
+  unjoin() { this.joint = null; }
+  /** 🪢 What it hangs from by its joint (null: nothing). */
+  get joinedTo(): GameInstance | null { return (this.joint?.to as GameInstance | undefined) ?? null; }
   /** 🔐 Lock its turn to what it rides on (true), 🔓 unlock it (false), or switch ('toggle'). Returns whether it's locked. */
   lockTurn(on: boolean | 'toggle' = true) { this.attachLock = on === 'toggle' ? !this.attachLock : !!on; return this.attachLock; }
   /** Which way it points: its angle when its picture is turned, else the way it moves. */
@@ -1282,8 +1363,10 @@ export class Game {
       if (!i.alive) continue;
       ctx.strokeStyle = this.isControlled(i) ? '#ff7ad9' : i === this.picked ? '#ffd166' : 'rgba(80,255,140,0.7)';
       ctx.strokeRect(i.x, i.y, i.w, i.h);
-      // (🔀 its state, 🤲 what it carries, 🎮 controlled: over its head)
-      const tags = [i.state ? `🔀${i.state}` : '', i.carrying ? `🤲${i.carrying.name}` : '', this.isControlled(i) ? '🎮' : ''].filter(Boolean).join(' ');
+      // (📍 its pivot and points)
+      if (i.obj.sprite.points?.length || i.obj.sprite.pivot) drawPointMarks(ctx, i, 1 / this.cam.zoom);
+      // (🔀 its state, 🤲 what it carries, 🔗 rides on, 🪢 hangs from, 🎮 controlled: over its head)
+      const tags = [i.state ? `🔀${i.state}` : '', i.carrying ? `🤲${i.carrying.name}` : '', i.attachedTo ? `🔗${i.attachedTo.name}` : '', i.joinedTo ? `🪢${i.joinedTo.name}` : '', this.isControlled(i) ? '🎮' : ''].filter(Boolean).join(' ');
       if (tags) {
         const fs = 10 / this.cam.zoom;
         ctx.font = `600 ${fs}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
@@ -1586,7 +1669,7 @@ export class Game {
       if (side === 'right') return /game\.joy2|stick\(\s*['"]right/.test(code);
       return /game\.joy\b(?!2)|walkJoystick|stick\(\s*\)|stick\(\s*['"]left/.test(code);
     };
-    const usersOf = (side: 'left' | 'right') => new Set(project.objects.filter((o) => o.events.some((e) => !e.off && liveActions(e.actions).some((a) => usesSide(a, side)))).map((o) => o.id));
+    const usersOf = (side: 'left' | 'right') => new Set(project.objects.filter((o) => [...o.events, ...behaviourEvents(o)].some((e) => !e.off && liveActions(e.actions).some((a) => usesSide(a, side)))).map((o) => o.id));
     this.joyObjects = usersOf('left');
     this.joyObjectsR = usersOf('right');
     // (a game with only a right stick still draws it: the left one's flag says "a stick at all")
@@ -1818,7 +1901,7 @@ export class Game {
       } else if (Array.isArray(v)) v.forEach((x) => scan(x));
       else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) scan(x, k);
     };
-    for (const o of this.project.objects) { scan(o.events); scan(o.ui); for (const v of o.vars ?? []) used.add(v.name); }
+    for (const o of this.project.objects) { scan(o.events); scan(behaviourEvents(o)); scan(o.ui); for (const v of o.vars ?? []) used.add(v.name); }
     for (const v of this.project.globals ?? []) used.add(v.name);
     this.varNames = [...used];
   }
@@ -1931,8 +2014,12 @@ export class Game {
     const pick = (want && (this.tags.get(want)?.alive ? this.tags.get(want)! : list.find((i) => i.name === want))) || list[0];
     this.takeControl(pick);
   }
+  /** 🔗 The copies riding on a copy now. */
+  childrenOf(i: GameInstance): GameInstance[] { return this.instances.filter((c) => c.alive && c.attachedTo === i); }
   /** 🔗 Put a rider where it rides on its carrier (and turned with it, if it turns with it). */
   placeAttached(i: GameInstance) {
+    // (📍 one on a point: points.ts)
+    if (i.attachAt) { placeRider(i, this.time, 0); return; }
     const to = i.attachedTo;
     if (!to) return;
     const h = to.heading * Math.PI / 180, ox = i.attachOff.x, oy = i.attachOff.y;
@@ -3118,10 +3205,16 @@ export class Game {
     this.learnNames();
     for (const obj of this.project.objects) {
       const list: CompiledEvent[] = [];
-      obj.events.forEach((def, i) => {
+      // 🧲 its behaviours run as the events they make, before its own events (behaviours/index.ts); an error in one
+      // is reported with the behaviour's name ("Piece › 🧲 Draggable › dragging #2")
+      const mine = [
+        ...behaviourEvents(obj).map((def, k) => ({ def, at: `🧲 ${def.group} › ${def.type} #${k + 1}` })),
+        ...obj.events.map((def, i) => ({ def, at: `${def.type}${def.param ? ' ' + def.param : ''} #${i + 1}` })),
+      ];
+      mine.forEach(({ def, at }) => {
         // ⏸ an event that's switched off isn't in the game at all (it doesn't even make its node touchable)
         if (def.off) return;
-        const key = `${obj.name} › ${def.type}${def.param ? ' ' + def.param : ''} #${i + 1}`;
+        const key = `${obj.name} › ${at}`;
         // These two helpers are available in all block code.
         // (like GameMaker, a variable's name alone means it: Belly is self.vars.Belly, level is game.vars.level)
         const body = `const random = (a, b) => game.random(a, b);\nconst irandom = (a, b) => game.irandom(a, b);\nconst pick = (list) => game.pick(list);\nconst shuffle = (list) => game.shuffle(list);\nconst pickFrom = (table) => game.pickFrom(table);\nconst dt = game.dt;\nconst draw = game.draw;\nwith (game.names) with (game.vars) with (self.vars) {\n${eventToCode(def)}\n}`;
@@ -3252,7 +3345,8 @@ export class Game {
     if (!f) return;
     this.fingers.delete(id);
     const now = performance.now();
-    if (f.inst) this.touchIn.push({ inst: f.inst, type: 'releaseSelf' });
+    // (its finger with it: in a "When this is let go" event game.drag says where it was let go, and where it went down)
+    if (f.inst) this.touchIn.push({ inst: f.inst, type: 'releaseSelf', finger: f });
     if (f.dragging) {
       this.touchIn.push({ inst: f.inst, type: 'dragEnd', finger: f });
       // (a fast drag let go: a flick, its way)
@@ -3280,9 +3374,7 @@ export class Game {
   }
   /** ✋ game.drag set from one finger (moved: how far since the last frame it was asked). */
   private dragOf(f: Finger, moved: boolean, active = moved) {
-    const d = this.drag;
-    Object.assign(d, { x: f.x, y: f.y, startX: f.x0, startY: f.y0, active: active && f.dragging, dx: moved ? f.x - f.lx : 0, dy: moved ? f.y - f.ly : 0 });
-    if (moved) { f.lx = f.x; f.ly = f.y; }
+    Object.assign(this.drag, { x: f.x, y: f.y, startX: f.x0, startY: f.y0, active: active && f.dragging, dx: moved ? f.mx ?? 0 : 0, dy: moved ? f.my ?? 0 : 0 });
   }
   /** (a touch event of this frame for this copy (null: the screen's), its param matching) */
   private touched(inst: GameInstance | null, type: string, param?: string) {
@@ -3353,7 +3445,12 @@ export class Game {
     // 👆 this frame's touches on nodes (and the drag's move since the last frame)
     this.touchNow = this.touchIn; this.touchIn = [];
     // (a finger held still while the camera moves or zooms is on another place of the room now)
-    for (const f of this.fingers.values()) { const q = this.toGame(f.cx, f.cy); f.x = q.x; f.y = q.y; }
+    for (const f of this.fingers.values()) {
+      const q = this.toGame(f.cx, f.cy); f.x = q.x; f.y = q.y;
+      // (✋ how far it moved this frame, worked out once: every "While this is dragged" event of the frame sees it;
+      // a drag's first frame counts from where the finger went down, as before)
+      if (f.dragging) { f.mx = f.x - f.lx; f.my = f.y - f.ly; f.lx = f.x; f.ly = f.y; } else { f.mx = 0; f.my = 0; }
+    }
     this.drag.fingers = this.fingers.size;
     // ✌️ two fingers: how far their middle moved since the last frame
     const twoMoved = { dx: this.twoFingers.dx, dy: this.twoFingers.dy }; this.twoFingers.dx = 0; this.twoFingers.dy = 0;
@@ -3590,10 +3687,14 @@ export class Game {
     // with it, or let go
     for (let pass = 0; pass < 3; pass++) for (const i of this.instances) {
       const to = i.attachedTo;
-      if (!to) continue;
+      // (📍 riders on a point are placed just below: once, after what they ride on)
+      if (!to || i.attachAt) continue;
       if (!to.alive) { i.attachedTo = null; if (i.attachDies) i.destroy(); continue; }
       this.placeAttached(i);
     }
+    // 📍 riders on a point and 🪢 joints (points.ts): placed once a frame, what they're on first (any depth); what they
+    // were on gone: destroyed with it or let go
+    updateAttachments(this.instances, this.time, this.dt);
     // 🤲 what's carried rides in front of its carrier (a carrier gone: it's put down)
     for (const i of this.instances) {
       const c = i.carrying;
@@ -3755,8 +3856,9 @@ export class Game {
     this.livePortraits.clear();
     for (const item of this.liveItems) if (item.id <= PORTRAIT_ID) { const c = cells?.get(item.id); if (c) this.livePortraits.set(item.look.name, c); }
 
-    // Draw by layer, lowest first (copies on the same layer in the order they were made).
-    const order = this.instances.some((i) => i.layer) ? this.instances.slice().sort((a, b) => a.layer - b.layer) : this.instances;
+    // Draw by layer, lowest first (copies on the same layer in the order they were made) -- and 📍 a rider on a point
+    // just above (or below) what it rides on (points.ts; with none, the very same list as before)
+    const order = drawOrder(this.instances);
     for (const inst of order) {
       if (!inst.visible || this.onScreen(inst)) continue; // (📌 on the screen: with the HUD)
       ctx.globalAlpha = Math.max(0, Math.min(1, inst.alpha));
@@ -4110,7 +4212,7 @@ export class Game {
   private listened(): Set<string> {
     if (!this.uiListened) {
       this.uiListened = new Set();
-      for (const o of this.project.objects) for (const e of o.events) if (!e.off && e.type.startsWith('ui') && e.param) this.uiListened.add(e.param);
+      for (const o of this.project.objects) for (const e of [...o.events, ...behaviourEvents(o)]) if (!e.off && e.type.startsWith('ui') && e.param) this.uiListened.add(e.param);
       // (🎮 a piece that sets off an action takes a touch too)
       for (const a of this.project.settings.actions ?? []) for (const u of a.ui ?? []) this.uiListened.add(u);
     }
@@ -4884,10 +4986,8 @@ export function drawSprite(
   // Rotate (degrees, counter-clockwise like GameMaker) and/or mirror around the sprite's center.
   if (angle % 360 || flipX || flipY) {
     ctx.save();
-    ctx.translate(x + w / 2, y + h / 2);
-    ctx.rotate((-angle * Math.PI) / 180);
-    ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
-    ctx.translate(-(x + w / 2), -(y + h / 2));
+    // 📍 turned and mirrored round its pivot (points.ts) -- its middle when it has none, as always
+    turnArt(ctx, sprite, x, y, w, h, angle, flipX, flipY);
     drawSprite(ctx, sprite, x, y, w, h, color, emoji, images, 0, false, false, frame);
     ctx.restore();
     return;

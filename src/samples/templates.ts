@@ -7,9 +7,12 @@
 // ------------------------------------------------------------
 import type { Action, EventDef, ObjectDef, Project, TileDef, UiNode } from '../types';
 import { blankProject, uid } from '../sample';
+import { turretOnHull } from '../points/turretSample';
 
 const b = (block: string, args: Record<string, string | number> = {}): Action => ({ block, args });
 const code = (text: string): Action => ({ block: 'code', args: { code: text } });
+/** 🗂 An event in a named group (the events list folds a group to one line). */
+const grouped = (group: string, e: EventDef): EventDef => ({ ...e, group });
 const ev = (type: string, actions: Action[], param?: string): EventDef => ({ type, actions, ...(param !== undefined ? { param } : {}) });
 const node = (id: string, name: string, e: string, size: number, events: EventDef[], extra: Partial<ObjectDef> = {}, facing = 0): ObjectDef =>
   ({ id, name, sprite: { shape: 'emoji', emoji: e, color: '#ffffff', w: size, h: size, ...(facing ? { facing } : {}) }, events, ...extra });
@@ -154,27 +157,41 @@ export function towerDefense(): Project {
       ev('collision', [b('destroyOther', {}), b('addVar', { name: 'hp', of: '', amount: -1 }), b('flash', { seconds: 0.15 }),
         code("if (hp <= 0) { self.burst('sparks'); global.coins += 5; self.destroy(); }\n")], 'Dart'),
     ], { vars: [{ name: 'hp', value: 3 }], layer: 2 }, 180),
+    // 🗼 a tower: ✋ held for half a second it's picked up and moves cell by cell (🧲 Draggable + Grid snapping);
+    // dropped on the 🗑️ bin it's sold, on the road it goes back; tapped, ⭐ upgraded (it fires faster and further)
     node('tower', 'Tower', '🗼', 36, [
-      ev('step', [
-        b('ifNear', { object: 'Bug', px: 150 }),
-        b('ifReady', { name: 'fire', seconds: 0.7 }),
+      grouped('🔫 Firing', ev('step', [
+        b('ifNear', { object: 'Bug', px: 'range' }),
+        b('ifReady', { name: 'fire', seconds: 'rate' }),
         code("// a dart at the nearest bug (the tower itself doesn't turn)\nconst t = nearest(Bug);\nconst d = game.spawn('Dart', self.cx - 5, self.cy - 5);\nd.direction = self.directionTo(t.cx, t.cy);\nd.speed = 8;\n"),
-      ]),
-    ], { layer: 3 }),
+      ])),
+      grouped('✋ Moving & selling', ev('message', [b('beep', { pitch: 660, length: 0.06 })], 'picked up')),
+      grouped('✋ Moving & selling', ev('message', [code("// 🫳 let go on its cell (✋ Draggable sends \"dropped\" once 🧲 Grid snapping has put it there)\nconst d = self.vars._drag;\nif (game.all('Sell').some((bin) => self.touches(bin))) {\n  // on the 🗑️ bin: sold for half what a tower costs\n  const back = Math.floor(global.price / 2);\n  global.coins += back;\n  game.message(`Sold: +${back} 💰`, 1);\n  self.burst('sparks');\n  self.destroy();\n} else {\n  // on the road: back where it was picked up\n  const road = game.pathNamed('Road').points;\n  let near = Infinity;\n  for (let i = 0; i + 1 < road.length; i++) {\n    const a = road[i], b = road[i + 1], dx = b.x - a.x, dy = b.y - a.y;\n    const t = Math.max(0, Math.min(1, ((self.cx - a.x) * dx + (self.cy - a.y) * dy) / (dx * dx + dy * dy)));\n    near = Math.min(near, Math.hypot(self.cx - (a.x + t * dx), self.cy - (a.y + t * dy)));\n  }\n  if (near < 40 && d) { self.glideTo({ x: d.x, y: d.y }, 0.15, 'out'); game.message('Not on the road', 0.8); }\n}\n")], 'dropped')),
+      grouped('⭐ Upgrading', ev('releaseSelf', [code("// 👆 tapped -- let go where it was pressed, not moved or picked up -- ⭐ upgrade it: it fires faster and\n// further (💰 20 × its level, up to level 3)\nif (self.vars._drag && self.vars._drag.dropped) return;\nif (Math.hypot(game.drag.x - game.drag.startX, game.drag.y - game.drag.startY) > 12) return;\nif (level >= 3) return game.message('⭐⭐⭐ It\u2019s at its best', 0.8);\nconst cost = 20 * level;\nif (global.coins < cost) return game.message(`💰 ${cost} to upgrade`, 0.8);\nglobal.coins -= cost;\nlevel += 1;\nrange += 30;\nrate *= 0.7;\nself.emoji = level === 2 ? '🏰' : '🏯';\nself.burst('sparks');\ngame.message(`⭐ Level ${level}`, 0.8);\n")])),
+    ], {
+      layer: 3,
+      vars: [{ name: 'level', value: 1 }, { name: 'range', value: 150 }, { name: 'rate', value: 0.7 }],
+      behaviours: [
+        { id: 'draggable', settings: { start: 'hold', hold: 0.5 } },
+        { id: 'gridSnap', settings: { size: 40, drag: true, one: true } },
+      ],
+    }),
+    // 🗑️ drop a tower here to sell it
+    node('sell', 'Sell', '🗑️', 44, [], { layer: 1 }),
     node('dart', 'Dart', '🔸', 10, [ev('atTime', [b('destroySelf', {})], '0.6')], { layer: 4, minimap: 'hide' }),
     { ...hidden('builder', 'Builder', [
       // 🖌 the road, drawn under everything (its path)
       ev('drawUnder', [code("const road = game.pathNamed('Road').points;\nfor (let i = 0; i + 1 < road.length; i++) draw.line(road[i].x, road[i].y, road[i + 1].x, road[i + 1].y, '#c9a46b', 46);\nfor (const pt of road) draw.circle(pt.x, pt.y, 23, '#c9a46b');\n")]),
       // (tap the grass: a tower there, if there's the money and it's off the road and not on another tower)
-      ev('tapScreen', [code("const x = game.pointer.x, y = game.pointer.y;\nconst road = game.pathNamed('Road').points;\n// how near the road is (to each straight piece of it)\nlet near = Infinity;\nfor (let i = 0; i + 1 < road.length; i++) {\n  const a = road[i], b = road[i + 1], dx = b.x - a.x, dy = b.y - a.y;\n  const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy)));\n  near = Math.min(near, Math.hypot(x - (a.x + t * dx), y - (a.y + t * dy)));\n}\nif (near < 40) return game.message('Not on the road', 0.8);\nif (game.all('Tower').some((t) => Math.hypot(t.cx - x, t.cy - y) < 40)) return;\nif (global.coins < global.price) return game.message(`💰 ${global.price} for a tower`, 0.8);\nglobal.coins -= global.price;\ngame.spawn('Tower', x - 18, y - 18);\n")]),
+      ev('tapScreen', [code("const x = game.pointer.x, y = game.pointer.y;\nconst road = game.pathNamed('Road').points;\n// how near the road is (to each straight piece of it)\nlet near = Infinity;\nfor (let i = 0; i + 1 < road.length; i++) {\n  const a = road[i], b = road[i + 1], dx = b.x - a.x, dy = b.y - a.y;\n  const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy)));\n  near = Math.min(near, Math.hypot(x - (a.x + t * dx), y - (a.y + t * dy)));\n}\nif (near < 40) return game.message('Not on the road', 0.8);\nif (game.all('Sell').some((bin) => x >= bin.x && x <= bin.x + bin.w && y >= bin.y && y <= bin.y + bin.h)) return;\nif (game.all('Tower').some((t) => Math.hypot(t.cx - x, t.cy - y) < 40)) return;\nif (global.coins < global.price) return game.message(`💰 ${global.price} for a tower`, 0.8);\nglobal.coins -= global.price;\ngame.spawn('Tower', x - 18, y - 18);\n")]),
       // (a wave: more bugs each time)
       ev('timer', [code("global.wave += 1;\ngame.message(`Wave ${global.wave}`, 1);\nself.vars.toCome = 3 + global.wave * 2;\nself.setAlarm(0, 0.1);\n")], '14'),
-      ev('create', [code("// the first wave soon\nglobal.wave = 1;\ngame.message('Wave 1 — tap the grass to build 🗼', 2.5);\nself.vars.toCome = 5;\nself.setAlarm(0, 2);\n")]),
+      ev('create', [code("// the first wave soon\nglobal.wave = 1;\ngame.message('Tap the grass: a 🗼 · tap one: ⭐ · hold one to move it (🗑️ sells)', 3);\nself.vars.toCome = 5;\nself.setAlarm(0, 2);\n")]),
       // (⏰ 0: the next bug of the wave, one every 0.8 s)
       ev('alarm', [b('spawn', { object: 'Bug', x: '-40', y: '75' }), code('self.vars.toCome -= 1;\nif (self.vars.toCome > 0) self.setAlarm(0, 0.8);\n')], '0'),
     ]), layer: -5 },
   ];
-  room(p, 'Field', [at('builder', 0, 0), at('tower', 300, 180)], {
+  room(p, 'Field', [at('builder', 0, 0), at('tower', 300, 180), at('sell', 12, 344)], {
     paths: [{ id: uid(), name: 'Road', points: road }],
     ui: [label('Stats', '💰 {global.coins}   ❤️ {global.lives}   🌊 {global.wave}', 'tc', 0, 6, 340)],
   });
@@ -360,4 +377,5 @@ export const TEMPLATES: { icon: string; name: string; about: string; make: () =>
   { icon: '💎', name: 'Match-3', about: 'Swap gems beside each other to make rows of three; the rest fall and new ones drop in.', make: match3 },
   { icon: '🏃‍♂️', name: 'Endless runner', about: 'Always running: jump over cacti, grab coins. It gets faster.', make: runner },
   { icon: '🎯', name: 'Twin-stick shooter', about: 'Move with one stick, aim and fire with the other; aliens flock at you from the edges.', make: twinStick },
+  { icon: '🔫', name: 'Turret on a hull', about: 'Blocks only: a hull drives, its turret rides its Turret point aiming at your finger and fires from its Muzzle; a trailer on a rope.', make: turretOnHull },
 ];

@@ -19,6 +19,8 @@ import { h, sheet } from '../ui';
 import { state } from './state';
 import { withAutocomplete } from './codeHelp';
 import { allIds, codeName, knownVars } from '../names';
+import { POINT_OWNER } from '../pointBlocks';
+import { pointChoices } from './pointsEditor';
 
 type Kind = 'obj' | 'num' | 'pos' | 'pick' | 'txt';
 
@@ -158,6 +160,13 @@ export function openChip(action: Action, p: BlockParam, set: (v: string) => void
       }, true),
     );
     typeIt("code: self, game.pointer, self.find('Rock')");
+  } else if (p.key === 'point' && POINT_OWNER[action.block]) {
+    // 📍 a point's name: this node's points, or those of the node in the block's own Node box (pointBlocks.ts)
+    const node = POINT_OWNER[action.block] === 'self' ? others.find((o) => o.id === state.selectedObjectId) : others.find((o) => o.name === String(action.args.object ?? ''));
+    say(node ? `Which of ${node.name}’s points? (its 📍 Pivot & points, in its Node tab)` : 'Which point? (pick its node first)');
+    body.append(choice('✛ Its pivot', 'What it turns round: its middle, unless it has one of its own', !cur, () => use('')));
+    for (const n of pointChoices(node)) body.append(choice(`● ${n}`, 'One of its named points', cur === n, () => use(n)));
+    typeIt('a point’s name: Muzzle');
   } else if (kind === 'obj') {
     say(p.blank ? `Which node? (or ${p.blank})` : 'Which node? Tick more than one and it takes any of them.');
     const chosen = new Set(cur.split(',').map((n) => n.trim()).filter(Boolean));

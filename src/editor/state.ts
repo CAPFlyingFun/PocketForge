@@ -18,6 +18,11 @@ export const state = {
   project: bugCatcher() as Project,
   selectedObjectId: null as string | null,
   selectedInstanceId: null as string | null,
+  /** ☑ Copies picked together in the room (a long press adds or takes one): moved, copied, locked or deleted together.
+   *  selectedInstanceId is the one the panels show. */
+  selectedIds: [] as string[],
+  /** ⚡ The selected node's events shown big, on their own (inspector.ts renderEventsView). */
+  eventsView: false,
   /** 🔹 The node whose copies the inspector changes one at a time (This copy); otherwise its changes go to every copy. */
   thisCopyOf: null as string | null,
   tool: 'move' as Tool,
@@ -104,6 +109,13 @@ export function loadAutosave(): Project | null {
     const p = JSON.parse(raw);
     return p && p.format === 'pocketforge' ? p : null;
   } catch { return null; }
+}
+
+/** ☑ The copies picked in the room: the ones picked together, if the one the panels show is among them, or that one. */
+export function pickedIds(): string[] {
+  const one = state.selectedInstanceId;
+  if (!one) return [];
+  return state.selectedIds.includes(one) ? state.selectedIds : [one];
 }
 
 /** Swap in a different project (New / Open / Sample). */

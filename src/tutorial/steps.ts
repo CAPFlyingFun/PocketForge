@@ -62,12 +62,12 @@ export function addEvent(id: string, name: string, type: string, say?: string, p
   };
 }
 
-/** ＋ Add block (into an event). */
+/** ＋ Add action (into an event). */
 export function addBlock(id: string, name: string, type: string, blockId: string, opts: { say?: string; tip?: string; param?: string; args?: Record<string, string | number>; find?: string } = {}): Step {
   const find = opts.find ?? blockName(blockId).split(/[ (…]/).filter((w) => w.length > 3)[0] ?? '';
   return {
     id, where: 'inspector', obj: name,
-    say: opts.say ?? `In ${name}'s **${eventName(type)}** event, tap **＋ Add block** and add **${blockName(blockId)}**.`,
+    say: opts.say ?? `In ${name}'s **${eventName(type)}** event, tap **＋ Add action** and add **${blockName(blockId)}**.`,
     tip: opts.tip,
     target: () => {
       if (pickerOpen()) {
@@ -77,7 +77,7 @@ export function addBlock(id: string, name: string, type: string, blockId: string
       return `${evSel(type, opts.param)} [data-tut="add-block"] || ${evSel(type, opts.param)} .event-title`;
     },
     hints: [
-      `Each event has its own **＋ Add block** under its blocks. (Folded? Tap the event’s name to open it.)`,
+      `Each event has its own **＋ Add action** under its blocks (DO). (Folded? Tap the event’s name to open it.)`,
       `In the block list, search for **${find}** (🔍 at the top), tap the block, then tap it again (or ＋ Add).`,
     ],
     check: (c) => !!c.block(name, type, blockId, opts.param),
@@ -174,7 +174,7 @@ export function playCheck(id: string, say: string, test: (c: TutCtx) => boolean,
 
 /**
  * A block added AND set up in one step ("Set dx to 20"): found by `match`'s boxes, so two of the same block in one
- * event (Set dx, Set dy) are two steps. Points at ＋ Add block until there's one to set up, then at its boxes.
+ * event (Set dx, Set dy) are two steps. Points at ＋ Add action until there's one to set up, then at its boxes.
  */
 export function blockWith(id: string, name: string, type: string, blockId: string, args: Record<string, string | number>, opts: { say: string; tip?: string; param?: string; match?: string[]; hints?: string[]; find?: string; before?: string }): Step {
   const match = opts.match ?? Object.keys(args);
@@ -209,7 +209,7 @@ export function blockWith(id: string, name: string, type: string, blockId: strin
       return wrong ? `[data-tut-mine="${id}"] [data-param="${wrong}"] input, [data-tut-mine="${id}"] [data-param="${wrong}"] textarea, [data-tut-mine="${id}"] [data-param="${wrong}"] select` : `[data-tut-mine="${id}"] .block-head`;
     },
     hints: opts.hints ?? [
-      `Add **${blockName(blockId)}** with **＋ Add block** in the event (🔍 search: ${find}).`,
+      `Add **${blockName(blockId)}** with **＋ Add action** in the event (🔍 search: ${find}).`,
       `Then tap the block to open it and set: ${Object.entries(args).map(([k, v]) => `**${(BLOCK_MAP[blockId].params.find((p) => p.key === k)?.label ?? k).split(' (')[0]}** ${v}`).join(', ')}.`,
     ],
     check: (c) => {

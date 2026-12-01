@@ -15,6 +15,8 @@ import { openSearch, withAutocomplete } from './codeHelp';
 import { sentence, openKeyPicker, openActionPicker } from './chips';
 import { sayItBar } from './sayItBar';
 import { soundPicker, soundsCard } from './soundsPanel';
+import { pointChoices, pointsCard } from './pointsEditor';
+import { POINT_OWNER } from '../pointBlocks';
 import type { PartName } from '../types';
 import type { IdleMotion, Story } from '../types';
 import type { Action, CollisionMask, EventDef, Instance, ObjectDef, VarDef } from '../types';
@@ -33,7 +35,10 @@ export function outfitNames(male: boolean, paintedOnly = true): string[] {
 function isPainted(o: (typeof OUTFITS)[number]): boolean {
   return (o.paint?.length ?? 0) > 0 && !o.procedural && !o.skirt && o.garments.every((g) => g === 'bikini');
 }
-import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, EVENT_GROUPS, EVENT_WHEN, whenText, EVENT_MAP, blockSummary, defaultArgs, eventTitle, secondsRange, IF_OPENERS, joinsAbove, eventToCode, actionToCode, offMask, sectionEnd, opensSection, isStructural, blockTag, type Category } from '../blocks';
+import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, EVENT_GROUPS, EVENT_WHEN, whenText, EVENT_MAP, blockSummary, defaultArgs, eventTitle, secondsRange, IF_OPENERS, joinsAbove, eventToCode, actionToCode, offMask, sectionEnd, opensSection, isStructural, blockTag, splitEvent, isCheck, whenTag, type Category } from '../blocks';
+import { editorHooks } from '../tutorial/hooks';
+import { behavioursCard } from './behavioursCard';
+import { behaviourEvents, renameNodeInBehaviours } from '../behaviours';
 import { clipCount, copyClip, pasteCopies, readClip } from './clipboard';
 import { blockHelp } from '../blockHelp';
 import { openBlockPicker } from './blockPicker';
@@ -64,7 +69,11 @@ export function renderInspector(root: HTMLElement) {
   );
   const body = h('div', { class: 'inspector-body' });
   const obj = selectedObject();
-  if (state.tab === 'game') renderGameTab(body);
+  // ⚡ a node's events, big (‹ goes back to the room): no tabs over them
+  const evView = state.eventsView && state.tab !== 'game' && state.tool !== 'ui';
+  root.classList.toggle('ev-view', evView);
+  if (evView) renderEventsView(body, obj ?? null);
+  else if (state.tab === 'game') renderGameTab(body);
   else if (state.tool === 'ui' && state.tab === 'object') renderUiPanel(body);
   else if (!obj) mount(body, h('p', { class: 'hint' }, 'Pick a node on the left, or tap ＋ to make one.'));
   else if (state.tab === 'code') renderCodeTab(body, obj);
@@ -72,11 +81,11 @@ export function renderInspector(root: HTMLElement) {
   // Drawn again after a change (a number typed, a block moved): kept where it was scrolled to, not thrown back to the
   // top -- as long as it's the same tab of the same object. (Again over the next frames: parts that fill in later,
   // like a live model's settings, make it taller.)
-  const view = `${state.tab}:${obj?.id ?? ''}`;
+  const view = `${evView ? 'events' : state.tab}:${obj?.id ?? ''}`;
   const was = root.querySelector<HTMLElement>('.inspector-body');
   const keep = was && lastView === view ? was.scrollTop : 0;
   lastView = view;
-  mount(root, tabs, body);
+  if (evView) mount(root, body); else mount(root, tabs, body);
   if (keep) {
     body.scrollTop = keep;
     let tries = 0;
@@ -290,15 +299,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
   );
 
   // --- Events ---
-  // 🗂 events next to each other with the same group fold together under one header
-  const events: HTMLElement[] = [];
-  for (let i = 0; i < obj.events.length;) {
-    const g = obj.events[i].group;
-    if (!g) { events.push(renderEvent(obj, obj.events[i], i)); i++; continue; }
-    const from = i;
-    while (i < obj.events.length && obj.events[i].group === g) i++;
-    events.push(renderGroup(obj, g, from, i));
-  }
+  const events = eventsOf(obj);
   const clip = readClip();
 
   mount(body,
@@ -312,18 +313,23 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
       (from, to) => renameOwnVar(copiesOf(roomsOf(state.project), obj.id), from, to)),
     clashNote(obj.name),
     gridCard(obj),
+    pointsCard(obj, { changed: () => changed('inspector'), field }),
     collisionCard(obj),
+    behavioursCard(obj, { changed, field }),
     h('div', { class: 'section-title events-title' }, 'Events',
-      obj.events.length > 1 && h('span', { class: 'fold-all' },
-        h('button', { class: 'btn small', onclick: () => { foldEvery(obj, false); changed('inspector'); } }, 'Fold all'),
-        h('button', { class: 'btn small', onclick: () => { foldEvery(obj, true); changed('inspector'); } }, 'Open all'))),
-    events.length ? events : h('p', { class: 'hint' }, 'No events yet. Events say WHEN blocks run.'),
+      h('span', { class: 'fold-all' },
+        obj.events.length > 1 && [
+          h('button', { class: 'btn small', onclick: () => { foldEvery(obj, false); changed('inspector'); } }, 'Fold all'),
+          h('button', { class: 'btn small', onclick: () => { foldEvery(obj, true); changed('inspector'); } }, 'Open all')],
+        // ⤢ the events big: WHEN · IF beside DO, found by a word
+        h('button', { class: 'btn small ev-big', title: 'See them big: WHEN · IF beside DO', onclick: () => editorHooks.showEvents() }, '⤢ Big'))),
+    h('div', { class: 'ev-list' }, events.length ? events : h('p', { class: 'hint' }, 'No events yet. Events say WHEN blocks run.')),
     h('div', { class: 'add-row' },
       h('button', { class: 'btn add-event', 'data-tut': 'add-event', onclick: () => openEventPicker(obj) }, '＋ Add event'),
       clip?.kind === 'events' && h('button', { class: 'btn paste-btn', title: `Paste what you copied from ${clip.from}`, onclick: () => { addEvents(obj, pasteCopies(clip.items)); changed('inspector'); toast(`Pasted ${clipCount(clip)}`); } }, `📋 Paste ${clipCount(clip)}`)),
   );
   // ▸ the cards fold (kept on this device): Name & look starts open, and a card in use (variables, a grid)
-  foldCards(body, obj.id, (t) => t.includes('Name & look') || t.includes('ID') || (t.includes('Variables') && !!obj.vars?.length) || (t.includes('Grid') && !!obj.grid));
+  foldCards(body, obj.id, (t) => t.includes('Name & look') || t.includes('ID') || t.includes('Behaviours') || (t.includes('Variables') && !!obj.vars?.length) || (t.includes('Grid') && !!obj.grid) || (t.includes('Pivot & points') && (!!obj.sprite.points?.length || !!obj.sprite.pivot)));
   jumpChips(body, obj.id);
   // (🔹 / 🔷 stays first, over the jump chips)
   const sw = body.querySelector(':scope > .copy-switch');
@@ -879,6 +885,8 @@ function renameObjectReferences(oldName: string, newName: string) {
       }
     }
   }
+  // (🧲 behaviour settings that name it: "Can't be put on: Rock, Tower", "Taken by")
+  renameNodeInBehaviours(state.project, oldName, newName);
 }
 
 /**
@@ -937,6 +945,87 @@ function addEvents(obj: ObjectDef, list: EventDef[]) {
 /** The group names a node uses, in order. */
 const groupNames = (obj: ObjectDef) => [...new Set(obj.events.map((e) => e.group).filter((g): g is string => !!g))];
 
+/** A node's events in order, each run of events in one group under one header. */
+function eventsOf(obj: ObjectDef): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  for (let i = 0; i < obj.events.length;) {
+    const g = obj.events[i].group;
+    if (!g) { out.push(renderEvent(obj, obj.events[i], i)); i++; continue; }
+    const from = i;
+    while (i < obj.events.length && obj.events[i].group === g) i++;
+    out.push(renderGroup(obj, g, from, i));
+  }
+  return out;
+}
+
+/** ⚡ The events are being drawn big: they start open (folded ones stay folded). */
+let bigEvents = false;
+/** 🔍 What's typed in the big events' Find box (kept while they're drawn again). */
+let evQuery = '';
+/** 🔍 Shows only the events with the words in them (in their lines or their boxes), opened. */
+function findInEvents(list: HTMLElement, q: string) {
+  const words = q.trim().toLowerCase();
+  const has = (el: Element | null) => !!el && ((el.textContent ?? '').toLowerCase().includes(words) || (el.getAttribute('data-find') ?? '').includes(words)
+    || [...el.querySelectorAll<HTMLInputElement>('input, select, textarea')].some((x) => String(x.value).toLowerCase().includes(words)));
+  list.querySelectorAll<HTMLElement>('.event').forEach((ev) => {
+    const hit = !words || has(ev);
+    ev.hidden = !hit;
+    if (hit && words) ev.classList.remove('folded');
+  });
+  list.querySelectorAll<HTMLElement>('.ev-group').forEach((g) => {
+    // (a group found by its name shows all its events)
+    if (words && has(g.querySelector('.ev-group-head'))) g.querySelectorAll<HTMLElement>('.event').forEach((ev) => (ev.hidden = false));
+    const any = [...g.querySelectorAll<HTMLElement>('.event')].some((ev) => !ev.hidden);
+    g.hidden = !!words && !any;
+    if (words && any) g.classList.remove('folded');
+  });
+  const none = list.querySelector<HTMLElement>('.ev-none');
+  if (none) none.hidden = !words || [...list.querySelectorAll<HTMLElement>('.event')].some((ev) => !ev.hidden);
+}
+
+/**
+ * ⚡ A node's events, big: each one a sentence -- WHEN · IF beside DO where there's room for both -- in its groups,
+ * found by a word, with ＋ Event and ▶ Play at hand. ‹ goes back to the room.
+ */
+function renderEventsView(body: HTMLElement, obj: ObjectDef | null) {
+  const back = h('button', { class: 'icon-btn evv-back', 'aria-label': 'Back to the room', title: 'Back to the room', onclick: () => editorHooks.leaveEvents() }, '‹');
+  if (!obj) {
+    mount(body,
+      h('div', { class: 'evv-head' }, back, h('div', { class: 'evv-title' }, h('b', null, 'Events'), h('span', null, 'each node has its own'))),
+      h('p', { class: 'hint' }, state.project.objects.length ? 'Pick a node to see its events:' : 'No nodes yet: make one in the room (＋).'),
+      h('div', { class: 'evv-nodes' }, state.project.objects.map((o) => h('button', { class: 'btn', onclick: () => { state.selectedObjectId = o.id; changed('selection'); } }, o.name))));
+    return;
+  }
+  const groups = groupNames(obj).length, n = obj.events.length;
+  const list = h('div', { class: 'ev-list' },
+    h('div', { class: 'ev-labels' }, h('span', null, 'WHEN · IF'), h('span', null, h('span', null, 'DO'), h('span', { class: 'ev-labels-tip' }, 'Tap a coloured word to change it'))),
+    n ? (() => { bigEvents = true; try { return eventsOf(obj); } finally { bigEvents = false; } })() : h('p', { class: 'hint' }, 'No events yet. An event says WHEN its blocks run: tap ＋ Event.'),
+    h('p', { class: 'hint ev-none', hidden: true }, 'Nothing here with those words.'));
+  const find = h('input', {
+    class: 'evv-find', type: 'search', placeholder: '🔍 Find', 'aria-label': 'Find in these events', value: evQuery,
+    oninput: (e: Event) => { evQuery = (e.target as HTMLInputElement).value; findInEvents(list, evQuery); },
+  });
+  const clip = readClip();
+  mount(body,
+    h('div', { class: 'evv-head' },
+      back,
+      h('div', { class: 'evv-title' },
+        h('b', null, `${obj.name} · events`),
+        h('span', null, [groups ? (groups === 1 ? '1 group' : `${groups} groups`) : '', n === 1 ? '1 event' : `${n} events`].filter(Boolean).join(' · '))),
+      h('span', { class: 'spacer' }),
+      find,
+      // 🎓 the lessons on events (the Feature Finder's, until the Academy has its own)
+      h('button', { class: 'icon-btn evv-learn', 'aria-label': 'Learn about events', title: 'Learn about events', onclick: () => void import('../tutorial/finder').then((m) => m.openFinder('event')) }, '🎓'),
+      h('button', { class: 'btn evv-add', onclick: () => openEventPicker(obj) }, '＋ Event'),
+      h('button', { class: 'btn play evv-play', onclick: () => editorHooks.play() }, '▶ Play')),
+    list,
+    h('div', { class: 'add-row' },
+      h('button', { class: 'btn add-event', 'data-tut': 'add-event', onclick: () => openEventPicker(obj) }, '＋ Add event'),
+      clip?.kind === 'events' && h('button', { class: 'btn paste-btn', title: `Paste what you copied from ${clip.from}`, onclick: () => { addEvents(obj, pasteCopies(clip.items)); changed('inspector'); toast(`Pasted ${clipCount(clip)}`); } }, `📋 Paste ${clipCount(clip)}`)),
+  );
+  if (evQuery) findInEvents(list, evQuery);
+}
+
 /** 🗂 A group of events: one header that folds them all, renames them, switches them off or on, or ungroups them. */
 function renderGroup(obj: ObjectDef, name: string, from: number, to: number) {
   const evs = obj.events.slice(from, to);
@@ -979,7 +1068,7 @@ function renderGroup(obj: ObjectDef, name: string, from: number, to: number) {
       h('span', { class: 'group-count' }, evs.length === 1 ? '1 event' : `${evs.length} events`),
       allOff && h('span', { class: 'off-tag' }, 'OFF'),
       h('span', { class: 'ev-tools' }, h('button', { class: 'icon-btn', 'aria-label': `${name}: group menu`, onclick: more }, '⋯'))),
-    open && h('div', { class: 'ev-group-body' },
+    h('div', { class: 'ev-group-body' },
       evs.map((ev, k) => renderEvent(obj, ev, from + k)),
       h('button', { class: 'add-block add-in-group', onclick: () => openEventPicker(obj, { group: name, at: to }) }, `＋ Add event to ${name}`)),
   );
@@ -990,8 +1079,8 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
 
   // Event setting (seconds or which object)
   let paramEl: HTMLElement | null = null;
-  if (ev.type === 'timer' || ev.type === 'atTime') {
-    paramEl = secondsBox(ev, ev.type === 'timer' ? '1' : '2');
+  if (ev.type === 'timer' || ev.type === 'atTime' || EVENT_MAP[ev.type]?.param?.kind === 'seconds') {
+    paramEl = secondsBox(ev, ev.type === 'timer' ? '1' : ev.type === 'atTime' ? '2' : EVENT_MAP[ev.type]?.param?.default ?? '1');
   } else if (ev.type === 'fpsBelow' || ev.type === 'fpsAbove') {
     paramEl = h('input', { class: 'ev-param', type: 'number', step: '1', inputmode: 'numeric', value: ev.param ?? '30', onchange: (e: Event) => { ev.param = (e.target as HTMLInputElement).value; changed('inspector'); } });
   } else if (EVENT_MAP[ev.type]?.param?.kind === 'key') {
@@ -1050,7 +1139,7 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
 
   // ▸ folds to one line: a few events start open, many start folded (an empty one always open)
   const key = eventKey(obj, ev, ei);
-  const open = isOpen(key, obj.events.length <= 3 || ev.actions.length === 0);
+  const open = isOpen(key, bigEvents || obj.events.length <= 3 || ev.actions.length === 0);
   const n = ev.actions.length;
   const toggle = () => { setOpen(key, !wrap.classList.contains('folded') ? false : true); wrap.classList.toggle('folded'); chev.setAttribute('aria-expanded', String(!wrap.classList.contains('folded'))); };
   const chev = h('button', { class: 'icon-btn fold-chev', 'aria-label': 'Fold or open this event', 'aria-expanded': String(open), onclick: toggle }, '▸');
@@ -1058,6 +1147,9 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
   const clip = readClip();
   const switchOff = () => { if (ev.off) delete ev.off; else ev.off = true; changed('inspector'); };
   const more = (e: Event) => menu(e.currentTarget as HTMLElement, [
+    { label: '↑ Move up', disabled: ei === 0, action: () => moveEvent(-1) },
+    { label: '↓ Move down', disabled: ei === obj.events.length - 1, action: () => moveEvent(1) },
+    '-',
     { label: '⧉ Duplicate', action: () => { obj.events.splice(ei + 1, 0, pasteCopies([ev])[0]); state.openBlocks.clear(); changed('inspector'); } },
     // (an event copied by itself leaves its group behind: "📋 Copy the group" takes the group)
     { label: '📋 Copy', action: () => { const [c] = pasteCopies([ev]); delete c.group; copyClip({ kind: 'events', items: [c], from: obj.name }); toast('Copied the event: paste it into any node'); changed('inspector'); } },
@@ -1090,45 +1182,58 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
       obj.events.splice(to - 1, 0, ev);
       changed('inspector');
     } }] : []),
+    // 🎓 what it is, and the lessons on it (the Feature Finder's, until the Academy has its own)
+    { label: '🎓 Learn about this event', action: () => void import('../tutorial/finder').then((m) => m.openFinder(EVENT_MAP[ev.type]?.label.replace(/…/g, ' ').replace(/\s+/g, ' ').trim() ?? 'event')) },
     '-',
     { label: '🗑 Delete…', danger: true, action: () => { if (confirm(`Delete "${eventTitle(ev)}" and its blocks?`)) { obj.events.splice(ei, 1); state.openBlocks.clear(); changed('inspector'); } } },
   ]);
   const when = EVENT_WHEN[ev.type] ?? 'once';
-  const wrap = h('div', { class: `event${open ? '' : ' folded'}${ev.off ? ' off' : ''}`, 'data-ev': ev.type, 'data-evparam': ev.param ?? '' },
-    h('div', { class: 'event-head' },
-      chev,
-      h('span', { class: 'event-title', onclick: toggle }, eventTitle(ev)),
-      ev.off && h('button', { class: 'off-tag', type: 'button', title: 'Switched off: tap to switch it on', onclick: switchOff }, 'OFF'),
-      h('span', { class: 'fold-count' }, n === 1 ? '1 block' : `${n} blocks`),
-      // (its setting and its buttons keep together: on a narrow screen they go under its name, on the right)
-      h('span', { class: 'ev-tools' },
-        paramEl,
-        h('button', { class: 'icon-btn', onclick: () => moveEvent(-1), 'aria-label': 'Move up' }, '↑'),
-        h('button', { class: 'icon-btn', onclick: () => moveEvent(1), 'aria-label': 'Move down' }, '↓'),
-        h('button', { class: 'icon-btn', onclick: more, 'aria-label': 'Event menu: duplicate, copy, switch off, group, delete' }, '⋯')),
-    ),
-    h('div', { class: 'blocks' },
+  const kind = whenTag(ev.type);
+  // ⚡ WHEN · IF | DO: its leading checks are said beside its WHEN, the rest is what it does (blocks.ts splitEvent;
+  // the Ends of those checks' Ifs are said by the layout, not shown)
+  const split = splitEvent(ev.actions);
+  const depth = blockDepths(ev), mask = offMask(ev.actions);
+  // ▾ a folded If / For each hides what's inside it (its "…and" / "…or" lines stay: they're its test)
+  const hidden = new Set<number>(split.ends), inside = new Map<number, number>();
+  ev.actions.forEach((a, ai) => {
+    if (ai < split.cond || !opensSection(a) || joinsAbove(ev.actions, ai) || isOpen(sectionKey(obj, ei, ai), true)) return;
+    const end = sectionEnd(ev.actions, ai);
+    let j = ai + 1;
+    while (j <= end && joinsAbove(ev.actions, j)) j++;
+    // (how many blocks it hides: its Else and its End aren't counted)
+    let count = 0;
+    for (; j <= end; j++) { hidden.add(j); if (!isStructural(ev.actions[j])) count++; }
+    inside.set(ai, count);
+  });
+  // the WHEN in words, its setting a box in them ("When this is held for [0.5] seconds"); a tap on the words folds it
+  const def = EVENT_MAP[ev.type];
+  const words = def?.label.split('…') ?? [];
+  const setting = paramEl && h('span', { class: 'ev-param-wrap', onclick: (e: Event) => e.stopPropagation() }, paramEl);
+  const title = h('span', { class: 'event-title', onclick: toggle },
+    setting && def && words.length === 2 ? [`${def.icon} ${words[0].trim()} `, setting, words[1].trim() ? ` ${words[1].trim()}` : '']
+      : setting && def ? [`${def.icon} ${def.label} `, setting] : eventTitle(ev));
+  // (🔍 Find reads its words too: what its blocks say and hold -- a Custom code block's code among them)
+  const words4find = [eventTitle(ev), ev.param ?? '', ev.group ?? '', ...ev.actions.flatMap((a) => [BLOCK_MAP[a.block]?.label ?? a.block, ...Object.values(a.args ?? {}).map(String)])].join(' ').toLowerCase();
+  const wrap = h('div', { class: `event sent${open ? '' : ' folded'}${ev.off ? ' off' : ''}`, 'data-ev': ev.type, 'data-evparam': ev.param ?? '', 'data-find': words4find },
+    // WHEN · IF: its kind (ONCE, WHILE, END…), when, and the checks that must be true
+    h('div', { class: 'ev-if' },
+      h('div', { class: 'event-head' },
+        chev,
+        h('span', { class: `ev-kind kind-${kind.toLowerCase()}`, title: whenText(ev.type) }, kind),
+        title,
+        ev.off && h('button', { class: 'off-tag', type: 'button', title: 'Switched off: tap to switch it on', onclick: switchOff }, 'OFF'),
+        h('span', { class: 'fold-count' }, n === 1 ? '1 block' : `${n} blocks`),
+        h('button', { class: 'icon-btn ev-more', onclick: more, 'aria-label': 'Event menu: move, duplicate, copy, switch off, group, delete' }, '⋯')),
       // ① / 🔁 / 🏁 / ✖ when its blocks run, and what it's for (as the ＋ Add event list says it)
       whenLine(ev.type, when),
-      (() => {
-        const depth = blockDepths(ev), mask = offMask(ev.actions);
-        // ▾ a folded If / For each hides what's inside it (its "…and" / "…or" lines stay: they're its test)
-        const hidden = new Set<number>(), inside = new Map<number, number>();
-        ev.actions.forEach((a, ai) => {
-          if (!opensSection(a) || joinsAbove(ev.actions, ai) || isOpen(sectionKey(obj, ei, ai), true)) return;
-          const end = sectionEnd(ev.actions, ai);
-          let j = ai + 1;
-          while (j <= end && joinsAbove(ev.actions, j)) j++;
-          // (how many blocks it hides: its Else and its End aren't counted)
-          let count = 0;
-          for (; j <= end; j++) { hidden.add(j); if (!isStructural(ev.actions[j])) count++; }
-          inside.set(ai, count);
-        });
-        return ev.actions.map((a, ai) => (hidden.has(ai) ? null : renderBlock(obj, ev, ei, a, ai, depth[ai], mask[ai], inside.get(ai))));
-      })(),
+      ev.actions.map((a, ai) => (ai < split.cond ? renderBlock(obj, ev, ei, a, ai, 0, mask[ai], undefined, true) : null)),
+      h('button', { class: 'add-cond', type: 'button', title: 'A check: what has to be true for it to do anything', onclick: () => openPalette(obj, ev, split.cond, true) }, '＋ Add condition')),
+    // DO: what it does
+    h('div', { class: 'ev-do' },
+      ev.actions.map((a, ai) => (ai < split.cond || ai >= split.body || hidden.has(ai) ? null : renderBlock(obj, ev, ei, a, ai, Math.max(0, depth[ai] - split.guards), mask[ai], inside.get(ai)))),
       h('div', { class: 'add-row' },
-        h('button', { class: 'add-block', 'data-tut': 'add-block', onclick: () => openPalette(obj, ev) }, '＋ Add block'),
-        clip?.kind === 'blocks' && h('button', { class: 'add-block paste-btn', title: `Paste what you copied from ${clip.from}`, onclick: () => { ev.actions.push(...pasteCopies(clip.items)); changed('inspector'); toast(`Pasted ${clipCount(clip)}`); } }, `📋 Paste ${clipCount(clip)}`)),
+        h('button', { class: 'add-block', 'data-tut': 'add-block', onclick: () => openPalette(obj, ev, split.body) }, '＋ Add action'),
+        clip?.kind === 'blocks' && h('button', { class: 'add-block paste-btn', title: `Paste what you copied from ${clip.from}`, onclick: () => { ev.actions.splice(split.body, 0, ...pasteCopies(clip.items)); changed('inspector'); toast(`Pasted ${clipCount(clip)}`); } }, `📋 Paste ${clipCount(clip)}`)),
     ),
   );
   return wrap;
@@ -1146,7 +1251,7 @@ function whenLine(type: string, when: string) {
 /** ▾ A section's fold (an If's, a For each's), kept on this device. */
 const sectionKey = (obj: ObjectDef, ei: number, ai: number) => `${obj.id}:sec:${ei}:${ai}`;
 
-function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, ai: number, depth = 0, notRunning = false, foldedInside?: number) {
+function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, ai: number, depth = 0, notRunning = false, foldedInside?: number, asCheck = false) {
   const def = BLOCK_MAP[action.block];
   const key = `${obj.id}:${ei}:${ai}`;
   const open = state.openBlocks.has(key);
@@ -1196,7 +1301,15 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
           changed('scene'); // autosave without redrawing this panel (so the keyboard stays open)
         };
         let input: HTMLElement;
-        if (p.kind === 'anim') {
+        if (p.key === 'point' && POINT_OWNER[action.block]) {
+          // 📍 a point's name: this node's points, or those of the node in the block's own Node box (pointBlocks.ts)
+          const owner = POINT_OWNER[action.block] === 'self' ? obj : state.project.objects.find((o) => o.name === String(action.args.object ?? ''));
+          const names = pointChoices(owner);
+          input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
+            h('option', { value: '', selected: !val }, '✛ its pivot'),
+            names.map((n) => h('option', { value: n, selected: n === val }, `● ${n}`)),
+            val && !names.includes(val) && h('option', { value: val, selected: true }, `${val} (not one of its points)`));
+        } else if (p.kind === 'anim') {
           const anims = animNamesOf(obj);
           input = anims.length
             ? h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
@@ -1330,7 +1443,7 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
     }, `＋ ${j}`)))
     : null;
   // ▾ an If / For each folds what's inside it
-  const foldable = section.length > 1;
+  const foldable = section.length > 1 && !asCheck;
   const foldBtn = foldable && h('button', {
     class: 'sec-fold' + (foldedInside !== undefined ? ' folded' : ''), type: 'button',
     'aria-label': foldedInside !== undefined ? `Show the ${foldedInside} blocks inside` : 'Fold the blocks inside', 'aria-expanded': String(foldedInside === undefined),
@@ -1400,7 +1513,7 @@ function openEventPicker(obj: ObjectDef, into?: { group: string; at: number }) {
 }
 
 /** Pop-up block palette, grouped by category. */
-function openPalette(obj: ObjectDef, ev: EventDef) {
+function openPalette(obj: ObjectDef, ev: EventDef, at = ev.actions.length, check = false) {
   const firstOther = state.project.objects.find((o) => o.id !== obj.id)?.name ?? obj.name;
   openBlockPicker((b) => {
     const args = defaultArgs(b, firstOther);
@@ -1426,9 +1539,11 @@ function openPalette(obj: ObjectDef, ev: EventDef) {
       else if (p.key === 'moving') args[p.key] = find(/walk|run|move/i) ?? anims[0] ?? '';
       else args[p.key] = anims[0] ?? '';
     });
-    ev.actions.push({ block: b.id, args });
+    // (＋ Add condition: an If's End goes after all the event does, so all of it is inside the If)
+    if (check && IF_OPENERS.includes(b.id)) ev.actions.splice(splitEvent(ev.actions).body, 0, { block: 'endIf', args: {} });
+    ev.actions.splice(Math.min(at, ev.actions.length), 0, { block: b.id, args });
     changed('inspector');
-  }, (id) => openBlockInfo(id));
+  }, (id) => openBlockInfo(id), check ? { fits: isCheck, title: '＋ Add condition' } : undefined);
 }
 
 // ============================================================
@@ -1437,7 +1552,11 @@ function openPalette(obj: ObjectDef, ev: EventDef) {
 function renderCodeTab(body: HTMLElement, obj: ObjectDef) {
   mount(body,
     h('p', { class: 'hint' }, `This is the real JavaScript behind ${obj.name}'s blocks. Use "Turn into code" to edit an event as code.`),
-    obj.events.length === 0 && h('p', { class: 'hint' }, 'No events yet.'),
+    obj.events.length === 0 && !behaviourEvents(obj).length && h('p', { class: 'hint' }, 'No events yet.'),
+    // 🧲 the events its behaviours make, read-only (to change them: ⇄ Turn into events, in its 🧲 Behaviours card)
+    behaviourEvents(obj).map((ev) => h('div', { class: 'event' },
+      h('div', { class: 'event-head' }, h('span', { class: 'event-title' }, `🧲 ${ev.group} › ${eventTitle(ev)}`)),
+      h('pre', { class: 'code' }, eventToCode(ev)))),
     obj.events.map((ev) => {
       const code = eventToCode(ev) || '// (no blocks yet)';
       const onlyCode = ev.actions.length === 1 && ev.actions[0].block === 'code';

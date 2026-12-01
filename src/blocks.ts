@@ -15,6 +15,7 @@
 // ------------------------------------------------------------
 import { PARTICLE_CHOICES } from './particles';
 import type { Action, EventDef } from './types';
+import { POINT_BLOCKS } from './pointBlocks';
 import { allHairChoices, beardChoices, eyeChoices, hairColourChoices } from './ccbsLive/liteChoices';
 
 /** What kind of box a block parameter shows in the editor. */
@@ -1771,6 +1772,8 @@ if (name !== undefined && !game.spawnOnGrid(String(name), ${str(a.board)}, 0, 0,
     params: [{ key: 'on', label: 'Feeding', kind: 'choice', default: 'on', options: [['on', 'on (jaws work in small strokes)'], ['off', 'off']] }],
     toCode: (a) => `self.feeding = ${a.on !== 'off'};`,
   },
+  // 📍 make at a point, 🔗 ride on a point, let go, 🪢 joints (pointBlocks.ts)
+  ...POINT_BLOCKS,
 ];
 
 /** A shape argument: "{piece}" is the variable piece's shape; anything else a name or its text. */
@@ -2064,6 +2067,57 @@ export function offMask(actions: Action[]): boolean[] {
 export function liveActions(actions: Action[]): Action[] {
   const mask = offMask(actions);
   return actions.filter((_, i) => !mask[i]);
+}
+
+/** An Else at the If's own depth, between `i` (the If) and `end` (its End). */
+function hasOwnElse(actions: Action[], i: number, end: number): boolean {
+  let d = 0;
+  for (let j = i + 1; j < end; j++) {
+    if (joinsAbove(actions, j)) continue;
+    const a = actions[j];
+    if (opensSection(a)) d++;
+    else if (closesSection(a)) d--;
+    else if (d === 0 && a.block === 'elseThen') return true;
+  }
+  return false;
+}
+
+/**
+ * ⚡ WHEN · IF | DO: an event's leading checks -- its "Only continue if…" lines, and each If whose blocks are all the
+ * rest of the event (with no Else), with its "…and" / "…or" lines -- are said beside its WHEN; the rest is what it
+ * does. `cond`: where what it does starts (the checks are the blocks before it); `body`: where what it does ends (the
+ * Ends of those Ifs come after it, `ends`: the layout says them, so they aren't shown); `guards`: how many of those
+ * Ifs there are (what it does sits that many deeper inside them).
+ */
+export function splitEvent(actions: Action[]): { cond: number; body: number; ends: number[]; guards: number } {
+  let i = 0, last = actions.length - 1, guards = 0;
+  const ends: number[] = [];
+  while (i <= last) {
+    const tag = blockTag(actions[i], actions, i);
+    if (tag === 'ONLY IF') { i++; continue; }
+    if (tag !== 'IF') break;
+    const end = sectionEnd(actions, i);
+    if (end !== last || hasOwnElse(actions, i, end)) break;
+    if (end > i && closesSection(actions[end])) { ends.unshift(end); last = end - 1; }
+    guards++;
+    i++;
+    while (i <= last && joinsAbove(actions, i)) i++;
+  }
+  return { cond: i, body: last + 1, ends, guards };
+}
+/** A block that's a check: an If, or an "Only continue if…" (＋ Add condition offers these). */
+export const isCheck = (b: { id: string }) => IF_OPENERS.includes(b.id) || /^if[A-Z]/.test(b.id);
+
+/**
+ * ⚡ An event's kind, as the tag in front of its WHEN: START (as things start), ONCE (a moment), WHILE (every frame while
+ * something lasts), ALWAYS (every frame), REPEAT (every few seconds), END (as something ends), CANCEL (taken away).
+ */
+export function whenTag(type: string): 'START' | 'ONCE' | 'WHILE' | 'ALWAYS' | 'REPEAT' | 'END' | 'CANCEL' {
+  if (type === 'create' || type === 'roomStart' || type === 'gameStart') return 'START';
+  if (type === 'timer') return 'REPEAT';
+  const w = EVENT_WHEN[type] ?? 'once';
+  if (w === 'every') return ['step', 'stepBegin', 'stepEnd', 'draw', 'drawUnder', 'drawGui'].includes(type) ? 'ALWAYS' : 'WHILE';
+  return w === 'end' ? 'END' : w === 'cancel' ? 'CANCEL' : 'ONCE';
 }
 
 /** 🏷 The small tag in front of a block's line: what kind of step it is. */

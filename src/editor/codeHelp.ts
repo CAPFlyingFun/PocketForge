@@ -286,7 +286,17 @@ export const BUILT_IN: HelpItem[] = [
   S('self.stickMove(', 'self.stickMove(stick?, up?)', "🧭 A stick's push as a way in the room: up the 'screen' (false), the 'room', where it faces (true) -- or the joystick's own setting", "const j = self.stickMove('left');"),
   G('game.camera.recentre(', 'game.camera.recentre()', '🎯 The camera straight back on what it follows (a two-finger look, the look-ahead let go of)', 'game.camera.recentre();'),
   G('game.camera.turn', 'game.camera.turn', "🧭 'north' (north up) or 'node' (turned so what it follows points up)", "game.camera.turn = 'node'"),
-  S('self.attachTo(', 'self.attachTo(node, ahead?, left?, turns?, dies?)', '🔗 Ride on another copy (a turret on a tank): kept there as it moves and turns', 'self.attachTo(Body, 0, 0)'),
+  S('self.attachTo(', "self.attachTo(node, { point, turn, scale, draw, dies }) or (node, ahead?, left?, turns?, dies?)", '🔗 Ride on another copy (a turret on a tank) -- on one of its 📍 points: kept there as it moves, turns and grows', "self.attachTo(Hull, { point: 'Turret', turn: false })"),
+  S('self.detach()', 'self.detach()', '🔗 Get off what it rides on (it stays where it is)'),
+  S('self.parentNode', 'self.parentNode', '🔗 What it rides on (null: nothing)'),
+  S('self.children', 'self.children', '🔗 The copies riding on it', 'for (const c of self.children) c.detach()'),
+  S('self.isRiding(', "self.isRiding('Hull')", '🔗 Riding on that node (or, left out, on anything)?'),
+  S('self.pointAt(', "self.pointAt('Muzzle')", '📍 Where one of its points is in the room now: { x, y, angle } ("" : its pivot)', "const m = self.pointAt('Muzzle')"),
+  S('self.spawnAt(', "self.spawnAt(node, point, speed?, turn?, spread?)", '📍 Make a copy at one of my points, its pivot there, facing my way', "self.spawnAt('Shell', 'Muzzle', 10)"),
+  S('self.jumpToPoint(', "self.jumpToPoint(node, point)", '📍 Put me (my pivot) on another copy\'s point, once', "self.jumpToPoint(Door, 'Spawn')"),
+  S('self.joinTo(', "self.joinTo(node, { kind, point, length })", '🪢 Hang from its point by a rope, a pin or a spring', "self.joinTo(Crane, { kind: 'rope', point: 'Hook', length: 120 })"),
+  S('self.unjoin()', 'self.unjoin()', '🪢 Let go of its joint'),
+  S('self.joint', 'self.joint', '🪢 Its joint: { to, kind, length, … } (null: none)'),
   S('self.detach(', 'self.detach()', '🔗 Get off what I ride on'),
   S('self.lockTurn(', 'self.lockTurn(on)', '🔐 Lock my turn to what I ride on (true), 🔓 unlock (false), or \'toggle\'', "self.lockTurn('toggle')"),
   S('self.ready(', 'self.ready(name, seconds)', '⏳ True at most once every so many seconds (a reload)', "if (self.ready('fire', 0.5)) self.shoot('Shell', 9);"),
@@ -662,7 +672,7 @@ function blockItems(): HelpItem[] {
   const blocks: HelpItem[] = BLOCKS.map((b) => ({
     insert: b.id, kind: 'block', colour: CATEGORY_COLORS[b.category],
     label: b.label.replace(/\{(\w+)\}/g, (_, k) => `[${b.params.find((p) => p.key === k)?.label ?? k}]`).replace(/\s+/g, ' '),
-    desc: `${b.category} block — add it with ＋ Add block in an event`,
+    desc: `${b.category} block — add it with ＋ Add action in an event`,
   }));
   const events: HelpItem[] = EVENT_TYPES.map((e) => ({ insert: e.type, kind: 'event', label: `${e.icon} ${e.label}`, desc: 'Event — add it with ＋ Add event' }));
   return [...blocks, ...events];

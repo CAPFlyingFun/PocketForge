@@ -1,0 +1,58 @@
+/* points.css — 📍 the Pivot & points editor (pointsEditor.ts) and its inspector card.
+   Phone first: every button and dot a finger can hit is at least 36 px. */
+
+.pts { display: flex; flex-direction: column; gap: 8px; }
+
+/* the frame bar (sprite sheets): animation, ◀ frame ▶, which way it faces */
+.pts-frames { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pts-frames select { min-height: 36px; background: #1b1c21; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; max-width: 46%; }
+.pts-frames .pts-frame-no { min-width: 64px; text-align: center; color: var(--dim); font-size: 12px; }
+.pts-frames .btn, .pts-try .btn { min-height: 36px; min-width: 36px; }
+
+/* the picture, big: drag the dots */
+.pts-stage { position: relative; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background-color: #16171b;
+  background-image: linear-gradient(45deg, #1d1f25 25%, transparent 25%, transparent 75%, #1d1f25 75%), linear-gradient(45deg, #1d1f25 25%, transparent 25%, transparent 75%, #1d1f25 75%);
+  background-size: 20px 20px; background-position: 0 0, 10px 10px; }
+.pts-canvas { display: block; width: 100%; height: clamp(200px, 42vh, 380px); touch-action: none; cursor: crosshair; }
+.pts-tip { position: absolute; left: 8px; bottom: 6px; right: 8px; font-size: 11px; color: var(--dim); pointer-events: none; text-shadow: 0 1px 2px #000; }
+
+/* try turning / mirrored */
+.pts-try { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pts-try input[type=range] { flex: 1; min-width: 120px; height: 36px; }
+.pts-try .pts-deg { min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; color: var(--dim); }
+.pts-check { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
+.pts-check input { width: 20px; height: 20px; }
+
+/* the handles: ✛ Pivot, ● each point, ＋ Point */
+.pts-handles { display: flex; flex-wrap: wrap; gap: 6px; }
+.pts-chip { min-height: 36px; min-width: 36px; padding: 6px 10px; border-radius: 18px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); display: inline-flex; align-items: center; gap: 6px; font: inherit; }
+.pts-chip.on { border: 2px solid var(--k, var(--accent)); background: color-mix(in srgb, var(--k, var(--accent)) 14%, var(--panel-2)); }
+.pts-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--k, #fff); box-shadow: 0 0 0 2px rgba(255,255,255,0.7); flex: none; }
+.pts-cross { color: #ffd34d; font-weight: 700; }
+.pts-own { font-size: 10px; color: var(--dim); }
+
+/* the one selected: its name, its place, … */
+.pts-edit { background: var(--panel-2); border-radius: var(--radius); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.pts-edit .field input { min-height: 36px; }
+.pts-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pts-row .field { flex: 1; min-width: 110px; margin: 0; }
+.pts-row .field > span { width: auto; }
+.pts-row .btn, .pts-btns .btn { min-height: 36px; }
+.pts-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.pts-btns .btn { flex: 1 1 auto; }
+.pts-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.pts-seg button { min-height: 36px; padding: 6px 10px; background: none; border: 0; color: var(--dim); font: inherit; }
+.pts-seg button.on { background: var(--accent); color: #fff; }
+.pts-presets { display: grid; grid-template-columns: repeat(3, 36px); grid-auto-rows: 36px; gap: 4px; }
+.pts-presets button { border-radius: 6px; border: 1px solid var(--line); background: #1b1c21; color: var(--text); font-size: 15px; padding: 0; }
+.pts-presets button.on { border-color: #ffd34d; color: #ffd34d; }
+.pts-note { font-size: 11px; color: var(--dim); margin: 0; }
+
+/* the inspector card */
+.pts-card-row { display: flex; gap: 10px; align-items: flex-start; }
+.pts-preview { width: 96px; height: 96px; flex: none; border-radius: 6px; background: #1b1c21; border: 1px solid var(--line); }
+.pts-sum { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.pts-sum-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pts-sum-row span:last-child { color: var(--dim); margin-left: auto; white-space: nowrap; }
+.pts-card .btn { min-height: 36px; margin-top: 6px; }
+.pts-card .field select { min-height: 36px; }

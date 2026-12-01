@@ -5,6 +5,7 @@
 // sent to Claude, or pushed to GitHub.
 // ------------------------------------------------------------
 
+import type { BehaviourUse } from './behaviours/types';
 /** One block inside an event, e.g. "Add 1 to score". */
 export interface Action {
   /** Which block this is (an id from blocks.ts, e.g. "addScore"). */
@@ -156,6 +157,16 @@ export interface CollisionMask {
   h?: number;
 }
 
+/** 📍 A named point on a node's picture -- a Muzzle, a Hand, the Turret's ring (points.ts). */
+export interface SpritePoint {
+  name: string;
+  /** Where it is, as shares of the box: 0 its left / top edge, 1 its right / bottom edge (past them is fine). */
+  x: number;
+  y: number;
+  /** A place of its own on some sprite-sheet frames, by "anim:frame" from 0 ("walk:0"; a sheet of directions' "walk:3:2"). */
+  frames?: Record<string, { x: number; y: number }>;
+}
+
 export interface Sprite {
   /** 'none': nothing drawn (a controller: a spawner, a game manager); the room editor shows it as a dashed box. */
   shape: 'rect' | 'circle' | 'image' | 'emoji' | 'sheet' | 'model' | 'none';
@@ -174,6 +185,13 @@ export interface Sprite {
   mask?: CollisionMask;
   /** Which way the artwork points, in degrees (0 = right, like GameMaker sprites; 180 = left). */
   facing?: number;
+  /**
+   * 📍 Its pivot (GameMaker's origin): where it turns round and mirrors round, and where things riding on it sit --
+   * shares of its box (left out: the middle, 0.5, 0.5). Its x / y in a room stay its box's top left. points.ts
+   */
+  pivot?: { x: number; y: number };
+  /** 📍 Its named points (a Muzzle, a Hand): one place for every frame, or a frame's own. points.ts */
+  points?: SpritePoint[];
 }
 
 /** An object "type" (like a GameMaker object): Player, Bug, Wall... */
@@ -252,6 +270,11 @@ export interface ObjectDef {
   solidTiles?: boolean;
   /** 🧩 Its parent object's id: it does all its parent's events too (before its own), and counts as one (touching, game.all). */
   parent?: string;
+  /**
+   * 🧲 Ready-made behaviours (draggable, grid snapping…): each one a few settings, run as the events it makes
+   * (behaviours/index.ts), before its own events. Left out: none -- an older project loads as it was.
+   */
+  behaviours?: BehaviourUse[];
 }
 
 /** A placed copy of an object in the scene (room). */
@@ -272,6 +295,9 @@ export interface Instance {
    *  node reaches every copy that hasn't its own; ↺ in the inspector gives a setting back to the node. (Its size of
    *  its own is sx / sy above, its place x / y.) */
   own?: CopyOwn;
+  /** 🔒 Locked in the room editor: it can't be dragged, sized or turned by accident (a background, a board). The
+   *  game doesn't know about it. */
+  locked?: boolean;
 }
 
 /** 🔹 A placed copy's own settings (Instance.own): each one left out is its node's. */
