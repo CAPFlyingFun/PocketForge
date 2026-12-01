@@ -556,10 +556,33 @@ textarea.code { resize: vertical; border-radius: 0; }
   .layout.docks-build.no-left, .layout.docks-code.no-left { grid-template-columns: 0 minmax(0, 1fr) minmax(300px, 50%); }
   .layout.docks-build.no-right { grid-template-columns: 170px minmax(0, 1fr) 0; }
   .layout.docks-code.no-right { grid-template-columns: 150px minmax(0, 1fr) 0; }
+  .layout.docks-build.no-left.no-right, .layout.docks-code.no-left.no-right { grid-template-columns: 0 minmax(0, 1fr) 0; }
 }
 @media (max-height: 440px) and (orientation: landscape) {
   .layout.docks-build { grid-template-columns: 140px minmax(0, 1fr) minmax(230px, 28%); }
   .layout.docks-code { grid-template-columns: 130px minmax(0, 1fr) minmax(320px, 55%); }
+}
+
+/* Keep the editor familiar on a phone while giving touch controls room. */
+@media (max-width: 900px), (max-width: 1024px) and (max-height: 600px) and (orientation: landscape) {
+  .topbar { overflow-x: auto; scrollbar-width: none; }
+  .topbar::-webkit-scrollbar { display: none; }
+  .topbar > * { flex-shrink: 0; }
+  .topbar .spacer { flex: 1 1 4px; min-width: 4px; }
+  .topbar .project-name { flex: 0 1 auto; min-width: 0; max-width: 20vw; }
+  .topbar .play { position: sticky; right: 0; z-index: 2; box-shadow: 0 0 0 4px #17181c; }
+  .scene-toolbar { flex-shrink: 0; min-width: 0; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+  .scene-toolbar > * { flex-shrink: 0; }
+  .scene-toolbar .spacer { flex: 1 0 4px; }
+  .scene-toolbar .tool { min-height: 40px; }
+  .scene-toolbar select.tool { max-width: 190px; }
+  .tree-toggle, .tree-head.sub .tree-toggle, .tree .obj-item { min-height: 44px; }
+}
+@media (max-width: 1024px) and (max-height: 600px) and (orientation: landscape) {
+  .topbar .logo, .topbar .net { display: none; }
+}
+@media (max-height: 440px) {
+  .layout.no-left.no-right { grid-template-columns: 0 minmax(0, 1fr) 0; }
 }
 
 .tree-extra { display: flex; }
