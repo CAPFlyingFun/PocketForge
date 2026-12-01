@@ -13,3 +13,12 @@
 .ops-buttons { display: flex; gap: 8px; justify-content: flex-end; padding-top: 4px; position: sticky; bottom: 0; background: var(--panel); }
 .ops-buttons .btn { min-height: 40px; }
 .ops-apply { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+/* 👻 a ghost preview's bar, over the room */
+.ghost-bar { position: fixed; z-index: 55; left: calc(8px + var(--sl)); right: calc(8px + var(--sr)); bottom: calc(10px + var(--sb)); margin: 0 auto; max-width: 560px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; padding: 8px 10px; border-radius: 12px;
+  background: #1b2233; border: 1px solid #5ee6ff; box-shadow: 0 8px 28px rgba(0,0,0,.55); }
+.ghost-say { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; }
+.ghost-say span { color: var(--dim); }
+.ghost-btns { display: flex; gap: 6px; }
+.ghost-btns .btn { min-height: 38px; }
+.ops-ghost { margin-right: auto; }

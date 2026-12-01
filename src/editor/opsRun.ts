@@ -8,11 +8,12 @@
 //     a sheet saying each change in words, big ones marked, ✓ Apply or Cancel. Small, clear ones are done at once;
 //   • ONE UNDO STEP for the whole list: ↶ takes all of it back, and nothing done before it or after it with it.
 // ------------------------------------------------------------
-import { applyOps, checkOps, needsReview, type Made, type Op, type OpLine, type OpsResult } from '../ops';
-import type { Project } from '../types';
+import { applyOps, checkOps, needsReview, tryOps, type Made, type Op, type OpLine, type OpsResult } from '../ops';
+import type { Instance, Project } from '../types';
 import { roomsOf } from '../rooms';
 import { h, sheet, toast } from '../ui';
-import { beforeChanges, changed, state, takeChanges, type ChangeKind } from './state';
+import { beforeChanges, changed, editRoom, state, takeChanges, type ChangeKind } from './state';
+import { editorHooks, isUpright } from '../tutorial/hooks';
 import './ops.css';
 
 export interface RunOptions {
@@ -85,7 +86,7 @@ export function runOps(ops: Op[], opts: RunOptions = {}): Promise<OpsResult | nu
       if (!res.ok) { refusedSheet(res, opts); resolve(null); return; }
       if (!opts.quiet) toast(doneWords(res.lines));
       resolve(res);
-    }));
+    }, ops));
   }
   const res = applyNow(ops, opts);
   if (!res.ok) { refusedSheet(res, opts); return Promise.resolve(null); }
@@ -107,19 +108,62 @@ export function opLineEl(l: OpLine): HTMLElement {
     l.size === 'big' && h('span', { class: 'ops-tag' }, 'new / removed'));
 }
 
-/** 👀 Review changes: each change in words, the big ones marked; ✓ Apply or Cancel. */
-function reviewSheet(res: Extract<OpsResult, { ok: true }>, opts: RunOptions, answer: (yes: boolean) => void) {
-  let said = false;
+/** 👀 Review changes: each change in words, the big ones marked; ✓ Apply or Cancel -- or 👻 see it in the room first. */
+function reviewSheet(res: Extract<OpsResult, { ok: true }>, opts: RunOptions, answer: (yes: boolean) => void, ops?: Op[]) {
+  let said = false, ghosting = false;
   const say = (yes: boolean) => { if (said) return; said = true; close(); answer(yes); };
   const big = res.lines.filter((l) => l.size === 'big').length;
+  const marks = ops ? ghostMarks(ops) : null;
   const body = h('div', { class: 'ops-review' },
     opts.intro && h('p', { class: 'ops-intro' }, opts.intro),
     h('p', { class: 'hint' }, `${res.lines.length} change${res.lines.length === 1 ? '' : 's'}${big ? ` · ${big} make${big === 1 ? 's' : ''} or remove${big === 1 ? 's' : ''} something` : ''} · all of it is one ↶ undo`),
     h('ul', { class: 'ops-list' }, res.lines.map(opLineEl)),
     h('div', { class: 'ops-buttons' },
+      marks && h('button', { class: 'btn ops-ghost', type: 'button', 'data-role': 'ops-ghost', onclick: () => {
+        // (👻 the sheet steps aside; the bar over the room applies it, cancels it, or brings the list back)
+        ghosting = true; close();
+        ghostBar(marks, res, opts, (what) => { if (what === 'list') reviewSheet(res, opts, answer, ops); else answer(what === 'apply'); });
+      } }, '👻 See it'),
       h('button', { class: 'btn', type: 'button', onclick: () => say(false) }, 'Cancel'),
       h('button', { class: 'btn ops-apply', type: 'button', 'data-role': 'ops-apply', onclick: () => say(true) }, `✓ Apply ${res.lines.length === 1 ? 'it' : `all ${res.lines.length}`}`)));
-  const close = sheet(`👀 Review changes${opts.by ? ` · ${opts.by}` : ''}`, body, { onClose: () => { if (!said) { said = true; answer(false); } } });
+  const close = sheet(`👀 Review changes${opts.by ? ` · ${opts.by}` : ''}`, body, { onClose: () => { if (!said && !ghosting) { said = true; answer(false); } } });
+}
+
+/** What a ghost preview marks in the room being edited: the project as the changes leave it, its new copies, the
+ *  copies that would go, and the nodes whose look changes. null: nothing to see in the room. */
+function ghostMarks(ops: Op[]): NonNullable<typeof state.ghost> | null {
+  const t = tryOps(state.project, ops, { room: state.roomId });
+  if (!t.project) return null;
+  const room = editRoom();
+  const after = roomsOf(t.project).find((r) => r.id === room.id);
+  if (!after) return null;
+  const before = new Set(room.scene.map((i) => i.id)), now = new Set(after.scene.map((i) => i.id));
+  const fresh = new Set(after.scene.filter((i) => !before.has(i.id)).map((i) => i.id));
+  const gone: Instance[] = room.scene.filter((i) => !now.has(i.id));
+  const placed = new Set(after.scene.map((i) => i.objectId));
+  const changedLooks = new Set(t.project.objects.filter((o) => {
+    if (!placed.has(o.id)) return false;
+    const was = state.project.objects.find((x) => x.id === o.id);
+    return !!was && JSON.stringify(was.sprite) !== JSON.stringify(o.sprite);
+  }).map((o) => o.id));
+  if (!fresh.size && !gone.length && !changedLooks.size) return null;
+  return { project: t.project, fresh, gone, changed: changedLooks };
+}
+
+/** 👻 The changes drawn in the room, with a bar over it: ‹ the list again · Cancel · ✓ Apply. */
+function ghostBar(marks: NonNullable<typeof state.ghost>, res: Extract<OpsResult, { ok: true }>, opts: RunOptions, done: (what: 'apply' | 'cancel' | 'list') => void) {
+  state.ghost = marks;
+  if (isUpright()) editorHooks.showTab('room');
+  changed('scene');
+  const end = (what: 'apply' | 'cancel' | 'list') => { state.ghost = null; bar.remove(); changed('scene'); done(what); };
+  const n = marks.fresh.size, g = marks.gone.length, c = marks.changed.size;
+  const bar = h('div', { class: 'ghost-bar', 'data-role': 'ghost-bar' },
+    h('div', { class: 'ghost-say' }, h('b', null, '👻 Preview'), h('span', null, [n && `✨ ${n} new`, g && `✕ ${g} gone`, c && `✏️ ${c} changed`].filter(Boolean).join(' · ') + (opts.by ? ` · ${opts.by}` : ''))),
+    h('div', { class: 'ghost-btns' },
+      h('button', { class: 'btn', type: 'button', onclick: () => end('list') }, `‹ ${res.lines.length} change${res.lines.length === 1 ? '' : 's'}`),
+      h('button', { class: 'btn', type: 'button', onclick: () => end('cancel') }, 'Cancel'),
+      h('button', { class: 'btn ops-apply', type: 'button', 'data-role': 'ghost-apply', onclick: () => end('apply') }, '✓ Apply')));
+  document.body.appendChild(bar);
 }
 
 /** ✋ Refused: which change, and why -- and that nothing was changed. */

@@ -464,6 +464,8 @@ export class SceneView {
   private snap(v: number) { return state.snap ? Math.round(v / 10) * 10 : Math.round(v); }
 
   private down(e: PointerEvent) {
+    // (👻 a ghost preview is only looked at -- its bar applies it or not -- a finger moves the view)
+    if (state.ghost) { this.panning = { x: e.clientX, y: e.clientY, px: this.panX, py: this.panY, moved: false }; this.canvas.setPointerCapture(e.pointerId); return; }
     const pt = this.toScene(e);
     // 🤚 the view's pan mode: a finger anywhere moves the view, nothing in the room
     if (state.viewPan) { this.panning = { x: e.clientX, y: e.clientY, px: this.panX, py: this.panY, moved: false }; this.canvas.setPointerCapture(e.pointerId); return; }
@@ -732,7 +734,51 @@ export class SceneView {
   }
 
   /** Draw the room, then tell whatever floats over it (the copy's toolbar) to follow. */
-  draw() { this.drawRoom(); this.onDrawn?.(); this.onZoom?.(this.vz); }
+  draw() {
+    // 👻 a ghost preview: the project as the changes being looked at would leave it, drawn in the real one's place
+    const ghost = state.ghost, real = state.project;
+    if (ghost) { this.realProject = real; state.project = ghost.project; }
+    try { this.drawRoom(); } finally { state.project = real; this.realProject = null; }
+    this.onDrawn?.(); this.onZoom?.(this.vz);
+  }
+
+  /** 👻 A ghost preview's marks over the room (in the room's own units): what's new outlined bright, a node whose look
+   *  changes outlined gold, what would go drawn faint and crossed out. */
+  private drawGhostMarks(ctx: CanvasRenderingContext2D, p: import('../types').Project) {
+    const g = state.ghost!;
+    ctx.save();
+    ctx.lineWidth = 2.5 / this.scale;
+    ctx.font = `${11 / this.scale}px system-ui, sans-serif`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+    for (const inst of editRoom().scene) {
+      const o = p.objects.find((x) => x.id === inst.objectId);
+      if (!o) continue;
+      const fresh = g.fresh.has(inst.id), changed = g.changed.has(inst.objectId);
+      if (!fresh && !changed) continue;
+      const { w, h } = sizeOf(inst, o);
+      ctx.strokeStyle = fresh ? '#5ee6ff' : '#ffd166';
+      ctx.setLineDash(fresh ? [6 / this.scale, 4 / this.scale] : []);
+      ctx.strokeRect(inst.x - 3 / this.scale, inst.y - 3 / this.scale, w + 6 / this.scale, h + 6 / this.scale);
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fillText(fresh ? '✨ new' : '✏️ changes', inst.x, inst.y - 5 / this.scale);
+    }
+    ctx.setLineDash([]);
+    // (what would go: the real project's copies, in this room)
+    const real = this.realProject ?? p;
+    for (const inst of g.gone) {
+      const o = real.objects.find((x) => x.id === inst.objectId);
+      if (!o) continue;
+      const { w, h } = sizeOf(inst, o);
+      ctx.globalAlpha = 0.35;
+      drawSprite(ctx, o.sprite, inst.x, inst.y, w, h, o.sprite.color, o.sprite.emoji ?? '', this.images, 0, false);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#ff5a6a';
+      ctx.beginPath(); ctx.moveTo(inst.x, inst.y); ctx.lineTo(inst.x + w, inst.y + h); ctx.moveTo(inst.x + w, inst.y); ctx.lineTo(inst.x, inst.y + h); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  /** (the real project while a ghost is drawn in its place) */
+  private realProject: import('../types').Project | null = null;
 
   private drawRoom() {
     const { canvas, ctx } = this;
@@ -958,6 +1004,9 @@ export class SceneView {
     ctx.strokeStyle = 'rgba(255,255,255,0.25)';
     ctx.lineWidth = 1 / this.scale;
     ctx.strokeRect(0, 0, RW, RH);
+
+    // 👻 a ghost preview's marks
+    if (state.ghost) this.drawGhostMarks(ctx, p);
 
     // 🎥 a room bigger than the screen: what the camera shows as it starts (round what it follows)
     if (RW > p.settings.width || RH > p.settings.height || (room.camera?.zoom ?? 1) !== 1) {
