@@ -23,6 +23,8 @@ export const state = {
   selectedIds: [] as string[],
   /** ⚡ The selected node's events shown big, on their own (inspector.ts renderEventsView). */
   eventsView: false,
+  /** 🤚 The view's pan mode: a finger anywhere moves the view of the room, nothing in it (the room's 🤚). */
+  viewPan: false,
   /** 🔹 The node whose copies the inspector changes one at a time (This copy); otherwise its changes go to every copy. */
   thisCopyOf: null as string | null,
   tool: 'move' as Tool,

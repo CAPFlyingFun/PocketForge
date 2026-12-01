@@ -35,7 +35,7 @@ import { roomCameraFields, roomSheets } from './roomCard';
 import { endPreview, startPreview } from './state';
 import { TILE_SIZE } from '../tiles';
 import { openSpritePainter } from './spritePainter';
-import { SceneView } from './sceneView';
+import { SceneView, VIEW_ZOOM } from './sceneView';
 import { changed, editRoom, loadAutosave, onChange, selectedObject, setProject, state, undoRedo } from './state';
 // (handy for poking at the editor from a debugger, as pfGame is for the game)
 (window as any).pfEditor = { state, changed: (w?: Parameters<typeof changed>[0]) => changed(w) };
@@ -468,7 +468,7 @@ export function startEditor(root: HTMLElement) {
     const paths = room.paths ?? [];
     const path = paths.find((p) => p.id === state.pathId);
     return [
-      h('select', { class: 'tool', title: 'The path you’re drawing (tap the scene to add points, drag them to move)', onchange: (e: Event) => { state.pathId = (e.target as HTMLSelectElement).value; renderToolbar(); scene.draw(); } },
+      h('select', { class: 'tool', title: 'The path you’re drawing: tap empty space to add a point to its end, tap its line to put one in, drag a point to move it, hold a point to take it off; drag empty space to move the view', onchange: (e: Event) => { state.pathId = (e.target as HTMLSelectElement).value; renderToolbar(); scene.draw(); } },
         h('option', { value: '' }, '＋ new path'),
         paths.map((p) => h('option', { value: p.id, selected: p.id === state.pathId }, `${p.name} (${p.points.length})`))),
       path && h('button', { class: 'tool', title: 'Take its last point off', onclick: () => { path.points.pop(); changed('scene'); } }, '↩︎'),
@@ -478,10 +478,56 @@ export function startEditor(root: HTMLElement) {
     ].filter(Boolean) as HTMLElement[];
   }
 
+  // 🔍 the view's zoom: － a slider ＋ and how far, under the room's 🔍 (open until 🔍 or ✕ again)
+  let zoomPop: HTMLElement | null = null;
+  const zoomTo = (v: number) => VIEW_ZOOM.min * Math.pow(VIEW_ZOOM.max / VIEW_ZOOM.min, v / 100);
+  const zoomAt = (z: number) => (Math.log(z / VIEW_ZOOM.min) / Math.log(VIEW_ZOOM.max / VIEW_ZOOM.min)) * 100;
+  function toggleZoom(anchor?: HTMLElement) {
+    if (zoomPop || !anchor) { zoomPop?.remove(); zoomPop = null; renderToolbar(); return; }
+    const slider = h('input', { type: 'range', min: 0, max: 100, step: 0.5, value: zoomAt(scene.zoom), 'aria-label': 'Zoom', oninput: (e: Event) => scene.setZoom(zoomTo(Number((e.target as HTMLInputElement).value))) }) as HTMLInputElement;
+    zoomPop = h('div', { class: 'zoom-pop' },
+      h('button', { class: 'icon-btn', 'aria-label': 'Zoom out', onclick: () => scene.setZoom(scene.zoom / 1.5) }, '－'),
+      slider,
+      h('button', { class: 'icon-btn', 'aria-label': 'Zoom in', onclick: () => scene.setZoom(scene.zoom * 1.5) }, '＋'),
+      h('b', { class: 'zoom-pct' }, `${Math.round(scene.zoom * 100)}%`),
+      h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: () => toggleZoom() }, '✕'));
+    document.body.append(zoomPop);
+    const r = anchor.getBoundingClientRect();
+    zoomPop.style.top = `${r.bottom + 6}px`;
+    zoomPop.style.left = `${Math.max(8, Math.min(window.innerWidth - zoomPop.offsetWidth - 8, r.left))}px`;
+    renderToolbar();
+  }
+  // (the zoom said wherever it changes: a pinch, the wheel, a double tap, the slider)
+  scene.onZoom = (z) => {
+    const pct = `${Math.round(z * 100)}%`;
+    const label = toolbar.querySelector('.zoom-label');
+    if (label && label.textContent !== pct) label.textContent = pct;
+    if (zoomPop) {
+      const b = zoomPop.querySelector('.zoom-pct'), sl = zoomPop.querySelector<HTMLInputElement>('input[type=range]');
+      if (b && b.textContent !== pct) b.textContent = pct;
+      if (sl && document.activeElement !== sl) sl.value = String(zoomAt(z));
+    }
+  };
+  window.addEventListener('resize', () => { if (zoomPop) toggleZoom(); });
+  /** 🤚 🔍 ⛶ The view of the room: move it with a finger, zoom it, fit it all again. */
+  function viewControls(): HTMLElement[] {
+    return [
+      h('button', {
+        class: 'tool view-btn' + (state.viewPan ? ' active' : ''), 'aria-pressed': String(state.viewPan),
+        title: 'Move the view: drag anywhere to look round the room (nothing in it moves); tap 🤚 again to edit',
+        onclick: () => { state.viewPan = !state.viewPan; renderToolbar(); if (state.viewPan) toast('🤚 Drag anywhere to move the view · 🤚 again to edit', 2200); },
+      }, '🤚'),
+      h('button', { class: 'tool view-btn zoom-btn' + (zoomPop ? ' active' : ''), title: 'Zoom the view', onclick: (e: Event) => toggleZoom(e.currentTarget as HTMLElement) },
+        '🔍 ', h('span', { class: 'zoom-label' }, `${Math.round(scene.zoom * 100)}%`)),
+      h('button', { class: 'tool view-btn', title: 'Fit: the whole room and everything in it, outside it too', onclick: () => scene.fitAll() }, '⛶ Fit'),
+    ];
+  }
+
   function renderToolbar() {
     const obj = selectedObject();
     mount(toolbar,
       roomPicker(),
+      ...viewControls(),
       h('button', { class: 'tool tool-pick' + (state.tool === 'move' ? ' active' : ''), onclick: () => { state.tool = 'move'; renderToolbar(); } }, '✋ Move'),
       h('button', {
         class: 'tool tool-pick' + (state.tool === 'place' ? ' active' : ''),

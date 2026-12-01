@@ -26,6 +26,9 @@ import { markPlacedPoints } from './pointsEditor';
 import { pivotOf, turnArt } from '../points';
 import { toast } from '../ui';
 
+/** 🔍 How far the view zooms out and in (1: the room and everything in it fit). */
+export const VIEW_ZOOM = { min: 0.2, max: 16 };
+
 /** A placed copy's size in the scene (its object's size times its own scale). */
 export function sizeOf(inst: Instance, obj: ObjectDef) {
   return { w: obj.sprite.w * (inst.sx ?? 1), h: obj.sprite.h * (inst.sy ?? 1) };
@@ -50,17 +53,21 @@ export class SceneView {
   private press: { timer: number; x: number; y: number } | null = null;
   /** 🔄 Its turn handle being dragged: round its middle. */
   private turning: { id: string; cx: number; cy: number } | null = null;
-  /** 🔍 The view's own zoom (1: the whole room fits) and pan (screen pixels): pinch or two fingers, drag empty space, the mouse wheel. */
+  /** 🔍 The view's own zoom (1: the room and everything in it fit) and pan (screen pixels): pinch or two fingers, drag empty space (or anywhere with 🤚), the mouse wheel, the room's 🔍. */
   private vz = 1;
   private panX = 0;
   private panY = 0;
-  private panning: { x: number; y: number; px: number; py: number; moved: boolean } | null = null;
+  private panning: { x: number; y: number; px: number; py: number; moved: boolean; path?: string } | null = null;
   private fingers = new Map<number, { x: number; y: number }>();
   private pinch: { d: number; mx: number; my: number; vz: number; px: number; py: number } | null = null;
   private lastTap = 0;
   /** 🧱 Painting tiles (a finger down with the Tiles tool), 🛤 a path's point being dragged. */
   private painting = false;
-  private pointDrag: { path: string; i: number } | null = null;
+  private pointDrag: { path: string; i: number; x: number; y: number; moved: boolean; timer: number } | null = null;
+  /** 🛤 A finger down on empty space with the Path tool: a drag moves the view, a tap adds a point (up()). */
+  private pathTap: { x: number; y: number } | null = null;
+  /** What the view fits (the room and everything in it, outside it too): kept still while something is dragged. */
+  private fitBox: { bx: number; by: number; bw: number; bh: number } | null = null;
   /** ⛰ Shaping the terrain (a finger down with the Terrain tool), the height under its first dab (Flatten), the brush's place. */
   private shaping = false;
   private level = 0;
@@ -262,7 +269,7 @@ export class SceneView {
   private zoomAt(cx: number, cy: number, k: number) {
     const r = this.canvas.getBoundingClientRect();
     const before = { x: (cx - r.left - this.offX) / this.scale, y: (cy - r.top - this.offY) / this.scale };
-    this.vz = Math.max(1, Math.min(12, this.vz * k));
+    this.vz = Math.max(VIEW_ZOOM.min, Math.min(VIEW_ZOOM.max, this.vz * k));
     this.draw();
     // (moved so the same scene point is under the finger again)
     this.panX += cx - r.left - (this.offX + before.x * this.scale);
@@ -271,7 +278,8 @@ export class SceneView {
   }
   private startPinch() {
     const [a, b] = [...this.fingers.values()];
-    this.drag = null; this.sizing = null; this.panning = null;
+    this.drag = null; this.sizing = null; this.panning = null; this.pathTap = null;
+    if (this.pointDrag) { clearTimeout(this.pointDrag.timer); this.pointDrag = null; changed('scene'); }
     this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, vz: this.vz, px: this.panX, py: this.panY };
   }
   private pinchMove() {
@@ -336,24 +344,87 @@ export class SceneView {
     this.layCells(cells);
   }
   /** 🛤 A finger down with the Path tool: a point of the path picked up to drag, or a new point at its end. */
-  private pathDown(pt: { x: number; y: number }) {
+  /**
+   * 🛤 The Path tool, smart about where the finger lands: on a point of any path, that path is picked and the point is
+   * dragged (held still, it's taken off); on the picked path's line, a point is put in there and dragged; on another
+   * path's line, that path is picked; on empty space a drag moves the view, and a tap adds a point to the end of the
+   * picked path (or starts a new one).
+   */
+  private pathDown(e: PointerEvent, pt: { x: number; y: number }) {
+    const room = editRoom();
+    const paths = room.paths ?? [];
+    const reach = 22 / this.scale;
+    // (the picked path first: where two paths meet, its point is the one taken)
+    const grab = (path: (typeof paths)[number], i: number) => {
+      state.pathId = path.id;
+      const timer = window.setTimeout(() => {
+        const d = this.pointDrag;
+        if (!d || d.moved || d.path !== path.id) return;
+        // ✊ held still on a point: it's taken off (↶ puts it back)
+        path.points.splice(d.i, 1);
+        this.pointDrag = null;
+        if (!path.points.length) { room.paths = paths.filter((q) => q !== path); if (!room.paths.length) delete room.paths; state.pathId = ''; }
+        toast('Point taken off (↶ puts it back)', 1400);
+        changed('scene');
+      }, 550);
+      this.pointDrag = { path: path.id, i, x: e.clientX, y: e.clientY, moved: false, timer };
+      this.draw();
+    };
+    const onPoint = this.pathPointAt(pt, reach);
+    if (onPoint) { grab(onPoint.path, onPoint.i); return; }
+    const onLine = this.pathLineAt(pt, reach);
+    if (onLine && onLine.path.id !== state.pathId) {
+      // (another path's line: that path is picked -- a drag from here still moves the view)
+      state.pathId = onLine.path.id;
+      changed('scene');
+      this.panning = { x: e.clientX, y: e.clientY, px: this.panX, py: this.panY, moved: false };
+      return;
+    }
+    if (onLine) {
+      // (the picked path's line: a point put in there, to drag where it should go)
+      onLine.path.points.splice(onLine.j + 1, 0, { x: this.snap(onLine.x), y: this.snap(onLine.y) });
+      grab(onLine.path, onLine.j + 1);
+      return;
+    }
+    this.pathTap = { x: pt.x, y: pt.y };
+    this.panning = { x: e.clientX, y: e.clientY, px: this.panX, py: this.panY, moved: false };
+  }
+  /** 🛤 The point of a path nearest a scene point, within reach (the picked path's first). */
+  private pathPointAt(pt: { x: number; y: number }, reach: number) {
+    const paths = editRoom().paths ?? [];
+    for (const path of [...paths].sort((a, b) => Number(b.id === state.pathId) - Number(a.id === state.pathId))) {
+      let i = -1, best = reach;
+      path.points.forEach((q, k) => { const d = Math.hypot(q.x - pt.x, q.y - pt.y); if (d < best) { best = d; i = k; } });
+      if (i >= 0) return { path, i };
+    }
+    return null;
+  }
+  /** 🛤 The place on a path's line nearest a scene point, within reach: between its points j and j + 1, t of the way. */
+  private pathLineAt(pt: { x: number; y: number }, reach: number) {
+    const paths = editRoom().paths ?? [];
+    for (const path of [...paths].sort((a, b) => Number(b.id === state.pathId) - Number(a.id === state.pathId))) {
+      const pts = path.points, n = pts.length;
+      for (let j = 0; j + 1 < n + (path.closed && n > 2 ? 1 : 0); j++) {
+        const a = pts[j], b = pts[(j + 1) % n], dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / len2));
+        if (Math.hypot(a.x + t * dx - pt.x, a.y + t * dy - pt.y) < reach) return { path, j, x: a.x + t * dx, y: a.y + t * dy };
+      }
+    }
+    return null;
+  }
+  /** 🛤 A tap on empty space with the Path tool: a point at the end of the picked path (or a new path's first). */
+  private addPathPoint(pt: { x: number; y: number }) {
     const room = editRoom();
     const paths = (room.paths ??= []);
-    let path = paths.find((p) => p.id === state.pathId);
-    const reach = 18 / this.scale;
-    if (path) {
-      const i = path.points.findIndex((q) => Math.hypot(q.x - pt.x, q.y - pt.y) < reach);
-      if (i >= 0) { this.pointDrag = { path: path.id, i }; return; }
-    }
+    let path = paths.find((q) => q.id === state.pathId);
     if (!path) {
-      let n = paths.length + 1; while (paths.some((p) => p.name === `Path ${n}`)) n++;
+      let n = paths.length + 1; while (paths.some((q) => q.name === `Path ${n}`)) n++;
       path = { id: uid(), name: `Path ${n}`, points: [] };
       paths.push(path);
       state.pathId = path.id;
     }
     path.points.push({ x: this.snap(pt.x), y: this.snap(pt.y) });
-    this.pointDrag = { path: path.id, i: path.points.length - 1 };
-    this.draw();
+    changed('scene');
   }
 
   /** Screen point -> scene point. */
@@ -394,6 +465,8 @@ export class SceneView {
 
   private down(e: PointerEvent) {
     const pt = this.toScene(e);
+    // 🤚 the view's pan mode: a finger anywhere moves the view, nothing in the room
+    if (state.viewPan) { this.panning = { x: e.clientX, y: e.clientY, px: this.panX, py: this.panY, moved: false }; this.canvas.setPointerCapture(e.pointerId); return; }
     if (state.tool === 'tiles') {
       const sh = state.tileShape;
       if (sh === 'box' || sh === 'circle') { this.shapeDrag = { ax: pt.x, ay: pt.y, bx: pt.x, by: pt.y }; this.canvas.setPointerCapture(e.pointerId); return; }
@@ -406,7 +479,7 @@ export class SceneView {
       this.level = terrainHeight(t, pt.x, pt.y);
       this.shaping = true; this.shape(pt); this.canvas.setPointerCapture(e.pointerId); return;
     }
-    if (state.tool === 'path') { this.pathDown(pt); this.canvas.setPointerCapture(e.pointerId); return; }
+    if (state.tool === 'path') { this.pathDown(e, pt); this.canvas.setPointerCapture(e.pointerId); return; }
     if (state.tool === 'ui' && this.uiDown(e, pt)) return;
     // The picked copy's handles (with ✋ Move or ⤢ Scale; not on a 🔒 locked one): 🔄 its turn handle over it, and its
     // four corners to size it (not on a copy turned of its own: its size is in 🔹 This copy › Size)
@@ -473,7 +546,9 @@ export class SceneView {
     const now = performance.now();
     if (now - this.lastTap < 300) { this.vz = 1; this.panX = this.panY = 0; this.draw(); }
     this.lastTap = now;
-    this.panning = { x: e.clientX, y: e.clientY, px: this.panX, py: this.panY, moved: false };
+    // (🛤 on a path: a tap picks it, with the Path tool, to change its points)
+    const onPath = state.tool === 'move' ? (this.pathPointAt(pt, 18 / this.scale) ?? this.pathLineAt(pt, 18 / this.scale))?.path : undefined;
+    this.panning = { x: e.clientX, y: e.clientY, px: this.panX, py: this.panY, moved: false, path: onPath?.id };
     this.canvas.setPointerCapture(e.pointerId);
   }
 
@@ -519,14 +594,17 @@ export class SceneView {
     if (this.shaping) { this.shape(this.toScene(e)); return; }
     if (state.tool === 'terrain') { this.brushAt = this.toScene(e); this.draw(); }
     if (this.pointDrag) {
-      const pt = this.toScene(e), path = editRoom().paths?.find((p) => p.id === this.pointDrag!.path);
-      if (path) { path.points[this.pointDrag.i] = { x: this.snap(pt.x), y: this.snap(pt.y) }; this.draw(); }
+      const d = this.pointDrag;
+      if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
+      if (!d.moved) { d.moved = true; clearTimeout(d.timer); }
+      const pt = this.toScene(e), path = editRoom().paths?.find((p) => p.id === d.path);
+      if (path) { path.points[d.i] = { x: this.snap(pt.x), y: this.snap(pt.y) }; this.draw(); }
       return;
     }
     if (this.panning) {
       const p = this.panning, dx = e.clientX - p.x, dy = e.clientY - p.y;
       if (Math.abs(dx) + Math.abs(dy) > 6) p.moved = true;
-      if (p.moved && this.vz > 1) { this.panX = p.px + dx; this.panY = p.py + dy; this.draw(); }
+      if (p.moved) { this.panX = p.px + dx; this.panY = p.py + dy; this.draw(); }
       return;
     }
     if (this.sizing) { this.resize(this.toScene(e)); return; }
@@ -594,6 +672,18 @@ export class SceneView {
     return { x: inst.x + pv.x * w - d * Math.sin(a), y: inst.y + pv.y * h - d * Math.cos(a) };
   }
 
+  /** 🔍 How far the view is zoomed: 1 when the room and everything in it fit. */
+  get zoom() { return this.vz; }
+  /** 🔍 Zoom the view to z (1: everything fits), round the middle of what's seen of the room. */
+  setZoom(z: number) {
+    const r = this.canvas.getBoundingClientRect(), ins = this.insets;
+    this.zoomAt(r.left + ins.l + (r.width - ins.l - ins.r) / 2, r.top + ins.t + (r.height - ins.t - ins.b) / 2, z / this.vz);
+  }
+  /** ⛶ Back to the room and everything in it fitting (the room's ⛶, a double tap on empty space). */
+  fitAll() { this.vz = 1; this.panX = this.panY = 0; this.draw(); }
+  /** (told the zoom after each drawing: the room's 🔍 says it) */
+  onZoom: ((z: number) => void) | null = null;
+
   /** Where a copy is on the screen (CSS pixels, from the canvas's top-left): for the toolbar that floats by it. */
   screenBox(id: string): { x: number; y: number; w: number; h: number } | null {
     const inst = editRoom().scene.find((i) => i.id === id);
@@ -620,11 +710,19 @@ export class SceneView {
       return;
     }
     if (this.shaping) { this.shaping = false; changed('scene'); return; }
-    if (this.pointDrag) { this.pointDrag = null; changed('scene'); return; }
+    if (this.pointDrag) { clearTimeout(this.pointDrag.timer); this.pointDrag = null; changed('scene'); return; }
     if (this.panning) {
-      // (a tap, not a drag: deselect)
-      if (!this.panning.moved) { state.selectedInstanceId = null; if (state.tool === 'ui') state.uiSel = null; changed('selection'); }
-      this.panning = null;
+      const tap = !this.panning.moved, at = this.pathTap, path = this.panning.path;
+      this.panning = null; this.pathTap = null;
+      // (🛤 a tap with the Path tool: a point; on a path with ✋ Move: that path, with the Path tool; any other tap,
+      // not a drag: deselect)
+      if (tap && at) this.addPathPoint(at);
+      else if (tap && path && state.tool === 'move') {
+        state.tool = 'path'; state.pathId = path;
+        const name = editRoom().paths?.find((q) => q.id === path)?.name ?? 'the path';
+        toast(`🛤 ${name} · drag a point · tap the line to add · hold to remove`, 2600);
+        changed('all');
+      } else if (tap && state.tool !== 'path' && !state.viewPan) { state.selectedInstanceId = null; if (state.tool === 'ui') state.uiSel = null; changed('selection'); }
       return;
     }
     this.endPress();
@@ -634,7 +732,7 @@ export class SceneView {
   }
 
   /** Draw the room, then tell whatever floats over it (the copy's toolbar) to follow. */
-  draw() { this.drawRoom(); this.onDrawn?.(); }
+  draw() { this.drawRoom(); this.onDrawn?.(); this.onZoom?.(this.vz); }
 
   private drawRoom() {
     const { canvas, ctx } = this;
@@ -644,6 +742,8 @@ export class SceneView {
     const ch = canvas.clientHeight;
     if (!cw || !ch) return;
     if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
+      // (the phone turned, or the window sized: the view centred again, at the zoom it had)
+      if (canvas.width && (Math.abs(canvas.width / dpr - cw) > 40 || Math.abs(canvas.height / dpr - ch) > 40)) { this.panX = 0; this.panY = 0; }
       canvas.width = Math.round(cw * dpr);
       canvas.height = Math.round(ch * dpr);
     }
@@ -653,18 +753,22 @@ export class SceneView {
     // 📌 pinned copies: where their pins put them in the room as it is now (its size follows the screen's)
     for (const i of room.scene) if (i.at) { const o = p.objects.find((x) => x.id === i.objectId); if (o) { const { w, h } = sizeOf(i, o); const q = placedAt(i.at, w, h, RW, RH); i.x = q.x; i.y = q.y; } }
     // (📌 UI on the whole screen, the UI tool out: the phone's screen around the game shows whole too)
-    let bx = 0, by = 0, bw = RW, bh = RH;
-    if (p.settings.fit === 'ui' && state.tool === 'ui') {
-      const s = this.screenRect();
-      bx = Math.min(0, s.x); by = Math.min(0, s.y);
-      bw = Math.max(RW, s.x + s.w) - bx; bh = Math.max(RH, s.y + s.h) - by;
-    }
+    // (and everything in it, outside it too: copies and path points past its edges -- held upright, a sideways
+    // game's road runs past a room that's the phone's shape -- so every one of them can be seen and reached; kept
+    // still while something is dragged, so the view doesn't shrink under the finger)
+    let x0 = 0, y0 = 0, x1 = RW, y1 = RH;
+    const take = (ax: number, ay: number, bx2: number, by2: number) => { x0 = Math.min(x0, ax); y0 = Math.min(y0, ay); x1 = Math.max(x1, bx2); y1 = Math.max(y1, by2); };
+    for (const path of room.paths ?? []) for (const q of path.points) take(q.x - 16, q.y - 16, q.x + 16, q.y + 16);
+    for (const i of room.scene) { const o = p.objects.find((x) => x.id === i.objectId); if (o) { const { w, h } = sizeOf(i, o); take(i.x, i.y, i.x + w, i.y + h); } }
+    if (p.settings.fit === 'ui' && state.tool === 'ui') { const s = this.screenRect(); take(s.x, s.y, s.x + s.w, s.y + s.h); }
+    const busy = this.drag || this.sizing || this.pointDrag || this.turning || this.pinch;
+    if (!busy || !this.fitBox) this.fitBox = { bx: x0, by: y0, bw: x1 - x0, bh: y1 - y0 };
+    const { bx, by, bw, bh } = this.fitBox;
     // (🎮 what floats over the room -- the tools, the nodes, a drawer -- is kept clear of it: insets)
     const ins = this.insets, iw = Math.max(80, cw - ins.l - ins.r), ih = Math.max(80, ch - ins.t - ins.b);
     this.scale = Math.min((iw - pad * 2) / bw, (ih - pad * 2) / bh) * this.vz;
-    // (zoomed in: kept from scrolling past the room's edges by more than a little)
-    if (this.vz <= 1) { this.panX = 0; this.panY = 0; }
-    const lim = (pan: number, size: number, view: number) => { const spare = Math.max(0, (size * this.scale - view) / 2 + 40); return Math.max(-spare, Math.min(spare, pan)); };
+    // (it moves past the room and what's in it by a third of the view, at any zoom: room to add a point out there)
+    const lim = (pan: number, size: number, view: number) => { const spare = Math.max(0, (size * this.scale - view) / 2) + view * 0.35; return Math.max(-spare, Math.min(spare, pan)); };
     this.panX = lim(this.panX, bw, iw); this.panY = lim(this.panY, bh, ih);
     this.offX = ins.l + (iw - bw * this.scale) / 2 - bx * this.scale + this.panX;
     this.offY = ins.t + (ih - bh * this.scale) / 2 - by * this.scale + this.panY;

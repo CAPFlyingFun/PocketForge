@@ -962,3 +962,12 @@ button.off-tag { cursor: pointer; min-height: 24px; }
   .stage-strip:not(.folded) ~ .stage-tray:not(.folded) { left: 56px; }
 }
 .event.sent input.ev-param[list] { width: 8.5em; }
+
+/* ---------- 🤚 🔍 ⛶ the view of the room (v1.13.1) ---------- */
+.view-btn { white-space: nowrap; }
+.view-btn .zoom-label { font-variant-numeric: tabular-nums; }
+.zoom-pop { position: fixed; z-index: 45; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 14px;
+  background: rgba(22, 24, 30, 0.96); border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45); }
+.zoom-pop input[type="range"] { width: min(42vw, 220px); accent-color: var(--accent); }
+.zoom-pop .zoom-pct { min-width: 3.4em; text-align: right; font-variant-numeric: tabular-nums; }
+.zoom-pop .icon-btn { min-width: 36px; min-height: 36px; font-size: 18px; }
