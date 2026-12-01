@@ -1815,6 +1815,10 @@ export const EVENT_WHEN: Record<string, 'once' | 'every' | 'end' | 'cancel'> = {
   touchCancel: 'cancel', dropFailed: 'cancel',
 };
 export const WHEN_BADGE = { once: '① once', every: '🔁 every frame', end: '🏁 when it ends', cancel: '✖ when cancelled' } as const;
+/** When an event's blocks run, in a few words (an "Every … seconds" runs again and again, not every frame). */
+export function whenText(type: string): string {
+  return type === 'timer' ? '🔁 again and again' : WHEN_BADGE[EVENT_WHEN[type] ?? 'once'];
+}
 /** (a line on what each of the first events is for: the ＋ Event picker shows it) */
 const OLD_HELP: Record<string, string> = {
   create: 'Once, as it’s made (placed in the room, or spawned): set its variables, its speed.',
@@ -2014,6 +2018,64 @@ export function joinsAbove(actions: Action[], i: number): boolean {
   if (!a || !a.args.join || !IF_OPENERS.includes(a.block)) return false;
   return i > 0 && IF_OPENERS.includes(actions[i - 1].block);
 }
+
+/** A block that opens a section (If …, For each …) that its own End closes. */
+export const opensSection = (a: Action) => IF_OPENERS.includes(a.block) || a.block === 'forEach' || a.block === 'forEachTouching';
+/** A block that closes the section above it. */
+export const closesSection = (a: Action) => a.block === 'endIf' || a.block === 'endForEach';
+/** Else, End if, End for each: part of a section's shape, so never switched off by themselves. */
+export const isStructural = (a: Action) => a.block === 'elseThen' || closesSection(a);
+
+/**
+ * Where the section opened at `i` ends: its own End's index (or the last block, if it has none -- an If with no
+ * End if runs to the end of the event). A block that opens nothing ends where it is.
+ */
+export function sectionEnd(actions: Action[], i: number): number {
+  if (!actions[i] || !opensSection(actions[i]) || joinsAbove(actions, i)) return i;
+  let depth = 1;
+  for (let j = i + 1; j < actions.length; j++) {
+    if (joinsAbove(actions, j)) continue; // (an "…and" / "…or" line belongs to the If above it)
+    if (opensSection(actions[j])) depth++;
+    else if (closesSection(actions[j]) && --depth === 0) return j;
+  }
+  return actions.length - 1;
+}
+
+/**
+ * ⏸ Which blocks don't run: those switched off, and everything inside an If or a For each that's switched off
+ * (its "…and" / "…or" lines and its own End too). An "…and" / "…or" line that's off on its own just drops out of
+ * its If's test.
+ */
+export function offMask(actions: Action[]): boolean[] {
+  const mask = actions.map(() => false);
+  for (let i = 0; i < actions.length; i++) {
+    const a = actions[i];
+    if (!a.off || isStructural(a)) continue;
+    mask[i] = true;
+    if (opensSection(a) && !joinsAbove(actions, i)) {
+      const end = sectionEnd(actions, i);
+      for (let j = i + 1; j <= end; j++) mask[j] = true;
+      i = end;
+    }
+  }
+  return mask;
+}
+/** The blocks that run (offMask's others), in order. */
+export function liveActions(actions: Action[]): Action[] {
+  const mask = offMask(actions);
+  return actions.filter((_, i) => !mask[i]);
+}
+
+/** 🏷 The small tag in front of a block's line: what kind of step it is. */
+export function blockTag(a: Action, actions: Action[], i: number): 'IF' | 'OR' | 'AND' | 'ONLY IF' | 'ELSE' | 'FOR EACH' | null {
+  if (joinsAbove(actions, i)) return a.args.join === 'and' ? 'AND' : 'OR';
+  if (IF_OPENERS.includes(a.block)) return 'IF';
+  if (a.block === 'elseThen') return 'ELSE';
+  if (a.block === 'forEach' || a.block === 'forEachTouching') return 'FOR EACH';
+  // ("Only continue if …": the rest of the event runs only when it's true)
+  if (/^if[A-Z]/.test(a.block)) return 'ONLY IF';
+  return null;
+}
 /**
  * An If's condition in parts: what to work out first (`pre`), the test (`cond`), and the thing it found (`found`,
  * which the blocks inside act on as "other"). `n` keeps two in one event apart.
@@ -2046,18 +2108,20 @@ export function eventToCode(ev: EventDef): string {
   // If / Else / End if open and close a { } of their own: an Else with no If is left out, and an If with no End if
   // is closed at the end of the event.
   // 📋 For each / End for each open and close theirs the same way (a stack, so an End if never closes a For each).
+  // ⏸ Blocks that are switched off (and whatever is inside an If / For each that's off) are left out.
+  const actions = liveActions(ev.actions);
   const open: ('if' | 'for')[] = [];
-  const lines = ev.actions
+  const lines = actions
     .map((act) => {
       if (act.block === 'code') return actionToCode(act);
       // If … (and its "…and" / "…or" lines): one if, its parts worked out first; the blocks inside act on
       // what it found as "other"
       if (IF_OPENERS.includes(act.block)) {
-        const i = ev.actions.indexOf(act);
-        if (joinsAbove(ev.actions, i)) return '';
+        const i = actions.indexOf(act);
+        if (joinsAbove(actions, i)) return '';
         open.push('if');
         const group = [act];
-        for (let k = i + 1; joinsAbove(ev.actions, k); k++) group.push(ev.actions[k]);
+        for (let k = i + 1; joinsAbove(actions, k); k++) group.push(actions[k]);
         const parts = group.map((g, k) => ifParts(g.block, g.args, i * 10 + k));
         let cond = `(${parts[0].cond})`;
         group.slice(1).forEach((g, k) => { cond = `(${cond} ${g.args.join === 'and' ? '&&' : '||'} (${parts[k + 1].cond}))`; });

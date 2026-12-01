@@ -76,7 +76,7 @@ export function sheet(title: string, body: Node, opts: { wide?: boolean; onClose
 }
 
 /** A dropdown menu under a button. */
-export function menu(anchor: HTMLElement, items: ({ label: string; action: () => void; disabled?: boolean } | '-')[]) {
+export function menu(anchor: HTMLElement, items: ({ label: string; action: () => void; disabled?: boolean; danger?: boolean } | '-')[]) {
   const close = () => { backdrop.remove(); };
   const r = anchor.getBoundingClientRect();
   // (it scrolls when the screen is shorter than it: a phone held sideways)
@@ -84,11 +84,21 @@ export function menu(anchor: HTMLElement, items: ({ label: string; action: () =>
     items.map((it) =>
       it === '-'
         ? h('div', { class: 'menu-sep' })
-        : h('button', { class: 'menu-item', disabled: it.disabled, onclick: () => { close(); it.action(); } }, it.label),
+        : h('button', { class: 'menu-item' + (it.danger ? ' danger' : ''), disabled: it.disabled, onclick: () => { close(); it.action(); } }, it.label),
     ),
   );
   const backdrop = h('div', { class: 'menu-backdrop', onpointerdown: (e: Event) => { if (e.target === backdrop) close(); } }, list);
   document.body.appendChild(backdrop);
+  // (kept on the screen: a button at the right edge opens it leftward, and one low down opens it upward when there's
+  // more room above)
+  const w = list.offsetWidth, tall = list.scrollHeight, W = window.innerWidth, H = window.innerHeight;
+  if (r.left + w > W - 4) list.style.left = `${Math.max(4, Math.min(r.right, W - 4) - w)}px`;
+  const below = H - r.bottom - 10, above = r.top - 10;
+  if (tall > below && above > below) {
+    const h2 = Math.min(tall, above);
+    list.style.maxHeight = `${Math.max(120, above)}px`;
+    list.style.top = `${Math.max(4, r.top - 2 - h2)}px`;
+  }
 }
 
 /** Ask the user to pick a file from Files / Photos. */

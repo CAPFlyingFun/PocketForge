@@ -32,7 +32,8 @@ export function outfitNames(male: boolean, paintedOnly = true): string[] {
 function isPainted(o: (typeof OUTFITS)[number]): boolean {
   return (o.paint?.length ?? 0) > 0 && !o.procedural && !o.skirt && o.garments.every((g) => g === 'bikini');
 }
-import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, EVENT_GROUPS, EVENT_WHEN, WHEN_BADGE, EVENT_MAP, blockSummary, defaultArgs, eventTitle, secondsRange, IF_OPENERS, joinsAbove, eventToCode, actionToCode, type Category } from '../blocks';
+import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, EVENT_GROUPS, EVENT_WHEN, whenText, EVENT_MAP, blockSummary, defaultArgs, eventTitle, secondsRange, IF_OPENERS, joinsAbove, eventToCode, actionToCode, offMask, sectionEnd, opensSection, isStructural, blockTag, type Category } from '../blocks';
+import { clipCount, copyClip, pasteCopies, readClip } from './clipboard';
 import { blockHelp } from '../blockHelp';
 import { openBlockPicker } from './blockPicker';
 import { foldCards, isOpen, setOpen } from './folds';
@@ -42,7 +43,7 @@ import { imageFileToAsset } from '../files';
 import { uid } from '../sample';
 import { STARTER_SHAPES, toShape } from '../shapes';
 import { gridCells } from '../grids';
-import { h, mount, pickFile, sheet, toast } from '../ui';
+import { h, menu, mount, pickFile, sheet, toast } from '../ui';
 import { changed, editRoom, selectedObject, state } from './state';
 import { allPlaced, roomsOf } from '../rooms';
 import { allIds, codeName, isIdName, nameClashes, renameInCode, retagNode } from '../names';
@@ -285,7 +286,16 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
   );
 
   // --- Events ---
-  const events = obj.events.map((ev, ei) => renderEvent(obj, ev, ei));
+  // 🗂 events next to each other with the same group fold together under one header
+  const events: HTMLElement[] = [];
+  for (let i = 0; i < obj.events.length;) {
+    const g = obj.events[i].group;
+    if (!g) { events.push(renderEvent(obj, obj.events[i], i)); i++; continue; }
+    const from = i;
+    while (i < obj.events.length && obj.events[i].group === g) i++;
+    events.push(renderGroup(obj, g, from, i));
+  }
+  const clip = readClip();
 
   mount(body,
     idCard(obj),
@@ -297,10 +307,12 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
     collisionCard(obj),
     h('div', { class: 'section-title events-title' }, 'Events',
       obj.events.length > 1 && h('span', { class: 'fold-all' },
-        h('button', { class: 'btn small', onclick: () => { obj.events.forEach((ev, i) => setOpen(eventKey(obj, ev, i), false)); changed('inspector'); } }, 'Fold all'),
-        h('button', { class: 'btn small', onclick: () => { obj.events.forEach((ev, i) => setOpen(eventKey(obj, ev, i), true)); changed('inspector'); } }, 'Open all'))),
+        h('button', { class: 'btn small', onclick: () => { foldEvery(obj, false); changed('inspector'); } }, 'Fold all'),
+        h('button', { class: 'btn small', onclick: () => { foldEvery(obj, true); changed('inspector'); } }, 'Open all'))),
     events.length ? events : h('p', { class: 'hint' }, 'No events yet. Events say WHEN blocks run.'),
-    h('button', { class: 'btn add-event', 'data-tut': 'add-event', onclick: () => openEventPicker(obj) }, '＋ Add event'),
+    h('div', { class: 'add-row' },
+      h('button', { class: 'btn add-event', 'data-tut': 'add-event', onclick: () => openEventPicker(obj) }, '＋ Add event'),
+      clip?.kind === 'events' && h('button', { class: 'btn paste-btn', title: `Paste what you copied from ${clip.from}`, onclick: () => { addEvents(obj, pasteCopies(clip.items)); changed('inspector'); toast(`Pasted ${clipCount(clip)}`); } }, `📋 Paste ${clipCount(clip)}`)),
   );
   // ▸ the cards fold (kept on this device): Name & look starts open, and a card in use (variables, a grid)
   foldCards(body, obj.id, (t) => t.includes('Name & look') || t.includes('ID') || (t.includes('Variables') && !!obj.vars?.length) || (t.includes('Grid') && !!obj.grid));
@@ -397,6 +409,12 @@ function clashNote(node: string): HTMLElement | null {
   const c = nameClashes(state.project).filter((x) => x.node === node);
   if (!c.length) return null;
   return h('p', { class: 'hint warn clash-note' }, ...c.map((x) => `⚠️ ${node} has its own ${x.name}, and there's a 🌐 global ${x.name}: in ${node}'s code, ${x.name} means its own. Write global.${x.name} for the shared one (or use one of them only). `));
+}
+
+/** Fold all / Open all: every event, and every group (🗂) they're in. */
+function foldEvery(obj: ObjectDef, open: boolean) {
+  obj.events.forEach((ev, i) => setOpen(eventKey(obj, ev, i), open));
+  for (const g of groupNames(obj)) setOpen(`${obj.id}:grp:${g}`, open);
 }
 
 /** An event's fold key: its object, its kind and setting, and which of that kind it is. */
@@ -746,6 +764,83 @@ function secondsBox(ev: EventDef, fallback: string): HTMLElement {
   return h('span', { class: 'ev-param-wrap' }, box, dice);
 }
 
+/** Where the run of events at `i` starts and ends (a group's events, or the one event): [from, to). */
+function runAt(events: EventDef[], i: number): [number, number] {
+  const g = events[i]?.group;
+  if (!g) return [i, i + 1];
+  let from = i, to = i + 1;
+  while (from > 0 && events[from - 1].group === g) from--;
+  while (to < events.length && events[to].group === g) to++;
+  return [from, to];
+}
+
+/** Move the run [from, to) above the event or group before it (dir -1), or below the one after it (dir 1). */
+function moveRun(events: EventDef[], from: number, to: number, dir: -1 | 1) {
+  if (dir < 0 ? from === 0 : to >= events.length) return;
+  const run = events.splice(from, to - from);
+  if (dir < 0) { const [prev] = runAt(events, from - 1); events.splice(prev, 0, ...run); }
+  else { const [, next] = runAt(events, from); events.splice(next, 0, ...run); }
+}
+
+/** Pasted events go at the end; one from a group this node has already joins the end of that group. */
+function addEvents(obj: ObjectDef, list: EventDef[]) {
+  for (const ev of list) {
+    const last = ev.group ? obj.events.map((x) => x.group).lastIndexOf(ev.group) : -1;
+    if (last >= 0) obj.events.splice(last + 1, 0, ev); else obj.events.push(ev);
+  }
+}
+
+/** The group names a node uses, in order. */
+const groupNames = (obj: ObjectDef) => [...new Set(obj.events.map((e) => e.group).filter((g): g is string => !!g))];
+
+/** 🗂 A group of events: one header that folds them all, renames them, switches them off or on, or ungroups them. */
+function renderGroup(obj: ObjectDef, name: string, from: number, to: number) {
+  const evs = obj.events.slice(from, to);
+  const key = `${obj.id}:grp:${name}`;
+  const open = isOpen(key, true);
+  const allOff = evs.every((e) => e.off);
+  const toggle = () => { setOpen(key, !open); changed('inspector'); };
+  const more = (e: Event) => menu(e.currentTarget as HTMLElement, [
+    { label: '✏️ Rename the group', action: () => {
+      const n = prompt('Group name:', name)?.trim();
+      if (!n || n === name) return;
+      // (a name another group has: they become one group, this one's events at the end of it)
+      const other = obj.events.some((e, k) => e.group === n && (k < from || k >= to));
+      evs.forEach((ev) => (ev.group = n));
+      if (other) {
+        obj.events.splice(from, to - from);
+        const last = obj.events.map((x) => x.group).lastIndexOf(n);
+        obj.events.splice(last + 1, 0, ...evs);
+        toast(`Joined the group “${n}”`);
+      } else setOpen(`${obj.id}:grp:${n}`, open);
+      changed('inspector');
+    } },
+    { label: allOff ? '▶ Switch them all on' : '⏸ Switch them all off', action: () => { evs.forEach((ev) => { if (allOff) delete ev.off; else ev.off = true; }); changed('inspector'); } },
+    { label: '📋 Copy the group', action: () => { copyClip({ kind: 'events', items: pasteCopies(evs), from: obj.name }); toast(`Copied ${evs.length === 1 ? '1 event' : `${evs.length} events`}: paste them into any node`); changed('inspector'); } },
+    { label: '⧉ Duplicate the group', action: () => {
+      let n = `${name} copy`;
+      for (let k = 2; groupNames(obj).includes(n); k++) n = `${name} copy ${k}`;
+      obj.events.splice(to, 0, ...pasteCopies(evs).map((ev) => ({ ...ev, group: n })));
+      changed('inspector');
+    } },
+    '-',
+    { label: '↑ Move the group up', disabled: from === 0, action: () => { moveRun(obj.events, from, to, -1); changed('inspector'); } },
+    { label: '↓ Move the group down', disabled: to >= obj.events.length, action: () => { moveRun(obj.events, from, to, 1); changed('inspector'); } },
+    { label: '🗂 Ungroup (the events stay)', action: () => { evs.forEach((ev) => delete ev.group); changed('inspector'); } },
+  ]);
+  return h('div', { class: 'ev-group' + (open ? '' : ' folded') + (allOff ? ' off' : ''), 'data-group': name },
+    h('div', { class: 'ev-group-head' },
+      h('button', { class: 'icon-btn fold-chev', 'aria-expanded': String(open), 'aria-label': open ? 'Fold the group' : 'Open the group', onclick: toggle }, '▸'),
+      h('button', { class: 'ev-group-name', type: 'button', onclick: toggle }, `🗂 ${name}`),
+      h('span', { class: 'group-count' }, evs.length === 1 ? '1 event' : `${evs.length} events`),
+      allOff && h('span', { class: 'off-tag' }, 'OFF'),
+      h('span', { class: 'ev-tools' }, h('button', { class: 'icon-btn', 'aria-label': `${name}: group menu`, onclick: more }, '⋯'))),
+    open && h('div', { class: 'ev-group-body' },
+      evs.map((ev, k) => renderEvent(obj, ev, from + k)),
+      h('button', { class: 'add-block add-in-group', onclick: () => openEventPicker(obj, { group: name, at: to }) }, `＋ Add event to ${name}`)),
+  );
+}
+
 function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
   const objNames = state.project.objects.map((o) => o.name);
 
@@ -794,10 +889,17 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
     paramEl.classList.add('ev-param');
   }
 
+  // ↑ / ↓ keep a group in one piece: in a group an event moves within it, and at its edge steps out of it (just
+  // above or below it); an event that isn't in a group goes past a whole group in one step
   const moveEvent = (dir: -1 | 1) => {
-    const j = ei + dir;
-    if (j < 0 || j >= obj.events.length) return;
-    [obj.events[ei], obj.events[j]] = [obj.events[j], obj.events[ei]];
+    const evs = obj.events, j = ei + dir, there = evs[j];
+    if (ev.group && there?.group !== ev.group) { toast(`Moved out of the group “${ev.group}”`); delete ev.group; }
+    else if (!there) return;
+    else if (!ev.group && there.group) {
+      const [from, to] = runAt(evs, j);
+      evs.splice(ei, 1);
+      evs.splice(dir < 0 ? from : to - 1, 0, ev);
+    } else [evs[ei], evs[j]] = [there, ev];
     state.openBlocks.clear();
     changed('inspector');
   };
@@ -808,30 +910,99 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
   const n = ev.actions.length;
   const toggle = () => { setOpen(key, !wrap.classList.contains('folded') ? false : true); wrap.classList.toggle('folded'); chev.setAttribute('aria-expanded', String(!wrap.classList.contains('folded'))); };
   const chev = h('button', { class: 'icon-btn fold-chev', 'aria-label': 'Fold or open this event', 'aria-expanded': String(open), onclick: toggle }, '▸');
-  const wrap = h('div', { class: `event${open ? '' : ' folded'}`, 'data-ev': ev.type, 'data-evparam': ev.param ?? '' },
+  // ⋯ the event's menu: duplicate, copy, paste, switch off or on, put in a group
+  const clip = readClip();
+  const switchOff = () => { if (ev.off) delete ev.off; else ev.off = true; changed('inspector'); };
+  const more = (e: Event) => menu(e.currentTarget as HTMLElement, [
+    { label: '⧉ Duplicate', action: () => { obj.events.splice(ei + 1, 0, pasteCopies([ev])[0]); state.openBlocks.clear(); changed('inspector'); } },
+    // (an event copied by itself leaves its group behind: "📋 Copy the group" takes the group)
+    { label: '📋 Copy', action: () => { const [c] = pasteCopies([ev]); delete c.group; copyClip({ kind: 'events', items: [c], from: obj.name }); toast('Copied the event: paste it into any node'); changed('inspector'); } },
+    ...(clip?.kind === 'events' ? [{ label: `📋 Paste ${clipCount(clip)} under it`, action: () => {
+      obj.events.splice(ei + 1, 0, ...pasteCopies(clip.items).map((c) => { const x: EventDef = { ...c }; if (ev.group) x.group = ev.group; else delete x.group; return x; }));
+      state.openBlocks.clear(); changed('inspector');
+    } }] : []),
+    { label: ev.off ? '▶ Switch on' : '⏸ Switch off (keep it, don’t run it)', action: switchOff },
+    '-',
+    { label: ev.group ? '🗂 Move to another group…' : '🗂 Put in a group…', action: () => {
+      const names = groupNames(obj).filter((g) => g !== ev.group);
+      const n = prompt(names.length ? `Group name (yours: ${names.join(', ')}):` : 'Group name (for example: Movement, Shooting):', names[0] ?? '')?.trim();
+      if (!n || n === ev.group) return;
+      // (it joins the end of that group, or starts a new one: where it is, or just under the group it leaves, so
+      // that group stays in one piece)
+      const [, to] = runAt(obj.events, ei);
+      obj.events.splice(ei, 1);
+      const at = ev.group ? to - 1 : ei;
+      ev.group = n;
+      const last = obj.events.map((x) => x.group).lastIndexOf(n);
+      obj.events.splice(last >= 0 ? last + 1 : at, 0, ev);
+      setOpen(`${obj.id}:grp:${n}`, true);
+      changed('inspector');
+    } },
+    ...(ev.group ? [{ label: '🗂 Take out of the group', action: () => {
+      // (it goes just under the group, so the group stays in one piece)
+      const [, to] = runAt(obj.events, ei);
+      obj.events.splice(ei, 1);
+      delete ev.group;
+      obj.events.splice(to - 1, 0, ev);
+      changed('inspector');
+    } }] : []),
+    '-',
+    { label: '🗑 Delete…', danger: true, action: () => { if (confirm(`Delete "${eventTitle(ev)}" and its blocks?`)) { obj.events.splice(ei, 1); state.openBlocks.clear(); changed('inspector'); } } },
+  ]);
+  const when = EVENT_WHEN[ev.type] ?? 'once';
+  const wrap = h('div', { class: `event${open ? '' : ' folded'}${ev.off ? ' off' : ''}`, 'data-ev': ev.type, 'data-evparam': ev.param ?? '' },
     h('div', { class: 'event-head' },
       chev,
       h('span', { class: 'event-title', onclick: toggle }, eventTitle(ev)),
+      ev.off && h('button', { class: 'off-tag', type: 'button', title: 'Switched off: tap to switch it on', onclick: switchOff }, 'OFF'),
       h('span', { class: 'fold-count' }, n === 1 ? '1 block' : `${n} blocks`),
-      paramEl,
-      h('span', { class: 'spacer' }),
-      h('button', { class: 'icon-btn', onclick: () => moveEvent(-1), 'aria-label': 'Move up' }, '↑'),
-      h('button', { class: 'icon-btn', onclick: () => moveEvent(1), 'aria-label': 'Move down' }, '↓'),
-      h('button', {
-        class: 'icon-btn danger',
-        'aria-label': 'Delete event',
-        onclick: () => { if (confirm(`Delete "${eventTitle(ev)}" and its blocks?`)) { obj.events.splice(ei, 1); state.openBlocks.clear(); changed('inspector'); } },
-      }, '🗑'),
+      // (its setting and its buttons keep together: on a narrow screen they go under its name, on the right)
+      h('span', { class: 'ev-tools' },
+        paramEl,
+        h('button', { class: 'icon-btn', onclick: () => moveEvent(-1), 'aria-label': 'Move up' }, '↑'),
+        h('button', { class: 'icon-btn', onclick: () => moveEvent(1), 'aria-label': 'Move down' }, '↓'),
+        h('button', { class: 'icon-btn', onclick: more, 'aria-label': 'Event menu: duplicate, copy, switch off, group, delete' }, '⋯')),
     ),
     h('div', { class: 'blocks' },
-      (() => { const depth = blockDepths(ev); return ev.actions.map((a, ai) => renderBlock(obj, ev, ei, a, ai, depth[ai])); })(),
-      h('button', { class: 'add-block', 'data-tut': 'add-block', onclick: () => openPalette(obj, ev) }, '＋ Add block'),
+      // ① / 🔁 / 🏁 / ✖ when its blocks run, and what it's for (as the ＋ Add event list says it)
+      whenLine(ev.type, when),
+      (() => {
+        const depth = blockDepths(ev), mask = offMask(ev.actions);
+        // ▾ a folded If / For each hides what's inside it (its "…and" / "…or" lines stay: they're its test)
+        const hidden = new Set<number>(), inside = new Map<number, number>();
+        ev.actions.forEach((a, ai) => {
+          if (!opensSection(a) || joinsAbove(ev.actions, ai) || isOpen(sectionKey(obj, ei, ai), true)) return;
+          const end = sectionEnd(ev.actions, ai);
+          let j = ai + 1;
+          while (j <= end && joinsAbove(ev.actions, j)) j++;
+          // (how many blocks it hides: its Else and its End aren't counted)
+          let count = 0;
+          for (; j <= end; j++) { hidden.add(j); if (!isStructural(ev.actions[j])) count++; }
+          inside.set(ai, count);
+        });
+        return ev.actions.map((a, ai) => (hidden.has(ai) ? null : renderBlock(obj, ev, ei, a, ai, depth[ai], mask[ai], inside.get(ai))));
+      })(),
+      h('div', { class: 'add-row' },
+        h('button', { class: 'add-block', 'data-tut': 'add-block', onclick: () => openPalette(obj, ev) }, '＋ Add block'),
+        clip?.kind === 'blocks' && h('button', { class: 'add-block paste-btn', title: `Paste what you copied from ${clip.from}`, onclick: () => { ev.actions.push(...pasteCopies(clip.items)); changed('inspector'); toast(`Pasted ${clipCount(clip)}`); } }, `📋 Paste ${clipCount(clip)}`)),
     ),
   );
   return wrap;
 }
 
-function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, ai: number, depth = 0) {
+/** ① / 🔁 / 🏁 / ✖ when an event's blocks run, and its line on what it's for ("🔁 Every frame (60 a second): …";
+ *  the timing in words too where its line doesn't start with them: "🏁 when it ends · When a named countdown …"). */
+function whenLine(type: string, when: string) {
+  const badge = whenText(type), help = EVENT_MAP[type]?.help ?? '';
+  const icon = badge.split(' ')[0], words = badge.slice(icon.length + 1);
+  const says = help.toLowerCase().startsWith(words.toLowerCase());
+  return h('div', { class: `ev-when when-${when}` }, h('b', null, says ? icon : help ? `${badge} ·` : badge), help && h('span', null, ` ${help}`));
+}
+
+/** ▾ A section's fold (an If's, a For each's), kept on this device. */
+const sectionKey = (obj: ObjectDef, ei: number, ai: number) => `${obj.id}:sec:${ei}:${ai}`;
+
+function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, ai: number, depth = 0, notRunning = false, foldedInside?: number) {
   const def = BLOCK_MAP[action.block];
   const key = `${obj.id}:${ei}:${ai}`;
   const open = state.openBlocks.has(key);
@@ -843,12 +1014,20 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
     changed('inspector');
   };
   const summary = h('span', { class: 'block-summary' });
-  const redraw = () => summary.replaceChildren(...sentence(action, chipSet, () => { if (!open) toggle(); }));
+  // 🏷 IF · ONLY IF · ELSE · FOR EACH in front of the line: what kind of step it is
+  const tag = blockTag(action, ev.actions, ai);
+  const redraw = () => summary.replaceChildren(
+    ...(tag ? [h('span', { class: `blk-tag tag-${tag.toLowerCase().replace(/ /g, '-')}` }, tag)] : []),
+    ...(action.off ? [h('span', { class: 'off-tag' }, 'OFF')] : []),
+    ...sentence(action, chipSet, () => { if (!open) toggle(); }));
 
   const toggle = () => {
     if (open) state.openBlocks.delete(key); else state.openBlocks.add(key);
     changed('inspector');
   };
+  // (an If or a For each is copied, duplicated and switched off with what's inside it, to its own End)
+  const section = opensSection(action) && !joinsAbove(ev.actions, ai) ? ev.actions.slice(ai, sectionEnd(ev.actions, ai) + 1) : [action];
+  const clip = open ? readClip() : null;
   redraw();
   const moveBlock = (dir: -1 | 1) => {
     const j = ai + dir;
@@ -968,11 +1147,31 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
       h('div', { class: 'block-tools' },
         h('button', { class: 'icon-btn', onclick: () => moveBlock(-1), 'aria-label': 'Move up' }, '↑'),
         h('button', { class: 'icon-btn', onclick: () => moveBlock(1), 'aria-label': 'Move down' }, '↓'),
-        h('button', {
+        !isStructural(action) && h('button', {
           class: 'icon-btn',
           'aria-label': 'Duplicate',
-          onclick: () => { ev.actions.splice(ai + 1, 0, structuredClone(action)); state.openBlocks.clear(); changed('inspector'); },
+          title: section.length > 1 ? `Duplicate it with the ${section.length - 1} blocks inside` : 'Duplicate',
+          onclick: () => { ev.actions.splice(sectionEnd(ev.actions, ai) + 1, 0, ...pasteCopies(section)); state.openBlocks.clear(); changed('inspector'); },
         }, '⧉'),
+        !isStructural(action) && h('button', {
+          class: 'icon-btn', 'aria-label': 'Copy', title: section.length > 1 ? `Copy it with the ${section.length - 1} blocks inside` : 'Copy: paste it into any event',
+          onclick: () => { copyClip({ kind: 'blocks', items: pasteCopies(section), from: `${obj.name} › ${eventTitle(ev)}` }); toast(section.length > 1 ? `Copied ${section.length} blocks` : 'Copied the block'); changed('inspector'); },
+        }, '📋'),
+        clip?.kind === 'blocks' && h('button', {
+          class: 'icon-btn', 'aria-label': 'Paste under it', title: `Paste ${clipCount(clip)} under this line`,
+          onclick: () => {
+            // (under an If's line and its "…and" / "…or" lines: at the top of what's inside it)
+            let at = ai + 1;
+            while (at < ev.actions.length && joinsAbove(ev.actions, at)) at++;
+            ev.actions.splice(at, 0, ...pasteCopies(clip.items));
+            state.openBlocks.clear(); changed('inspector'); toast(`Pasted ${clipCount(clip)}`);
+          },
+        }, '📥'),
+        !isStructural(action) && h('button', {
+          class: 'icon-btn' + (action.off ? ' on' : ''), 'aria-label': action.off ? 'Switch on' : 'Switch off',
+          title: action.off ? 'Switch it on again' : section.length > 1 ? 'Switch it off, with the blocks inside (kept, not run)' : 'Switch it off (kept, not run)',
+          onclick: () => { if (action.off) delete action.off; else action.off = true; changed('inspector'); },
+        }, action.off ? '▶' : '⏸'),
         h('span', { class: 'spacer' }),
         h('button', { class: 'icon-btn danger', 'aria-label': 'Delete block', onclick: () => { ev.actions.splice(ai, 1); state.openBlocks.clear(); changed('inspector'); } }, '🗑'),
       ),
@@ -986,8 +1185,15 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
       onclick: () => { ev.actions.splice(ai + 1, 0, { block: action.block, args: { ...JSON.parse(JSON.stringify(action.args)), join: j } }); changed('inspector'); },
     }, `＋ ${j}`)))
     : null;
-  return h('div', { class: 'block' + (open ? ' open' : '') + (action.args.join && joinsAbove(ev.actions, ai) ? ' joined' : ''), 'data-block': action.block, style: { '--cat': color, marginLeft: depth ? `${Math.min(depth, 4) * 14}px` : '' } as any },
-    h('div', { class: 'block-head', onclick: toggle }, summary, h('button', { class: 'chev', type: 'button', 'aria-label': open ? 'Close its settings' : 'All its settings', 'aria-expanded': open ? 'true' : 'false', onclick: (e: Event) => { e.stopPropagation(); toggle(); } }, open ? '▾' : '▸')),
+  // ▾ an If / For each folds what's inside it
+  const foldable = section.length > 1;
+  const foldBtn = foldable && h('button', {
+    class: 'sec-fold' + (foldedInside !== undefined ? ' folded' : ''), type: 'button',
+    'aria-label': foldedInside !== undefined ? `Show the ${foldedInside} blocks inside` : 'Fold the blocks inside', 'aria-expanded': String(foldedInside === undefined),
+    onclick: (e: Event) => { e.stopPropagation(); setOpen(sectionKey(obj, ei, ai), foldedInside !== undefined); changed('inspector'); },
+  }, foldedInside !== undefined ? `▸ ${foldedInside} inside` : '▾');
+  return h('div', { class: 'block' + (open ? ' open' : '') + (action.args.join && joinsAbove(ev.actions, ai) ? ' joined' : '') + (action.off ? ' off' : notRunning ? ' inside-off' : ''), 'data-block': action.block, style: { '--cat': color, marginLeft: depth ? `${Math.min(depth, 4) * 14}px` : '' } as any },
+    h('div', { class: 'block-head', onclick: toggle }, foldBtn, summary, h('button', { class: 'chev', type: 'button', 'aria-label': open ? 'Close its settings' : 'All its settings', 'aria-expanded': open ? 'true' : 'false', onclick: (e: Event) => { e.stopPropagation(); toggle(); } }, open ? '▾' : '▸')),
     fields,
     joinRow,
   );
@@ -1022,17 +1228,18 @@ export function openBlockInfo(id: string, action?: Action) {
  * Pop-up list of event types ("WHEN ..."), in groups like GameMaker's Add Event, each with a line on what it's for;
  * a search box finds one by any word.
  */
-function openEventPicker(obj: ObjectDef) {
+function openEventPicker(obj: ObjectDef, into?: { group: string; at: number }) {
   const add = (et: (typeof EVENT_TYPES)[number]) => {
     const ev: EventDef = { type: et.type, actions: [] };
     if (et.param) ev.param = et.param.kind === 'object' ? (state.project.objects.find((o) => o.id !== obj.id)?.name ?? '') : et.param.default;
-    obj.events.push(ev);
+    // (🗂 "＋ Add event to …" puts it at the end of that group)
+    if (into) { ev.group = into.group; obj.events.splice(into.at, 0, ev); } else obj.events.push(ev);
     close();
     changed('inspector');
   };
   const has = new Set(obj.events.map((e) => e.type));
   const button = (et: (typeof EVENT_TYPES)[number]) => h('button', { class: 'pick event-pick' + (has.has(et.type) ? ' has' : ''), 'data-tut': `event-type:${et.type}`, 'data-find': `${et.label} ${et.help ?? ''} ${et.type}`.toLowerCase(), onclick: () => add(et) },
-    h('span', null, `${et.icon} ${et.label}`), h('small', { class: 'when-' + (EVENT_WHEN[et.type] ?? 'once') }, WHEN_BADGE[EVENT_WHEN[et.type] ?? 'once'] + (et.help ? ` · ${et.help}` : '')));
+    h('span', null, `${et.icon} ${et.label}`), h('small', { class: 'when-' + (EVENT_WHEN[et.type] ?? 'once') }, whenText(et.type) + (et.help ? ` · ${et.help}` : '')));
   const grouped = new Set(EVENT_GROUPS.flatMap(([, ts]) => ts));
   const rest = EVENT_TYPES.filter((e) => !grouped.has(e.type));
   const body = h('div', { class: 'event-picker' },
@@ -1090,14 +1297,16 @@ function renderCodeTab(body: HTMLElement, obj: ObjectDef) {
     obj.events.map((ev) => {
       const code = eventToCode(ev) || '// (no blocks yet)';
       const onlyCode = ev.actions.length === 1 && ev.actions[0].block === 'code';
-      return h('div', { class: 'event' },
+      const offBlocks = offMask(ev.actions).filter((m, i) => m && !isStructural(ev.actions[i])).length;
+      return h('div', { class: 'event' + (ev.off ? ' off' : '') },
         h('div', { class: 'event-head' },
-          h('span', { class: 'event-title' }, eventTitle(ev)),
+          h('span', { class: 'event-title' }, `${ev.group ? `🗂 ${ev.group} › ` : ''}${eventTitle(ev)}`),
+          ev.off && h('span', { class: 'off-tag' }, 'OFF'),
           h('span', { class: 'spacer' }),
           !onlyCode && h('button', {
             class: 'btn small',
             onclick: () => {
-              if (!confirm('Replace these blocks with one Custom code block? (You can still add blocks after.)')) return;
+              if (!confirm(`Replace these blocks with one Custom code block? (You can still add blocks after.)${offBlocks ? `\n\n⏸ ${offBlocks === 1 ? 'The switched-off block is' : `The ${offBlocks} switched-off blocks are`} left out.` : ''}`)) return;
               ev.actions = [{ block: 'code', args: { code: eventToCode(ev) + '\n' } }];
               changed('inspector');
               toast('Turned into code ✏️');
@@ -1114,6 +1323,8 @@ function renderCodeTab(body: HTMLElement, obj: ObjectDef) {
             return h('div', { class: 'with-say' }, sayItBar(box, (v) => { box.value = v; ev.actions[0].args.code = v; changed('scene'); }), box);
           })()
           : h('pre', { class: 'code' }, code),
+        ev.off ? h('p', { class: 'hint tiny off-note' }, '⏸ Switched off: this event isn’t in the game.')
+          : offBlocks ? h('p', { class: 'hint tiny off-note' }, `⏸ ${offBlocks === 1 ? '1 block is' : `${offBlocks} blocks are`} switched off and left out of the code.`) : null,
       );
     }),
     h('button', { class: 'btn', onclick: () => openSearch() }, '🔍 Search functions & blocks'),

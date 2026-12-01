@@ -11,6 +11,9 @@ export interface Action {
   block: string;
   /** The numbers/text you typed into the block's boxes. */
   args: Record<string, string | number | boolean>;
+  /** ⏸ Switched off: kept, but it doesn't run. An If or a For each that's off leaves out everything inside it,
+   *  up to its own End. (Else / End if / End for each can't be off by themselves.) blocks.ts offMask */
+  off?: boolean;
 }
 
 /** When an event happens — e.g. "Every frame" or "Collides with Bug". */
@@ -21,6 +24,11 @@ export interface EventDef {
   param?: string;
   /** The blocks that run, top to bottom. */
   actions: Action[];
+  /** 🗂 The group it's shown in: events next to each other with the same group fold together under one header.
+   *  (Only the editor uses it: a group changes nothing about when events run.) */
+  group?: string;
+  /** ⏸ Switched off: kept, but it never runs (nothing of it is in the game, its touches included). */
+  off?: boolean;
 }
 
 /** How an object looks. */

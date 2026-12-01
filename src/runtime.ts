@@ -47,7 +47,7 @@ export function startVars(list: VarDef[] | undefined): Record<string, any> {
   for (const v of list ?? []) if (v.name.trim()) out[v.name.trim()] = startValue(v);
   return out;
 }
-import { eventToCode, secondsRange } from './blocks';
+import { eventToCode, liveActions, secondsRange } from './blocks';
 import type { LiveModels, LiveDraw, Cell } from './live3d';
 import { modelBytes } from './modelBytes';
 import { Masks } from './collision';
@@ -1585,7 +1585,7 @@ export class Game {
       if (side === 'right') return /game\.joy2|stick\(\s*['"]right/.test(code);
       return /game\.joy\b(?!2)|walkJoystick|stick\(\s*\)|stick\(\s*['"]left/.test(code);
     };
-    const usersOf = (side: 'left' | 'right') => new Set(project.objects.filter((o) => o.events.some((e) => e.actions.some((a) => usesSide(a, side)))).map((o) => o.id));
+    const usersOf = (side: 'left' | 'right') => new Set(project.objects.filter((o) => o.events.some((e) => !e.off && liveActions(e.actions).some((a) => usesSide(a, side)))).map((o) => o.id));
     this.joyObjects = usersOf('left');
     this.joyObjectsR = usersOf('right');
     // (a game with only a right stick still draws it: the left one's flag says "a stick at all")
@@ -3102,6 +3102,8 @@ export class Game {
     for (const obj of this.project.objects) {
       const list: CompiledEvent[] = [];
       obj.events.forEach((def, i) => {
+        // ⏸ an event that's switched off isn't in the game at all (it doesn't even make its node touchable)
+        if (def.off) return;
         const key = `${obj.name} › ${def.type}${def.param ? ' ' + def.param : ''} #${i + 1}`;
         // These two helpers are available in all block code.
         // (like GameMaker, a variable's name alone means it: Belly is self.vars.Belly, level is game.vars.level)
@@ -4091,7 +4093,7 @@ export class Game {
   private listened(): Set<string> {
     if (!this.uiListened) {
       this.uiListened = new Set();
-      for (const o of this.project.objects) for (const e of o.events) if (e.type.startsWith('ui') && e.param) this.uiListened.add(e.param);
+      for (const o of this.project.objects) for (const e of o.events) if (!e.off && e.type.startsWith('ui') && e.param) this.uiListened.add(e.param);
       // (🎮 a piece that sets off an action takes a touch too)
       for (const a of this.project.settings.actions ?? []) for (const u of a.ui ?? []) this.uiListened.add(u);
     }

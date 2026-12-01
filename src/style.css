@@ -145,7 +145,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 
 /* events + blocks */
 .event { background: var(--panel-2); border-radius: var(--radius); margin-bottom: 10px; overflow: hidden; border: 1px solid var(--line); }
-.event-head { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 8px; background: #33363f; }
+.event-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 4px 4px 8px; background: #33363f; }
 .event-title { font-weight: 600; white-space: nowrap; }
 .ev-param-wrap { display: inline-flex; align-items: center; gap: 2px; }
 .ev-param { width: 76px; min-width: 56px; flex-shrink: 1; background: #1b1c21; border: 1px solid var(--line); border-radius: 6px; padding: 3px 5px; }
@@ -211,6 +211,8 @@ textarea.code { resize: vertical; border-radius: 0; }
 .menu-item { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 10px 12px; border-radius: 6px; }
 .menu-item:active, .menu-item:hover { background: var(--accent); color: #fff; }
 .menu-sep { height: 1px; background: var(--line); margin: 4px 6px; }
+.menu-item.danger { color: #ff8a8a; }
+.menu-item.danger:active, .menu-item.danger:hover { background: #b33a3a; color: #fff; }
 
 .toast {
   position: fixed; left: 50%; bottom: calc(16px + var(--sb)); transform: translate(-50%, 20px);
@@ -529,8 +531,8 @@ textarea.code { resize: vertical; border-radius: 0; }
 .event-title { cursor: pointer; }
 .fold-count { font-size: 11px; color: var(--dim); white-space: nowrap; display: none; }
 .event.folded .fold-count { display: inline; }
-/* (a time box with its 🎲 needs the room on a phone: the count goes) */
-.event.folded:has(.ev-param-wrap) .fold-count { display: none; }
+/* (a setting -- a time box with its 🎲, a node, a key -- needs the room on a phone: the count goes) */
+.event.folded:has(.ev-param-wrap) .fold-count, .event.folded:has(> .event-head .ev-param) .fold-count { display: none; }
 .ev-param-wrap .ev-param { width: 52px; }
 .ev-param-wrap .dice { min-width: 30px; padding: 0 2px; }
 .events-title { display: flex; align-items: center; gap: 6px; }
@@ -727,3 +729,42 @@ textarea.cond { width: 100%; box-sizing: border-box; resize: none; overflow: hid
 .event-pick small { color: var(--dim, #9aa0ad); font-size: 11px; line-height: 1.3; }
 .event-pick.has { outline: 1px solid var(--accent, #3b82f6); }
 .event-pick small.when-every { color: #93c5fd; } .event-pick small.when-end { color: #86efac; } .event-pick small.when-cancel { color: #fca5a5; }
+
+/* ---------- Stage A: groups, off switches, copy & paste, step tags (v1.11) ---------- */
+.add-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
+.add-row > .add-block, .add-row > .add-event { flex: 1 1 auto; width: auto; }
+.add-row > .paste-btn { flex: 0 0 auto; }
+.paste-btn { color: #9ec5ff; }
+/* 🗂 a group of events: one header folds them all */
+.ev-group { border: 1px solid #36507a; border-radius: var(--radius); margin-bottom: 10px; background: rgba(61, 139, 255, 0.05); }
+.ev-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 4px 4px 6px; background: #22324d; border-radius: var(--radius) var(--radius) 0 0; }
+.ev-group.folded > .ev-group-head { border-radius: var(--radius); }
+.ev-group.folded > .ev-group-head .fold-chev { transform: rotate(0deg); }
+.ev-group-name { background: none; border: 0; color: inherit; font-weight: 700; padding: 6px 4px; min-height: 36px; text-align: left; cursor: pointer; }
+.group-count { font-size: 11.5px; color: #b7c8e6; white-space: nowrap; }
+.ev-group-body { padding: 8px 8px 6px; }
+.ev-group-body > .event:last-of-type { margin-bottom: 8px; }
+.add-in-group { width: 100%; }
+/* an event's setting and buttons keep together, on the right (under its name when there's no room) */
+.ev-tools { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+/* ① once · 🔁 every frame · 🏁 when it ends · ✖ when cancelled, and what the event is for */
+.ev-when { font-size: 11.5px; color: var(--dim); padding: 0 2px 2px; line-height: 1.35; }
+.ev-when.when-every { color: #93c5fd; } .ev-when.when-end { color: #86efac; } .ev-when.when-cancel { color: #fca5a5; }
+.ev-when > b { font-weight: 600; }
+.ev-when > span { color: var(--dim); }
+/* ⏸ switched off: kept, not run */
+.off-tag { font-size: 10px; font-weight: 700; letter-spacing: 0.05em; padding: 1px 6px; border: 0; border-radius: 4px; background: #5a4a22; color: #f6dc9a; white-space: nowrap; vertical-align: middle; margin-right: 6px; }
+button.off-tag { cursor: pointer; min-height: 24px; }
+.event.off > .event-head .event-title, .ev-group.off > .ev-group-head .ev-group-name { text-decoration: line-through; opacity: 0.75; }
+.event.off > .blocks, .event.off > pre.code { opacity: 0.5; }
+.block.off > .block-head, .block.off > .join-row, .block.inside-off { opacity: 0.5; }
+.off-note { color: #f6dc9a; }
+/* 🏷 IF · ONLY IF · ELSE · FOR EACH in front of a block's line */
+.blk-tag { font-size: 10px; font-weight: 700; letter-spacing: 0.04em; padding: 1px 5px; margin-right: 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--dim); vertical-align: middle; white-space: nowrap; }
+.tag-if, .tag-and, .tag-or { color: #c4b5fd; border-color: #4c3f7a; }
+.tag-only-if { color: #fbbf24; border-color: #6b5320; }
+.tag-else { color: #c4b5fd; border-color: #4c3f7a; }
+.tag-for-each { color: #7dd3fc; border-color: #275a73; }
+/* ▾ an If / For each folds what's inside it */
+.sec-fold { flex: none; min-width: 32px; min-height: 32px; padding: 0 7px; background: #2d3039; border: 1px solid var(--line); border-radius: 7px; color: var(--dim); font-size: 12px; cursor: pointer; }
+.sec-fold.folded { color: #c4b5fd; border-color: #4c3f7a; }
