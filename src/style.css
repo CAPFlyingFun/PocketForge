@@ -971,3 +971,15 @@ button.off-tag { cursor: pointer; min-height: 24px; }
 .zoom-pop input[type="range"] { width: min(42vw, 220px); accent-color: var(--accent); }
 .zoom-pop .zoom-pct { min-width: 3.4em; text-align: right; font-variant-numeric: tabular-nums; }
 .zoom-pop .icon-btn { min-width: 36px; min-height: 36px; font-size: 18px; }
+
+/* ---------- 🏁 Win & lose (Game tab) ---------- */
+.rules-card .rule-scope { margin: 4px 0 8px; }
+.rules-card .rule-side { font-weight: 700; font-size: 12px; letter-spacing: .02em; color: var(--dim); margin: 10px 0 2px; text-transform: uppercase; }
+.rules-card .rule-row { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.rules-card .rule-row.off .rule-parts { opacity: .45; }
+.rules-card .rule-parts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.rules-card .rule-parts select { max-width: 11em; }
+.rules-card .rule-num { width: 5.5em; }
+.rules-card .rule-name { width: 7.5em; }
+.rules-card .rule-on input { width: 20px; height: 20px; }
+.rules-card .rule-add { margin: 6px 0 2px; max-width: 100%; }

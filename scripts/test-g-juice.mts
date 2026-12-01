@@ -277,6 +277,9 @@ class Inst {
 interface Finger { inst: Inst | null; x0: number; y0: number; x: number; y: number; t0: number; moved: boolean; dragging: boolean; lx: number; ly: number }
 class Game {
   width = 800; height = 600; time = 0; dt = 1 / 60;
+  // (📌 pinned to the screen: as runtime.ts has it -- a node ticked gui; the screen's own frame)
+  onScreen(inst: { obj?: { gui?: boolean } }) { return !!inst.obj?.gui; }
+  screenW = 800; screenH = 600;
   vars: Record<string, any> = {};
   instances: Inst[] = [];
   sent: string[] = [];

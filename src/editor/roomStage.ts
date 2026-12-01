@@ -44,7 +44,7 @@ const kept = (): Kept => { try { return JSON.parse(localStorage.getItem(KEPT) ??
 const keep = (k: Kept) => { try { localStorage.setItem(KEPT, JSON.stringify({ ...kept(), ...k })); } catch { /* not kept */ } };
 
 /** A node's little picture for its card: its emoji, its colour, or its picture. */
-function nodeIcon(o: ObjectDef): HTMLElement {
+export function nodeIcon(o: ObjectDef): HTMLElement {
   const s = o.sprite;
   if (s.shape === 'emoji') return h('span', { class: 'tray-ico' }, s.emoji || '❓');
   if (s.shape === 'model') return h('span', { class: 'tray-ico' }, '🧍');
@@ -179,7 +179,7 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
           barBtn('🎮', 'Controls', () => hooks.openPanel('Playable')),
           barBtn('🧲', 'Behaviours', () => hooks.openPanel('Behaviours')),
           barBtn('📍', 'Points', () => hooks.openPanel('Pivot & points')),
-          barBtn('🔗', 'Joints', () => hooks.openPanel('Pivot & points')),
+          barBtn('🔗', 'Joints', () => hooks.openPanel('Joint')),
           barBtn('📊', 'Stats', () => hooks.openPanel('Variables')),
           barBtn('⚡', 'Events', () => hooks.openEvents(), 'bar-events'),
           barBtn('🎥', 'Camera', () => hooks.openCamera()),

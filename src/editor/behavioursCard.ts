@@ -15,6 +15,7 @@ import { eventTitle, eventToCode } from '../blocks';
 import { state } from './state';
 import { isOpen, setOpen } from './folds';
 import { soundPicker } from './soundsPanel';
+import { openJointEditor } from './jointEditor';
 import {
   BEHAVIOURS, BEHAVIOUR_GROUPS, BEHAVIOUR_MAP, addBehaviour, addOptional, eventsOf, findBehaviours, hasBehaviour, hasOptional,
   optionalOf, removeBehaviour, setOff, setSetting, settingsOf, shownSettings, summaryOf, turnIntoEvents, usesOf, warnOf,
@@ -90,6 +91,8 @@ function behaviourItem(obj: ObjectDef, use: BehaviourUse, index: number, hooks: 
           }, `${has ? '✓' : '＋'} ${o.icon} ${o.label}`);
         }))),
       h('div', { class: 'bh-tools' },
+        // (🪢 a joint: set up by eye, drawn, with ▶ Try it)
+        use.id === 'joint' && h('button', { class: 'btn small', type: 'button', onclick: () => openJointEditor(obj, () => hooks.changed('inspector')) }, '🪢 Set it up by eye…'),
         h('button', { class: 'btn small', type: 'button', onclick: () => openBehaviourHelp(obj, use) }, 'ℹ️ How it works'),
         h('button', {
           class: 'btn small', type: 'button',
@@ -134,6 +137,14 @@ function settingRow(use: BehaviourUse, sd: SettingDef, hooks: BehavioursCardHook
     row = hooks.field(sd.label, h('select', { onchange: (e: Event) => setAndRedraw((e.target as HTMLSelectElement).value) },
       h('option', { value: '' }, sd.blank ? `(${sd.blank})` : '(pick)'),
       (state.project.tiles ?? []).map((t) => h('option', { value: t.name, selected: t.name === val }, `${t.emoji ?? ''} ${t.name}`))));
+  } else if (sd.kind === 'table') {
+    // 🎲 one of the game's random tables (Game tab › 🎲 Random tables)
+    const tables = state.project.tables ?? [];
+    row = hooks.field(sd.label, h('select', { onchange: (e: Event) => setAndRedraw((e.target as HTMLSelectElement).value) },
+      h('option', { value: '' }, sd.blank ? `(${sd.blank})` : '(pick)'),
+      tables.map((t) => h('option', { value: t.name, selected: t.name === val }, `🎲 ${t.name}`)),
+      // (a name that isn't one of the tables now: kept, and shown)
+      val && !tables.some((t) => t.name === val) ? h('option', { value: String(val), selected: true }, `❓ ${val}`) : null));
   } else if (sd.kind === 'sound') {
     // 🔊 one of the game's sounds (Game tab › 🔊 Sounds): ▶ hears it, ✨ makes one
     row = hooks.field(sd.label, soundPicker(String(val ?? ''), (v) => setAndRedraw(v), sd.blank ? `(${sd.blank})` : '(pick)'));
@@ -159,7 +170,7 @@ function settingRow(use: BehaviourUse, sd: SettingDef, hooks: BehavioursCardHook
 }
 
 /** A node's name -- or several ("Rock, Tower": ⋯ Several… ticks them); blank means what `blank` says. */
-function nodePicker(val: string, set: (v: string) => void, blank: string): HTMLSelectElement {
+export function nodePicker(val: string, set: (v: string) => void, blank: string): HTMLSelectElement {
   const names = state.project.objects.map((o) => o.name);
   const several = val.includes(',');
   const sel = h('select', {

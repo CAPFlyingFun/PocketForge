@@ -577,6 +577,9 @@ export function startEditor(root: HTMLElement) {
     const card = t.parentElement as HTMLElement;
     setOpen(`${scope}:card:${(t.textContent ?? '').trim()}`, true);
     card.classList.remove('folded'); card.style.display = '';
+    // (clear of the jump chips stuck over the cards: two or three rows of them in a narrow drawer)
+    const chips = right.querySelector<HTMLElement>('.jump-chips');
+    t.style.scrollMarginTop = `${(chips && chips.offsetParent ? chips.offsetHeight : 0) + 16}px`;
     t.scrollIntoView({ block: 'start', behavior: 'smooth' });
     card.classList.add('card-flash'); setTimeout(() => card.classList.remove('card-flash'), 1400);
   });

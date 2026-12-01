@@ -10,7 +10,7 @@
 //   4. removes destroyed things
 //   5. draws everything + the score
 // ------------------------------------------------------------
-import type { EventDef, IdleMotion, Instance, ObjectDef, Project, Room, Story, StoryLine, Transition, TransitionKind, VarDef } from './types';
+import type { EventDef, GameRule, IdleMotion, Instance, ObjectDef, Project, Room, Story, StoryLine, Transition, TransitionKind, VarDef, WinLoseRules } from './types';
 import { cloneValue } from './copies';
 import { findRoom, roomsOf } from './rooms';
 import { GameSound } from './sound';
@@ -56,6 +56,7 @@ import { Masks } from './collision';
 // 📍 pivots, points, riding on a point, joints (points.ts)
 import { drawOrder, drawPointMarks, faceFront, joinOn, leadsTo, pivotOf, placeFor, placeRider, pointAt as pointOn, rideOn, turnArt, updateAttachments, type AttachAt, type AttachOptions, type Joint, type JoinOptions } from './points';
 import { allIds, codeName, idBase } from './names';
+import { isNothing, lootList, pickLoot, scatterOffsets } from './loot';
 
 /** 🏷️ (what a node is, in code: Rock in [Rock, Pebble] knows its name by this) */
 export const NODE = Symbol('node');
@@ -75,7 +76,9 @@ export function noise1(t: number): number {
 /** (a stick at rest: what a playable copy not controlled reads) */
 const NO_STICK = Object.freeze({ x: 0, y: 0 });
 /** 👆 A finger (or the mouse) on the game: the node it's on, where it began and is (room px; screen px), and when. */
-interface Finger { id: number; inst: GameInstance | null; x0: number; y0: number; x: number; y: number; cx: number; cy: number; cx0: number; cy0: number; t0: number; moved: boolean; dragging: boolean; fired: Set<object>; trail: { sx: number; sy: number; t: number }[]; lx: number; ly: number; mx?: number; my?: number }
+interface Finger { id: number; inst: GameInstance | null; x0: number; y0: number; x: number; y: number; cx: number; cy: number; cx0: number; cy0: number; t0: number; moved: boolean; dragging: boolean; fired: Set<object>; trail: { sx: number; sy: number; t: number }[]; lx: number; ly: number; mx?: number; my?: number;
+  /** 📌 the same on the screen's own frame (where screen-pinned nodes are): now, as it went down, last frame, its move this frame */
+  hx: number; hy: number; hx0: number; hy0: number; hlx: number; hly: number; hmx?: number; hmy?: number }
 /** (a touch event waiting to ring: on a node, or the screen's) */
 interface TouchQ { inst: GameInstance | null; type: string; param?: string; finger?: Finger }
 /** 🕹 A joystick piece's stick: 'left', 'right' or its own name. */
@@ -2205,6 +2208,9 @@ export class Game {
   // 🔲 GRIDS (grids.ts): boards are objects with a grid, pieces are any objects placed on one
   /** Whether it's drawn on the screen (📌), not in the room: itself, or the board it sits on. */
   onScreen(inst: GameInstance) { return !!inst.obj.gui || !!inst.onGrid?.board.owner?.obj.gui; }
+  /** 📌 The screen's own frame, where screen-pinned nodes are (the whole screen with 📌 UI on the whole screen): its width and height. */
+  get screenW() { return this.hudW || this.viewW; }
+  get screenH() { return this.hudH || this.viewH; }
   /** A board by its object's name (the first), or a board instance itself. */
   boardOf(b: GameInstance | string | null | undefined): GameInstance | null {
     if (!b) return null;
@@ -2458,6 +2464,54 @@ export class Game {
     let at = Math.random() * sum;
     for (const r of rows) { at -= Math.max(0, r.weight); if (at < 0) return asValue(r.value); }
     return asValue(rows[rows.length - 1].value);
+  }
+  // 🎁 LOOT (loot.ts): what a 🎲 random table or a list with chances picks, made where something was -- popping out round it
+  /** One pick of loot: from a 🎲 random table (its name), or a list with chances ("Coin 60, Gem 30, Heart 10"). '' is nothing. */
+  lootPick(from: string): string {
+    const name = String(from ?? '').trim();
+    if (!name) return '';
+    if (this.tableRows.has(name)) { const v = this.pickFrom(name); return v === undefined || isNothing(v) ? '' : String(v).trim(); }
+    return pickLoot(lootList(name));
+  }
+  /**
+   * 🎁 Drop loot round x, y (a middle): what's `always` dropped ("Key", "Key, Map"), then `count` picks from `from` (a 🎲
+   * random table's name, or "Coin 60, Gem 30, Heart 10") -- `nothing` % of the picks are nothing. Each is made there and
+   * pops out to up to `scatter` px round it (32; 0: where it is), kept in the room and off solid tiles. With `pop` (on),
+   * it grows from nothing at the loot's middle to its size as it goes (a third of a second). The copies made come back.
+   */
+  dropLoot(from: string, x: number, y: number, count: number = 1, opts: { scatter?: number; nothing?: number; always?: string; pop?: boolean } = {}): GameInstance[] {
+    const names: string[] = [];
+    for (const n of String(opts.always ?? '').split(',')) if (!isNothing(n)) names.push(n.trim());
+    const picks = Math.max(0, Math.min(100, Math.floor(Number(count) || 0)));
+    const none = Math.max(0, Math.min(100, Number(opts.nothing) || 0));
+    for (let i = 0; i < picks; i++) {
+      if (none > 0 && Math.random() * 100 < none) continue;
+      const n = this.lootPick(from);
+      if (n) names.push(n);
+    }
+    const cx = Number(x) || 0, cy = Number(y) || 0;
+    const spread = Math.max(0, Number(opts.scatter ?? 32) || 0), pop = opts.pop !== false;
+    const ring = scatterOffsets(names.length, spread, Math.random() * Math.PI * 2);
+    const made: GameInstance[] = [];
+    names.forEach((n, i) => {
+      if (!this.project.objects.some((o) => o.name === n)) { this.warnOnce(`🎁 Loot: there's no node called “${n}” (check its name, or the 🎲 table's entries)`); return; }
+      const d = this.spawn(n, cx, cy);
+      if (!d || !d.alive) return;
+      const w = d.w, h = d.h;
+      // where it lands: its middle that far round the loot's (nearer, if that's in a solid tile), inside the room
+      let { dx, dy } = ring[i];
+      for (let k = 0; k < 3 && (dx || dy) && this.solidAt(cx + dx, cy + dy); k++) { dx /= 2; dy /= 2; }
+      if (this.solidAt(cx + dx, cy + dy)) { dx = 0; dy = 0; }
+      const tx = Math.max(0, Math.min(Math.max(0, this.width - w), cx + dx - w / 2));
+      const ty = Math.max(0, Math.min(Math.max(0, this.height - h), cy + dy - h / 2));
+      if (pop && w > 0 && h > 0) {
+        // (from nothing at the loot's middle: it grows about its middle as it glides)
+        d.x = cx; d.y = cy; d.w = 0; d.h = 0;
+        d.glideTo({ x: tx, y: ty, w, h }, 0.35, 'back');
+      } else { d.x = tx; d.y = ty; }
+      made.push(d);
+    });
+    return made;
   }
   // ============================================================
   // ⏲ TIMERS and 🔀 STATE MACHINES
@@ -2795,8 +2849,8 @@ export class Game {
   get volume() { return this.sound.volume; }
   set volume(v: number) { this.sound.volume = v; }
 
-  /** Freeze the game and show a Game Over screen. Tap to restart. */
-  gameOver(text = 'Game Over') { this.saveGame(); this.keepBest(); this.overText = text; }
+  /** Freeze the game and show a Game Over screen (↺ Play again; in a later room, ↺ Try this room again too). */
+  gameOver(text = 'Game Over') { this.finish('lost', text); }
 
   /** Start over: the game's start room (or 💾 the last room reached), its variables at their start (or 💾 saved) values. */
   restart() {
@@ -2817,6 +2871,8 @@ export class Game {
     this.time = 0;
     this.messages = [];
     this.overText = null;
+    this.ended = null;
+    this.endButtons = [];
     this.going = null;
     this.hud = '';
     this._lives = Math.max(0, Math.round(this.project.settings.lives ?? 0));
@@ -2849,11 +2905,165 @@ export class Game {
   }
   /** Start this room again (🔁 persistent objects keep everything). */
   restartRoom(how?: TransitionKind | '') { this.goTo(this.roomIndex, 0, how); }
-  /** You win: on to the next room, or in the last room a "You win" screen (tap to play again). */
+  /** You win: on to the next room, or in the last room a "You win" screen (↺ Play again). */
   win(text = 'You win! 🎉') {
-    if (this.roomIndex + 1 < this.rooms.length) { this.message(text, 1.5); this.goTo(this.roomIndex + 1, 1.2); return; }
+    if (this.overText !== null || this.going) return;
+    if (this.roomIndex + 1 < this.rooms.length) { this.ringAll('won'); this.message(text, 1.5); this.goTo(this.roomIndex + 1, 1.2); return; }
+    this.finish('won', text);
+  }
+
+  // ============================================================
+  // 🏁 WIN & LOSE (types.ts WinLoseRules: Game tab › 🏁 Win & lose, or a room's own): rules checked at the end of every
+  // frame, the goal shown at the top, and the end screens -- 🏆 won (⭐ stars), 💀 lost -- with their buttons. The
+  // Win and Game over blocks end it the same way.
+  // ============================================================
+  /** How it ended, while its end screen shows: won or lost, whether there's a next room, its stars, when. */
+  private ended: { how: 'won' | 'lost'; next: boolean; stars: number; best: number; seconds: number; at: number } | null = null;
+  /** (the end screen's buttons, on the screen's own frame: a tap on one does it; a tap anywhere else, the first) */
+  private endButtons: { x: number; y: number; w: number; h: number; act: 'next' | 'retry' | 'restart'; label: string }[] = [];
+  /** (when this room started, the game's clock then -- and its score, variables, lives and health: ↺ Try again starts it there) */
+  private roomStartAt = 0;
+  private roomStart: { score: number; vars: Record<string, any>; lives: number; health: number } | null = null;
+  /** (the 'clear' rules whose nodes have had copies in this room: "none left" means they've gone, not that there were none) */
+  private ruleSeen = new Set<string>();
+  /** 🏁 The rules now: this room's own, or the game's (null: none). */
+  get rulesNow(): WinLoseRules | null { return this.rooms[this.roomIndex]?.rules ?? this.project.rules ?? null; }
+  /** ⏱ Seconds since this room started. */
+  get roomTime() { return Math.max(0, this.time - this.roomStartAt); }
+  /** 🏆 The score made in this room (the score carries from room to room: a room's goal is its own points). */
+  get roomScore() { return this.score - (this.roomStart?.score ?? 0); }
+  /** Has it ended (won or lost: its end screen shows)? */
+  get isOver() { return this.overText !== null; }
+  /** "Won" or "lost" while its end screen shows ('' while playing). */
+  get result(): '' | 'won' | 'lost' { return this.ended?.how ?? ''; }
+  /** (every copy's "When it's won" / "When it's lost") */
+  private ringAll(type: 'won' | 'lost') {
+    if (!this.listensFor(type)) return;
+    for (const i of this.instances.slice()) if (i.alive) this.runType(i, type);
+  }
+  /** (the end: the game kept, the end screen's words, "When it's won / lost") */
+  private finish(how: 'won' | 'lost', text: string, more: { next?: boolean; stars?: number; best?: number } = {}) {
+    if (this.overText !== null) { this.overText = text; return; }
     this.saveGame();
+    this.keepBest();
     this.overText = text;
+    this.ended = { how, next: !!more.next, stars: more.stars ?? 0, best: more.best ?? 0, seconds: this.roomTime, at: performance.now() };
+    // (what was being said goes: the end card says it now -- what "When it's won / lost" says still shows)
+    this.messages.length = 0;
+    this.ringAll(how);
+  }
+  /** (the names a 'clear' rule watches: its own, or -- blank, to lose -- the 🎮 playable nodes'; blank, to win: none) */
+  private ruleNames(rule: GameRule, side: 'win' | 'lose' = 'win'): string {
+    const who = String(rule.who ?? '').trim();
+    return who || (side === 'lose' ? this.project.objects.filter((o) => o.playable).map((o) => o.name).join(', ') : '');
+  }
+  /** Is this rule met now? */
+  ruleMet(rule: GameRule, side: 'win' | 'lose' = 'win'): boolean {
+    const v = Number(rule.value);
+    switch (rule.kind) {
+      case 'score': return Number.isFinite(v) && this.roomScore >= v;
+      case 'time': return Number.isFinite(v) && this.roomTime >= v;
+      case 'clear': {
+        const names = this.ruleNames(rule, side);
+        if (!names) return false;
+        const key = `${side}:${names}`;
+        if (this.all(names).length > 0) { this.ruleSeen.add(key); return false; }
+        return this.ruleSeen.has(key);
+      }
+      case 'reach': {
+        const what = String(rule.what ?? '').trim();
+        if (!what) return false;
+        const who = String(rule.who ?? '').trim();
+        const movers = who ? this.all(who) : this.controlled ? [this.controlled] : [];
+        const goals = this.all(what);
+        return movers.some((a) => a.alive && goals.some((b) => b !== a && a.touches(b)));
+      }
+      case 'var': {
+        const name = String(rule.name ?? '').trim();
+        if (!name || !Number.isFinite(v) || !(name in this.vars)) return false;
+        const x = Number(this.vars[name]);
+        return Number.isFinite(x) && (rule.below ? x <= v : x >= v);
+      }
+      case 'lives': return (this.project.settings.lives ?? 0) > 0 && this._lives <= 0;
+      case 'health': return this._health <= 0 && (!!this.project.settings.showHealth || this.project.settings.healthMax !== undefined);
+      default: return false;
+    }
+  }
+  /** (the end of every frame: is it lost -- or won? Lost is checked first.) */
+  private checkRules() {
+    const r = this.rulesNow;
+    if (!r || this.overText !== null || this.going || this.story) return;
+    for (const rule of r.lose ?? []) if (!rule.off && this.ruleMet(rule, 'lose')) { this.endWith('lost'); return; }
+    const win = (r.win ?? []).filter((x) => !x.off);
+    if (!win.length) return;
+    const met = win.map((rule) => this.ruleMet(rule, 'win'));
+    if (r.winAll ? met.every(Boolean) : met.some(Boolean)) this.endWith('won');
+  }
+  /** (ended by the rules: its words, its ⭐ stars and the best kept, a next room or not) */
+  private endWith(how: 'won' | 'lost') {
+    const r = this.rulesNow;
+    const last = this.roomIndex + 1 >= this.rooms.length;
+    let stars = 0, best = 0;
+    if (how === 'won' && r?.stars) {
+      const { by, two, three } = r.stars;
+      stars = by === 'score' ? (this.roomScore >= three ? 3 : this.roomScore >= two ? 2 : 1) : (this.roomTime <= three ? 3 : this.roomTime <= two ? 2 : 1);
+      best = this.keepStars(stars);
+    }
+    const text = how === 'won' ? (r?.winText?.trim() || (last ? 'You win! 🎉' : 'Level complete! 🏆')) : (r?.loseText?.trim() || 'Game over');
+    this.finish(how, text, { next: how === 'won' && !last, stars, best });
+  }
+  /** ⭐ This room's best stars, kept on the device (the better of the two comes back). */
+  private keepStars(stars: number): number {
+    const key = `pocketforge-stars:${this.project.name || 'Untitled'}`, room = this.rooms[this.roomIndex]?.name ?? String(this.roomIndex);
+    try {
+      const all = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, number>;
+      const best = Math.max(stars, Number(all[room]) || 0);
+      if (best !== all[room]) { all[room] = best; localStorage.setItem(key, JSON.stringify(all)); }
+      return best;
+    } catch { return stars; }
+  }
+  /** (an end screen's button: on to the next room, this room again from where it started, or the whole game again) */
+  private endAct(act: 'next' | 'retry' | 'restart') {
+    const at = this.roomIndex;
+    this.ended = null;
+    this.endButtons = [];
+    if (act === 'restart') { this.restart(); return; }
+    this.overText = null;
+    if (act === 'retry') {
+      // (as it was when the room started: the score, the game's variables, lives and health)
+      const s = this.roomStart;
+      if (s) { this.score = s.score; this.vars = { ...s.vars }; this._lives = s.lives; this._health = s.health; this.outNext = { health: false, lives: false }; }
+      this.goTo(at, 0);
+      return;
+    }
+    this.goTo(Math.min(this.rooms.length - 1, at + 1), 0);
+  }
+  /** 🏁 Win now (as the rules would): the end screen -- or, with a next room, Level complete. */
+  winRoom() { if (this.overText === null && !this.going) this.endWith('won'); }
+  /** 💀 Lose now (as the rules would). */
+  loseRoom() { if (this.overText === null && !this.going) this.endWith('lost'); }
+  /** 🎯 The goal, as words for the top of the screen ("👾 3 left  ·  ⏱ 0:42"); '' none. */
+  goalText(): string {
+    const r = this.rulesNow;
+    if (!r || r.showGoal === false) return '';
+    const mmss = (sec: number) => { const t = Math.max(0, Math.ceil(sec)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+    const look = (names: string) => {
+      const first = names.split(',')[0]?.trim() ?? '';
+      const o = this.project.objects.find((x) => x.name === first);
+      return o?.sprite.shape === 'emoji' && o.sprite.emoji ? o.sprite.emoji : first;
+    };
+    const bits: string[] = [];
+    for (const rule of r.win ?? []) {
+      if (rule.off) continue;
+      const v = Number(rule.value);
+      if (rule.kind === 'score' && Number.isFinite(v)) bits.push(`🏆 ${Math.floor(this.roomScore)} / ${v}`);
+      else if (rule.kind === 'clear') { const names = this.ruleNames(rule); if (names) bits.push(`${look(names)} ${this.all(names).length} left`); }
+      else if (rule.kind === 'reach' && String(rule.what ?? '').trim()) bits.push(`🏁 ${look(String(rule.what))}`);
+      else if (rule.kind === 'time' && Number.isFinite(v)) bits.push(`⏱ ${mmss(v - this.roomTime)}`);
+      else if (rule.kind === 'var' && rule.name && Number.isFinite(v)) bits.push(`${rule.name} ${Math.floor(Number(this.vars[rule.name]) || 0)} / ${v}`);
+    }
+    for (const rule of r.lose ?? []) if (!rule.off && rule.kind === 'time' && Number.isFinite(Number(rule.value))) bits.push(`⏳ ${mmss(Number(rule.value) - this.roomTime)}`);
+    return bits.join('   ·   ');
   }
   private goTo(index: number, after = 0, how?: TransitionKind | '') {
     if (this.going) return;
@@ -2980,6 +3190,10 @@ export class Game {
 
   /** Put a room's objects in (🔁 persistent ones carried in, a placed copy of one becoming where it stands) and start it. */
   private placeRoom(index: number) {
+    // 🏁 the room's start: its clock, and what ↺ Try again starts it with
+    this.roomStartAt = this.time;
+    this.ruleSeen.clear();
+    this.roomStart = { score: this.score, vars: Object.fromEntries(Object.entries(this.vars).map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])), lives: this._lives, health: this._health };
     this.roomIndex = index;
     const room = this.rooms[index];
     this.particles.clear(); this.marks.length = 0; this.fading = [];
@@ -3328,21 +3542,27 @@ export class Game {
   private static TOUCH_SELF = ['pressSelf', 'holdSelf', 'releaseSelf', 'doubleTapSelf', 'dragStart', 'dragging', 'dragEnd', 'flickSelf', 'touchCancel'];
   /** 👆 The game's touch settings: how far a finger may move and still be a hold or a tap (screen px), and whether a touch on a node is its alone (not the screen's too). */
   private get touchSet() { const t = this.project.settings.touch ?? {}; return { tolerance: Math.max(2, t.tolerance ?? 10), consume: t.consume !== false, doubleGap: Math.max(0.15, t.doubleGap ?? 0.35) }; }
-  /** The top node under a point that listens for touches on itself (no other finger's). */
-  private touchTarget(x: number, y: number): GameInstance | null {
+  /**
+   * The top node under a point that listens for touches on itself (no other finger's): a node in the room by where the
+   * point is in the room (x, y), a 📌 screen-pinned one by where it is on the screen (hx, hy) -- so it's found wherever
+   * the camera is and however it zooms.
+   */
+  private touchTarget(x: number, y: number, hx = x, hy = y): GameInstance | null {
     const taken = new Set([...this.fingers.values()].map((f) => f.inst));
     for (let k = this.instances.length - 1; k >= 0; k--) {
       const i = this.instances[k];
       if (!i.alive || !i.visible || taken.has(i)) continue;
       const evs = this.events.get(i.obj.id);
       if (!evs?.some((e) => Game.TOUCH_SELF.includes(e.def.type))) continue;
-      if (this.masks.inside(i, x, y)) return i;
+      if (this.onScreen(i) ? this.masks.inside(i, hx, hy) : this.masks.inside(i, x, y)) return i;
     }
     return null;
   }
   private fingerDown(id: number, x: number, y: number, sx: number, sy: number) {
-    const inst = this.touchTarget(x, y);
-    this.fingers.set(id, { id, inst, x0: x, y0: y, x, y, cx: sx, cy: sy, cx0: sx, cy0: sy, t0: this.time, moved: false, dragging: false, fired: new Set(), trail: [{ sx, sy, t: performance.now() }], lx: x, ly: y });
+    // (📌 where it is on the screen's own frame, for nodes pinned to the screen)
+    const q = this.toGame(sx, sy), hx = q.sx, hy = q.sy;
+    const inst = this.touchTarget(x, y, hx, hy);
+    this.fingers.set(id, { id, inst, x0: x, y0: y, x, y, cx: sx, cy: sy, cx0: sx, cy0: sy, t0: this.time, moved: false, dragging: false, fired: new Set(), trail: [{ sx, sy, t: performance.now() }], lx: x, ly: y, hx, hy, hx0: hx, hy0: hy, hlx: hx, hly: hy });
     if (inst) {
       this.touchIn.push({ inst, type: 'pressSelf' });
       // (its touch captured: the finger stays this node's wherever it goes)
@@ -3354,7 +3574,7 @@ export class Game {
     const f = this.fingers.get(id);
     if (!f) return;
     f.cx = sx; f.cy = sy;
-    const q = this.toGame(sx, sy); f.x = q.x; f.y = q.y;
+    const q = this.toGame(sx, sy); f.x = q.x; f.y = q.y; f.hx = q.sx; f.hy = q.sy;
     f.trail.push({ sx, sy, t: performance.now() }); if (f.trail.length > 8) f.trail.shift();
     if (!f.moved && Math.hypot(sx - f.cx0, sy - f.cy0) > this.touchSet.tolerance) {
       f.moved = true;
@@ -3395,7 +3615,9 @@ export class Game {
   }
   /** ✋ game.drag set from one finger (moved: how far since the last frame it was asked). */
   private dragOf(f: Finger, moved: boolean, active = moved) {
-    Object.assign(this.drag, { x: f.x, y: f.y, startX: f.x0, startY: f.y0, active: active && f.dragging, dx: moved ? f.mx ?? 0 : 0, dy: moved ? f.my ?? 0 : 0 });
+    // (📌 a node pinned to the screen is dragged on the screen's own frame: its x, y are there, whatever the camera does)
+    if (f.inst && this.onScreen(f.inst)) Object.assign(this.drag, { x: f.hx, y: f.hy, startX: f.hx0, startY: f.hy0, active: active && f.dragging, dx: moved ? f.hmx ?? 0 : 0, dy: moved ? f.hmy ?? 0 : 0 });
+    else Object.assign(this.drag, { x: f.x, y: f.y, startX: f.x0, startY: f.y0, active: active && f.dragging, dx: moved ? f.mx ?? 0 : 0, dy: moved ? f.my ?? 0 : 0 });
   }
   /** (a touch event of this frame for this copy (null: the screen's), its param matching) */
   private touched(inst: GameInstance | null, type: string, param?: string) {
@@ -3417,10 +3639,17 @@ export class Game {
     const taps = this.cellTaps;
     this.cellTaps = [];
     for (const t of taps) if (t.board.alive) { this.cell = { col: t.col, row: t.row, state: t.board.grid!.stateAt(t.col, t.row) }; this.ringOn(t.board, 'cellTapped', null); }
-    // Game over: wait for a tap to restart.
+    // 🏁 Ended (won or lost): its end screen waits for a button -- a tap anywhere else (or Enter / Space) is its first one
     if (this.overText !== null) {
-      if (this.tapped) this.restart();
+      const tap = this.tapped;
+      const key = this.pressedIn.has('Enter') || this.pressedIn.has(' ');
       this.tapped = null;
+      this.pressedIn.clear();
+      // (not in its first half second: a tap meant for the game doesn't press a button)
+      if ((tap || key) && (!this.ended || performance.now() - this.ended.at > 450)) {
+        const b = tap && tap.sx !== undefined && tap.sy !== undefined ? this.endButtons.find((e) => tap.sx! >= e.x && tap.sx! <= e.x + e.w && tap.sy! >= e.y && tap.sy! <= e.y + e.h) : undefined;
+        this.endAct((b ?? this.endActs()[0]).act);
+      }
       return;
     }
     // 💬 A story playing: it takes the taps, and (paused) the game waits for it.
@@ -3467,10 +3696,10 @@ export class Game {
     this.touchNow = this.touchIn; this.touchIn = [];
     // (a finger held still while the camera moves or zooms is on another place of the room now)
     for (const f of this.fingers.values()) {
-      const q = this.toGame(f.cx, f.cy); f.x = q.x; f.y = q.y;
+      const q = this.toGame(f.cx, f.cy); f.x = q.x; f.y = q.y; f.hx = q.sx; f.hy = q.sy;
       // (✋ how far it moved this frame, worked out once: every "While this is dragged" event of the frame sees it;
-      // a drag's first frame counts from where the finger went down, as before)
-      if (f.dragging) { f.mx = f.x - f.lx; f.my = f.y - f.ly; f.lx = f.x; f.ly = f.y; } else { f.mx = 0; f.my = 0; }
+      // a drag's first frame counts from where the finger went down, as before -- 📌 on the screen's frame too)
+      if (f.dragging) { f.mx = f.x - f.lx; f.my = f.y - f.ly; f.lx = f.x; f.ly = f.y; f.hmx = f.hx - f.hlx; f.hmy = f.hy - f.hly; f.hlx = f.hx; f.hly = f.hy; } else { f.mx = 0; f.my = 0; f.hmx = 0; f.hmy = 0; }
     }
     this.drag.fingers = this.fingers.size;
     // ✌️ two fingers: how far their middle moved since the last frame
@@ -3604,7 +3833,9 @@ export class Game {
             break;
           case 'fingerOn': case 'fingerOff': {
             // (the finger -- or a mouse -- comes onto it / goes off it)
-            const over = (this.pointer.down || this.pointerHover) && this.masks.inside(inst, this.pointer.x, this.pointer.y);
+            // (📌 one pinned to the screen: by where the finger is on the screen, wherever the camera is)
+            const on = this.onScreen(inst) ? this.pointerScreen : this.pointer;
+            const over = (this.pointer.down || this.pointerHover) && this.masks.inside(inst, on.x, on.y);
             const was = inst.overBy.get(ev) ?? false;
             inst.overBy.set(ev, over);
             if (over !== was && over === (ev.def.type === 'fingerOn')) this.run(ev, inst, null);
@@ -3735,6 +3966,8 @@ export class Game {
     if (!this.is3d) for (const i of this.instances) if (!i.alive && i.fadeOut > 0 && i.visible && !this.onScreen(i)) this.fading.push({ inst: i, at: this.time, alpha: i.look.alpha });
     this.instances = this.instances.filter((i) => i.alive);
     this.messages = this.messages.filter((m) => m.until > this.time);
+    // 🏁 won or lost?
+    this.checkRules();
   }
 
   /** 🎥 The camera after what it follows (smoothly), kept in the room, and its shake. */
@@ -4646,6 +4879,18 @@ export class Game {
       ctx.fillStyle = '#fff';
       ctx.fillText(label, 16, 23);
     }
+    // 🎯 the goal (🏁 Win & lose), at the top -- under game.hud when there's one
+    const goal = this.overText === null ? this.goalText() : '';
+    if (goal) {
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const gw = ctx.measureText(goal).width + 24, gy = this.hud ? 42 : 8;
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fillRect(this.viewW / 2 - gw / 2, gy, gw, 26);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(goal, this.viewW / 2, gy + 13);
+    }
     // game.hud: a line of your own at the top (e.g. "Wave 3 / 10 · Base ❤️ 5")
     if (this.hud) {
       ctx.font = 'bold 18px system-ui, sans-serif';
@@ -4677,16 +4922,86 @@ export class Game {
     this.drawStory(ctx);
     if (this.debug) this.drawDebugText(ctx);
 
-    // Game over overlay
-    if (this.overText !== null) {
-      ctx.fillStyle = 'rgba(0,0,0,0.6)';
-      ctx.fillRect(0, 0, this.viewW, this.viewH);
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold 40px system-ui, sans-serif';
-      ctx.fillText(this.overText, this.viewW / 2, this.viewH / 2 - 16);
-      ctx.font = '18px system-ui, sans-serif';
-      ctx.fillText(`Score: ${Math.floor(this.score)}  ·  tap to play again`, this.viewW / 2, this.viewH / 2 + 28);
+    // 🏁 the end screen (won or lost)
+    if (this.overText !== null) this.drawEnd(ctx);
+  }
+
+  /** 🏁 The end screen: the game dimmed, a card with its words (⭐ stars, the score, the time) and its buttons. */
+  /** 🏁 What the end screen offers, first what a tap anywhere does: on, this room again (from where it started), or the whole game again. */
+  endActs(): { act: 'next' | 'retry' | 'restart'; label: string }[] {
+    const e = this.ended, won = e?.how === 'won', later = this.roomIndex > 0;
+    return won && e?.next ? [{ act: 'next', label: '▶ Next level' }, { act: 'retry', label: '↺ Play it again' }]
+      : won ? [{ act: 'restart', label: '↺ Play again' }, ...(later ? [{ act: 'retry' as const, label: '🚪 This level again' }] : [])]
+        : later ? [{ act: 'retry', label: '↺ Try again' }, { act: 'restart', label: '⏮ Start over' }]
+          : [{ act: 'restart', label: '↺ Play again' }];
+  }
+  private drawEnd(ctx: CanvasRenderingContext2D) {
+    const W = this.viewW, H = this.viewH, e = this.ended, won = e?.how === 'won';
+    const acts = this.endActs();
+    // (sized to the screen: a small game's screen gets a smaller card)
+    const k = Math.max(0.55, Math.min(1, (W - 24) / 440, (H - 24) / 280));
+    const stars = won && !!e && e.stars > 0;
+    const cw = Math.min(W - 24, 440 * k), ch = (stars ? 250 : 204) * k;
+    const cx = W / 2, x0 = cx - cw / 2, y0 = Math.max(8, H / 2 - ch / 2);
+    const box = (x: number, y: number, w: number, h: number, r: number) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    };
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(0, 0, W, H);
+    box(x0, y0, cw, ch, 16 * k);
+    ctx.fillStyle = 'rgba(22,27,40,0.96)';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = !e ? '#8a94a8' : won ? '#ffd54a' : '#ff6b6b';
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    // its words, made smaller if they're wider than the card
+    let y = y0 + 42 * k;
+    let size = Math.round(30 * k);
+    ctx.font = `bold ${size}px system-ui, sans-serif`;
+    while (size > 14 && ctx.measureText(this.overText ?? '').width > cw - 32 * k) { size -= 2; ctx.font = `bold ${size}px system-ui, sans-serif`; }
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(this.overText ?? '', cx, y);
+    // ⭐ its stars (the ones not got, faint)
+    if (stars && e) {
+      y += 48 * k;
+      ctx.font = `${Math.round(34 * k)}px system-ui, sans-serif`;
+      for (let i = 0; i < 3; i++) { ctx.globalAlpha = i < e.stars ? 1 : 0.22; ctx.fillText('⭐', cx + (i - 1) * 44 * k, y); }
+      ctx.globalAlpha = 1;
     }
+    // the score, the time, the best
+    y += 40 * k;
+    const t = Math.round(e?.seconds ?? 0);
+    const info = [
+      `${this.project.settings.scoreLabel || 'Score'}: ${Math.floor(this.score)}`,
+      e ? `⏱ ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : '',
+      stars && e && e.best > e.stars ? `best ${'⭐'.repeat(e.best)}` : '',
+      this.project.settings.bestScore ? `🏆 Best: ${this.best}` : '',
+    ].filter(Boolean).join('  ·  ');
+    ctx.font = `${Math.round(17 * k)}px system-ui, sans-serif`;
+    ctx.fillStyle = '#c9d1e0';
+    ctx.fillText(info, cx, y);
+    // its buttons: the first is what a tap anywhere does
+    const bh = 46 * k, gap = 12 * k, pad = 20 * k;
+    const bw = (cw - 2 * pad - gap * (acts.length - 1)) / acts.length;
+    const by = y0 + ch - pad - bh;
+    this.endButtons = acts.map((a, i) => ({ ...a, x: x0 + pad + i * (bw + gap), y: by, w: bw, h: bh }));
+    for (const [i, b] of this.endButtons.entries()) {
+      box(b.x, b.y, b.w, b.h, 12 * k);
+      ctx.fillStyle = i === 0 ? '#3d7eff' : 'rgba(255,255,255,0.12)';
+      ctx.fill();
+      let fs = Math.round(17 * k);
+      ctx.font = `bold ${fs}px system-ui, sans-serif`;
+      while (fs > 11 && ctx.measureText(b.label).width > b.w - 16 * k) { fs -= 1; ctx.font = `bold ${fs}px system-ui, sans-serif`; }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2 + 1);
+    }
+    ctx.restore();
   }
 
   /** On the screen's own pixels: the joystick, and the old room going away. */
@@ -4868,13 +5183,21 @@ export class Game {
         const q = this.toGame(e.clientX, e.clientY);
         if (this.stickDown(e.pointerId, q.sx, q.sy)) return;
       }
+      // 📌 on a node pinned to the screen that listens for touches (a card to drag, a button of its own; a piece on a board
+      // pinned there): the touch is that node's, never the joystick's under it
+      const onPinned = !this.stopped && !this.asking && (this.leftStickHere || this.rightStickHere) && (() => {
+        const q = this.toGame(e.clientX, e.clientY), t = this.touchTarget(q.x, q.y, q.sx, q.sy);
+        if (t && this.onScreen(t)) return true;
+        const pc = this.pieceUnder(q);
+        return !!pc && this.onScreen(pc);
+      })();
       // Left 40% of the screen = joystick (if the game uses one)
-      if (this.leftStickHere && !this.stickL && localX < r.width * 0.4) {
+      if (!onPinned && this.leftStickHere && !this.stickL && localX < r.width * 0.4) {
         this.stickL = { id: e.pointerId, ox: localX, oy: e.clientY - r.top, x: 0, y: 0 };
         return;
       }
       // …and the right 40% = the right joystick (if one is used)
-      if (this.joystickHere && this.rightStickHere && !this.stickR && localX > r.width * 0.6) {
+      if (!onPinned && this.joystickHere && this.rightStickHere && !this.stickR && localX > r.width * 0.6) {
         this.stickR = { id: e.pointerId, ox: localX, oy: e.clientY - r.top, x: 0, y: 0 };
         return;
       }
@@ -4913,7 +5236,7 @@ export class Game {
       if (this.gestureLeft.has(e.pointerId)) return;
       if (this.fingers.has(e.pointerId)) this.fingerMove(e.pointerId, e.clientX, e.clientY);
       // (a mouse over the game, no button down: where it is, for "finger comes onto / goes off it")
-      if (e.pointerType === 'mouse' && !this.pointer.down) { const q = this.toGame(e.clientX, e.clientY); this.pointer.x = q.x; this.pointer.y = q.y; this.pointerHover = true; }
+      if (e.pointerType === 'mouse' && !this.pointer.down) { const q = this.toGame(e.clientX, e.clientY); this.pointer.x = q.x; this.pointer.y = q.y; this.pointerScreen = { x: q.sx, y: q.sy }; this.pointerHover = true; }
       if (this.stickR && e.pointerId === this.stickR.id) {
         const r = c.getBoundingClientRect();
         let dx = (e.clientX - r.left - this.stickR.ox) / 40;

@@ -191,7 +191,7 @@ export const SNAKE: Tutorial = {
         pressPlay('s5-play', '▶ **Play** a real game — how long can you get?'),
         playCheck('s5-end', 'Play until the game ends (bite yourself or hit a wall).', (c) => !!c.game && (c.game as unknown as { overText: string | null }).overText !== null,
           (c) => { c.game?.gameOver('Game Over'); return 'I ended the game for you.'; },
-          ['Steer into a wall to see it end — then tap to play again.']),
+          ['Steer into a wall to see it end — then tap ↺ Play again.']),
         stopPlay('s5-stop'),
       ],
     },

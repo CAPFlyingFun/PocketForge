@@ -12,6 +12,7 @@ const SECTION_KEY = 'pocketforge-game-section';
 export const GAME_SECTIONS: [string, string[]][] = [
   ['🖥 Screen', ['Game & screen']],
   ['🎥 Room & Camera', ['This room']],
+  ['🏁 Win & lose', ['Win & lose']],
   ['🕹 Controls', ['Controls', 'Actions', 'Player control']],
   ['📦 Data', ['Global variables', 'Random tables', 'Item types', 'Recipes', 'Currencies', 'Shapes']],
   ['🔊 Sound & Stories', ['Sounds', 'Stories']],
@@ -28,15 +29,23 @@ export function gameSections(root: HTMLElement) {
   if (!GAME_SECTIONS.some(([n]) => n === now)) now = 'All';
   const cards = cardsOf(root);
   const others = [...root.children].filter((el) => !el.classList.contains('card')) as HTMLElement[];
-  const show = (name: string) => {
+  const show = (name: string, tapped = false) => {
     now = name;
     try { localStorage.setItem(SECTION_KEY, name); } catch { /* fine */ }
     const want = GAME_SECTIONS.find(([n]) => n === name)?.[1] ?? [];
     for (const { card, title } of cards) card.style.display = !want.length || want.some((w) => title.includes(w)) ? '' : 'none';
+    // (a chip tapped for a section of one card: that card opened, not shown folded)
+    const lone = tapped && want.length === 1 ? cards.filter(({ title }) => title.includes(want[0])) : [];
+    if (lone.length === 1) {
+      const { card, title } = lone[0];
+      setOpen(`game:card:${title}`, true);
+      card.classList.remove('folded');
+      card.querySelector(':scope > .section-title')?.setAttribute('aria-expanded', 'true');
+    }
     for (const el of others) el.style.display = !want.length || name === '🖥 Screen' ? '' : 'none';
     bar.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.textContent === name));
   };
-  const bar = h('div', { class: 'section-chips' }, GAME_SECTIONS.map(([n]) => h('button', { class: 'btn small', onclick: () => show(n) }, n)));
+  const bar = h('div', { class: 'section-chips' }, GAME_SECTIONS.map(([n]) => h('button', { class: 'btn small', onclick: () => show(n, true) }, n)));
   root.prepend(bar);
   show(now);
 }
@@ -52,6 +61,8 @@ export function jumpChips(root: HTMLElement, scope: string) {
       setOpen(`${scope}:card:${title}`, true);
       card.classList.remove('folded');
       card.querySelector(':scope > .section-title')?.setAttribute('aria-expanded', 'true');
+      // (clear of this bar of chips, stuck over the cards: as tall as its rows)
+      card.style.scrollMarginTop = `${bar.offsetHeight + 8}px`;
       card.scrollIntoView({ block: 'start', behavior: 'smooth' });
     },
   }, short(title))));

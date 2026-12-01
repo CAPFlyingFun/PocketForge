@@ -36,17 +36,19 @@ import { pathfinding } from './pathfinding';
 import { followAttack } from './followAttack';
 import { collectible } from './collectible';
 import { inventory } from './inventory';
+import { loot } from './loot';
+import { joint } from './joint';
 
 export type { BehaviourDef, BehaviourHost, BehaviourUse, OptionalEvent, SettingDef, Settings, SettingValue } from './types';
 
 /** 🧲 Every behaviour, in the order the ＋ Add behaviour picker lists them (in their groups). */
 export const BEHAVIOURS: BehaviourDef[] = [
   draggable, gridSnap,
-  platformer, platform, topDown, vehicle,
+  platformer, platform, topDown, vehicle, joint,
   wander, flock, pathfinding, followAttack,
   health, autoShooter,
   bobSway, pulse, flashFade, shake, tween,
-  collectible, inventory,
+  collectible, inventory, loot,
 ];
 export const BEHAVIOUR_MAP: Record<string, BehaviourDef> = Object.fromEntries(BEHAVIOURS.map((b) => [b.id, b]));
 /** The picker's groups, in order (a behaviour in a group that isn't here is listed after them). */

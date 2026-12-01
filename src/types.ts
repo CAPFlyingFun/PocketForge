@@ -482,10 +482,50 @@ export interface Transition {
 }
 
 /** A room (level): its own placed objects, and its own background if it has one. */
+/**
+ * 🏁 A rule that wins or loses a room (rules.ts): what it watches, and its numbers.
+ *   'score'   the score reaches `value`
+ *   'clear'   none of `who` are left (their copies all destroyed or collected; blank `who`: the player's -- the 🎮
+ *             playable nodes'). Only once there have been some in the room.
+ *   'reach'   one of `who` (blank: the copy the player controls) touches one of `what`
+ *   'time'    `value` seconds have passed in the room (won: you survived; lost: time ran out)
+ *   'var'     a game variable or 💰 currency `name` reaches `value` (or falls to it: `below`)
+ *   'lives'   lives run out (Game tab › Lives)
+ *   'health'  health runs out (Game tab › Health)
+ */
+export interface GameRule {
+  kind: 'score' | 'clear' | 'reach' | 'time' | 'var' | 'lives' | 'health';
+  who?: string;
+  what?: string;
+  value?: number;
+  name?: string;
+  below?: boolean;
+  /** ⏸ Switched off: kept, not checked. */
+  off?: boolean;
+}
+
+/** 🏁 How a room is won and lost: its rules, the goal shown while playing, ⭐ stars, the end screens' words. */
+export interface WinLoseRules {
+  /** Won when any of these happens -- or, with `winAll`, all of them at once. */
+  win: GameRule[];
+  winAll?: boolean;
+  /** Lost when any of these happens. */
+  lose: GameRule[];
+  /** 🎯 The goal at the top while playing ("👾 3 left · ⏱ 0:42"). Left out: shown. */
+  showGoal?: boolean;
+  /** ⭐ 1 to 3 stars when it's won: by the time it took (`two` and `three`: at most so many seconds) or the score (at least). */
+  stars?: { by: 'time' | 'score'; two: number; three: number };
+  /** The end screens' words (left out: "Level complete!" / "You win! 🎉" and "Game over"). */
+  winText?: string;
+  loseText?: string;
+}
+
 export interface Room {
   id: string;
   name: string;
   scene: Instance[];
+  /** 🏁 Its own win and lose rules (rules.ts). Left out: the game's (Project.rules). */
+  rules?: WinLoseRules;
   /** Its background colour (the game's when left out). */
   background?: string;
   /** 🎬 How the game goes into this room (a fade to black when left out). */
@@ -782,6 +822,8 @@ export interface Project {
   recipes?: Recipe[];
   /** 💰 Currencies (Game tab): food, EXP, gold... each a game variable of its own, with a start and a most. */
   currencies?: Currency[];
+  /** 🏁 How a room is won or lost, without events (Game tab › 🏁 Win & lose; a room may have its own: Room.rules). */
+  rules?: WinLoseRules;
   /** 🧩 Named shapes (shapes.ts): "XX/X." -- an X a filled cell, rows split by "/". */
   shapes?: { id: string; name: string; text: string }[];
   /**

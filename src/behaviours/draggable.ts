@@ -40,8 +40,8 @@ function canGoCode(s: Settings): string {
     'const canGo = (midX, midY) => {',
     '  const left = midX - self.w / 2, top = midY - self.h / 2;',
     solid && indent(lines(
-      '// a solid tile under it? (looked at every tile\'s width across it, and at its edges)',
-      'if (game.roomTiles) {',
+      '// a solid tile under it? (looked at every tile\'s width across it, and at its edges; 📌 one pinned to the screen isn\'t over the room\'s tiles)',
+      'if (game.roomTiles && !game.onScreen(self)) {',
       '  const s = game.roomTiles.size || 40, nx = Math.ceil(self.w / s), ny = Math.ceil(self.h / s);',
       '  for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++)',
       '    if (game.solidAt(left + 1 + (self.w - 2) * i / nx, top + 1 + (self.h - 2) * j / ny)) return false;',
@@ -104,9 +104,12 @@ function moveCode(s: Settings): string {
     s.axis === 'y' ? '  let cx = self.cx; // (up and down only: across, it stays where it is)' : '  let cx = game.drag.x + d.grabX;',
     s.axis === 'x' ? '  let cy = self.cy; // (across only: it keeps its height)' : '  let cy = game.drag.y + d.grabY;',
     bool(s.inside) && indent(lines(
-      '// kept inside the room',
-      'cx = Math.max(self.w / 2, Math.min(game.width - self.w / 2, cx));',
-      'cy = Math.max(self.h / 2, Math.min(game.height - self.h / 2, cy));',
+      '// kept inside the room (📌 pinned to the screen: on the screen)',
+      '{',
+      '  const pin = game.onScreen(self), W = pin ? game.screenW : game.width, H = pin ? game.screenH : game.height;',
+      '  cx = Math.max(self.w / 2, Math.min(W - self.w / 2, cx));',
+      '  cy = Math.max(self.h / 2, Math.min(H - self.h / 2, cy));',
+      '}',
     )),
     blocked && indent(lines(
       canGoCode(s),
@@ -218,8 +221,7 @@ export const draggable: BehaviourDef = {
     hasRules(s) ? (s.bad === 'stay' ? 'stays where it can’t go' : s.bad === 'block' ? 'stops at what’s in the way' : 'goes back from where it can’t go') : '',
   ].filter(Boolean).join(' · '),
   warn: (_s, obj) =>
-    obj.gui ? '📌 It stays on the screen: a drag follows the finger in the room, so it’s right only while the camera doesn’t move or zoom.'
-      : obj.grid ? '🔲 It’s a board: dragging it moves the whole board, pieces and all.'
+    obj.grid ? '🔲 It’s a board: dragging it moves the whole board, pieces and all.'
         : obj.events.some((e) => !e.off && e.type === 'dragging' && e.actions.some((a) => a.block === 'moveWithFinger' && !a.off))
           ? 'Its own “While this is dragged” event moves it with the finger too: switch that off, or it’s moved twice.'
           : null,

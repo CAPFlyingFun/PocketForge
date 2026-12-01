@@ -16,6 +16,7 @@ import { sentence, openKeyPicker, openActionPicker } from './chips';
 import { sayItBar } from './sayItBar';
 import { soundPicker, soundsCard } from './soundsPanel';
 import { pointChoices, pointsCard } from './pointsEditor';
+import { jointCard } from './jointEditor';
 import { POINT_OWNER } from '../pointBlocks';
 import type { PartName } from '../types';
 import type { IdleMotion, Story } from '../types';
@@ -45,6 +46,7 @@ import { openBlockPicker } from './blockPicker';
 import { foldCards, isOpen, setOpen } from './folds';
 import { renderUiPanel } from './uiPanel';
 import { currenciesCard, itemsCard, recipesCard } from './itemsCards';
+import { rulesCard } from './rulesCard';
 import { imageFileToAsset } from '../files';
 import { uid } from '../sample';
 import { STARTER_SHAPES, toShape } from '../shapes';
@@ -314,6 +316,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
     clashNote(obj.name),
     gridCard(obj),
     pointsCard(obj, { changed: () => changed('inspector'), field }),
+    jointCard(obj, { changed: () => changed('inspector') }),
     collisionCard(obj),
     behavioursCard(obj, { changed, field }),
     h('div', { class: 'section-title events-title' }, 'Events',
@@ -329,7 +332,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
       clip?.kind === 'events' && h('button', { class: 'btn paste-btn', title: `Paste what you copied from ${clip.from}`, onclick: () => { addEvents(obj, pasteCopies(clip.items)); changed('inspector'); toast(`Pasted ${clipCount(clip)}`); } }, `📋 Paste ${clipCount(clip)}`)),
   );
   // ▸ the cards fold (kept on this device): Name & look starts open, and a card in use (variables, a grid)
-  foldCards(body, obj.id, (t) => t.includes('Name & look') || t.includes('ID') || t.includes('Behaviours') || (t.includes('Variables') && !!obj.vars?.length) || (t.includes('Grid') && !!obj.grid) || (t.includes('Pivot & points') && (!!obj.sprite.points?.length || !!obj.sprite.pivot)));
+  foldCards(body, obj.id, (t) => t.includes('Name & look') || t.includes('ID') || t.includes('Behaviours') || (t.includes('Variables') && !!obj.vars?.length) || (t.includes('Grid') && !!obj.grid) || (t.includes('Pivot & points') && (!!obj.sprite.points?.length || !!obj.sprite.pivot)) || (t.includes('Joint') && !!obj.behaviours?.some((u) => u.id === 'joint')));
   jumpChips(body, obj.id);
   // (🔹 / 🔷 stays first, over the jump chips)
   const sw = body.querySelector(':scope > .copy-switch');
@@ -1803,6 +1806,7 @@ function renderGameTab(body: HTMLElement) {
         h('option', { value: v, selected: (st.view3d ?? 0) === v }, label)))),
     ),
     roomCard(),
+    rulesCard(),
     controlsCard(),
     soundsCard(),
     storiesCard(),
@@ -1818,7 +1822,7 @@ function renderGameTab(body: HTMLElement) {
     h('p', { class: 'hint' }, `Tip: 800 × 400 fits an iPhone held sideways, 400 × 800 held upright (📱 Portrait). This game is ${st.height > st.width ? 'upright' : st.height === st.width ? 'square' : 'sideways'}: played on a phone held the other way, it shows a hint to turn it.`),
     h('p', { class: 'hint' }, `Nodes: ${p.objects.length} · Rooms: ${roomsOf(p).length} · Placed: ${allPlaced(p).length} · Images: ${p.assets.filter((a) => a.mime.startsWith('image/')).length} · Sounds: ${p.assets.filter((a) => a.mime.startsWith('audio/')).length}`),
   );  // ▸ the cards fold (kept on this device): the game's own card starts open, a card in use starts open
-  foldCards(body, 'game', (t) => t.includes('Game & screen') || t.includes('This room') || t.includes('Controls') || (t.includes('Random tables') && !!p.tables?.length) || (t.includes('Item types') && !!p.items?.length) || (t.includes('Recipes') && !!p.recipes?.length) || (t.includes('Currencies') && !!p.currencies?.length) || (t.includes('Shapes') && !!p.shapes?.length) || (t.includes('Game variables') && !!p.globals?.length) || (t.includes('Actions') && !!p.settings.actions?.length) || (t.includes('Stories') && !!p.stories?.length));
+  foldCards(body, 'game', (t) => t.includes('Game & screen') || t.includes('This room') || t.includes('Controls') || (t.includes('Random tables') && !!p.tables?.length) || (t.includes('Item types') && !!p.items?.length) || (t.includes('Recipes') && !!p.recipes?.length) || (t.includes('Currencies') && !!p.currencies?.length) || (t.includes('Shapes') && !!p.shapes?.length) || (t.includes('Game variables') && !!p.globals?.length) || (t.includes('Actions') && !!p.settings.actions?.length) || (t.includes('Stories') && !!p.stories?.length) || (t.includes('Win & lose') && (!!p.rules || roomsOf(p).some((r) => !!r.rules))));
   gameSections(body);
 }
 

@@ -63,8 +63,9 @@ function nodeFor(obj: ObjectDef, box: { x: number; y: number; w: number; h: numb
   return { ...box, angle, angleUsed: true, flipX: v.mirror, flipY: false, facing: undefined, anim: v.anim, imageIndex: v.col, modelDir: 0, obj };
 }
 
-/** Draw its look into a node's box: turned and mirrored round its pivot as the game draws it, on its frame. */
-function paintArt(g: CanvasRenderingContext2D, obj: ObjectDef, n: PointNode, images: Map<string, HTMLImageElement>) {
+/** Draw its look into a node's box: turned and mirrored round its pivot as the game draws it, on its frame (and its
+ *  box, dashed, unless `box` is false). */
+export function paintArt(g: CanvasRenderingContext2D, obj: ObjectDef, n: PointNode, images: Map<string, HTMLImageElement>, box = true) {
   const s = obj.sprite, pose = artPose(n);
   const sh = s.shape === 'sheet' ? s.sheet : undefined;
   const anim = sh?.anims.find((a) => a.name === n.anim) ?? sh?.anims[0];
@@ -73,6 +74,7 @@ function paintArt(g: CanvasRenderingContext2D, obj: ObjectDef, n: PointNode, ima
   if (pose.kind === 'flat' ? pose.rot % 360 || pose.fx < 0 || pose.fy < 0 : pose.fx < 0) turnArt(g, s, n.x, n.y, n.w, n.h, pose.kind === 'flat' ? pose.rot : 0, pose.fx < 0, pose.fy < 0);
   drawSprite(g, s, n.x, n.y, n.w, n.h, s.color, s.emoji ?? '', images, 0, false, false, frame);
   g.restore();
+  if (!box) return;
   // its box, before it's turned (dashed): what x / y / w / h mean
   g.save();
   g.strokeStyle = 'rgba(255,255,255,0.35)';
@@ -472,6 +474,6 @@ export function pointsCard(obj: ObjectDef, hooks: { changed(): void; field(label
     h('button', { class: 'btn', onclick: () => openPointsEditor(obj, hooks.changed) }, '📍 Edit pivot & points…'),
     // 🎓 the two-minute lesson: a turret on a hull (its pivot, a Muzzle, riding, firing)
     h('button', { class: 'btn small pts-learn', onclick: () => void import('../tutorial/lessons').then((m) => m.openLessons({ about: 'points' })) }, '🎓 Lesson: a turret on a hull'),
-    h('p', { class: 'hint tiny' }, 'Blocks: 📍 Make … at my point (a shot from the Muzzle), 🔗 Ride on … at its point (a turret on its hull), 🪢 Join … by a rope. Code: self.pointAt(\'Muzzle\'). It turns round its pivot, and riders sit on it.'),
+    h('p', { class: 'hint tiny' }, 'Blocks: 📍 Make … at my point (a shot from the Muzzle), 🔗 Ride on … at its point (a turret on its hull). 🪢 Joint (below) hangs it from another node’s point by a rope, a pin or a spring. Code: self.pointAt(\'Muzzle\'). It turns round its pivot, and riders sit on it.'),
   );
 }

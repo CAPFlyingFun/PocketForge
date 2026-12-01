@@ -239,6 +239,8 @@ export const BUILT_IN: HelpItem[] = [
   G('game.flipShape(', "game.flipShape(shape, 'x' | 'y')", '🧩 Mirrored left-right (x) or upside down (y)', "piece = game.flipShape(piece, 'x').text"),
   G('game.shapeNames', 'game.shapeNames', '🧩 Every shape’s name (yours, then the starters)', 'piece = pick(game.shapeNames)'),
   { insert: 'draw.shape(', label: 'draw.shape(shape, x, y, cell?, colour?)', desc: '🧩 A shape’s cells (in a Draw event)', kind: 'global', example: "draw.shape(piece, self.x, self.y, 40, '#fc3')" },
+  G('game.dropLoot(', 'game.dropLoot(from, x, y, count?, { scatter, nothing, always, pop }?)', '🎁 Drop loot round a place: picks from a 🎲 table or a list with chances; the copies made come back', "game.dropLoot('Coin 60, Gem 30, Heart 10', self.cx, self.cy, 3)"),
+  G('game.lootPick(', 'game.lootPick(from)', '🎁 One pick of loot: a node’s name, or \'\' for nothing', "const prize = game.lootPick('Chest loot')"),
   G('game.listOf(', 'game.listOf(name, self?)', '📋 The list a variable holds (made one if it isn’t)', "game.listOf('bag', self).push('🐜')"),
   { insert: 'pick(', label: 'pick(list)', desc: '📋 A random item of a list', kind: 'global', example: 'const card = pick(deck)' },
   { insert: 'shuffle(', label: 'shuffle(list)', desc: '📋 Shuffle a list in place', kind: 'global', example: 'shuffle(deck)' },

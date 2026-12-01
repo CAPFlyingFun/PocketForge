@@ -1030,6 +1030,16 @@ game.camera.pitch = ${a.pitch};` : ''}`,
     toCode: (a) => `const name = game.pickFrom(${str(a.table)});\nif (name !== undefined) game.spawn(String(name), ${ex(a.x)}, ${ex(a.y)});`,
   },
   {
+    // 🎁 loot (loot.ts): a 🎲 table's name, or a list with chances typed in ("Coin 60, Gem 30, Heart 10")
+    id: 'dropLoot', category: 'Items', label: '🎁 Drop loot from {from} ×{count} here',
+    params: [
+      { key: 'from', label: 'What (a 🎲 random table’s name, or nodes with chances: Coin 60, Gem 30, Heart 10)', kind: 'text', default: 'Coin 60, Gem 30, Heart 10' },
+      { key: 'count', label: 'How many picks', kind: 'expr', default: 1 },
+      { key: 'scatter', label: 'Scatter (px; 0: on the spot)', kind: 'expr', default: 32 },
+    ],
+    toCode: (a) => `game.dropLoot(${str(a.from)}, self.cx, self.cy, ${ex(a.count, '1')}, { scatter: ${ex(a.scatter, '32')} });`,
+  },
+  {
     id: 'tableWeight', category: 'Lists', label: '🎲 Set {table}’s weight of {value} to {weight}',
     params: [{ key: 'table', label: 'Table', kind: 'table', default: '' }, { key: 'value', label: 'Entry', kind: 'text', default: '' }, { key: 'weight', label: 'Weight (0: never)', kind: 'expr', default: 1 }],
     toCode: (a) => `game.setWeight(${str(a.table)}, ${str(a.value)}, ${ex(a.weight, '1')});`,
@@ -1814,7 +1824,7 @@ export const EVENT_WHEN: Record<string, 'once' | 'every' | 'end' | 'cancel'> = {
   twoFingers: 'every', stateStep: 'every', uiHold: 'every', collision: 'every', draw: 'every', drawUnder: 'every', drawGui: 'every',
   releaseSelf: 'end', dragEnd: 'end', twoFingersEnd: 'end', keyRelease: 'end', actionRelease: 'end', pathEnd: 'end', roomEnd: 'end',
   destroyed: 'end', animEnd: 'end', stateExit: 'end', storyEnd: 'end', timerDone: 'end', uiRelease: 'end', fingerOff: 'end',
-  lostControl: 'end', noHealth: 'end', noLives: 'end',
+  lostControl: 'end', noHealth: 'end', noLives: 'end', won: 'end', lost: 'end',
   touchCancel: 'cancel', dropFailed: 'cancel',
 };
 export const WHEN_BADGE = { once: '① once', every: '🔁 every frame', end: '🏁 when it ends', cancel: '✖ when cancelled' } as const;
@@ -1873,7 +1883,7 @@ export const EVENT_GROUPS: [string, string[]][] = [
   ['💥 Touching & places', ['collision', 'tileEnter', 'hitEdge', 'offscreen', 'leaveView', 'pathEnd']],
   ['🎞 Looks & states', ['animEnd', 'stateEnter', 'stateStep', 'stateExit']],
   ['📨 Messages', ['message']],
-  ['🎮 Player & game', ['gotControl', 'lostControl', 'noHealth', 'noLives', 'storyEnd']],
+  ['🎮 Player & game', ['gotControl', 'lostControl', 'noHealth', 'noLives', 'won', 'lost', 'storyEnd']],
   ['🖼 Draw', ['drawUnder', 'draw', 'drawGui']],
   ['🧩 Grid pieces & UI', ['pickedUp', 'dropped', 'droppedOnPiece', 'dropFailed', 'pieceDroppedOn', 'piecePlaced', 'cellTapped', 'uiPress', 'uiRelease', 'uiHold', 'uiChange']],
 ];
@@ -1934,6 +1944,9 @@ export const EVENT_TYPES: EventTypeDef[] = [
   { type: 'fpsAbove', label: 'When FPS is back above …', icon: '🐇', param: { kind: 'fps', label: 'FPS', default: '30' } },
   { type: 'noHealth', label: 'When health runs out', icon: '💔' },
   { type: 'noLives', label: 'When lives run out', icon: '🖤' },
+  // 🏁 won or lost: by the Game tab's 🏁 Win & lose rules (or a room's own), or a You win / Game over block
+  { type: 'won', label: 'When it’s won', icon: '🏆', help: 'The room’s goal is reached (🏁 Win & lose, or a You win block): a sound, a reward, confetti. In the last room, the game is won.' },
+  { type: 'lost', label: 'When it’s lost', icon: '💀', help: 'Game over (🏁 Win & lose, or a Game over block): a sound, keep a best.' },
   { type: 'pickedUp', label: 'When picked up (a grid piece)', icon: '✋' },
   { type: 'dropped', label: 'When dropped in a new place (a grid piece)', icon: '📍' },
   { type: 'droppedOnPiece', label: 'When dropped on another piece', icon: '🫳' },
