@@ -6,6 +6,7 @@
 // ------------------------------------------------------------
 
 import type { BehaviourUse } from './behaviours/types';
+import type { MechanicDef, MechanicUse } from './mechanics/types';
 /** One block inside an event, e.g. "Add 1 to score". */
 export interface Action {
   /** Which block this is (an id from blocks.ts, e.g. "addScore"). */
@@ -30,6 +31,9 @@ export interface EventDef {
   group?: string;
   /** ⏸ Switched off: kept, but it never runs (nothing of it is in the game, its touches included). */
   off?: boolean;
+  /** 🧩 Made by a mechanic copied onto the node (mechanics/): its use's id and the mechanic's -- so the mechanic is
+   *  never put on twice, and what it made can be found and changed. Only the editor reads it. */
+  from?: { use: string; mechanic: string };
 }
 
 /** How an object looks. */
@@ -275,6 +279,9 @@ export interface ObjectDef {
    * (behaviours/index.ts), before its own events. Left out: none -- an older project loads as it was.
    */
   behaviours?: BehaviourUse[];
+  /** 🧩 Mechanics put on it (mechanics/): a copied one's events are its own (tagged), a linked one's are made as the
+   *  game starts. Left out: none. */
+  mechanics?: MechanicUse[];
 }
 
 /** A placed copy of an object in the scene (room). */
@@ -838,4 +845,7 @@ export interface Project {
   stories?: Story[];
   /** 🧱 The kinds of tile the rooms paint with. */
   tiles?: TileDef[];
+  /** 🧩 The mechanics its nodes use (mechanics/), kept in it so it opens anywhere -- on a device whose library hasn't
+   *  them. A game never needs them to run: a linked mechanic's events are made from here as the game starts. */
+  mechanics?: MechanicDef[];
 }
