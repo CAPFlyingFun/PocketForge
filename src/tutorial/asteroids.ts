@@ -184,8 +184,11 @@ export const ASTEROIDS: Tutorial = {
           doIt: () => {
             const ev = ensureEvent('Rock', 'collision', 'Bullet');
             const a = ensureBlock('Rock', 'collision', 'spawn', { object: 'Pebble' }, 'Bullet');
-            ev.actions.splice(ev.actions.indexOf(a) + 1, 0, structuredClone(a));
-            changed('inspector');
+            // (a second only if there's one: pressed again, it doesn't make a third)
+            if (ev.actions.filter((x) => x.block === 'spawn' && x.args.object === 'Pebble').length < 2) {
+              ev.actions.splice(ev.actions.indexOf(a) + 1, 0, structuredClone(a));
+              changed('inspector');
+            }
             return 'I added a second **Create Pebble** block.';
           },
         },

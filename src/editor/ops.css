@@ -1,0 +1,15 @@
+/* 🧾 Review changes (editor/opsRun.ts) */
+.ops-review { display: flex; flex-direction: column; gap: 8px; }
+.ops-intro { margin: 0; font-weight: 600; }
+.ops-review .hint { margin: 0; }
+.ops-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow-y: auto; }
+.ops-line { display: flex; gap: 8px; align-items: baseline; padding: 6px 8px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); }
+.ops-line.big { border-color: #b8862d; }
+.ops-icon { flex-shrink: 0; width: 1.4em; text-align: center; }
+.ops-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ops-tag { flex-shrink: 0; font-size: 10px; color: #f0b44c; text-transform: uppercase; letter-spacing: 0.04em; }
+.ops-list.done-not .ops-line { opacity: 0.55; }
+.ops-problem { margin: 0; font-weight: 600; color: var(--danger); }
+.ops-buttons { display: flex; gap: 8px; justify-content: flex-end; padding-top: 4px; position: sticky; bottom: 0; background: var(--panel); }
+.ops-buttons .btn { min-height: 40px; }
+.ops-apply { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }

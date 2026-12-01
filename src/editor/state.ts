@@ -90,6 +90,13 @@ export function changed(what: ChangeKind = 'all') {
 }
 let historyTimer = 0;
 function take() { historyTimer = 0; historyTake(state.project); }
+/**
+ * ↶ ONE undo step for changes made together (the operations layer, opsRun.ts): `beforeChanges()` takes what was still
+ * waiting its half second as a step of its own, and `takeChanges()` takes the changes at once as one step (not half a
+ * second later, mixed with whatever is done next).
+ */
+export function beforeChanges() { if (historyTimer) { clearTimeout(historyTimer); take(); } }
+export function takeChanges() { clearTimeout(historyTimer); take(); }
 
 /** Quick backup in the browser. (Your real save is File › Save Project .zip!) */
 let warnedFull = false;
