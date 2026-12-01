@@ -17,7 +17,8 @@ import { sayItBar } from './sayItBar';
 import { soundPicker, soundsCard } from './soundsPanel';
 import type { PartName } from '../types';
 import type { IdleMotion, Story } from '../types';
-import type { Action, CollisionMask, EventDef, ObjectDef, VarDef } from '../types';
+import type { Action, CollisionMask, EventDef, Instance, ObjectDef, VarDef } from '../types';
+import { copiesOf, hasOwn, lookOf, ownList, renameOwnVar, resetAllOwn, resetOwn, setOwn, setOwnVar } from '../copies';
 import { drawSprite, saveKey } from '../runtime';
 import { OUTFITS } from '@ccbs/sarahlab/sarahLabTool';
 
@@ -192,6 +193,9 @@ export function field(label: string, input: HTMLElement) {
 function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
   const s = obj.sprite;
   const project = state.project;
+  // 🔹 a copy of it picked in the room, and "This copy" chosen: what that one copy has of its own
+  const copy = editRoom().scene.find((i) => i.id === state.selectedInstanceId && i.objectId === obj.id);
+  if (copy && state.thisCopyOf === obj.id) { renderCopyTab(body, obj, copy); return; }
 
   // --- Name + look ---
   const look = h('div', { class: 'card' },
@@ -298,10 +302,14 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
   const clip = readClip();
 
   mount(body,
+    copySwitch(obj, copy),
+    ownSummary(obj),
     idCard(obj),
     placeCard(obj),
     look,
-    varsCard('📦 Variables', `Each ${obj.name} starts with these (its own: just its name, or self.name). 💾 = saved on this device. Others reach them as ${codeName(obj.name)}.name (every ${obj.name}), nearest(${codeName(obj.name)}).name, or by a copy's 🏷️ ID.`, () => (obj.vars ??= []), () => { if (!obj.vars?.length) delete obj.vars; }),
+    varsCard('📦 Variables', `Each ${obj.name} starts with these (its own: just its name, or self.name). 💾 = saved on this device. Others reach them as ${codeName(obj.name)}.name (every ${obj.name}), nearest(${codeName(obj.name)}).name, or by a copy's 🏷️ ID.`, () => (obj.vars ??= []), () => { if (!obj.vars?.length) delete obj.vars; },
+      // (🔹 copies with their own value for it keep it under its new name)
+      (from, to) => renameOwnVar(copiesOf(roomsOf(state.project), obj.id), from, to)),
     clashNote(obj.name),
     gridCard(obj),
     collisionCard(obj),
@@ -317,6 +325,9 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
   // ▸ the cards fold (kept on this device): Name & look starts open, and a card in use (variables, a grid)
   foldCards(body, obj.id, (t) => t.includes('Name & look') || t.includes('ID') || (t.includes('Variables') && !!obj.vars?.length) || (t.includes('Grid') && !!obj.grid));
   jumpChips(body, obj.id);
+  // (🔹 / 🔷 stays first, over the jump chips)
+  const sw = body.querySelector(':scope > .copy-switch');
+  if (sw) body.prepend(sw);
 }
 
 /** 🎮 Player control: which nodes are playable, and who the player controls as the game starts. */
@@ -409,6 +420,139 @@ function clashNote(node: string): HTMLElement | null {
   const c = nameClashes(state.project).filter((x) => x.node === node);
   if (!c.length) return null;
   return h('p', { class: 'hint warn clash-note' }, ...c.map((x) => `⚠️ ${node} has its own ${x.name}, and there's a 🌐 global ${x.name}: in ${node}'s code, ${x.name} means its own. Write global.${x.name} for the shared one (or use one of them only). `));
+}
+
+// ============================================================
+// 🔹 This copy / 🔷 Every copy (copies.ts)
+// ============================================================
+
+/** 🔹 / 🔷 Where the Node tab's changes go while one of its copies is picked in the room: to that copy, or to the
+ *  node (every copy that hasn't its own). */
+function copySwitch(obj: ObjectDef, copy: Instance | undefined): HTMLElement | null {
+  if (!copy) return null;
+  const mine = state.thisCopyOf === obj.id;
+  const n = copiesOf(roomsOf(state.project), obj.id).length;
+  const set = (on: boolean) => { state.thisCopyOf = on ? obj.id : null; changed('inspector'); };
+  return h('div', { class: 'copy-switch', role: 'tablist', 'aria-label': 'Change this copy or every copy' },
+    h('button', { class: 'copy-opt' + (mine ? ' on' : ''), role: 'tab', 'aria-selected': String(mine), 'data-tut': 'this-copy', onclick: () => set(true) },
+      h('b', null, '🔹 This copy'), h('small', null, copy.name ?? obj.name)),
+    h('button', { class: 'copy-opt' + (mine ? '' : ' on'), role: 'tab', 'aria-selected': String(!mine), 'data-tut': 'every-copy', onclick: () => set(false) },
+      h('b', null, `🔷 Every ${obj.name}`), h('small', null, n === 1 ? '1 copy' : `${n} copies`)));
+}
+
+/** 🔹 The copies of it with settings of their own (a change to the node leaves those alone): each one a tap away. */
+function ownSummary(obj: ObjectDef): HTMLElement | null {
+  const rooms = roomsOf(state.project);
+  const mine = rooms.flatMap((r) => r.scene.filter((c) => c.objectId === obj.id && hasOwn(c, obj)).map((c) => ({ c, r })));
+  if (!mine.length) return null;
+  const pick = (c: Instance, roomId: string) => { state.roomId = roomId; state.selectedInstanceId = c.id; state.thisCopyOf = obj.id; changed('all'); };
+  return h('div', { class: 'own-summary' },
+    h('p', { class: 'hint tiny' }, `🔹 ${mine.length === 1 ? '1 copy has' : `${mine.length} copies have`} settings of ${mine.length === 1 ? 'its' : 'their'} own: a change here doesn't change those. Tap one to see it.`),
+    h('div', { class: 'own-chips' }, mine.slice(0, 12).map(({ c, r }) => h('button', { class: 'chip own-chip', title: `${c.name}: its own ${ownList(c, obj).join(', ')}`, onclick: () => pick(c, r.id) },
+      h('b', null, c.name ?? obj.name), ` ${ownList(c, obj).join(', ')}`)),
+      mine.length > 12 ? h('span', { class: 'hint tiny' }, `+${mine.length - 12} more`) : null,
+      h('button', { class: 'btn small', onclick: () => {
+        if (!confirm(`Give every ${obj.name} back all of its settings? (${mine.length === 1 ? 'The copy keeps' : `The ${mine.length} copies keep`} their places and IDs.)`)) return;
+        mine.forEach(({ c }) => resetAllOwn(c)); changed('all'); toast(`↺ Every ${obj.name} is its node's again`);
+      } }, '↺ All back to the node')));
+}
+
+/** A value typed for one of a node's variables, as the variable's own kind: a list, true / false, a number, or text. */
+function parseLike(text: string, like: VarDef['value']): VarDef['value'] {
+  const t = text.trim();
+  if (Array.isArray(like)) return listFromText(t);
+  if (t === 'true' || t === 'false') return t === 'true';
+  return t !== '' && !isNaN(Number(t)) ? Number(t) : t;
+}
+
+/** What a node's variable starts at, in words (for a copy's box that hasn't its own). */
+function varText(v: VarDef): string {
+  if (Array.isArray(v.value)) return v.value.join(', ');
+  if (v.random) return `🎲 ${v.random.min}–${v.random.max}`;
+  return String(v.value);
+}
+
+/** One of a copy's settings: its label (● when it's the copy's own), the box, and ↺ to give it back to the node. */
+function ownRow(label: string, own: boolean, input: HTMLElement, reset: () => void, extra?: HTMLElement | null) {
+  return h('div', { class: 'field own-row' + (own ? ' is-own' : '') },
+    h('span', null, label, own ? h('b', { class: 'own-dot', title: 'This copy’s own' }, ' ● its own') : null),
+    h('div', { class: 'own-input' }, input, extra ?? null,
+      own ? h('button', { class: 'icon-btn own-reset', title: 'Back to the node’s', 'aria-label': `${label}: back to the node’s`, onclick: () => { reset(); changed('all'); } }, '↺') : null));
+}
+
+/**
+ * 🔹 THIS COPY: what one copy has of its own -- its look (colour or emoji), size, turn, mirror, layer, starting
+ * hidden, and its own starting values for the node's variables. A box left as the node's shows the node's in grey.
+ */
+function renderCopyTab(body: HTMLElement, obj: ObjectDef, copy: Instance) {
+  const s = obj.sprite, own = copy.own ?? {}, look = lookOf(copy, obj);
+  const { w, h: hh } = { w: Math.round(s.w * (copy.sx ?? 1)), h: Math.round(s.h * (copy.sy ?? 1)) };
+  // (as it's typed: the room redraws, the panel stays, so the keyboard stays up; done: the panel too)
+  const typing = () => changed('scene'), done = () => changed('all');
+  const size = (axis: 'sx' | 'sy', text: string) => {
+    const px = Number(text), base = axis === 'sx' ? s.w : s.h;
+    if (!isFinite(px) || px <= 0) return;
+    const k = Math.round((px / base) * 1000) / 1000;
+    if (k === 1) delete copy[axis]; else copy[axis] = k;
+    done();
+  };
+  const turnTo = (deg: number) => { const d = ((Math.round(deg) % 360) + 360) % 360; setOwn(copy, 'angle', d ? d : undefined); done(); };
+  const lookCard = h('div', { class: 'card own-card' },
+    h('div', { class: 'section-title' }, `🔹 ${copy.name ?? obj.name}: its own`),
+    h('p', { class: 'hint tiny' }, `Its own settings, over ${obj.name}'s. One you leave is ${obj.name}'s, so a change to ${obj.name} reaches it; ↺ gives one back.`),
+    s.shape === 'emoji' && ownRow('Emoji', own.emoji !== undefined,
+      h('input', { value: own.emoji ?? '', placeholder: s.emoji ?? '', 'aria-label': 'This copy’s emoji', oninput: (e: Event) => { setOwn(copy, 'emoji', (e.target as HTMLInputElement).value || undefined); typing(); }, onchange: done }),
+      () => resetOwn(copy, 'emoji')),
+    (s.shape === 'rect' || s.shape === 'circle') && ownRow('Colour', own.color !== undefined,
+      h('input', { type: 'color', value: look.color, 'aria-label': 'This copy’s colour', oninput: (e: Event) => { setOwn(copy, 'color', (e.target as HTMLInputElement).value); typing(); }, onchange: done }),
+      () => resetOwn(copy, 'color')),
+    s.shape !== 'emoji' && s.shape !== 'rect' && s.shape !== 'circle' && h('p', { class: 'hint tiny' }, `Its picture is every ${obj.name}'s (🔷 Every ${obj.name} › Look).`),
+    ownRow('Size (width × height)', (copy.sx ?? 1) !== 1 || (copy.sy ?? 1) !== 1,
+      h('div', { class: 'row2 own-size' },
+        h('input', { type: 'number', inputmode: 'numeric', value: w, 'aria-label': 'Width', placeholder: String(s.w), onchange: (e: Event) => size('sx', (e.target as HTMLInputElement).value) }),
+        h('input', { type: 'number', inputmode: 'numeric', value: hh, 'aria-label': 'Height', placeholder: String(s.h), onchange: (e: Event) => size('sy', (e.target as HTMLInputElement).value) })),
+      () => resetOwn(copy, 'size')),
+    ownRow('Turned (degrees; 90 is a quarter turn left)', own.angle !== undefined,
+      h('input', { type: 'number', inputmode: 'numeric', value: own.angle ?? 0, 'aria-label': 'Turned, in degrees', onchange: (e: Event) => turnTo(Number((e.target as HTMLInputElement).value) || 0) }),
+      () => resetOwn(copy, 'angle'),
+      h('span', { class: 'own-turns' }, [90, 180, 270].map((d) => h('button', { class: 'chip' + ((own.angle ?? 0) === d ? ' on' : ''), onclick: () => turnTo((own.angle ?? 0) === d ? 0 : d) }, `${d}°`)))),
+    ownRow('Layer (higher is drawn on top)', own.layer !== undefined,
+      h('input', { type: 'number', inputmode: 'numeric', value: own.layer ?? '', placeholder: String(obj.layer ?? 0), 'aria-label': 'This copy’s layer', onchange: (e: Event) => { const t = (e.target as HTMLInputElement).value.trim(); setOwn(copy, 'layer', t === '' ? undefined : Math.round(Number(t) || 0)); done(); } }),
+      () => resetOwn(copy, 'layer')),
+    h('label', { class: 'field check' + (own.flipX ? ' is-own' : '') },
+      h('input', { type: 'checkbox', checked: !!own.flipX, onchange: (e: Event) => { setOwn(copy, 'flipX', (e.target as HTMLInputElement).checked || undefined); done(); } }),
+      h('span', null, '↔ Mirrored left to right', own.flipX ? h('b', { class: 'own-dot' }, ' ● its own') : null)),
+    h('label', { class: 'field check' + (own.hidden ? ' is-own' : '') },
+      h('input', { type: 'checkbox', checked: !!own.hidden, onchange: (e: Event) => { setOwn(copy, 'hidden', (e.target as HTMLInputElement).checked || undefined); done(); } }),
+      h('span', null, '👻 Starts hidden (show it with code: self.visible = true)', own.hidden ? h('b', { class: 'own-dot' }, ' ● its own') : null)),
+  );
+  const vars = obj.vars ?? [];
+  const varsBox = h('div', { class: 'card own-card' },
+    h('div', { class: 'section-title' }, `📦 ${copy.name ?? obj.name}'s variables`),
+    vars.length
+      ? h('p', { class: 'hint tiny' }, `Its own starting values. Grey: ${obj.name}'s (a change to ${obj.name} reaches it).`)
+      : h('p', { class: 'hint tiny' }, `${obj.name} has no variables yet: add them in 🔷 Every ${obj.name} › 📦 Variables, then give this copy its own values here.`),
+    vars.map((v) => {
+      const mineV = own.vars && v.name in own.vars ? own.vars[v.name] : undefined;
+      const has = mineV !== undefined;
+      return ownRow(v.name, has,
+        h('input', { class: 'mono', value: has ? (Array.isArray(mineV) ? mineV.join(', ') : String(mineV)) : '', placeholder: varText(v), 'aria-label': `${v.name} for this copy`, spellcheck: false, autocapitalize: 'off', autocorrect: 'off',
+          onchange: (e: Event) => { const t = (e.target as HTMLInputElement).value; setOwnVar(copy, v.name, t.trim() === '' ? undefined : parseLike(t, v.value)); done(); } }),
+        () => resetOwn(copy, { variable: v.name }));
+    }));
+  const anyOwn = hasOwn(copy, obj);
+  // (its own settings first: they're why "This copy" was picked; then its ID and its place)
+  mount(body,
+    copySwitch(obj, copy),
+    lookCard,
+    varsBox,
+    idCard(obj),
+    placeCard(obj),
+    h('div', { class: 'own-foot' },
+      anyOwn ? h('button', { class: 'btn small', onclick: () => { resetAllOwn(copy); changed('all'); toast(`↺ ${copy.name ?? 'It'} is ${obj.name}'s again`); } }, `↺ All of it back to ${obj.name}`) : null,
+      h('p', { class: 'hint tiny' }, `🔷 Its events, its picture and its other settings are every ${obj.name}'s: tap 🔷 Every ${obj.name} to change those.`)),
+  );
+  foldCards(body, `${obj.id}:copy`, () => true);
 }
 
 /** Fold all / Open all: every event, and every group (🗂) they're in. */
@@ -582,7 +726,7 @@ function renameTableUses(was: string, now: string) {
   for (const o of state.project.objects) for (const e of o.events) for (const a of e.actions) if (a.args.table === was) a.args.table = now;
 }
 
-export function varsCard(title: string, hint: string, list: () => VarDef[], tidy: () => void) {
+export function varsCard(title: string, hint: string, list: () => VarDef[], tidy: () => void, renamed?: (from: string, to: string) => void) {
   const rows = list();
   const parse = (t: string): VarDef['value'] => {
     const v = t.trim();
@@ -593,7 +737,7 @@ export function varsCard(title: string, hint: string, list: () => VarDef[], tidy
     h('div', { class: 'section-title' }, title),
     h('p', { class: 'hint tiny' }, hint),
     rows.map((v, i) => h('div', { class: 'var-row var-def' },
-      h('input', { class: 'mono var-name', value: v.name, placeholder: 'name', spellcheck: false, autocapitalize: 'off', autocorrect: 'off', onchange: (e: Event) => { v.name = (e.target as HTMLInputElement).value.trim().replace(/[^\w]/g, '_'); changed('scene'); } }),
+      h('input', { class: 'mono var-name', value: v.name, placeholder: 'name', spellcheck: false, autocapitalize: 'off', autocorrect: 'off', onchange: (e: Event) => { const was = v.name; v.name = (e.target as HTMLInputElement).value.trim().replace(/[^\w]/g, '_'); renamed?.(was, v.name); changed('scene'); } }),
       Array.isArray(v.value)
         ? h('textarea', { class: 'mono var-value var-list', rows: Math.min(4, Math.max(1, Math.ceil(v.value.join(', ').length / 26))), placeholder: 'items, comma between',
           title: '📋 A list: its items, a comma between (numbers stay numbers)',

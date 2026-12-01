@@ -268,6 +268,27 @@ export interface Instance {
   /** 📌 Kept in its place on any screen (anchor.ts): pinned to a corner, an edge or the middle (x / y in from there),
    *  or 'pct' (x / y: the % across and down where its middle goes). x / y above are where that puts it as made. */
   at?: { pin: 'tl' | 'tc' | 'tr' | 'ml' | 'mc' | 'mr' | 'bl' | 'bc' | 'br' | 'pct'; x: number; y: number };
+  /** 🔹 THIS COPY's own settings, over its node's (copies.ts). What it leaves out is its node's, so a change to the
+   *  node reaches every copy that hasn't its own; ↺ in the inspector gives a setting back to the node. (Its size of
+   *  its own is sx / sy above, its place x / y.) */
+  own?: CopyOwn;
+}
+
+/** 🔹 A placed copy's own settings (Instance.own): each one left out is its node's. */
+export interface CopyOwn {
+  /** Its own starting values for its node's variables, by name (the node's own list says which there are). */
+  vars?: Record<string, VarDef['value']>;
+  /** Its own colour (a box or a circle) and emoji (an emoji look). */
+  color?: string;
+  emoji?: string;
+  /** Turned, in degrees, as the game turns things (90 is a quarter turn to the left). */
+  angle?: number;
+  /** Mirrored left to right. */
+  flipX?: boolean;
+  /** Its own layer (higher is drawn on top). */
+  layer?: number;
+  /** It starts hidden (self.visible is false: code can show it). */
+  hidden?: boolean;
 }
 
 /** An imported file: images, sprite sheets, 3D models (.glb). */

@@ -18,6 +18,8 @@ export const state = {
   project: bugCatcher() as Project,
   selectedObjectId: null as string | null,
   selectedInstanceId: null as string | null,
+  /** 🔹 The node whose copies the inspector changes one at a time (This copy); otherwise its changes go to every copy. */
+  thisCopyOf: null as string | null,
   tool: 'move' as Tool,
   /** ⤢ Scale: width and height together (keeps its shape) or each on its own. */
   scaleLinked: true,
@@ -112,6 +114,7 @@ export function setProject(p: Project) {
   state.roomId = p.rooms?.[0]?.id ?? '';
   state.selectedObjectId = p.objects[0]?.id ?? null;
   state.selectedInstanceId = null;
+  state.thisCopyOf = null;
   state.openBlocks.clear();
   historyReset(p);
   changed('all');

@@ -10,6 +10,7 @@
 // ------------------------------------------------------------
 import { gridCells } from '../grids';
 import { drawSprite } from '../runtime';
+import { lookOf } from '../copies';
 import { anchorFor, placedAt } from '../anchor';
 import { TILE_SIZE, cellKey, cellsInBox, cellsInCircle, cellsInPolygon, drawGridLines, drawTiles, floodCells, tileDefs } from '../tiles';
 import { TERRAIN_CELL, dab, drawTerrain2D, terrainHeight } from '../terrain';
@@ -21,6 +22,7 @@ import { drawUi, type LivePiece, type UiBox } from '../uiNodes';
 import { toShape } from '../shapes';
 import { aroundView, editorScreenAspect } from '../screenShape';
 import { grow, nudge, previewEval, uiSelected } from './uiEdit';
+import { toast } from '../ui';
 
 /** A placed copy's size in the scene (its object's size times its own scale). */
 export function sizeOf(inst: Instance, obj: ObjectDef) {
@@ -355,15 +357,18 @@ export class SceneView {
 
   private hit(x: number, y: number) {
     const p = state.project;
-    // Check from the top-most (last drawn: highest layer) down.
-    const layerOf = (i: { objectId: string }) => p.objects.find((o) => o.id === i.objectId)?.layer ?? 0;
+    // Check from the top-most (last drawn: highest layer, 🔹 a copy's own layer too) down.
+    const layerOf = (i: Instance) => i.own?.layer ?? p.objects.find((o) => o.id === i.objectId)?.layer ?? 0;
     const order = editRoom().scene.slice().sort((a, b) => layerOf(a) - layerOf(b));
     for (let i = order.length - 1; i >= 0; i--) {
       const inst = order[i];
       const obj = p.objects.find((o) => o.id === inst.objectId);
       if (!obj) continue;
       const { w, h } = sizeOf(inst, obj);
-      if (x >= inst.x && x <= inst.x + w && y >= inst.y && y <= inst.y + h) return inst;
+      // (🔹 a copy turned of its own is found where it's drawn: the point turned back round its middle)
+      const a = ((inst.own?.angle ?? 0) * Math.PI) / 180, cx = inst.x + w / 2, cy = inst.y + h / 2;
+      const lx = (x - cx) * Math.cos(a) - (y - cy) * Math.sin(a), ly = (x - cx) * Math.sin(a) + (y - cy) * Math.cos(a);
+      if (Math.abs(lx) <= w / 2 && Math.abs(ly) <= h / 2) return inst;
     }
     return null;
   }
@@ -389,7 +394,7 @@ export class SceneView {
     // The selected copy's corner handle resizes it (with ✋ Move or ⤢ Scale).
     const sel = editRoom().scene.find((i) => i.id === state.selectedInstanceId);
     const selObj = sel && state.project.objects.find((o) => o.id === sel.objectId);
-    if (sel && selObj && state.tool !== 'place') {
+    if (sel && selObj && state.tool !== 'place' && !sel.own?.angle) {
       const { w, h } = sizeOf(sel, selObj);
       const reach = 22 / this.scale; // (a finger's reach, in scene pixels)
       if (Math.hypot(pt.x - (sel.x + w), pt.y - (sel.y + h)) < reach) { this.startSizing(e, sel, selObj, pt); return; }
@@ -398,6 +403,8 @@ export class SceneView {
     if (hit && state.tool === 'scale') {
       state.selectedInstanceId = hit.id;
       state.selectedObjectId = hit.objectId;
+      // (🔹 a copy turned of its own is sized in the panel: 🔹 This copy › Size)
+      if (hit.own?.angle) { toast('🔹 It’s turned: give it its size in 🔹 This copy › Size'); changed('selection'); return; }
       this.startSizing(e, hit, state.project.objects.find((o) => o.id === hit.objectId)!, pt);
       changed('selection');
       return;
@@ -578,8 +585,8 @@ export class SceneView {
     }
 
     // Instances
-    // (by layer, as the game draws them)
-    const layerOf = (i: { objectId: string }) => p.objects.find((o) => o.id === i.objectId)?.layer ?? 0;
+    // (by layer, as the game draws them: 🔹 a copy's own layer too)
+    const layerOf = (i: Instance) => i.own?.layer ?? p.objects.find((o) => o.id === i.objectId)?.layer ?? 0;
     for (const inst of editRoom().scene.slice().sort((a, b) => layerOf(a) - layerOf(b))) {
       const obj = p.objects.find((o) => o.id === inst.objectId);
       if (!obj) continue;
@@ -604,7 +611,11 @@ export class SceneView {
         if (before) sprite = { ...obj.sprite, model: { ...obj.sprite.model!, thumb: before } };
       }
       const { w, h } = sizeOf(inst, obj);
-      drawSprite(ctx, sprite, inst.x, inst.y, w, h, obj.sprite.color, obj.sprite.emoji ?? '', this.images);
+      // 🔹 its own colour, emoji, turn and mirror over its node's (copies.ts); one that starts hidden is shown faint
+      const look = lookOf(inst, obj);
+      if (look.hidden) { ctx.save(); ctx.globalAlpha = 0.35; }
+      drawSprite(ctx, sprite, inst.x, inst.y, w, h, look.color, look.emoji, this.images, look.angle, look.flipX);
+      if (look.hidden) ctx.restore();
       // 👻 not drawn in play (a controller): here a dashed box with its name, so it can be found and moved
       if (obj.sprite.shape === 'none') {
         ctx.save();
@@ -625,7 +636,12 @@ export class SceneView {
         ctx.strokeStyle = '#4da3ff';
         ctx.lineWidth = 2 / this.scale;
         ctx.setLineDash([6 / this.scale, 4 / this.scale]);
-        ctx.strokeRect(inst.x - 3, inst.y - 3, w + 6, h + 6);
+        // (🔹 a copy turned of its own: its outline turned with it)
+        ctx.save();
+        ctx.translate(inst.x + w / 2, inst.y + h / 2);
+        ctx.rotate((-look.angle * Math.PI) / 180);
+        ctx.strokeRect(-w / 2 - 3, -h / 2 - 3, w + 6, h + 6);
+        ctx.restore();
         ctx.setLineDash([]);
         // 🏷️ its ID (code reaches this one copy by it)
         if (inst.name) {
@@ -642,8 +658,8 @@ export class SceneView {
           ctx.fillText('🏷️ ' + inst.name, inst.x - 3 + 4 / this.scale, ty + fs * 0.2);
           ctx.restore();
         }
-        // its corner handle: drag it to resize
-        if (state.tool !== 'place') {
+        // its corner handle: drag it to resize (not on a turned copy: its size is in the panel's 🔹 Size)
+        if (state.tool !== 'place' && !look.angle) {
           const r = 7 / this.scale;
           ctx.fillStyle = '#4da3ff';
           ctx.strokeStyle = '#fff';

@@ -10,7 +10,8 @@
 //   4. removes destroyed things
 //   5. draws everything + the score
 // ------------------------------------------------------------
-import type { EventDef, IdleMotion, ObjectDef, Project, Room, Story, StoryLine, Transition, TransitionKind, VarDef } from './types';
+import type { EventDef, IdleMotion, Instance, ObjectDef, Project, Room, Story, StoryLine, Transition, TransitionKind, VarDef } from './types';
+import { cloneValue } from './copies';
 import { findRoom, roomsOf } from './rooms';
 import { GameSound } from './sound';
 import { FrameRate } from './perf';
@@ -2890,10 +2891,7 @@ export class Game {
       if (!obj) continue;
       const mine = obj.persistent ? carried.find((c) => c.obj === obj && !used.has(c)) : undefined;
       if (mine) { used.add(mine); mine.x = mine.xprevious = placed.x; mine.y = mine.yprevious = placed.y; continue; }
-      // (its size in the scene: ⤢ Scale in the editor)
-      const sx = placed.sx ?? 1, sy = placed.sy ?? 1;
-      this.nextTag = placed.name;
-      const made1 = sx === 1 && sy === 1 ? this.addInstance(obj, placed.x, placed.y) : this.addInstanceSized(obj, placed.x, placed.y, sx, sy);
+      const made1 = this.addPlaced(obj, placed);
       // 📌 pinned: where its pin puts it in this room, whatever the screen's size
       if (placed.at && made1) { const q = placedAt(placed.at, made1.w, made1.h, this.width, this.height); made1.x = made1.xprevious = q.x; made1.y = made1.yprevious = q.y; }
       made.push(made1);
@@ -3044,22 +3042,41 @@ export class Game {
     else if (kind === 'error') console.error(msg);
   }
 
-  /** A scene copy made at its own size (before its Create event runs, so the event sees its size). */
-  /** (the ID the next copy made takes: a placed copy's, from the room) */
-  private nextTag: string | undefined;
-  private addInstanceSized(obj: ObjectDef, x: number, y: number, sx: number, sy: number) {
-    const inst = new GameInstance(this.nextId++, obj, x, y, this);
-    this.tagCopy(inst, this.nextTag); this.nextTag = undefined;
-    inst.w = Math.max(1, Math.round(obj.sprite.w * sx));
-    inst.h = Math.max(1, Math.round(obj.sprite.h * sy));
+  /**
+   * A copy placed in the room, made as the room starts: its ID, its size in the scene (⤢ Scale in the editor) and
+   * 🔹 its own settings over its node's (copies.ts) -- colour, emoji, turn, mirror, layer, hidden, its variables'
+   * starting values -- all before its Create event runs, so the event sees them.
+   */
+  private addPlaced(obj: ObjectDef, placed: Instance) {
+    const inst = new GameInstance(this.nextId++, obj, placed.x, placed.y, this);
+    this.tagCopy(inst, placed.name);
+    const sx = placed.sx ?? 1, sy = placed.sy ?? 1;
+    if (sx !== 1 || sy !== 1) { inst.w = Math.max(1, Math.round(obj.sprite.w * sx)); inst.h = Math.max(1, Math.round(obj.sprite.h * sy)); }
+    const own = placed.own;
+    if (own) {
+      if (own.color !== undefined) inst.color = own.color;
+      if (own.emoji !== undefined) inst.emoji = own.emoji;
+      // (turned from the way its art points)
+      if (own.angle) inst.angle = (obj.sprite.facing ?? 0) + own.angle;
+      if (own.flipX) inst.flipX = true;
+      if (own.layer !== undefined) inst.layer = own.layer;
+      if (own.hidden) inst.visible = false;
+      if (own.vars) {
+        // (only its node's variables: one the node has dropped is left out)
+        for (const v of obj.vars ?? []) if (v.name in own.vars) inst.vars[v.name] = cloneValue(own.vars[v.name]);
+        // (a 💾 saved variable still starts at the value it had last play)
+        Object.assign(inst.vars, this.savedVarsOf(obj));
+      }
+    }
     this.instances.push(inst);
     for (const ev of this.events.get(obj.id) ?? []) if (ev.def.type === 'create') this.run(ev, inst, null);
     return inst;
   }
 
+  /** A copy made while playing (spawned): its node's ID and the next number. */
   private addInstance(obj: ObjectDef, x: number, y: number) {
     const inst = new GameInstance(this.nextId++, obj, x, y, this);
-    this.tagCopy(inst, this.nextTag); this.nextTag = undefined;
+    this.tagCopy(inst);
     this.instances.push(inst);
     for (const ev of this.events.get(obj.id) ?? []) if (ev.def.type === 'create') this.run(ev, inst, null);
     return inst;
