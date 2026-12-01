@@ -53,3 +53,43 @@ export interface LibraryFile {
   exportedAt: number;
   items: Omit<LibraryItem, 'savedAt'>[];
 }
+
+/** What putting something in the library did. */
+export interface PutResult {
+  item: LibraryItem;
+  /** 'new': not there before; 'same': there already, unchanged (kept once); 'newer': a newer version than the newest
+   *  kept; 'older': an older one than the newest kept (kept beside it); 'changed': the same version, other content
+   *  (kept as the newer save -- the command editor saving again). */
+  was: 'new' | 'same' | 'newer' | 'older' | 'changed';
+}
+
+/** What importing a file did. */
+export interface ImportReport {
+  added: LibraryItem[];
+  /** There already, the same. */
+  same: LibraryItem[];
+  /** Newer than what was kept (kept; the older stays too). */
+  newer: LibraryItem[];
+  /** Older than what was kept (kept beside it). */
+  older: LibraryItem[];
+  /** What couldn't be read (the rest still comes in). */
+  problems: string[];
+}
+
+/** The library on this device (IndexedDB; a memory twin where there's none, and for tests). */
+export interface Library {
+  /** Everything kept (of a kind), newest version of each first, then by name. */
+  list(kind?: LibraryKind): Promise<LibraryItem[]>;
+  /** One thing: its newest version, or the one asked for. */
+  get(kind: LibraryKind, id: string, version?: number): Promise<LibraryItem | null>;
+  /** Keep something (once: the same content kept twice is kept once). */
+  put(kind: LibraryKind, data: LibraryItem['data'], source: string): Promise<PutResult>;
+  /** Let something go (one version, or all of them). */
+  remove(kind: LibraryKind, id: string, version?: number): Promise<void>;
+  /** Things as a file to share (.pfpack.json): a LibraryFile's text. */
+  exportItems(items: LibraryItem[]): string;
+  /** A file's things kept (a LibraryFile, or a Forge Pack's own .json). Never overwrites: a version kept is kept. */
+  importText(text: string): Promise<ImportReport>;
+  /** Whether it's kept on the device for good (IndexedDB), or only until the page closes. */
+  readonly lasting: boolean;
+}

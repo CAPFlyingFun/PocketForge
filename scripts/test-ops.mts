@@ -81,7 +81,8 @@ const CASES: { op: Op; then: (p: Project) => void; size: 'small' | 'big' }[] = [
 ];
 test('every kind of change is tried here', () => {
   const tried = new Set(CASES.map((c) => c.op.op));
-  assert.deepEqual(OP_KINDS.filter((k) => !tried.has(k)), []);
+  // (🧩 a mechanic's changes are tried with the mechanics themselves: scripts/test-mechanics.mts)
+  assert.deepEqual(OP_KINDS.filter((k) => !tried.has(k) && !k.startsWith('mechanic.')), []);
 });
 for (const c of CASES) {
   test(`${c.op.op}: ${JSON.stringify(c.op).slice(0, 90)}`, () => {

@@ -11,6 +11,7 @@
 // ------------------------------------------------------------
 import type { Instance, Sprite, VarDef, WinLoseRules } from '../types';
 import type { Settings } from '../behaviours/types';
+import type { MechanicDef } from '../mechanics/types';
 
 /** A node: by its id, or by its name (names match whatever their case). */
 export interface NodeRef { id?: string; name?: string }
@@ -99,7 +100,25 @@ export type Op =
   /** ⚙️ One of the game's own settings (those listed in SETTING_KEYS). */
   | { op: 'setting.set'; key: SettingKey; value: string | number | boolean }
   /** 📂 Something put in a folder of the asset tree ('' takes it out). `item`: its id. */
-  | { op: 'folder.move'; kind: FolderKind; item: string; folder: string };
+  | { op: 'folder.move'; kind: FolderKind; item: string; folder: string }
+  // ---- 🧩 mechanics (mechanics/ops.ts) ----
+  /**
+   * Put a mechanic on a node: COPIED (the default: its events become the node's own, each tagged with this use) or
+   * LINKED (its events are made from the definition as the game starts). `mechanic`: its definition (kept in the
+   * project, Project.mechanics, if the project hasn't it at that version) or the id of one the project has. Repeat-
+   * safe: a node that has a use of that mechanic already gets the new values instead of a second one.
+   */
+  | { op: 'mechanic.use'; node: NodeRef; mechanic: MechanicDef | string; params?: Record<string, ParamValue>; linked?: boolean }
+  /** Change a use's values: a linked one's own values; a copied one's events made again with them, where they were. */
+  | { op: 'mechanic.set'; node: NodeRef; use: string; params: Record<string, ParamValue> }
+  /** Take a use off its node -- its events with it; `keep`: a linked use's events kept as the node's own (⇄ Turn
+   *  into events), a copied use's events kept, no longer tagged. */
+  | { op: 'mechanic.remove'; node: NodeRef; use: string; keep?: boolean }
+  /** A use moved to another version of its mechanic that the project has (the newest, when none's given). */
+  | { op: 'mechanic.update'; node: NodeRef; use: string; version?: number };
+
+/** A mechanic's parameter value. */
+export type ParamValue = string | number | boolean;
 
 /** The game settings a change may set (the rest have panels of their own). */
 export const SETTING_KEYS = ['width', 'height', 'background', 'showScore', 'scoreLabel', 'saveScore', 'bestScore', 'lives', 'showHealth', 'healthMax', 'fit', 'minimap', 'showFps', 'silentSound'] as const;
@@ -135,4 +154,6 @@ export type Made =
   | { kind: 'event'; node: string; index: number; isNew: boolean }
   | { kind: 'block'; node: string; event: number; index: number; isNew: boolean }
   | { kind: 'copy'; id: string; room: string; copy: Instance }
-  | { kind: 'room'; id: string; isNew: boolean };
+  | { kind: 'room'; id: string; isNew: boolean }
+  /** 🧩 A mechanic's use on a node (its own id), new or changed. */
+  | { kind: 'mechanic'; node: string; use: string; isNew: boolean };

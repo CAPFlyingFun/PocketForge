@@ -10,164 +10,26 @@
 //
 // Pure: no page, no editor state. scripts/test-ops.mts tries every change, every refusal and the whole-or-nothing.
 // ------------------------------------------------------------
-import type { Action, EventDef, Instance, ObjectDef, Project, Room, Sprite } from '../types';
-import type { Made, Op, OpLine, OpSize, OpsResult, NodeRef, EventRef, RoomRef, Args, LookPatch, SettingKey } from './types';
+import type { Action, EventDef, Instance, Project, Room } from '../types';
+import type { Made, Op, OpLine, OpsResult } from './types';
 import { SETTING_KEYS } from './types';
-import { BLOCK_MAP, EVENT_MAP, defaultArgs } from '../blocks';
-import { BEHAVIOUR_MAP, addBehaviour, removeBehaviour, renameNodeInBehaviours, setSetting, usesOf } from '../behaviours';
+import { BLOCK_MAP, defaultArgs } from '../blocks';
+import { BEHAVIOUR_MAP, addBehaviour, removeBehaviour, setSetting, usesOf } from '../behaviours';
 import { findRoom, roomsOf } from '../rooms';
 import { uid } from '../sample';
+import {
+  type Cx, type Defs, type OpDef, line, same, findNode, findEvent, findCopy, roomOf, nodeWords, eventWords, renameReferences,
+  badName, VAR_NAME, badLook, setLook, newNode, lookWords, unknownArgs, sameArg, eventFor, checkEventType, needNode,
+  badValue, badSetting,
+} from './core';
+import { MECHANIC_OPS } from '../mechanics/ops';
 
 export * from './types';
-
-// ============================================================
-// Finding what a change names
-// ============================================================
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-/** A node by its id or name (null: none). */
-export function findNode(p: Project, ref: NodeRef | undefined): ObjectDef | null {
-  if (!ref) return null;
-  if (ref.id) { const o = p.objects.find((x) => x.id === ref.id); if (o) return o; }
-  return ref.name ? p.objects.find((x) => same(x.name, ref.name!)) ?? null : null;
-}
-/** An event of a node, and where it is (null: none). */
-export function findEvent(obj: ObjectDef, ref: EventRef): { ev: EventDef; index: number } | null {
-  let n = ref.nth ?? 0;
-  for (let i = 0; i < obj.events.length; i++) {
-    const e = obj.events[i];
-    if (e.type !== ref.type) continue;
-    if (ref.param !== undefined && (e.param ?? '') !== ref.param) continue;
-    if (n-- === 0) return { ev: e, index: i };
-  }
-  return null;
-}
-/** A room (the one given; left out: `fallback`'s, or the first). */
-function roomOf(p: Project, ref: RoomRef | undefined, fallback: string | undefined): Room | null {
-  const rooms = roomsOf(p);
-  if (ref?.id || ref?.name) return (ref.id ? rooms.find((r) => r.id === ref.id) : null) ?? (ref.name ? findRoom(p, ref.name) : null);
-  return rooms.find((r) => r.id === fallback) ?? rooms[0] ?? null;
-}
-/** A placed copy, by its id or its ID in code (Ship1), in any room. */
-export function findCopy(p: Project, key: string): { copy: Instance; room: Room } | null {
-  for (const room of roomsOf(p)) {
-    const copy = room.scene.find((i) => i.id === key) ?? room.scene.find((i) => i.name === key);
-    if (copy) return { copy, room };
-  }
-  return null;
-}
-/** A node in words: its name, or what was asked for. */
-const nodeWords = (p: Project, ref: NodeRef | undefined) => findNode(p, ref)?.name ?? ref?.name ?? ref?.id ?? '?';
-/** An event in words: its label, with its setting. */
-function eventWords(ref: EventRef): string {
-  const t = EVENT_MAP[ref.type];
-  const label = t ? `${t.icon} ${t.label}` : ref.type;
-  return ref.param ? `${label.replace(/…/, ref.param)}${/…/.test(label) ? '' : ` (${ref.param})`}` : label;
-}
-
-/** When a node is renamed: the events, blocks and behaviour settings that name it. */
-export function renameReferences(p: Project, from: string, to: string) {
-  if (from === to) return;
-  for (const o of p.objects) {
-    for (const ev of o.events) {
-      if (ev.type === 'collision' && ev.param === from) ev.param = to;
-      for (const a of ev.actions) {
-        const def = BLOCK_MAP[a.block];
-        def?.params.forEach((q) => { if (q.kind === 'object' && a.args[q.key] === from) a.args[q.key] = to; });
-      }
-    }
-  }
-  renameNodeInBehaviours(p, from, to);
-}
-
-// ============================================================
-// The changes
-// ============================================================
-/** What a change can use as it's done: new ids (the same on the try and for real), the room being edited. */
-interface Cx { newId: () => string; room?: string }
-interface OpDef<O extends Op> {
-  /** What's wrong with it, as the project is when it comes (null: fine). */
-  check: (p: Project, op: O, cx: Cx) => string | null;
-  /** It, in words (said before it's done, as the project is then). */
-  words: (p: Project, op: O, cx: Cx) => OpLine;
-  /** Do it. What it made or found. */
-  apply: (p: Project, op: O, cx: Cx) => Made[];
-}
-type Defs = { [K in Op['op']]: OpDef<Extract<Op, { op: K }>> };
-
-const line = (icon: string, text: string, size: OpSize): OpLine => ({ icon, text, size });
-const NAME_MAX = 60;
-/** What's wrong with a node's name (null: fine). */
-function badName(name: unknown): string | null {
-  const n = String(name ?? '').trim();
-  if (!n) return 'A node needs a name.';
-  if (n.length > NAME_MAX) return `A node’s name is ${NAME_MAX} letters at the most.`;
-  return null;
-}
-/** A variable's name as code reads it. */
-const VAR_NAME = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
-/** A look given: what's wrong with it (null: fine). */
-function badLook(look: LookPatch | undefined): string | null {
-  if (!look) return null;
-  for (const k of ['w', 'h'] as const) if (look[k] !== undefined && !(Number.isFinite(look[k]) && look[k]! >= 1 && look[k]! <= 4096)) return `Its ${k === 'w' ? 'width' : 'height'} is 1 to 4096 px.`;
-  if (look.shape !== undefined && !['box', 'circle', 'emoji'].includes(look.shape)) return 'Its look is a box, a circle or an emoji here (pictures and models have their own panels).';
-  return null;
-}
-function setLook(s: Sprite, look: LookPatch | undefined) {
-  if (!look) return;
-  for (const [k, v] of Object.entries(look)) if (v !== undefined) (s as unknown as Record<string, unknown>)[k] = v;
-}
-/** A new node: an emoji (a star unless one's given) 40 px. */
-function newNode(id: string, name: string, look?: LookPatch): ObjectDef {
-  const o: ObjectDef = { id, name: name.trim(), sprite: { shape: 'emoji', emoji: look?.emoji ?? '⭐', color: '#4da3ff', w: 40, h: 40 }, events: [] };
-  setLook(o.sprite, look);
-  return o;
-}
-const lookWords = (look: LookPatch | undefined) => (look ? Object.entries(look).filter(([, v]) => v !== undefined).map(([k, v]) => (k === 'emoji' ? String(v) : k === 'w' ? `${v} wide` : k === 'h' ? `${v} tall` : k === 'color' ? `colour ${v}` : `${k} ${v}`)).join(', ') : '');
-/** A block's boxes: the keys it doesn't have (none: fine). */
-function unknownArgs(block: string, args: Args | undefined): string[] {
-  const def = BLOCK_MAP[block];
-  if (!def || !args) return [];
-  return Object.keys(args).filter((k) => !def.params.some((q) => q.key === k));
-}
-const sameArg = (a: unknown, b: unknown) => String(a ?? '').replace(/\s+/g, '') === String(b ?? '').replace(/\s+/g, '');
-/** The event a block goes in: found, or added (a change's own `event.ensure`). */
-function eventFor(obj: ObjectDef, ref: EventRef): { ev: EventDef; index: number; isNew: boolean } {
-  const found = findEvent(obj, ref);
-  if (found) return { ...found, isNew: false };
-  // (an event of that kind with another setting and nothing in it -- "When touching (pick)" -- is set, not doubled)
-  if (ref.param !== undefined && ref.nth === undefined) {
-    const i = obj.events.findIndex((e) => e.type === ref.type && !e.actions.length);
-    if (i >= 0) { obj.events[i].param = ref.param; return { ev: obj.events[i], index: i, isNew: false }; }
-  }
-  const ev: EventDef = { type: ref.type, actions: [] };
-  if (ref.param !== undefined) ev.param = ref.param;
-  obj.events.push(ev);
-  return { ev, index: obj.events.length - 1, isNew: true };
-}
-const checkEventType = (ref: EventRef) => (EVENT_MAP[ref.type] ? null : `There’s no event “${ref.type}”.`);
-const needNode = (p: Project, ref: NodeRef) => (findNode(p, ref) ? null : `There’s no node “${ref.name ?? ref.id ?? ''}”.`);
-/** A value a variable can start at. */
-function badValue(v: unknown): string | null {
-  const ok = (x: unknown) => typeof x === 'number' ? Number.isFinite(x) : typeof x === 'string' || typeof x === 'boolean';
-  if (Array.isArray(v)) return v.every(ok) ? null : 'A list holds numbers, words and true / false.';
-  return ok(v) ? null : 'A variable starts at a number, words, true / false, or a list.';
-}
-/** A setting's value: what's wrong with it (null: fine). */
-function badSetting(key: SettingKey, v: unknown): string | null {
-  const num = (lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? null : `${key} is a number from ${lo} to ${hi}.`);
-  switch (key) {
-    case 'width': case 'height': return num(16, 8192);
-    case 'lives': return num(0, 99);
-    case 'healthMax': return num(1, 100000);
-    case 'background': return typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? null : 'The background is a colour (#1a2b3c).';
-    case 'scoreLabel': return typeof v === 'string' && v.length <= 40 ? null : 'What the score is called: 40 letters at the most.';
-    case 'fit': return ['exact', 'more', 'crop', 'ui'].includes(String(v)) ? null : 'Fit is exact, more, crop or ui.';
-    case 'minimap': return ['tl', 'tr', 'bl', 'br', ''].includes(String(v)) ? null : 'The minimap goes in a corner: tl, tr, bl or br ("" for none).';
-    default: return typeof v === 'boolean' ? null : `${key} is on or off (true / false).`;
-  }
-}
+export { findNode, findEvent, findCopy, renameReferences, type Cx, type OpDef } from './core';
 
 const DEFS: Defs = {
+  // 🧩 mechanics put on, changed and taken off (mechanics/ops.ts)
+  ...MECHANIC_OPS,
   // ---------------- nodes ----------------
   'node.ensure': {
     check: (_p, op) => badName(op.name) ?? badLook(op.look),

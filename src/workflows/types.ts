@@ -9,8 +9,8 @@
 //   ⚡ Build for me    it asks only what it must, takes the defaults, and does it all at once (one undo step).
 // A workflow is never code: a pack can carry one safely.
 // ------------------------------------------------------------
-import type { Op } from '../ops/types';
-import type { EventRef } from '../ops/types';
+import type { Project } from '../types';
+import type { EventRef, Op } from '../ops/types';
 
 /** What a question's answer is. */
 export type StepKind =
@@ -103,4 +103,59 @@ export interface WorkflowRun {
   /** Parts done already (🤝 Build with me does each as it's answered), by their index in `makes`. */
   done: number[];
   startedAt: number;
+}
+
+/** An option a question offers, from the workflow or from the game itself. */
+export interface StepOption {
+  value: string;
+  label: string;
+  icon?: string;
+  /** A node of the game (its id): the assistant shows its picture. */
+  node?: string;
+}
+
+/** The question being asked now. */
+export interface Asking {
+  step: WorkflowStep;
+  /** The question with earlier answers put in ("How fast should Ant walk?"). */
+  ask: string;
+  options: StepOption[];
+  /** The answer it takes when the maker doesn't say (filled). */
+  default?: unknown;
+  /** Which question this is, of how many there may be (some may not be asked). */
+  index: number;
+  of: number;
+  /** 🎓 Teach me: where it's done in the editor. */
+  teach?: { feature?: string; how: string };
+}
+
+/** What an answer did: refused (why), or taken -- with the changes that are ready now (🤝 Build with me does them
+ *  as they're ready; the parts, by their index in `makes`, to mark done once they're applied). */
+export type AnswerResult = { ok: true; ops: Op[]; parts: number[] } | { ok: false; problem: string };
+
+/** The workflow engine's entry points (workflows/engine.ts, workflows/index.ts). */
+export interface WorkflowApi {
+  /** Every workflow there is (built in, and from My Library and Forge Packs once they're added). */
+  workflows(): WorkflowDef[];
+  /** 🔎 The workflows a request may mean ("make my player move with the arrows"), best first, with how well each fits. */
+  findWorkflows(text: string, max?: number): { def: WorkflowDef; score: number }[];
+  /** What's wrong with a workflow (none: fine): steps, conditions, {step}s used, what it makes, its checks. */
+  checkWorkflow(def: WorkflowDef): string[];
+  /** Start one. `answers`: some answered already ("make the ANT collect…": its node). */
+  startRun(def: WorkflowDef, mode: WorkflowMode, p: Project, answers?: Record<string, unknown>): WorkflowRun;
+  /** The question to ask now (null: every question that's asked is answered). ⚡ Build for me skips the ones with a
+   *  default that aren't `must`. */
+  asking(run: WorkflowRun, def: WorkflowDef, p: Project): Asking | null;
+  /** Answer the question being asked (checked: a node that's there, a number in its range…). */
+  answer(run: WorkflowRun, def: WorkflowDef, p: Project, value: unknown): AnswerResult;
+  /** Take the question's default and go on. */
+  skip(run: WorkflowRun, def: WorkflowDef, p: Project): AnswerResult;
+  /** Back to the question before (its answer forgotten; parts done stay done -- undo takes them back). */
+  back(run: WorkflowRun, def: WorkflowDef, p: Project): void;
+  /** Mark parts done once their changes are applied. */
+  markDone(run: WorkflowRun, parts: number[]): void;
+  /** Everything not done yet, filled (⚡ Build for me: all of it as one list, one undo step). */
+  remainingOps(run: WorkflowRun, def: WorkflowDef, p: Project): { ops: Op[]; parts: number[] };
+  /** After: whether what it made is there, each check said in words. */
+  checkRun(run: WorkflowRun, def: WorkflowDef, p: Project): { text: string; ok: boolean }[];
 }

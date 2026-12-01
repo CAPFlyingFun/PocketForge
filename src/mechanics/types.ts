@@ -9,9 +9,9 @@
 // or LINKED (its events are made from the definition as the game starts, like a behaviour's, with the node's own
 // values over the definition's defaults, at the version it was put on with -- an update is offered, never forced).
 // ------------------------------------------------------------
-import type { EventDef, VarDef } from '../types';
+import type { EventDef, ObjectDef, Project, VarDef } from '../types';
 import type { Settings } from '../behaviours/types';
-import type { Op } from '../ops/types';
+import type { Op, OpLine } from '../ops/types';
 import type { Role } from '../words/types';
 
 /** What a parameter holds (its box in the editor; its slot's role in a command). */
@@ -60,10 +60,12 @@ export interface MechanicDef {
   params: MechanicParam[];
   makes: MechanicMakes;
   /**
-   * 💬 A custom Say it command: its phrases ({param} slots, words/types.ts grammar). Game logic by default (it makes
-   * its events' blocks where it's said); `editor`: an editor command, running `ops` ({param}s in them).
+   * 💬 A custom Say it command: its phrases ({param} slots, words/types.ts grammar; a slot's name is a param's key).
+   * GAME LOGIC by default: the blocks of its FIRST event (makes.events[0].actions, filled) go where it's said -- that
+   * event's type is only where the command editor tries it. `editor`: an EDITOR command, running `ops` ({param}s in
+   * them) instead. `on`: switched on (Say it reads it); left out, on.
    */
-  command?: { phrases: string[]; editor?: boolean; ops?: Op[] };
+  command?: { phrases: string[]; editor?: boolean; ops?: Op[]; on?: boolean };
   /** Where it came from: 'mine' (made on this device), 'pack:<pack id>', 'project' (came with a project). */
   source: string;
   /** When it was saved, ms since 1970. */
@@ -84,4 +86,38 @@ export interface MechanicUse {
   params: Record<string, string | number | boolean>;
   /** ⏸ Switched off (a linked use: its events aren't in the game). */
   off?: boolean;
+}
+
+/** A value in a group of events that could be a parameter ("Save as a mechanic" offers each). */
+export interface FoundParam {
+  /** Its key, made from what it is ("amount", "target", "sound"). */
+  key: string;
+  label: string;
+  kind: MechanicParamKind;
+  /** The value found (the parameter's default). */
+  default: string | number | boolean;
+  /** Where it was found, in words: "When touching Rock · Add 10 to score · amount" (the same value in several places
+   *  is one parameter). */
+  at: string[];
+  /** Offered ticked: a node named, a sound, a variable, a number in a block's box; unticked: 0, 1, a block's own default. */
+  suggested: boolean;
+}
+
+/** The mechanics module's entry points (mechanics/index.ts). */
+export interface MechanicsApi {
+  /** What's wrong with a definition (none: fine): ids, params, what it makes (known blocks, events, behaviours), its
+   *  {param}s all defined, a command's phrases. */
+  checkMechanic(def: MechanicDef): string[];
+  /** What it makes with these values (defaults under them), filled (mechanics/fill.ts). */
+  mechanicMakes(def: MechanicDef, params: Record<string, string | number | boolean>): MechanicMakes;
+  /** 🔎 The values in events that could be parameters (Save as a mechanic). */
+  findParams(events: EventDef[], obj: ObjectDef, p: Project): FoundParam[];
+  /** A definition from events, with the parameters chosen put in as {key}s. */
+  mechanicFromEvents(events: EventDef[], obj: ObjectDef, p: Project, head: { id: string; name: string; icon: string; what: string }, chosen: FoundParam[]): MechanicDef;
+  /** ⚡ The events a node's LINKED mechanics make as the game starts (the runtime: beside its behaviours' events). */
+  mechanicEvents(obj: ObjectDef, p: Project): EventDef[];
+  /** Where a project uses a mechanic (or every mechanic): the node, the use, the definition the project keeps. */
+  usesIn(p: Project, mechanicId?: string): { node: ObjectDef; use: MechanicUse; def: MechanicDef | null }[];
+  /** A use in words, for the node's card: "🧩 Heal over time · 5 every 2 s (linked, v2)". */
+  useWords(use: MechanicUse, def: MechanicDef | null): OpLine;
 }

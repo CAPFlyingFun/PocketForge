@@ -14,6 +14,19 @@
 //   • (a|b|c)     one of these ("(gain|get|earn) {amount} points"); an alternative may be several words;
 //   • …nothing else: no regular expressions, so a pack is safe to share and fast to match.
 // Filler words ("the", "a", "please", "my"...) may come anywhere and are never "not caught".
+//
+// WORDS: a phrase's words and a sentence's are compared lower-cased; ’ is '; a word may hold letters, digits, ' and _
+// ("don't", "instance_destroy"); the signs % + - * / = < > ! are words of their own ("{amount}%" is a slot, then %);
+// a sentence's commas, full stops, ? and ! at a word's end are dropped (a comma may part two clauses: say/).
+//
+// WHAT A SLOT FILLS (Slot.to):
+//   • a BLOCK's box (one of its params' keys), with the value as the box takes it: a 'node' slot the node's name, a
+//     'number' slot a number or code, a 'var' slot the variable's name...;
+//   • an EVENT's setting: `to` is 'param';
+//   • a BEHAVIOUR's setting (one of its settings' keys);
+//   • an OP's field, by a dotted path ('node', 'look.color', 'to'); a 'node' slot fills an op's field with
+//     { name } (ops name nodes by NodeRef), any other with the value.
+// A target's own fixed values (WordTarget's args / settings / fields) go in first; the slots' values over them.
 // ------------------------------------------------------------
 import type { Args } from '../ops/types';
 import type { Settings } from '../behaviours/types';
@@ -89,6 +102,12 @@ export interface WordEntry {
 export interface WordTest {
   say: string;
   make: { kind: WordTarget['kind']; id?: string; type?: string; param?: string; args?: Args; fields?: Record<string, unknown> };
+}
+
+/** A part of a pack, kept in a file of its own (words/packs/native/*.ts): its entries and any synonyms it adds. */
+export interface PackPart {
+  entries: WordEntry[];
+  synonyms?: string[][];
 }
 
 /** A vocabulary pack: a way of talking about the same blocks. */

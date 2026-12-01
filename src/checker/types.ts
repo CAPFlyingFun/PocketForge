@@ -31,3 +31,11 @@ export interface CheckRule {
   what: string;
   check: (p: import('../types').Project) => Issue[];
 }
+
+/** The checker's entry points (checker/index.ts). */
+export interface CheckerApi {
+  /** Every rule there is. */
+  rules(): CheckRule[];
+  /** 🩺 Check a whole project: errors first, then warnings, then tips (each rule's issues in the order found). */
+  checkProject(p: import('../types').Project): Issue[];
+}
