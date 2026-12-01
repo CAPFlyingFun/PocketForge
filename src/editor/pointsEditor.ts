@@ -470,6 +470,8 @@ export function pointsCard(obj: ObjectDef, hooks: { changed(): void; field(label
           })
           : h('p', { class: 'hint tiny' }, `No points yet (room for ${MAX_POINTS}): a Muzzle to fire from, a Hand to hold things, a Turret for a turret to ride on.`))),
     h('button', { class: 'btn', onclick: () => openPointsEditor(obj, hooks.changed) }, '📍 Edit pivot & points…'),
+    // 🎓 the two-minute lesson: a turret on a hull (its pivot, a Muzzle, riding, firing)
+    h('button', { class: 'btn small pts-learn', onclick: () => void import('../tutorial/lessons').then((m) => m.openLessons({ about: 'points' })) }, '🎓 Lesson: a turret on a hull'),
     h('p', { class: 'hint tiny' }, 'Blocks: 📍 Make … at my point (a shot from the Muzzle), 🔗 Ride on … at its point (a turret on its hull), 🪢 Join … by a rope. Code: self.pointAt(\'Muzzle\'). It turns round its pivot, and riders sit on it.'),
   );
 }

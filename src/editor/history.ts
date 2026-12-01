@@ -22,7 +22,9 @@ const listeners: (() => void)[] = [];
 
 /** Its text without the assets and the live pictures (what a change is). */
 function textOf(p: Project): string {
-  return JSON.stringify(p, (k, v) => (k === 'assets' || k === 'thumb' ? undefined : v));
+  // (🏠 nor its card id in Your games, home/library.ts: giving a project its id isn't a change -- a step back gets it
+  // again from the game it's a step of, home/homeLink.ts)
+  return JSON.stringify(p, (k, v) => (k === 'assets' || k === 'thumb' || k === 'libraryId' ? undefined : v));
 }
 
 /** Start again from this project (a new or opened project: nothing to undo). */

@@ -13,6 +13,8 @@ import { TUTORIALS, closeTutorial, resumeTutorial, startTutorial } from './engin
 import { setProject } from '../editor/state';
 import { dropVersion, getProject, records } from './academy';
 import { editorHooks } from './hooks';
+// ⏱ the two-minute lessons (importing them registers them with the engine: a lesson carries on after a reload)
+import { beforeLesson, leaveLessonFirst, lessonsSection } from './lessons';
 
 TUTORIALS.push(ASTEROIDS, CATCH_FRUIT, FLAPPY_BUG, SNAKE);
 
@@ -34,7 +36,8 @@ const PLANNED: { title: string; icon: string; level: string; blurb: string }[] =
 ];
 
 export function openAcademy() {
-  const r = records();
+  // (in a lesson: a tutorial it put aside shows as it was -- in progress -- and carries on once the lesson gives it back)
+  const r = beforeLesson(records());
   const body = h('div', { class: 'academy' },
     h('button', { class: 'btn small finder-btn', onclick: () => { close(); void import('./finder').then((m) => m.openFinder()); } }, '🧭 Just looking for one feature? Where is…?'),
     h('p', { class: 'hint' }, 'Build real games step by step. Every tutorial is open — the order is just a suggestion. Your own project is put aside while you learn and comes back when you leave.'),
@@ -53,14 +56,16 @@ export function openAcademy() {
           h('span', { class: 'acad-status' }, status)),
         tut && h('span', { class: 'acad-acts' },
           going
-            ? h('button', { class: 'btn small primary', onclick: () => { close(); void resumeTutorial(); } }, '▶ Continue')
+            ? h('button', { class: 'btn small primary', onclick: () => { close(); void leaveLessonFirst().then(() => resumeTutorial()); } }, '▶ Continue')
             : h('button', { class: 'btn small primary', 'data-tut': `academy-start:${tut.id}`, onclick: () => { close(); void startTutorial(tut); } }, fin ? '↺ Replay' : '▶ Start'),
           !going && h('button', { class: 'btn small', title: 'A list of what to do, with less pointing: for remembering how', onclick: () => { close(); void startTutorial(tut, 'practice'); } }, '✍️ Practice'),
           going && h('button', { class: 'btn small', onclick: () => { if (confirm(`Start ${tut.title} again from the beginning? (Where you are now is kept until then.)`)) { close(); void startTutorial(tut); } } }, '↺ Start over'),
           (r.versions ?? []).some((v) => v.tut === tut.id) && h('button', { class: 'btn small', title: 'The games you made in this tutorial: play one, or carry one on as your own', onclick: () => { close(); openVersions(tut.id, tut.title); } }, `📂 Mine (${(r.versions ?? []).filter((v) => v.tut === tut.id).length})`)),
       );
     }),
-    h('p', { class: 'hint tiny' }, 'Coming next: Practice and Challenge modes, a feature finder ("where is the health bar again?"), short one-feature lessons, and the Creator Profile.'),
+    // ⏱ the two-minute lessons, beside the tutorials (↩ Back to my game while one runs)
+    lessonsSection(() => close()),
+    h('p', { class: 'hint tiny' }, 'Coming next: Challenge mode and the Creator Profile.'),
   );
   const close = sheet('🎓 PocketForge Academy', body, { wide: true });
 }

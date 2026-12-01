@@ -27,6 +27,7 @@ import type { Lesson, Step, Tutorial, TutCtx } from './types';
 import { context, select } from './ops';
 import { editorHooks, isUpright, playWatch } from './hooks';
 import { getProject, keepVersion, putProject, records, updateRecords, type Run } from './academy';
+import { homeBack } from '../home/homeLink';
 
 /** Close the tutorial on screen without leaving the project (the maker opened another project over it). */
 export function closeTutorial() {
@@ -57,6 +58,10 @@ export const runningTutorial = () => runner?.tut ?? null;
  * the tutorial's starting project is opened.
  */
 export async function startTutorial(tut: Tutorial, mode: 'guided' | 'practice' = 'guided') {
+  // (⏱ in a two-minute lesson: what it put aside -- the maker's game, a tutorial they were in -- is given back first)
+  const was = records().active;
+  const short = !tut.short && was ? TUTORIALS.find((t) => t.id === was.tut)?.short : undefined;
+  if (short) await short.leave({ resume: false });
   runner?.close();
   const r = records();
   // (starting over: what was made so far isn't lost -- it's kept as a version to come back to)
@@ -116,13 +121,17 @@ export async function leaveTutorial(keepGame: boolean) {
   const run = records().active;
   runner?.close();
   runner = null;
+  // (⏱ a two-minute lesson gives back what it put aside, its own way: lessons/run.ts)
+  const short = run ? TUTORIALS.find((t) => t.id === run.tut)?.short : undefined;
+  if (short) { await short.leave(); return; }
   if (run) await putProject(`tut:${run.tut}`, state.project).catch(() => {});
   if (keepGame) {
     // 🛠 keep building it as a game of their own: no longer the tutorial's
     delete state.project.tutorial;
     changed('all');
-  } else {
-    // (the maker's own project back; they had none open -- an empty one -- so a fresh empty one)
+  } else if (!(await homeBack())) {
+    // (🏠 the game that was open before it comes back from Your games, as it was last kept -- home/homeLink.ts; with
+    // no library, the maker's own project back: they had none open -- an empty one -- so a fresh empty one)
     const mine = run?.stashed ? await getProject('mine').catch(() => null) : null;
     setProject(mine ?? blankProject());
   }
@@ -162,7 +171,8 @@ class Runner {
     this.run = run;
     tut.lessons.forEach((lesson, li) => {
       lesson.steps.forEach((step, si) => this.stops.push({ kind: 'step', step, lesson, li, si }));
-      this.stops.push({ kind: 'lessonEnd', lesson, li });
+      // (⏱ a two-minute lesson has one card at its end: what it taught, ↺ Again and ↩ Back)
+      if (!tut.short) this.stops.push({ kind: 'lessonEnd', lesson, li });
     });
     this.stops.push({ kind: 'end' });
     // (a step id no longer in a newer version: the start of its lesson, or the beginning)
@@ -375,7 +385,7 @@ class Runner {
     const tut = this.tut;
     const lessons = tut.lessons.length;
     const head = (title: string, count = '') => h('div', { class: 'tut-head' },
-      h('span', { class: 'tut-title' }, `🎓 ${tut.title}`, h('span', { class: 'tut-sub' }, ` · ${title}`)),
+      h('span', { class: 'tut-title' }, `${tut.short ? tut.icon : '🎓'} ${tut.title}`, h('span', { class: 'tut-sub' }, ` · ${title}`)),
       h('span', { class: 'tut-count' }, count),
       h('span', { class: 'tut-btns' },
         h('button', { class: 'tut-ib mode', 'aria-label': this.practice ? 'Practice mode: switch to Guided' : 'Guided mode: switch to Practice', title: this.practice ? '✍️ Practice: a list of what to do, pointing only when you ask. Tap for 🎯 Guided.' : '🎯 Guided: every control pointed at. Tap for ✍️ Practice.', onclick: () => { this.run.mode = this.practice ? 'guided' : 'practice'; this.save(); if (!this.practice) this.reveal(false); this.render(); } }, this.practice ? '✍️' : '🎯'),
@@ -397,6 +407,22 @@ class Runner {
     }
     if (s.kind === 'end') {
       this.finish();
+      const short = tut.short;
+      if (short) {
+        // ⏱ a two-minute lesson: what it taught, and back to the game it put aside (or the lesson again, afresh) --
+        // never "keep building it": that would leave the maker's own game put aside
+        mount(this.card,
+          head('Done!'),
+          h('div', { class: 'tut-say' }, h('b', null, `⭐ ${tut.icon} ${tut.title}: done!`)),
+          !this.folded && h('ul', { class: 'tut-learned' }, tut.lessons.flatMap((l) => l.learned).map((l) => h('li', null, rich(l)))),
+          !this.folded && tut.recap.map((l) => h('p', { class: 'tut-tip' }, rich(l))),
+          h('div', { class: 'tut-foot wrap' },
+            h('button', { class: 'btn', onclick: () => void short.again() }, '↺ Again'),
+            h('span', { class: 'spacer' }),
+            h('button', { class: 'btn primary', onclick: () => void leaveTutorial(false) }, '↩ Back to my game')),
+        );
+        return;
+      }
       mount(this.card, 
         head('Finished!'),
         h('div', { class: 'tut-say' }, h('b', null, `🏆 You made ${tut.title}!`)),
@@ -413,7 +439,7 @@ class Runner {
     const steps = s.lesson.steps.length;
     const c = this.ctx();
     const hints = step.hints ?? [];
-    const sub = `Lesson ${s.li + 1} of ${lessons}: ${s.lesson.title}`;
+    const sub = tut.short ? `⏱ ${tut.minutes}-minute lesson` : `Lesson ${s.li + 1} of ${lessons}: ${s.lesson.title}`;
     const count = `Step ${s.si + 1}/${steps}`;
     if (this.folded) {
       mount(this.card, head(sub, count), h('div', { class: 'tut-say one' }, this.mode === 'passed' ? '✓ ' : '', rich(step.say)));
@@ -479,6 +505,8 @@ class Runner {
       r.finished[this.tut.id] = f;
       r.active = run;
     });
+    // (⏱ a two-minute lesson's tiny project isn't kept: 📂 is for the games made in the tutorials, 30 at most)
+    if (this.tut.short) return;
     void putProject(`done:${this.tut.id}`, state.project).catch(() => {});
     void keepVersion(this.tut.id, state.project, true).catch(() => {});
   }
@@ -487,7 +515,12 @@ class Runner {
   private pauseMenu() {
     if (this.menu) { this.menu.remove(); this.menu = null; return; }
     const close = () => { box.remove(); this.menu = null; };
-    const box = h('div', { class: 'tut-menu' },
+    // (⏱ a two-minute lesson isn't paused -- its project would stay open over the maker's: it's left, or begun again)
+    const short = this.tut.short;
+    const box = short ? h('div', { class: 'tut-menu' },
+      h('button', { class: 'btn', onclick: () => { close(); void short.again(); } }, '↺ Start the lesson again'),
+      h('button', { class: 'btn', onclick: () => { close(); void leaveTutorial(false); } }, '↩ Leave the lesson (back to my game)'),
+      h('button', { class: 'btn ghost', onclick: close }, 'Carry on')) : h('div', { class: 'tut-menu' },
       h('button', { class: 'btn', onclick: () => { close(); this.pause(); } }, '⏸ Pause (carry on later from Help › 🎓 Academy)'),
       h('button', { class: 'btn', onclick: () => { close(); this.restartLesson(); } }, '↺ Start this lesson again'),
       h('button', { class: 'btn', onclick: () => { close(); void leaveTutorial(false); } }, '↩ Leave the tutorial (back to my project)'),

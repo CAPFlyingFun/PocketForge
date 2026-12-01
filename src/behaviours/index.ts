@@ -19,11 +19,35 @@ import type { EventDef, ObjectDef, Project } from '../types';
 import type { BehaviourDef, BehaviourHost, BehaviourUse, OptionalEvent, SettingDef, Settings, SettingValue } from './types';
 import { draggable } from './draggable';
 import { gridSnap } from './gridSnap';
+import { topDown } from './topDown';
+import { vehicle } from './vehicle';
+import { health } from './health';
+import { autoShooter } from './autoShooter';
+import { bobSway } from './bobSway';
+import { pulse } from './pulse';
+import { flashFade } from './flashFade';
+import { shake } from './shake';
+import { tween } from './tween';
+import { platformer } from './platformer';
+import { platform } from './platform';
+import { wander } from './wander';
+import { flock } from './flock';
+import { pathfinding } from './pathfinding';
+import { followAttack } from './followAttack';
+import { collectible } from './collectible';
+import { inventory } from './inventory';
 
 export type { BehaviourDef, BehaviourHost, BehaviourUse, OptionalEvent, SettingDef, Settings, SettingValue } from './types';
 
 /** 🧲 Every behaviour, in the order the ＋ Add behaviour picker lists them (in their groups). */
-export const BEHAVIOURS: BehaviourDef[] = [draggable, gridSnap];
+export const BEHAVIOURS: BehaviourDef[] = [
+  draggable, gridSnap,
+  platformer, platform, topDown, vehicle,
+  wander, flock, pathfinding, followAttack,
+  health, autoShooter,
+  bobSway, pulse, flashFade, shake, tween,
+  collectible, inventory,
+];
 export const BEHAVIOUR_MAP: Record<string, BehaviourDef> = Object.fromEntries(BEHAVIOURS.map((b) => [b.id, b]));
 /** The picker's groups, in order (a behaviour in a group that isn't here is listed after them). */
 export const BEHAVIOUR_GROUPS = ['👆 Touch & placing', '🏃 Moving', '🧠 Thinking (AI)', '❤️ Health & fighting', '✨ Looks & effects', '🎒 Items'];
@@ -202,12 +226,16 @@ export function renameNodeInBehaviours(project: Project, from: string, to: strin
   for (const obj of project.objects) for (const use of usesOf(obj)) {
     const def = BEHAVIOUR_MAP[use.id];
     for (const sd of def?.settings ?? []) {
-      if (sd.kind !== 'object') continue;
+      // (a list of nodes each with a number after it -- "Bullet 1, Spike 3" -- is a text setting marked `names`)
+      const amounts = sd.kind === 'text' && (sd as { names?: boolean }).names === true;
+      if (sd.kind !== 'object' && !amounts) continue;
       const v = use.settings?.[sd.key];
       if (typeof v !== 'string' || !v.trim()) continue;
       const names = v.split(',').map((x) => x.trim());
-      if (!names.includes(from)) continue;
-      use.settings[sd.key] = names.map((x) => (x === from ? to : x)).join(', ');
+      /** An item's node: all of it -- or, in a list with amounts, what's before its number ("Big Rock 2": Big Rock). */
+      const nameOf = (x: string) => (amounts ? x.replace(/(?:\s*[:=]\s*|\s+[x×*]?\s*)-?\d+(?:\.\d+)?$/, '') : x);
+      if (!names.some((x) => nameOf(x) === from)) continue;
+      use.settings[sd.key] = names.map((x) => (nameOf(x) === from ? to + x.slice(nameOf(x).length) : x)).join(', ');
       n++;
     }
   }

@@ -88,20 +88,24 @@ export async function openProjectFile(file: File): Promise<Project> {
   return validate(raw);
 }
 
-/** Make sure a loaded file really is a PocketForge project (and fill in anything missing). */
+/**
+ * Make sure a loaded file really is a PocketForge project (and fill in anything missing). Everything else it holds
+ * comes along as it is -- 🎒 item types, ⚗️ recipes, 💰 currencies, 🎲 random tables, 🧩 shapes, ⭐ UI templates,
+ * 📂 folders… (they were left out until v1.14) -- but not a tutorial's tag, nor 🏠 a card id from Your games
+ * (home/library.ts): a .zip always opens as a game of its own.
+ */
 function validate(raw: any): Project {
   if (!raw || raw.format !== 'pocketforge') throw new Error("This doesn't look like a PocketForge project.");
+  const { tutorial: _tutorial, libraryId: _libraryId, rooms, scene, ...rest } = raw;
   return {
+    ...rest,
     format: 'pocketforge',
     version: 1,
     name: raw.name || 'Untitled',
     settings: { width: 800, height: 400, background: '#2d3a2e', showScore: true, ...raw.settings },
     objects: raw.objects ?? [],
-    ...(Array.isArray(raw.rooms) && raw.rooms.length ? { rooms: raw.rooms } : { scene: raw.scene ?? [] }),
+    ...(Array.isArray(rooms) && rooms.length ? { rooms } : { scene: scene ?? [] }),
     assets: raw.assets ?? [],
-    ...(Array.isArray(raw.globals) && raw.globals.length ? { globals: raw.globals } : {}),
-    ...(Array.isArray(raw.stories) && raw.stories.length ? { stories: raw.stories } : {}),
-    ...(Array.isArray(raw.tiles) && raw.tiles.length ? { tiles: raw.tiles } : {}),
   };
 }
 

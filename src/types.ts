@@ -762,6 +762,9 @@ export interface Project {
   name: string;
   /** 🎓 Made by a PocketForge Academy tutorial (its id and the tutorial's version): the tutorial carries on in it. */
   tutorial?: { id: string; version: number };
+  /** 🏠 Its card in Your games on this device (home/library.ts): given when it's first kept. Not carried by a .zip
+   *  (files.ts validate leaves it out), and not a change to undo (history.ts). */
+  libraryId?: string;
   settings: ProjectSettings;
   objects: ObjectDef[];
   /** The rooms (levels), in order: the game starts in the first. */

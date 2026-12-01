@@ -97,6 +97,9 @@ function autosave() {
   saveTimer = 0;
   try {
     localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(withoutPreview(state.project)));
+    // 🏠 when it was written: as the editor starts, Your games (home/library.ts startup) tells whether this backup or
+    // the copy kept there is newer -- a game too big for this backup comes back from there
+    try { localStorage.setItem(AUTOSAVE_KEY + '.at', String(Date.now())); } catch { /* (the backup itself is in) */ }
     warnedFull = false;
   } catch {
     // Browser backup is small (about 5 MB) — big 3D models won't fit. Warn once.

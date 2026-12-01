@@ -36,6 +36,8 @@ export const blank = (v: SettingValue | undefined) => v === undefined || (typeof
 export const bool = (v: SettingValue | undefined) => v === true || (typeof v === 'number' && v !== 0) || (typeof v === 'string' && !['', 'false', '0', 'no', 'off'].includes(v.trim().toLowerCase()));
 /** A setting as words (trimmed). */
 export const text = (v: SettingValue | undefined) => (v === undefined || v === null ? '' : String(v).trim());
+/** Words put in a `//` comment on one line: a line break in a name (pasted, or an imported project's) would end it. */
+export const flat = (t: string) => t.replace(/[\r\n\u2028\u2029]+/g, ' ');
 
 /** A number written into code: 12, 0.4, -3 (never 0.30000000000000004). */
 export const lit = (n: number) => String(Math.round(n * 1000) / 1000);

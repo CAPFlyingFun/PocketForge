@@ -76,4 +76,11 @@ export interface Tutorial {
   lessons: Lesson[];
   /** Shown at its end. */
   recap: string[];
+  /**
+   * ⏱ A TWO-MINUTE LESSON (tutorial/lessons/), not a whole game: one mechanic on a tiny project of its own. It has one
+   * card at its end (what it taught, ↺ Again, ↩ Back to my game), no 📂 version of it is kept, it isn't paused, and
+   * leaving it gives back what was open before it -- the maker's project as it was, where they were in it, and a
+   * tutorial they were in (`resume: false`: not brought back on the screen yet) -- by its own `leave`.
+   */
+  short?: { leave(opts?: { resume?: boolean }): Promise<void>; again(): Promise<void> };
 }

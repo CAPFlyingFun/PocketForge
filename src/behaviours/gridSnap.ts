@@ -17,7 +17,7 @@
 // It tells the copy 📨 "cell taken" when it's let go on a cell another one is on.
 // ------------------------------------------------------------
 import type { BehaviourDef, BehaviourHost, Settings } from './types';
-import { blank, bool, code, event, indent, lines, lit, messageEvent, num, q, text } from './make';
+import { blank, bool, code, event, indent, lines, lit, messageEvent, num, q, text, flat } from './make';
 
 /** The grid as code: its cell size (the room's tile size when blank) and its offset. */
 function gridCode(s: Settings): string {
@@ -92,7 +92,7 @@ function letGoCode(s: Settings): string {
     '  // the cell its middle is over',
     '  const col = Math.floor((self.cx - ox) / s), row = Math.floor((self.cy - oy) / s);',
     one && indent(lines(
-      `// one per cell: is ${text(s.share) ? `one of ${text(s.share)}` : 'another of its kind'} on that cell already? (not the cell it came from, nor one being dragged)`,
+      `// one per cell: is ${text(s.share) ? `one of ${flat(text(s.share))}` : 'another of its kind'} on that cell already? (not the cell it came from, nor one being dragged)`,
       'const home = col === Math.floor((g.cx - ox) / s) && row === Math.floor((g.cy - oy) / s);',
       `const taken = !home && game.all(${takers(s)}).some((o) => o !== self && !o.dragging && Math.floor((o.cx - ox) / s) === col && Math.floor((o.cy - oy) / s) === row);`,
       'if (taken) {',

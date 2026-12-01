@@ -1,0 +1,175 @@
+/* home/home.css — 🏠 Home over the editor: your games, lessons, templates. The editor's dark colours (style.css),
+   big touch targets (44 px and more), clear of the notch and the home bar. Sideways the rows scroll sideways;
+   upright your games are a grid, two across; on a big screen they wrap. */
+
+.home {
+  /* over the editor and a game being played (40); under sheets (50), menus (60) and toasts (80): Home's own ⋯,
+     its questions and the 📸 Snapshots sheet come up over it */
+  position: fixed; inset: 0; z-index: 45;
+  display: flex; flex-direction: column;
+  background: var(--bg); color: var(--text);
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+/* (a tutorial's coach card, its ring and its pill point at the editor: not shown over Home) */
+body:has(> .home) .tut-card, body:has(> .home) .tut-ring, body:has(> .home) .tut-pill { visibility: hidden; }
+
+/* (something being opened: the screen waits, and says so) */
+.home.busy { pointer-events: none; }
+.home.busy::after {
+  content: 'Opening…'; position: absolute; inset: 0; z-index: 2;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.35); font-weight: 700; font-size: 15px;
+}
+
+/* ---------- the bar along the top ---------- */
+.home-top {
+  display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+  min-height: calc(52px + var(--st));
+  padding: var(--st) calc(10px + var(--sr)) 0 calc(14px + var(--sl));
+  background: #17181c; border-bottom: 1px solid var(--line);
+}
+.home-logo { font-size: 18px; }
+.home-title { margin: 0; font-size: 17px; font-weight: 800; white-space: nowrap; }
+.home-btn {
+  min-height: 44px; min-width: 44px; padding: 0 14px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+  border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+  font-weight: 600; white-space: nowrap;
+}
+.home-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.home-btn:active { filter: brightness(1.25); }
+.home-back { max-width: 46vw; overflow: hidden; }
+.home-back .home-btn-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- the page ---------- */
+.home-scroll {
+  flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  padding: 4px var(--sr) calc(20px + var(--sb)) var(--sl);
+}
+.home-sec { margin: 6px 0 4px; }
+.home-sec-head { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px 0 14px; }
+.home-sec-title { margin: 0; font-size: 15px; font-weight: 800; white-space: nowrap; }
+.home-sec-note { min-width: 0; color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-link {
+  min-height: 44px; padding: 0 10px; border: 0; border-radius: 10px; background: none;
+  color: var(--accent); font-weight: 700; white-space: nowrap;
+}
+.home-link:active { background: var(--panel-2); }
+.home-all-games { display: none; }
+.home-note { margin: 0 12px 8px; padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.4; background: var(--panel-2); border: 1px solid var(--line); }
+.home-note.warn { background: #33291b; border-color: #ffb34766; }
+.home-empty { margin: 4px 2px; color: var(--dim); font-size: 13px; white-space: normal; max-width: 520px; }
+.home-foot { margin: 10px 14px 0; color: var(--dim); font-size: 11.5px; }
+
+/* rows that scroll sideways (your games held sideways, lessons, templates) */
+.home-row, .home-games {
+  display: flex; gap: 10px; align-items: stretch;
+  overflow-x: auto; overflow-y: hidden; padding: 2px 14px 10px;
+  scroll-snap-type: x proximity; scroll-padding: 0 14px;
+  -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scrollbar-width: none;
+}
+.home-row::-webkit-scrollbar, .home-games::-webkit-scrollbar { display: none; }
+
+/* ---------- a game ---------- */
+.home-card {
+  position: relative; flex: 0 0 auto; width: 200px; scroll-snap-align: start;
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; color: inherit; padding: 0; text-align: left;
+}
+.home-card.open { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.home-card-go {
+  display: flex; flex-direction: column; flex: 1; width: 100%; padding: 0;
+  background: none; border: 0; color: inherit; text-align: left;
+}
+.home-card-go:active .home-pic, .home-tut:active .home-pic { filter: brightness(1.15); }
+.home-pic { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; flex-shrink: 0; }
+.home-pic img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+.home-pic-icon { font-size: 44px; line-height: 1; }
+.home-pic-tut { background: #1b2233; }
+.home-badge {
+  position: absolute; left: 6px; top: 6px; padding: 2px 8px; border-radius: 10px;
+  background: var(--accent); color: #fff; font-size: 11px; font-weight: 800; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+.home-card-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; min-height: 54px; padding: 8px 46px 10px 10px; }
+.home-name { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-when { font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-more {
+  position: absolute; right: 2px; bottom: 2px; width: 44px; height: 44px;
+  border: 0; border-radius: 12px; background: none; color: var(--dim); font-size: 22px; line-height: 1;
+}
+.home-more:active { background: var(--panel-2); color: var(--text); }
+
+/* ＋ New game, and a tutorial in progress */
+.home-new {
+  align-items: center; justify-content: center; gap: 4px; padding: 12px; min-height: 150px; text-align: center;
+  background: transparent; border: 2px dashed var(--line);
+}
+.home-new .home-name, .home-new .home-when { white-space: normal; }
+.home-new:active { background: var(--panel); }
+.home-new-plus { font-size: 40px; line-height: 1; color: var(--accent); }
+.home-tut .home-card-text { padding-right: 10px; }
+
+/* ---------- a lesson, a template ---------- */
+.home-tile {
+  flex: 0 0 auto; width: 184px; min-height: 104px; scroll-snap-align: start;
+  display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; text-align: left;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; color: inherit;
+}
+.home-tile:active { filter: brightness(1.2); }
+.home-tile-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.home-tile-ico { font-size: 26px; line-height: 1; flex-shrink: 0; }
+.home-tile-name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-tile-about {
+  font-size: 12px; color: var(--dim); line-height: 1.35;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.home-tag {
+  align-self: flex-start; margin-top: auto; padding: 1px 7px; border-radius: 9px;
+  font-size: 10.5px; font-weight: 700; color: #ffd54a; border: 1px solid #ffd54a66;
+}
+
+/* ---------- ↶ Undo after a delete (over Home and the editor) ---------- */
+.home-undo {
+  position: fixed; left: 50%; bottom: calc(16px + var(--sb)); transform: translateX(-50%); z-index: 82;
+  display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px - var(--sl) - var(--sr));
+  padding: 6px 6px 6px 16px; border-radius: 26px; background: #000d; color: #fff;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+.home-undo-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.home-undo .home-btn { flex-shrink: 0; }
+
+/* ---------- what's said when there's no room ---------- */
+.home-say p { margin: 0 0 10px; line-height: 1.45; }
+.home-say-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.home-say-btns .home-btn { flex: 1 1 auto; }
+
+/* ---------- 🖥 a big screen: your games wrap ---------- */
+@media (min-width: 901px) and (min-height: 501px) {
+  .home-games { flex-wrap: wrap; overflow: visible; scroll-snap-type: none; }
+  .home-card { width: 220px; }
+}
+
+/* ---------- 📱 held upright: your games two across ---------- */
+@media (orientation: portrait) and (max-width: 900px) {
+  .home-games {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible; scroll-snap-type: none;
+  }
+  .home-games .home-card { width: auto; }
+  /* the newest few (homeScreen.ts UPRIGHT_CELLS: 6), the rest behind ▾ Show all */
+  .home-games.capped > :nth-child(n+7) { display: none; }
+  .home-all-games { display: flex; align-items: center; justify-content: center; width: calc(100% - 28px); margin: -2px 14px 6px; border: 1px solid var(--line); }
+  .home-new { min-height: 0; }
+  .home-top .home-btn-label { display: none; }
+  .home-tile { width: 164px; }
+}
+
+/* ---------- 📱 held sideways on a phone: a little tighter, so more of a row shows ---------- */
+@media (orientation: landscape) and (max-height: 500px) {
+  .home-top { min-height: calc(48px + var(--st)); }
+  .home-card { width: 184px; }
+  .home-card-text { min-height: 50px; padding-top: 6px; padding-bottom: 8px; }
+  .home-sec { margin: 2px 0; }
+  .home-tile { min-height: 96px; }
+}

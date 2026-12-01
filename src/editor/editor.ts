@@ -44,6 +44,9 @@ import { openSearch as openFinder, searchHooks } from './search';
 import { openControlKits } from './controlKits';
 import { openRoomsOverview } from './roomsOverview';
 import { autoSnapshot, openSnapshots } from './snapshots';
+import { openHome } from '../home/homeScreen';
+import { homeHooks, keepNote, newBlank, newGame, startHome } from '../home/homeLink';
+import { LESSONS, startLesson } from '../tutorial/lessons';
 import { BLOCKS } from '../blocks';
 import { blockHelp } from '../blockHelp';
 import { roomMusicSheet } from './soundsPanel';
@@ -54,10 +57,14 @@ import { canRedo, canUndo, historyCounts, historyReset, onHistory } from './hist
 import { newRoomName, roomsOf } from '../rooms';
 import type { Room, Transition, TransitionKind } from '../types';
 
-/** 📸 A whole project swapped in (a sample, a template, a file, a new one): the one before is kept as a snapshot first. */
-function keepAndSet(p: Project) {
+/**
+ * 📸 A whole project swapped in (a sample, a template, a file, a new one): the one before is kept as a snapshot
+ * first -- and 🏠 it becomes a game of its own in Your games, the one before kept there FIRST (home/homeLink.ts
+ * newGame: on a full device the open game stays open, and it says so). False: it wasn't put in.
+ */
+function keepAndSet(p: Project): Promise<boolean> {
   void autoSnapshot(`before ${p.name || 'a new project'}`);
-  setProject(p);
+  return newGame(p);
 }
 
 export function startEditor(root: HTMLElement) {
@@ -125,7 +132,9 @@ export function startEditor(root: HTMLElement) {
   // (the layout button: ⚖️ → 🔨 → 🧩; sideways only -- upright has its tabs)
   const layoutBtn = h('button', { class: 'icon-btn undo-btn layout-btn', 'aria-label': 'Layout', onclick: () => setDocks(dockLayout === 'room' ? 'even' : dockLayout === 'even' ? 'build' : dockLayout === 'build' ? 'code' : 'room') }, '⚖️') as HTMLButtonElement;
   const topbar = h('header', { class: 'topbar' },
-    h('span', { class: 'logo' }, '⚒️ PocketForge'),
+    // (🏠 a tap on the name opens Home: it looks just as it did)
+    h('span', { class: 'logo', role: 'button', tabindex: 0, title: '🏠 Home: your games', style: { cursor: 'pointer' }, onclick: () => openHome(),
+      onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openHome(); } } }, '⚒️ PocketForge'),
     fileBtn, viewBtn, helpBtn,
     h('span', { class: 'spacer' }),
     nameEl,
@@ -664,6 +673,11 @@ export function startEditor(root: HTMLElement) {
   // 🎓 a tutorial in progress on this project carries on where it was
   resumeOnLoad();
   helloAcademy(firstTime);
+  // 🏠 Your games on this device (home/): the newest copy of this game shown, and kept from now on
+  // 🎓 Home's two-minute lessons
+  homeHooks.lessons = () => LESSONS.map((l) => ({ id: l.id, icon: l.icon, title: l.title, minutes: l.minutes, about: l.about }));
+  homeHooks.openLesson = (id) => { void startLesson(id); };
+  void startHome({ fromBackup: !!saved });
 
   // ---------- 📱 the page never left scrolled ----------
   // An iPhone scrolls the whole page to keep a box above its keyboard, and doesn't always scroll it back when the
@@ -727,9 +741,10 @@ export function startEditor(root: HTMLElement) {
   // ---------- menus ----------
   function fileMenu(anchor: HTMLElement) {
     menu(anchor, [
+      { label: '🏠 Home — your games, lessons, templates', action: () => openHome() },
       { label: '🎓 Start a tutorial…', action: () => openAcademy() },
       { label: '📸 Snapshots… (go back to an earlier version)', action: () => openSnapshots() },
-      { label: '📄 New project', action: () => { if (confirm('Start a new empty project? (Save first if you want to keep this one.)')) keepAndSet(blankProject()); } },
+      { label: '📄 New project', action: () => { if (confirm(`Start a new empty project? ${keepNote()}`)) { void autoSnapshot('before a new project'); void newBlank(); } } },
       { label: '📂 Open project (.zip)…', action: openProject },
       { label: '🧍 Live 3D models (any .glb, CCBS bodies)…', action: async () => { const m = await import('./liveModelPanel'); m.openModelPicker(null); } },
       { label: '🧊 Import 3D model (.glb) → sprites…', action: importModel },
@@ -751,12 +766,12 @@ export function startEditor(root: HTMLElement) {
       } },
       { label: '📥 Download PocketForge.html (offline copy)', action: () => { if (downloadEditorHtml()) toast('Saved PocketForge.html — open it from Files anytime'); else toast('Works in the built app (not dev mode).'); } },
       '-',
-      { label: '🐜 Load sample: Bug Catcher', action: () => { if (confirm('Load the Bug Catcher sample? (Save first if you want to keep this one.)')) keepAndSet(bugCatcher()); } },
-      { label: '🐜 Load sample: Ant Bag Battle (merge & defend)', action: () => { if (confirm('Load the Ant Bag Battle sample? (Save first if you want to keep this one.)')) keepAndSet(antBag()); } },
-      { label: '🧪 Load sample: Feature demos (sounds, alarms, paths, parents, tiles, camera, 3D, stories)', action: () => { if (confirm('Load the feature demos? (Save first if you want to keep this one.)')) keepAndSet(featureDemos()); } },
+      { label: '🐜 Load sample: Bug Catcher', action: () => { if (confirm(`Load the Bug Catcher sample? ${keepNote()}`)) void keepAndSet(bugCatcher()); } },
+      { label: '🐜 Load sample: Ant Bag Battle (merge & defend)', action: () => { if (confirm(`Load the Ant Bag Battle sample? ${keepNote()}`)) void keepAndSet(antBag()); } },
+      { label: '🧪 Load sample: Feature demos (sounds, alarms, paths, parents, tiles, camera, 3D, stories)', action: () => { if (confirm(`Load the feature demos? ${keepNote()}`)) void keepAndSet(featureDemos()); } },
       { label: '🧩 New from template… (tank, platformer, racer, tower defense, match-3, runner, twin-stick)', action: () => openTemplates() },
-      { label: '🐜 Load sample: Ant Trail (wander, carry, states, 🎮 a playable queen, flocking guards, smooth random)', action: () => { if (confirm('Load the Ant Trail sample? (Save first if you want to keep this one.)')) keepAndSet(antTrail()); } },
-      { label: '🐜 Load sample: Ant Farm (3D ants walked by Bug motion, a queen raising workers)', action: () => { if (confirm('Load the Ant Farm? (Save first if you want to keep this one.)')) keepAndSet(antFarm()); } },
+      { label: '🐜 Load sample: Ant Trail (wander, carry, states, 🎮 a playable queen, flocking guards, smooth random)', action: () => { if (confirm(`Load the Ant Trail sample? ${keepNote()}`)) void keepAndSet(antTrail()); } },
+      { label: '🐜 Load sample: Ant Farm (3D ants walked by Bug motion, a queen raising workers)', action: () => { if (confirm(`Load the Ant Farm? ${keepNote()}`)) void keepAndSet(antFarm()); } },
     ]);
   }
 
@@ -815,8 +830,8 @@ export function startEditor(root: HTMLElement) {
     const file = await pickFile('.zip,.json,application/zip,application/json');
     if (!file) return;
     try {
-      keepAndSet(await openProjectFile(file));
-      toast(`Opened ${state.project.name} 📂`);
+      const p = await openProjectFile(file);
+      if (await keepAndSet(p)) toast(`Opened ${p.name} 📂`);
     } catch (err) {
       alert('Could not open that file:\n' + (err as Error).message);
     }
@@ -1058,8 +1073,8 @@ function openTemplates() {
   const all = [{ icon: '🛡', name: 'Tank battle', about: 'Steer the tank with the left stick, aim its turret with the right; enemy tanks patrol and attack.', make: tankBattle }, ...TEMPLATES];
   let close = () => {};
   const body = h('div', { class: 'tpl-list' },
-    h('p', { class: 'hint' }, 'A small working game to change: every rule is a block you can open. (Save first if you want to keep what you have.)'),
-    ...all.map((t) => h('button', { class: 'tpl-card', type: 'button', 'data-tpl': t.name, onclick: () => { close(); keepAndSet(t.make()); toast(`${t.icon} ${t.name}: tap ▶ Play`, 1800); } },
+    h('p', { class: 'hint' }, `A small working game to change: every rule is a block you can open. ${keepNote()}`),
+    ...all.map((t) => h('button', { class: 'tpl-card', type: 'button', 'data-tpl': t.name, onclick: () => { close(); void keepAndSet(t.make()).then((ok) => { if (ok) toast(`${t.icon} ${t.name}: tap ▶ Play`, 1800); }); } },
       h('span', { class: 'tpl-icon' }, t.icon), h('span', { class: 'tpl-text' }, h('b', null, t.name), h('span', null, t.about)))),
   );
   close = sheet('🧩 New from template', body);

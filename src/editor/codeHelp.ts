@@ -71,6 +71,8 @@ export const BUILT_IN: HelpItem[] = [
   S('self.destroy()', 'self.destroy()', 'Remove it (instance_destroy)'),
   S('self.flash(', 'self.flash(seconds)', 'Flash white for a moment', 'self.flash(0.3)'),
   S('self.alpha', 'self.alpha', 'How solid it\'s drawn: 1 solid, 0 gone (image_alpha)', 'self.alpha = 0.5'),
+  S('self.look', 'self.look', '✨ How it looks THIS frame, drawn only (where it touches and collides stays): x, y a shift · sx, sy a stretch · turn ° · alpha · tint + tintK a colour. It starts at nothing each frame: add to it (+= / *=) every frame', 'self.look.y += Math.sin(game.time * 3) * 4'),
+  S('self.fadeOut', 'self.fadeOut', '✨ Seconds its picture fades out for once it’s destroyed (the copy is gone from the game at once)', 'self.fadeOut = 0.3'),
   S('self.glideTo(', 'self.glideTo({ x, y, w, h, alpha, angle }, seconds, ease?)', '🎞 Glide smoothly there: ease smooth, out, in, bounce, back, linear', "self.glideTo({ x: 300, alpha: 0 }, 1, 'out')"),
   S('self.gliding', 'self.gliding', '🎞 Whether it\'s still gliding', 'if (!self.gliding) self.destroy()'),
   S('self.aimAt(', 'self.aimAt(x, y, maxTurn?, smooth?)', '🎯 Turn its picture toward a point (maxTurn ° a frame; 0 at once; smooth 0..1 a lerp)', 'self.aimAt(game.pointer.x, game.pointer.y, 8)'),

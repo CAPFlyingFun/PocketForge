@@ -14,6 +14,7 @@ import { h, sheet, toast } from '../ui';
 import { eventTitle, eventToCode } from '../blocks';
 import { state } from './state';
 import { isOpen, setOpen } from './folds';
+import { soundPicker } from './soundsPanel';
 import {
   BEHAVIOURS, BEHAVIOUR_GROUPS, BEHAVIOUR_MAP, addBehaviour, addOptional, eventsOf, findBehaviours, hasBehaviour, hasOptional,
   optionalOf, removeBehaviour, setOff, setSetting, settingsOf, shownSettings, summaryOf, turnIntoEvents, usesOf, warnOf,
@@ -34,6 +35,8 @@ export function behavioursCard(obj: ObjectDef, hooks: BehavioursCardHooks): HTML
     !uses.length && h('p', { class: 'hint tiny' }, 'Ready-made ways it moves and acts: dragged by a finger, kept on a grid… Each one runs as events of its own, set by a few settings; ⇄ Turn into events hands you those events to read and change.'),
     uses.map((use, i) => behaviourItem(obj, use, i, hooks)),
     h('button', { class: 'btn small bh-add', type: 'button', onclick: () => openBehaviourPicker(obj, hooks) }, '＋ Add behaviour'),
+    // 🎓 the two-minute lessons on behaviours (✋ Draggable, 🧲 Grid snapping)
+    h('button', { class: 'btn small bh-learn', type: 'button', title: 'Two-minute lessons on behaviours', onclick: () => void import('../tutorial/lessons').then((m) => m.openLessons({ about: 'behaviours' })) }, '🎓 Lessons'),
   );
 }
 
@@ -131,6 +134,9 @@ function settingRow(use: BehaviourUse, sd: SettingDef, hooks: BehavioursCardHook
     row = hooks.field(sd.label, h('select', { onchange: (e: Event) => setAndRedraw((e.target as HTMLSelectElement).value) },
       h('option', { value: '' }, sd.blank ? `(${sd.blank})` : '(pick)'),
       (state.project.tiles ?? []).map((t) => h('option', { value: t.name, selected: t.name === val }, `${t.emoji ?? ''} ${t.name}`))));
+  } else if (sd.kind === 'sound') {
+    // 🔊 one of the game's sounds (Game tab › 🔊 Sounds): ▶ hears it, ✨ makes one
+    row = hooks.field(sd.label, soundPicker(String(val ?? ''), (v) => setAndRedraw(v), sd.blank ? `(${sd.blank})` : '(pick)'));
   } else if (sd.kind === 'color') {
     row = hooks.field(sd.label, h('input', { type: 'color', value: String(val || '#ffffff'), oninput: (e: Event) => { setSetting(use, sd.key, (e.target as HTMLInputElement).value); hooks.changed('scene'); } }));
   } else {

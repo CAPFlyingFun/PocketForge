@@ -314,6 +314,24 @@ export class GameInstance {
   /** How solid it's drawn: 1 solid, 0 gone (self.alpha = 0.5: half see-through). */
   alpha = 1;
 
+  /**
+   * ✨ How it LOOKS this frame, on top of where it is -- drawn only: where it touches, collides, is tapped and snaps
+   * stays where it is (the ✨ Looks & effects behaviours: bob, pulse, shake, flash, tween). Each frame starts it at
+   * nothing again (beginFrame), and what changes it ADDS to it, every frame -- so several stack, in any order:
+   *   x, y    a shift (px)                            self.look.y += 4
+   *   sx, sy  a stretch (1: its own size)             self.look.sx *= 1.1
+   *   turn    degrees, counter-clockwise as angle     self.look.turn += 10
+   *           (the stretch and the turn round its 📍 pivot)
+   *   alpha   a share of its own alpha                self.look.alpha *= 0.5
+   *   tint    a colour laid over its picture, and tintK how much of it (0 none .. 1 all of it)
+   */
+  look = { x: 0, y: 0, sx: 1, sy: 1, turn: 0, alpha: 1, tint: '', tintK: 0 };
+  /**
+   * ✨ Seconds its picture fades out for once it's destroyed -- drawn only: the copy itself is gone from the game at
+   * once (no events, nothing touches it, it isn't counted). 0: gone at once.
+   */
+  fadeOut = 0;
+
   // 🎞 GLIDES: a number moved smoothly to a value over some seconds (self.glideTo({ x: 300, alpha: 0 }, 1, 'smooth'))
   private glides: { key: 'x' | 'y' | 'w' | 'h' | 'alpha' | 'angle'; from: number; to: number; t: number; dur: number; ease: string }[] = [];
   /** Glide to these values over `seconds`: 'smooth' (eases in and out), 'out' (fast then slows), 'in', 'bounce', 'linear'. */
@@ -533,6 +551,9 @@ export class GameInstance {
   /** Called by the engine at the start of each frame. */
   beginFrame() {
     this.gait = '';
+    // ✨ its look starts each frame at nothing (what changes it adds to it again, this frame)
+    const l = this.look;
+    l.x = 0; l.y = 0; l.sx = 1; l.sy = 1; l.turn = 0; l.alpha = 1; l.tint = ''; l.tintK = 0;
     this.lastDx = this.x - this.xprevious;
     this.lastDy = this.y - this.yprevious;
     this.xprevious = this.x;
@@ -2675,7 +2696,7 @@ export class Game {
     const r = this.rooms[this.roomIndex];
     this.width = Math.max(this.viewW, r?.width ?? this.viewW);
     this.height = Math.max(this.viewH, r?.height ?? this.viewH);
-    this.particles.clear(); this.marks.length = 0;
+    this.particles.clear(); this.marks.length = 0; this.fading = [];
     this.score = Number(data.score) || 0; this.vars = data.vars ?? {}; this._lives = data.lives ?? 0; this._health = data.health ?? this.healthMax;
     this.time = Number(data.time) || 0; this.hud = data.hud ?? ''; this.overText = null; this.going = null; this.messages = [];
     this.instances = [];
@@ -2961,7 +2982,7 @@ export class Game {
   private placeRoom(index: number) {
     this.roomIndex = index;
     const room = this.rooms[index];
-    this.particles.clear(); this.marks.length = 0;
+    this.particles.clear(); this.marks.length = 0; this.fading = [];
     this.cam3d = {};
     // 📐 its size, 🎥 its camera
     this.width = Math.max(this.viewW, room?.width ?? this.viewW);
@@ -3709,6 +3730,9 @@ export class Game {
     if (this.listensFor('destroyed')) for (const i of this.instances) if (!i.alive && !i.goneRung) { i.goneRung = true; this.runType(i, 'destroyed', undefined, null, true); }
     for (const i of this.instances) if (!i.alive) { this.masks.forget(i.id); if (i.tag && this.tags.get(i.tag) === i && !this.placedIds.has(i.tag)) { this.tags.delete(i.tag); this.nameSet.delete(i.tag); } }
     for (const i of this.instances) if (!i.alive && i.onGrid) this.takeOffGrid(i);
+    // ✨ destroyed, its picture fades out as it goes (self.fadeOut): drawn only -- the copy is gone from the game now
+    if (this.fading.length) this.fading = this.fading.filter((f) => this.time - f.at < f.inst.fadeOut);
+    if (!this.is3d) for (const i of this.instances) if (!i.alive && i.fadeOut > 0 && i.visible && !this.onScreen(i)) this.fading.push({ inst: i, at: this.time, alpha: i.look.alpha });
     this.instances = this.instances.filter((i) => i.alive);
     this.messages = this.messages.filter((m) => m.until > this.time);
   }
@@ -3818,12 +3842,14 @@ export class Game {
     this.drawMarks(ctx);
     this.runDraws(ctx, 'drawUnder', null);
 
+    // ✨ the copies in the room, and those destroyed whose picture is fading out as they go (drawn only: self.fadeOut)
+    const drawn = this.fading.length ? this.instances.concat(this.fadingNow()) : this.instances;
     // Live 3D models: every one on screen is drawn into the 3D canvas first, then copied in draw order below.
     let cells: Map<number, Cell> | null = null;
     if (this.live) {
       const k = this.scale * dpr * cam.zoom;
       this.liveItems.length = 0;
-      for (const inst of this.instances) {
+      for (const inst of drawn) {
         if (!inst.visible || !inst.isModel || this.onScreen(inst)) continue;
         // (in the camera's view, with room for its stride)
         const on = inst.x + inst.w + inst.h * 0.3 > vx && inst.x - inst.h * 0.3 < vx + vw && inst.y + inst.h * 1.2 > vy && inst.y < vy + vh;
@@ -3858,10 +3884,12 @@ export class Game {
 
     // Draw by layer, lowest first (copies on the same layer in the order they were made) -- and 📍 a rider on a point
     // just above (or below) what it rides on (points.ts; with none, the very same list as before)
-    const order = drawOrder(this.instances);
+    const order = this.tintPasses(drawOrder(drawn));
+    // ✨ each copy is drawn with its look (self.look: drawn only) laid on the room's own transform
+    const roomAt = this.lookStart(ctx);
     for (const inst of order) {
       if (!inst.visible || this.onScreen(inst)) continue; // (📌 on the screen: with the HUD)
-      ctx.globalAlpha = Math.max(0, Math.min(1, inst.alpha));
+      ctx.globalAlpha = Math.max(0, Math.min(1, inst.alpha * this.lookOn(ctx, inst, roomAt)));
       // 🔲 a board and its cells; a piece as its shape's cells (the one being dragged: last, on top)
       if (inst.grid) { this.drawBoard(ctx, inst); continue; }
       if (inst.onGrid) { if (!inst.dragging) this.drawPiece(ctx, inst); continue; }
@@ -3933,6 +3961,7 @@ export class Game {
       drawSprite(ctx, inst.obj.sprite, inst.x, inst.y, inst.w, inst.h, flashing ? '#ffffff' : inst.color, inst.emoji, this.images, rot, inst.flipX, inst.flipY);
     }
 
+    this.lookOff(ctx, roomAt);
     ctx.globalAlpha = 1;
     this.drawDrag(ctx, false);
     // 🖌 Draw events (in the room), over the objects
@@ -3951,6 +3980,68 @@ export class Game {
     this.drawHud(ctx);
     ctx.restore();
     this.drawScreen(ctx, dpr, ch);
+  }
+
+  // ---------- ✨ A COPY'S LOOK (self.look: drawn only) ----------
+  /** (the copy lookOn laid last: drawn again straight after itself, it's its tint's turn -- tintPasses) */
+  private looked: GameInstance | null = null;
+  /** (a tint's shadow is set on the canvas: taken off before the next copy) */
+  private shadowed = false;
+  /** ✨ Before a list of copies is drawn: the transform they're drawn in. */
+  private lookStart(ctx: CanvasRenderingContext2D): DOMMatrix {
+    this.looked = null;
+    return ctx.getTransform();
+  }
+  /**
+   * ✨ A copy's look laid on the canvas before it's drawn (`at`: its list's transform): shifted, turned and stretched
+   * round its 📍 pivot. Drawn a second time straight after itself (tintPasses), it's drawn all in its tint: its
+   * picture far off the canvas, and its shadow -- which the transform doesn't move -- in the tint's colour right where
+   * it is. How solid to draw it, as a share of its alpha.
+   */
+  private lookOn(ctx: CanvasRenderingContext2D, inst: GameInstance, at: DOMMatrix): number {
+    const l = inst.look, tinting = this.looked === inst;
+    this.looked = inst;
+    ctx.setTransform(at);
+    if (this.shadowed) { ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0; this.shadowed = false; }
+    if (l.x || l.y || l.turn || l.sx !== 1 || l.sy !== 1) {
+      const pv = pivotOf(inst.obj.sprite), px = inst.x + pv.x * inst.w, py = inst.y + pv.y * inst.h;
+      ctx.translate(px + l.x, py + l.y);
+      if (l.turn) ctx.rotate((-l.turn * Math.PI) / 180);
+      ctx.scale(l.sx, l.sy);
+      ctx.translate(-px, -py);
+    }
+    if (!tinting) return l.alpha;
+    // (further off than the canvas is wide and tall, and than the copy is big)
+    const m = ctx.getTransform();
+    const far = (2 * (ctx.canvas.width + ctx.canvas.height)) / Math.max(1e-6, Math.hypot(m.a, m.b)) + 4 * (inst.w + inst.h) * Math.max(1, Math.abs(l.sx), Math.abs(l.sy));
+    ctx.shadowColor = l.tint;
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = m.a * far;
+    ctx.shadowOffsetY = m.b * far;
+    ctx.translate(-far, 0);
+    this.shadowed = true;
+    return l.alpha * Math.max(0, Math.min(1, l.tintK));
+  }
+  /** ✨ After a list of copies: the canvas as it was. */
+  private lookOff(ctx: CanvasRenderingContext2D, at: DOMMatrix) {
+    ctx.setTransform(at);
+    if (this.shadowed) { ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0; this.shadowed = false; }
+    this.looked = null;
+  }
+  /** ✨ Copies destroyed whose picture fades out as they go (self.fadeOut): drawn only -- gone from the game. */
+  private fading: { inst: GameInstance; at: number; alpha: number }[] = [];
+  /** ✨ (those still fading, each as see-through as it has faded: from its last look's alpha down to nothing) */
+  private fadingNow(): GameInstance[] {
+    this.fading = this.fading.filter((f) => this.time - f.at < f.inst.fadeOut);
+    for (const f of this.fading) f.inst.look.alpha = f.alpha * (1 - (this.time - f.at) / f.inst.fadeOut);
+    return this.fading.map((f) => f.inst);
+  }
+  /** ✨ A copy with a tint this frame is in the list twice, one straight after the other: itself, then its tint over it. */
+  private tintPasses(list: GameInstance[]): GameInstance[] {
+    if (!list.some((i) => i.look.tintK > 0 && i.look.tint)) return list;
+    const out: GameInstance[] = [];
+    for (const i of list) { out.push(i); if (i.look.tintK > 0 && i.look.tint) out.push(i); }
+    return out;
   }
 
   // ---------- 🎬 3D ----------
@@ -4496,14 +4587,17 @@ export class Game {
   }
   private drawHudIn(ctx: CanvasRenderingContext2D) {
     // 📌 what stays on the screen (buttons…), under the HUD's text
-    for (const inst of this.instances) {
+    // ✨ each with its look (self.look: drawn only) laid on the screen's own transform
+    const screenAt = this.lookStart(ctx);
+    for (const inst of this.tintPasses(this.instances)) {
       if (!inst.visible || !inst.alive || !this.onScreen(inst)) continue;
-      ctx.globalAlpha = Math.max(0, Math.min(1, inst.alpha));
+      ctx.globalAlpha = Math.max(0, Math.min(1, inst.alpha * this.lookOn(ctx, inst, screenAt)));
       if (inst.grid) { this.drawBoard(ctx, inst); continue; }
       if (inst.onGrid) { if (!inst.dragging) this.drawPiece(ctx, inst); continue; }
       const flashing = inst.flashUntil > this.time && Math.floor(this.time * 20) % 2 === 0;
       drawSprite(ctx, inst.obj.sprite, inst.x, inst.y, inst.w, inst.h, flashing ? '#ffffff' : inst.color, inst.emoji, this.images, inst.angleUsed ? inst.angle - (inst.facing ?? inst.obj.sprite.facing ?? 0) : 0, inst.flipX, inst.flipY);
     }
+    this.lookOff(ctx, screenAt);
     ctx.globalAlpha = 1;
     this.drawDrag(ctx, true);
     // 🖌 Draw events (on the screen)

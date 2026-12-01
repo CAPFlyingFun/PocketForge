@@ -1014,8 +1014,9 @@ function renderEventsView(body: HTMLElement, obj: ObjectDef | null) {
         h('span', null, [groups ? (groups === 1 ? '1 group' : `${groups} groups`) : '', n === 1 ? '1 event' : `${n} events`].filter(Boolean).join(' · '))),
       h('span', { class: 'spacer' }),
       find,
-      // 🎓 the lessons on events (the Feature Finder's, until the Academy has its own)
-      h('button', { class: 'icon-btn evv-learn', 'aria-label': 'Learn about events', title: 'Learn about events', onclick: () => void import('../tutorial/finder').then((m) => m.openFinder('event')) }, '🎓'),
+      // 🎓 the two-minute lessons on events (⚡ Events as sentences first; 🧭 Where is…? at the end); your game is put
+      // aside while one runs, and comes back as it was
+      h('button', { class: 'icon-btn evv-learn', 'aria-label': 'Lessons on events', title: 'Two-minute lessons on events', onclick: () => void import('../tutorial/lessons').then((m) => m.openLessons({ about: 'events', finder: 'event' })) }, '🎓'),
       h('button', { class: 'btn evv-add', onclick: () => openEventPicker(obj) }, '＋ Event'),
       h('button', { class: 'btn play evv-play', onclick: () => editorHooks.play() }, '▶ Play')),
     list,
@@ -1182,8 +1183,8 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
       obj.events.splice(to - 1, 0, ev);
       changed('inspector');
     } }] : []),
-    // 🎓 what it is, and the lessons on it (the Feature Finder's, until the Academy has its own)
-    { label: '🎓 Learn about this event', action: () => void import('../tutorial/finder').then((m) => m.openFinder(EVENT_MAP[ev.type]?.label.replace(/…/g, ' ').replace(/\s+/g, ' ').trim() ?? 'event')) },
+    // 🎓 the two-minute lessons on its kind of event first (⚡ Events as sentences with them), and 🧭 Where is…? for it
+    { label: '🎓 Learn about this event', action: () => void import('../tutorial/lessons').then((m) => m.openLessons({ event: ev.type, finder: EVENT_MAP[ev.type]?.label.replace(/…/g, ' ').replace(/\s+/g, ' ').trim() ?? 'event' })) },
     '-',
     { label: '🗑 Delete…', danger: true, action: () => { if (confirm(`Delete "${eventTitle(ev)}" and its blocks?`)) { obj.events.splice(ei, 1); state.openBlocks.clear(); changed('inspector'); } } },
   ]);

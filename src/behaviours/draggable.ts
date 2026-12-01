@@ -19,7 +19,7 @@
 // ------------------------------------------------------------
 import type { ObjectDef } from '../types';
 import type { BehaviourDef, Settings } from './types';
-import { block, bool, code, event, indent, lines, lit, messageEvent, num, q, text } from './make';
+import { block, bool, code, event, indent, lines, lit, messageEvent, num, q, text, flat } from './make';
 
 /** How long it's held before it's picked up (✊ hold-to-move), in seconds. */
 const holdOf = (s: Settings) => num(s.hold, 0.4, 0.1, 5);
@@ -36,7 +36,7 @@ function canGoCode(s: Settings): string {
   const solid = bool(s.solid), notOn = text(s.notOn);
   const what = [solid && 'on a solid tile', notOn && `touching ${anyOf(notOn)}`].filter(Boolean).join(', or ');
   return lines(
-    `// where it can't go: its middle at midX, midY is fine, unless it would be ${what}`,
+    `// where it can't go: its middle at midX, midY is fine, unless it would be ${flat(what)}`,
     'const canGo = (midX, midY) => {',
     '  const left = midX - self.w / 2, top = midY - self.h / 2;',
     solid && indent(lines(
@@ -48,7 +48,7 @@ function canGoCode(s: Settings): string {
       '}',
     )),
     notOn && indent(lines(
-      `// touching ${anyOf(notOn)} there? (GameMaker's place_meeting)`,
+      `// touching ${flat(anyOf(notOn))} there? (GameMaker's place_meeting)`,
       `if (place_meeting(left, top, ${q(notOn)})) return false;`,
     )),
     '  return true;',
