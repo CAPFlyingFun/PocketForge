@@ -11,7 +11,7 @@
 //   • held upright, a card for the picked copy over the tray (its x, y, turn, layer, 🔒, Edit node).
 // Each button opens the same panels as before (the inspector, as a drawer), so there's one of everything.
 // ------------------------------------------------------------
-import { h, menu, toast } from '../ui';
+import { h, menu, mount, toast } from '../ui';
 import type { Instance, ObjectDef } from '../types';
 import { changed, editRoom, pickedIds, state, type Tool } from './state';
 import type { SceneView } from './sceneView';
@@ -36,6 +36,10 @@ export interface StageHooks {
   setTool(t: Tool): void;
   /** The tools' own extras (UI, terrain, 3D…): the ⋯ menu's items. */
   moreTools(anchor: HTMLElement): void;
+  /** 💬 Say it 2's box, made for the room (editor/sayBox.ts): opened at the room's top by its 💬 button. */
+  sayBox?(): HTMLElement;
+  /** 🧭 The Forge Assistant, opened (or brought back) by its 🧭 button. */
+  assistant?(): void;
 }
 
 const KEPT = 'pocketforge-stage';
@@ -101,7 +105,28 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
   const tray = h('div', { class: 'stage-tray' });
   const bar = h('div', { class: 'stage-bar' });
   const card = h('div', { class: 'stage-card' });
-  stage.append(strip, bar, card, tray);
+  // 💬 Say it over the room (its box at the top, opened by its button) and 🧭 the Forge Assistant: round buttons at
+  // the bottom right, over the nodes
+  const dock = h('div', { class: 'stage-say', 'data-role': 'stage-say' });
+  const fabs = h('div', { class: 'stage-fabs' });
+  let sayOpen = false;
+  function toggleSay(open = !sayOpen) {
+    sayOpen = open && !!hooks.sayBox;
+    dock.classList.toggle('on', sayOpen);
+    if (sayOpen) {
+      if (!dock.firstChild) dock.append(hooks.sayBox!(), h('button', { class: 'stage-say-x', type: 'button', 'aria-label': 'Close Say it', onclick: () => toggleSay(false) }, '✕'));
+      requestAnimationFrame(() => dock.querySelector<HTMLInputElement>('input')?.focus());
+    }
+    drawFabs();
+    fit();
+  }
+  function drawFabs() {
+    mount(fabs,
+      hooks.sayBox ? h('button', { class: 'stage-tool fab' + (sayOpen ? ' on' : ''), title: 'Say it: tell it what you want', 'aria-label': 'Say it', 'data-role': 'fab-say', 'data-tut': 'say-it', onclick: () => toggleSay() }, h('span', { class: 'st-ico' }, '💬')) : null,
+      hooks.assistant ? h('button', { class: 'stage-tool fab', title: 'Forge Assistant', 'aria-label': 'Forge Assistant', 'data-role': 'fab-assistant', 'data-tut': 'assistant', onclick: () => hooks.assistant!() }, h('span', { class: 'st-ico' }, '🧭')) : null,
+    );
+  }
+  stage.append(strip, bar, card, dock, tray, fabs);
   wrap.append(stage);
 
   const tool = (t: Tool, icon: string, label: string, tut?: string) => h('button', {
@@ -262,7 +287,7 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
     void floatTop;
     const ins = on ? {
       l: stripOpen ? strip.offsetWidth + 12 : 0,
-      t: 0,
+      t: sayOpen ? dock.offsetHeight + 8 : 0,
       r: drawer && getComputedStyle(drawer).position === 'absolute' ? drawer.offsetWidth : 0,
       b: tray.offsetHeight + 14,
     } : { l: 0, t: 0, r: 0, b: 0 };
@@ -276,8 +301,10 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
   return {
     el: stage,
     /** Brought up to date after a change. */
-    draw() { drawStrip(); drawTray(); drawBar(); fit(); },
+    draw() { drawStrip(); drawTray(); drawBar(); drawFabs(); fit(); },
     /** The room fitted again (a drawer opened or closed). */
     fit,
+    /** 💬 Say it's box over the room, opened or closed (no argument: the other way). */
+    toggleSay,
   };
 }
