@@ -59,10 +59,18 @@ export interface WorkflowStep {
 
 /** What a workflow makes from its answers. Strings in it may hold {step}s; a string that is exactly "{step}" takes
  *  the answer as it is (a number stays a number). */
-export type WorkflowMake =
-  | { kind: 'ops'; ops: Op[]; when?: Condition; title?: string }
+export type WorkflowMake = (
+  | { kind: 'ops'; ops: Op[] }
   /** A mechanic (mechanics/) put on a node, copied (the default) or linked. */
-  | { kind: 'mechanic'; mechanic: string; node: string; params: Record<string, unknown>; linked?: boolean; when?: Condition; title?: string };
+  | { kind: 'mechanic'; mechanic: string; node: string; params: Record<string, unknown>; linked?: boolean }
+) & {
+  /** Made only when this holds. */
+  when?: Condition;
+  /** What this part does, in a few words ("Ant walks with the arrow keys"). May hold {step}s. */
+  title?: string;
+  /** 🎓 Teach me: where the maker does this part in the editor, and how, in a line (a Feature Finder id: tutorial/finder.ts). */
+  teach?: { feature?: string; how: string };
+};
 
 /** How it checks it worked, after. Strings may hold {step}s. */
 export type WorkflowCheck =
