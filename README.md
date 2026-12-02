@@ -134,6 +134,17 @@ A game maker you can use **on your phone** — drag-and-drop blocks *and* real c
 - **🤖 Forge AI (optional)**: your own OpenAI or Claude key, **held in memory only** — never saved, never in a game, export, snapshot, pack or file; never sent while a game plays; sent only to its provider. Offered by the assistant only when nothing offline understood a request, its changes looked at first like everything else.
 - **🏅 Your progress (optional)**: XP, levels, badges and Forge Coins for what you make and learn, with colours and icons to wear — never locks anything; switch it off any time (Help, or Home).
 - **🎥 View defaults**: a 3D model's camera angle follows the game's (⚙️ Game tab), a room's own, or the node's, and a copy can have its own.
+- **🐚 Game Shell** (v2.3; ⚙️ Game tab › 🏆 Progress, the 🏆 Progress blocks, `game.…`): everything round a game that keeps you coming back, as data — no ads, no real money.
+  - 🎨 **Themes**: Shell, Neutral or Galaxy; a UI colour picked as `$primary`, `$panel`… and the font *theme* follow it, so one switch restyles every screen.
+  - 📱 **Either way up**: a UI piece has a 📱 sideways place of its own (the UI tool's 📱↻ Turn shows it); `game.upright`.
+  - 🗂 **Tab bars and pages**: a *tabs* piece (a row upright, a rail sideways, a big middle tab, badges) and pages (a piece shows on one page: `game.goPage("Shop")`).
+  - 💾 **Profile save**: currencies, upgrades, gear, levels and goals kept by themselves (every 2 s), in slots; save and load a file.
+  - ⚡ **Clock currencies**: Energy (on by default, rename or replace it) comes back one every so many minutes; `game.refillText("energy")` → 4:58.
+  - 📈 **Stats** and 🌳 an **upgrade tree** (tiers, lines, what each needs; a *tree* piece draws it), 🛡 **equipment slots** (gear's bonus counts while worn, ⬆ upgrade, auto-equip), 📚 a **collection** (cards level up by copies), 🎰 **summons** (×1, ×10, a free one every so many hours).
+  - 🗺 **Levels and worlds** (each opens the next; costs energy; rewards and chests at a wave), 🏕 **idle rewards** (while away, up to so many hours), 📋 **daily goals**, 🎴 **pick one of three**.
+  - ✨ **Juice**: coins that fly to their counter, pops, vibration, badges.
+  - Templates: **🐚 Game Shell** (title, hub with Play · Upgrades · Base · Cards · Shop, levels, results) and **🐜 Ant Bag Battle 2** (the shell round a bag battle).
+- **⚔️ Lane battles & bags** (🧲 Behaviours): 🎒 bag spawner, ⬆ merge levels, 🏹 lane fighter, 🌊 wave director, 🎲 summon tray, 🗑 trash can, 📊 bag totals and card, 🏰 lane base with abilities — sideways the bag on the left and the battlefield on the right.
 - **🐞 Debug** while playing: FPS, every copy's box, the tapped copy's numbers, alarms and variables; ⏸ pause and ⏭ one frame.
 - Starts with a sample, **Bug Catcher** 🐜
 
@@ -164,6 +175,8 @@ src/
   vendor/ccbs/       the Character Builder's walk (unchanged copy, CCBS commit 863d52e)
   sample.ts          Bug Catcher sample + blank project
   ui.ts              tiny DOM helpers (h(), menus, sheets, toasts)
+  shell/             🐚 the Game Shell: progress.ts (the Shell: wallet, upgrades, gear, levels, goals…), profile.ts (save slots), theme.ts, blocks.ts
+  samples/           templates (gameShell.ts, antBag2.ts, bagBattle.ts…)
   behaviours/        🧲 ready-made behaviours: each one file (draggable.ts, gridSnap.ts…) that writes events; index.ts the list
   copies.ts          🔹 what a copy keeps of its own (its look, turn, variables)
   points.ts          📍 pivots, named points, riding on a point, joints (rope, pin, spring); pointBlocks.ts their blocks

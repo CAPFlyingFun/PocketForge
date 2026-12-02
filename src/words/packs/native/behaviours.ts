@@ -689,5 +689,58 @@ export const BEHAVIOURS: PackPart = {
       says: 'make it drop loot when its health runs out',
       tests: [['make it drop loot when it dies']],
     }),
+    // ---------------- ⚔️ Lane battles & bags ----------------
+    bh('bagSpawner', 1, {
+      phrases: [`make ${IT} a bag spawner`, `make ${IT} send (units|troops|soldiers) [out] while it touches a troop`, `make ${IT} a (weapon|spawner) [piece] in the bag`],
+      says: 'make it a bag spawner',
+      tests: [['make it a bag spawner'], ['make it send units while it touches a troop']],
+    }),
+    bh('bagSpawner', 2, {
+      phrases: [`make ${IT} a bag spawner (every|that fills in) {seconds}`],
+      slots: { seconds: s('seconds') },
+      says: 'make it a bag spawner every {seconds} seconds',
+      tests: [['make it a bag spawner every 4 seconds', { seconds: 4 }]],
+    }),
+    bh('mergeLevels', 1, {
+      phrases: [`make ${IT} merge [with its twin] to level up`, `(give|add) ${IT} merge levels`, `make two of (it|them) merge into [a] (stronger|higher level) one`],
+      says: 'make it merge to level up',
+      tests: [['make it merge to level up'], ['give it merge levels']],
+    }),
+    bh('laneFighter', 1, {
+      phrases: [`make ${IT} a lane fighter`, `make ${IT} (walk|march) [(down|along)] the lane and fight`],
+      says: 'make it a lane fighter',
+      tests: [['make it a lane fighter'], ['make it walk along the lane and fight']],
+    }),
+    bh('laneFighter', 2, {
+      phrases: [`make ${IT} a (foe|enemy) [lane fighter] that walks left`, `make ${IT} an enemy lane fighter`],
+      settings: { side: 'right' },
+      says: 'make it an enemy lane fighter',
+      tests: [['make it an enemy lane fighter'], ['make it a foe that walks left']],
+    }),
+    bh('waveDirector', 1, {
+      phrases: [`make ${IT} a wave director`, `make ${IT} (run|send) [the] (waves|battle) [in waves]`, `make ${IT} send waves of enemies [with a boss]`],
+      says: 'make it a wave director',
+      tests: [['make it a wave director'], ['make it send waves of enemies with a boss']],
+    }),
+    bh('summonTray', 1, {
+      phrases: [`make ${IT} a summon tray`, `make ${IT} summon pieces [into a tray]`, `let the player summon (pieces|cells) [for the bag]`],
+      says: 'make it a summon tray',
+      tests: [['make it a summon tray'], ['let the player summon pieces for the bag']],
+    }),
+    bh('trashCan', 1, {
+      phrases: [`make ${IT} a (trash|trash can|bin) [that sells pieces]`, `make ${IT} sell (pieces|what is dropped on it)`],
+      says: 'make it a trash can',
+      tests: [['make it a trash can'], ['make it sell pieces']],
+    }),
+    bh('bagTotals', 1, {
+      phrases: [`make ${IT} (count|show) [the] bag('s|s) totals`, `(give|add) ${IT} totals and [a] card`, `show [the] (total attack and hp|bag totals) [of the bag]`],
+      says: 'give it totals and a card',
+      tests: [['give it totals and a card'], ['show the bag totals']],
+    }),
+    bh('laneBase', 1, {
+      phrases: [`make ${IT} the [player's] base`, `make ${IT} a base with (abilities|a rocket)`],
+      says: 'make it the base',
+      tests: [['make it the base'], ['make it a base with abilities']],
+    }),
   ],
 };

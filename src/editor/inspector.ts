@@ -26,7 +26,7 @@ import { pointChoices, pointsCard } from './pointsEditor';
 import { jointCard } from './jointEditor';
 import { POINT_OWNER } from '../pointBlocks';
 import type { PartName } from '../types';
-import type { IdleMotion, Story } from '../types';
+import type { IdleMotion, Project, Story } from '../types';
 import type { Action, CollisionMask, EventDef, Instance, ObjectDef, VarDef } from '../types';
 import { copiesOf, hasOwn, lookOf, ownList, renameOwnVar, resetAllOwn, resetOwn, setOwn, setOwnVar } from '../copies';
 import { drawSprite, saveKey } from '../runtime';
@@ -55,6 +55,7 @@ import { openBlockPicker } from './blockPicker';
 import { foldCards, isOpen, setOpen } from './folds';
 import { renderUiPanel } from './uiPanel';
 import { currenciesCard, itemsCard, recipesCard } from './itemsCards';
+import { shellCards } from './shellCards';
 import { rulesCard } from './rulesCard';
 import { imageFileToAsset } from '../files';
 import { uid } from '../sample';
@@ -1922,6 +1923,8 @@ function renderGameTab(body: HTMLElement) {
     itemsCard(),
     recipesCard(),
     currenciesCard(),
+    // 🐚 the Game Shell's: theme, profile save, stats, upgrade tree, equipment, summons, levels, goals, idle
+    ...shellCards(),
     shapesCard(),
     actionsCard(),
     controlCard(),
@@ -1930,8 +1933,15 @@ function renderGameTab(body: HTMLElement) {
     h('p', { class: 'hint' }, `Tip: 800 × 400 fits an iPhone held sideways, 400 × 800 held upright (📱 Portrait). This game is ${st.height > st.width ? 'upright' : st.height === st.width ? 'square' : 'sideways'}: played on a phone held the other way, it shows a hint to turn it.`),
     h('p', { class: 'hint' }, `Nodes: ${p.objects.length} · Rooms: ${roomsOf(p).length} · Placed: ${allPlaced(p).length} · Images: ${p.assets.filter((a) => a.mime.startsWith('image/')).length} · Sounds: ${p.assets.filter((a) => a.mime.startsWith('audio/')).length}`),
   );  // ▸ the cards fold (kept on this device): the game's own card starts open, a card in use starts open
-  foldCards(body, 'game', (t) => t.includes('Game & screen') || t.includes('This room') || t.includes('Controls') || (t.includes('Random tables') && !!p.tables?.length) || (t.includes('Item types') && !!p.items?.length) || (t.includes('Recipes') && !!p.recipes?.length) || (t.includes('Currencies') && !!p.currencies?.length) || (t.includes('Shapes') && !!p.shapes?.length) || (t.includes('Game variables') && !!p.globals?.length) || (t.includes('Actions') && !!p.settings.actions?.length) || (t.includes('Stories') && !!p.stories?.length) || (t.includes('Win & lose') && (!!p.rules || roomsOf(p).some((r) => !!r.rules))));
+  foldCards(body, 'game', (t) => t.includes('Game & screen') || t.includes('This room') || t.includes('Controls') || (t.includes('Random tables') && !!p.tables?.length) || (t.includes('Item types') && !!p.items?.length) || (t.includes('Recipes') && !!p.recipes?.length) || (t.includes('Currencies') && !!p.currencies?.length) || (t.includes('Shapes') && !!p.shapes?.length) || (t.includes('Game variables') && !!p.globals?.length) || (t.includes('Actions') && !!p.settings.actions?.length) || (t.includes('Stories') && !!p.stories?.length) || (t.includes('Win & lose') && (!!p.rules || roomsOf(p).some((r) => !!r.rules))) || shellInUse(p, t));
   gameSections(body);
+}
+
+/** 🐚 A shell card in use starts open. */
+function shellInUse(p: Project, t: string): boolean {
+  return (t.includes('Theme') && !!p.theme) || (t.includes('Profile save') && !!p.profile?.on) || (t.includes('Stats') && !!p.stats?.length)
+    || (t.includes('Upgrade tree') && !!p.upgrades?.length) || (t.includes('Equipment slots') && !!p.slots?.length) || (t.includes('Summons') && !!p.summons?.length)
+    || (t.includes('Levels') && !!p.levels?.length) || (t.includes('Daily goals') && !!p.goals?.length) || (t.includes('Idle rewards') && !!p.idle);
 }
 
 // ============================================================

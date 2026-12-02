@@ -188,7 +188,32 @@ export function layoutUi(draw: DrawApi, nodes: UiNode[], base: UiBase, e: UiEval
     byId.set(lp.id, p);
     out.push(p);
   }
+  centreLaidOut(out);
   return out;
+}
+/** ▦ A row (or column) laid out with its `align` 'center': what's in it moved to its middle, with all inside them. */
+function centreLaidOut(out: LivePiece[]) {
+  const kidsOf = new Map<string, LivePiece[]>();
+  for (const l of out) if (l.parent) { const k = kidsOf.get(l.parent); if (k) k.push(l); else kidsOf.set(l.parent, [l]); }
+  const move = (l: LivePiece, dx: number, dy: number, depth = 0) => {
+    l.box.x += dx; l.box.y += dy;
+    if (depth < 30) for (const k of kidsOf.get(l.id) ?? []) move(k, dx, dy, depth + 1);
+  };
+  for (const p of out) {
+    const n = p.node, lay = n.layout && n.layout !== 'none' ? n.layout : n.repeat ? 'grid' : 'none';
+    if (n.align !== 'center' || lay === 'none' || lay === 'grid' || !CONTAINERS.has(n.kind) && n.kind !== 'group') continue;
+    const kids = kidsOf.get(p.id) ?? [];
+    if (!kids.length) continue;
+    if (lay === 'row') {
+      const lo = Math.min(...kids.map((k) => k.box.x)), hi = Math.max(...kids.map((k) => k.box.x + k.box.w));
+      const dx = p.box.x + (p.box.w - (hi - lo)) / 2 - lo;
+      if (Math.abs(dx) > 0.5) for (const k of kids) move(k, dx, 0);
+    } else {
+      const lo = Math.min(...kids.map((k) => k.box.y)), hi = Math.max(...kids.map((k) => k.box.y + k.box.h));
+      const dy = p.box.y + (p.box.h - (hi - lo)) / 2 - lo;
+      if (Math.abs(dy) > 0.5) for (const k of kids) move(k, 0, dy);
+    }
+  }
 }
 const intersect = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) => {
   const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
@@ -289,7 +314,9 @@ export function drawUi(draw: DrawApi, nodes: UiNode[], base: UiBase, e: UiEval):
         const sink = down && n.drop ? n.drop : 0;
         draw.panel(b.x, b.y + sink, b.w, b.h, { fill: colour ?? n.fill ?? '#3d5a80', round: n.round ?? Math.min(b.w, b.h) / 2, border: n.border, borderW: n.borderW, image: image || undefined, slice: n.slice, glow: n.glow, drop: n.drop ? n.drop - sink : 0, shadow: T.colours.shadow });
         draw.alpha = a1;
-        drawLabel(draw, e.text(n.text ?? '', sc), { ...b, y: b.y + sink }, { ...n, align: 'center', valign: 'middle', colour: n.colour ?? '#ffffff' });
+        // (its label worked out as it plays, when it has one: bind.text)
+        const label = n.bind?.text ? String(e.val(n.bind.text, '', sc)) : e.text(n.text ?? '', sc);
+        drawLabel(draw, label, { ...b, y: b.y + sink }, { ...n, align: 'center', valign: 'middle', colour: n.colour ?? '#ffffff' });
       } else if (n.kind === 'stick') {
         // 🕹 a joystick: its base, and its knob pushed as far as the stick is (in the editor: at rest, its name on it)
         const st = n.stick ?? {}, now = e.stick?.(n, lp.id) ?? null, floating = st.mode === 'floating';
@@ -390,7 +417,9 @@ function drawTabs(draw: DrawApi, lp: LivePiece, n: UiNode, e: UiEval, T: Theme) 
     const lab = Math.max(10, Math.min(13, r.h * 0.16));
     if (big) {
       // the big tab: a circle standing up out of the bar, ringed in the bar's colour
-      const d = Math.min(r.w * 0.92, r.h * 0.95, 76), cx = r.x + r.w / 2, cy = r.y + r.h * 0.42 - (b.w >= b.h ? d * 0.18 : 0);
+      // (along a bar it stands up out of it; down a rail it fits its own place, its label under it)
+      const rail = b.w < b.h;
+      const d = rail ? Math.min(r.w * 0.8, r.h * 0.66, 76) : Math.min(r.w * 0.92, r.h * 0.95, 76), cx = r.x + r.w / 2, cy = rail ? r.y + r.h * 0.4 : r.y + r.h * 0.42 - d * 0.18;
       draw.circle(cx, cy, d / 2 + 4, n.fill ?? c.bg);
       draw.circle(cx, cy, d / 2, on ? c.primary : c.panel);
       if (icon) { if (isEmoji(icon)) draw.icon(icon, cx - d * 0.24, cy - d * 0.24, d * 0.48); else draw.text(icon, cx, cy, { size: d * 0.42, colour: on ? c.onPrimary : c.ink, align: 'center', valign: 'middle', outline: '', font: 'rounded' }); }

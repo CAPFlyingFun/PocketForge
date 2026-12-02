@@ -69,6 +69,15 @@ const OFF: [id: string, called: string, test: string][] = [
   ['collectible', '(collectible|pickup)', 'remove collectible from the rock'],
   ['inventory', '(inventory|bag)', 'take the bag off the rock'],
   ['loot', '(loot|drops loot)', 'remove loot from the rock'],
+  // ⚔️ the Battle Bag presets
+  ['bagSpawner', '(bag spawner|spawner)', 'remove the bag spawner from the rock'],
+  ['mergeLevels', '(merge levels|merging)', 'remove merge levels from the rock'],
+  ['laneFighter', '(lane fighter|lane fighting)', 'remove the lane fighter from the rock'],
+  ['waveDirector', '(wave director|waves)', 'remove the wave director from the rock'],
+  ['summonTray', '(summon tray|summoning)', 'remove the summon tray from the rock'],
+  ['trashCan', '(trash can|trash)', 'take the trash can off the rock'],
+  ['bagTotals', '(totals and card|bag totals|totals)', 'remove the totals and card from the rock'],
+  ['laneBase', '(base|lane base)', 'remove the base from the rock'],
 ];
 
 /** A minimap in a corner: its corner's value and words. */

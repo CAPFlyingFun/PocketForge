@@ -1,7 +1,7 @@
 // cardNav.ts
 // ------------------------------------------------------------
 // 🗂 FINDING YOUR WAY ROUND THE INSPECTOR:
-//   - the ⚙️ Game tab in SECTIONS (Screen · Room & Camera · Controls · Data · Sound & Stories · All): chips at its
+//   - the ⚙️ Game tab in SECTIONS (Screen · Room & Camera · Controls · Data · Progress · Sound & Stories · All): chips at its
 //     top show that section's cards alone (which one is kept on this device);
 //   - the Node tab's JUMP CHIPS: a chip a card (its title, short), tap to open it and go to it;
 //   - (v2.1) the 🔷 Node tab's SUB-TABS: 🎨 Look · 🕹 Move · 🎯 Shape · 📊 Stats · </> Code · ☰ All, its cards a
@@ -19,13 +19,15 @@ export const GAME_SECTIONS: [string, string[]][] = [
   ['🏁 Win & lose', ['Win & lose']],
   ['🕹 Controls', ['Controls', 'Actions', 'Player control']],
   ['📦 Data', ['Global variables', 'Random tables', 'Item types', 'Recipes', 'Currencies', 'Shapes']],
+  // (v2.3: the 🐚 Game Shell's cards -- a game's progress between rounds, and its look)
+  ['🏆 Progress', ['Theme', 'Profile save', 'Stats', 'Upgrade tree', 'Equipment slots', 'Summons', 'Levels', 'Daily goals', 'Idle rewards', 'Currencies']],
   ['🔊 Sound & Stories', ['Sounds', 'Stories']],
   ['All', []],
 ];
 /** (each section's icon and short name on the strip) */
 const GAME_SECTION_LOOK: Record<string, [string, string]> = {
   '🖥 Screen': ['🖥', 'Screen'], '🎥 Room & Camera': ['🎥', 'Camera'], '🏁 Win & lose': ['🏁', 'Win'], '🕹 Controls': ['🕹', 'Controls'],
-  '📦 Data': ['📦', 'Data'], '🔊 Sound & Stories': ['🔊', 'Sound'], All: ['☰', 'All'],
+  '📦 Data': ['📦', 'Data'], '🏆 Progress': ['🏆', 'Progress'], '🔊 Sound & Stories': ['🔊', 'Sound'], All: ['☰', 'All'],
 };
 const cardsOf = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(':scope > .card')]
   .map((card) => ({ card, title: (card.querySelector(':scope > .section-title')?.textContent ?? '').trim() }))

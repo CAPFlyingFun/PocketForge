@@ -8,6 +8,7 @@ import { h } from '../ui';
 import { uid } from '../sample';
 import { mergeOf } from '../items';
 import type { ItemType, Recipe } from '../types';
+import { bonusFrom, bonusText } from './shellCards';
 import { changed, state } from './state';
 
 /** "attack 3, heal 10" ⇄ { attack: 3, heal: 10 } */
@@ -50,7 +51,17 @@ export function itemsCard() {
         input(it.shape ?? '', 'shape on a grid: 1x2, L…', (v) => { if (v) it.shape = v; else delete it.shape; }, 'mono')),
       curs.length ? h('div', { class: 'row2' },
         input(statsText(it.price), `price: ${curs[0]} 10`, (v) => { const s = statsFrom(v); if (s) it.price = s; else delete it.price; }, 'mono'),
-        input(statsText(it.sell), `sells for: ${curs[0]} 4`, (v) => { const s = statsFrom(v); if (s) it.sell = s; else delete it.sell; }, 'mono')) : null),
+        input(statsText(it.sell), `sells for: ${curs[0]} 4`, (v) => { const s = statsFrom(v); if (s) it.sell = s; else delete it.sell; }, 'mono')) : null,
+      // 🐚 as gear: its slot, what it gives (worn, or picked for a run), its upgrade's price, its collection's counts
+      h('div', { class: 'row2' },
+        input(it.slot ?? '', '🛡 slot kind: weapon', (v) => { if (v) it.slot = v; else delete it.slot; }),
+        input(bonusText(it.bonus), '📈 gives: attack +5, hp +10%', (v) => { const b = bonusFrom(v); if (b.length) it.bonus = b; else delete it.bonus; }, 'mono')),
+      h('div', { class: 'row2' },
+        input(it.upgrade ? `${it.upgrade.currency} ${it.upgrade.base} ×${it.upgrade.grow ?? 1}${it.upgrade.maxLevel ? ` to ${it.upgrade.maxLevel}` : ''}` : '', `⬆️ upgrade: ${curs[0] ?? 'coins'} 20 ×1.5 to 30`, (v) => {
+          const m = v.match(/^([A-Za-z_$][\w$]*)\s+(\d+(?:\.\d+)?)(?:\s*[×x*]\s*(\d+(?:\.\d+)?))?(?:\s*to\s*(\d+))?$/);
+          if (m) it.upgrade = { currency: m[1], base: Number(m[2]), ...(m[3] && Number(m[3]) !== 1 ? { grow: Number(m[3]) } : {}), ...(m[4] ? { maxLevel: Number(m[4]) } : {}) }; else delete it.upgrade;
+        }, 'mono'),
+        input((it.collect ?? []).join(', '), '🃏 collect: 10, 30, 80', (v) => { const c = v.split(',').map((x) => Math.round(Number(x))).filter((x) => x > 0); if (c.length) it.collect = c; else delete it.collect; }, 'mono'))),
   );
   return h('div', { class: 'card' },
     h('div', { class: 'section-title' }, '🎒 Item types'),
@@ -106,13 +117,19 @@ export function currenciesCard() {
   return h('div', { class: 'card' },
     h('div', { class: 'section-title' }, '💰 Currencies'),
     h('p', { class: 'hint tiny' }, 'Food, EXP, gold… each is a game variable of its own ({food} in a UI text), starting at its start, never above its most. Blocks: 💰 Earn, Pay, Only continue if there’s…, 🛒 Buy, 💸 Sell. Code: game.earn("food", 5), game.spend("food", 10).'),
-    curs.map((c, i) => h('div', { class: 'var-row' },
+    curs.map((c, i) => h('div', null, h('div', { class: 'var-row' },
       input(c.icon ?? '', '🍖', (v) => { if (v) c.icon = v; else delete c.icon; }, 'item-icon'),
       input(c.name, 'name', (v) => { if (/^[A-Za-z_$][\w$]*$/.test(v)) c.name = v; }, 'var-name mono'),
       h('input', { class: 'rtable-w', type: 'number', value: c.start, title: 'Start', onchange: (e: Event) => { c.start = Number((e.target as HTMLInputElement).value) || 0; changed('inspector'); } }),
       h('input', { class: 'rtable-w', type: 'number', value: c.max ?? 0, title: 'Most (0: none)', onchange: (e: Event) => { const n = Number((e.target as HTMLInputElement).value) || 0; if (n > 0) c.max = n; else delete c.max; changed('inspector'); } }),
-      h('button', { class: 'icon-btn', 'aria-label': 'Delete currency', onclick: () => { curs.splice(i, 1); tidy(); changed('inspector'); } }, '🗑'))),
-    curs.length ? h('p', { class: 'hint tiny' }, 'icon · name (a variable’s name) · start · most (0: none)') : null,
+      // ⚡ a clock currency: back every so many minutes, up to its top
+      h('input', { class: 'rtable-w', type: 'number', value: c.refill?.minutes ?? '', placeholder: '⚡ min', title: '⚡ One comes back every so many minutes (blank: never)', onchange: (e: Event) => { const n = Number((e.target as HTMLInputElement).value) || 0; if (n > 0) c.refill = { ...(c.refill ?? {}), minutes: n }; else delete c.refill; changed('inspector'); } }),
+      h('button', { class: 'icon-btn', 'aria-label': 'Delete currency', onclick: () => { curs.splice(i, 1); tidy(); changed('inspector'); } }, '🗑')),
+      // (a clock currency's "up to" on a line of its own under it, so every row's columns stay lined up)
+      c.refill ? h('div', { class: 'var-row refill-row' },
+        h('span', { class: 'hint tiny' }, `⚡ one ${c.name} back every ${c.refill.minutes} min, up to`),
+        h('input', { class: 'rtable-w', type: 'number', value: c.refill.upTo ?? '', placeholder: `${c.max ?? 'most'}`, title: '⚡ …up to (blank: its most)', onchange: (e: Event) => { const n = Number((e.target as HTMLInputElement).value) || 0; if (c.refill) { if (n > 0) c.refill.upTo = n; else delete c.refill.upTo; } changed('inspector'); } })) : null)),
+    curs.length ? h('p', { class: 'hint tiny' }, 'icon · name (a variable’s name) · start · most (0: none) · ⚡ back every so many minutes (energy) · up to. Code: game.refillText("energy") → 4:58.') : null,
     h('button', { class: 'btn small', onclick: () => { const base = curs.some((c) => c.name === 'food') ? (curs.some((c) => c.name === 'exp') ? 'gold' : 'exp') : 'food'; curs.push({ id: uid(), name: base, icon: base === 'food' ? '🍖' : base === 'exp' ? '⭐' : '🪙', start: 0 }); changed('inspector'); } }, '＋ Currency'),
   );
 }

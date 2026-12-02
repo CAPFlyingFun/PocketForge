@@ -2744,6 +2744,12 @@ export class Game {
   /** How many copies of an object there are, compared: game.countIs("Ant", "<", 20). */
   countIs(name: string, cmp: string, n: number) { const c = this.count(name); return cmp === '<' ? c < n : cmp === '<=' ? c <= n : cmp === '>' ? c > n : cmp === '>=' ? c >= n : c === n; }
 
+  // ⚔️ LANE BATTLES (behaviours: 🚶 Lane fighter, 🌊 Wave director, 🏰 Base): who's fighting, and whether a room is there
+  /** ⚔️ Every lane fighter still in the battle (a copy with 🚶 Lane fighter): both sides. */
+  get laneFighters(): GameInstance[] { return this.instances.filter((i) => i.alive && !!i.vars._lane); }
+  /** 🚪 Whether the game has a room of this name. */
+  hasRoom(name: string): boolean { return !!findRoom(this.project, String(name ?? '')); }
+
   // ⌨️ ASKING THE PLAYER (a box over the game; the game waits): game.ask("Your name?", "name") keeps the answer in game.vars.name
   private asking: HTMLElement | null = null;
   ask(question: string, varName = 'answer', then?: (answer: string) => void) {
@@ -2871,6 +2877,7 @@ export class Game {
 
   /** Play a simple beep (no sound files needed). */
   beep(pitch = 660, length = 0.1) {
+    if (this.vars.soundOn === false) return;
     try {
       const ac = this.sound.ac, out = this.sound.out;
       if (!ac || !out) return;
@@ -2889,7 +2896,7 @@ export class Game {
 
   // ---------- 🔊 sounds and music ----------
   /** Play a sound (volume 0..1, pitch 1 its own). */
-  playSound(name: string, volume = 1, pitch = 1) { this.sound.play(name, volume, pitch); }
+  playSound(name: string, volume = 1, pitch = 1) { if (this.vars.soundOn === false) return; this.sound.play(name, volume, pitch); }
   /** Play a sound over and over (until stopSound). */
   loopSound(name: string, volume = 1, pitch = 1) { this.sound.play(name, volume, pitch, true); }
   /** Stop a sound, or every sound when no name (not the music). */
@@ -2897,7 +2904,7 @@ export class Game {
   /** Whether a sound (or the music) is playing. */
   soundPlaying(name: string) { return this.sound.isPlaying(name); }
   /** 🎵 Play music: one track, looping; a new one crossfades in (the same one goes on). */
-  playMusic(name: string, fade = 1, volume = 1) { this.sound.playMusic(name, fade, volume); }
+  playMusic(name: string, fade = 1, volume = 1) { if (this.vars.musicOn === false) return; this.sound.playMusic(name, fade, volume); }
   /** Stop the music, fading out. */
   stopMusic(fade = 1) { this.sound.stopMusic(fade); }
   /** The music playing now ('' none). */
@@ -4631,8 +4638,11 @@ export class Game {
     if (!piece) return null;
     const t = this.shell.itemType(piece.item);
     const rarity = (t?.rarity ?? 'common').toLowerCase();
-    return { id: piece.id, item: piece.item, icon: t?.icon ?? '❔', level: piece.level, rarity, colour: RARITY_COLOURS[rarity] ?? RARITY_COLOURS.common, worn: this.shell.isWorn(piece.id), slot: this.shell.slotFor(piece)?.name ?? '', cost: this.shell.gearCost(piece.id) };
+    const gives = this.shell.gearBonus(piece).map((b) => `${b.add ? `+${Math.round(b.add * 100) / 100}` : ''}${b.pct ? `${b.add ? ' ' : ''}+${b.pct}%` : ''} ${b.stat}`).join(', ');
+    return { id: piece.id, item: piece.item, icon: t?.icon ?? '❔', level: piece.level, rarity, colour: RARITY_COLOURS[rarity] ?? RARITY_COLOURS.common, worn: this.shell.isWorn(piece.id), slot: this.shell.slotFor(piece)?.name ?? '', cost: this.shell.gearCost(piece.id), gives };
   }
+  /** 🛡 The slots, each with what's worn in it: { slot, icon, kind, worn } (worn: its gear's info, or null). */
+  get slotList() { return (this.project.slots ?? []).map((s) => ({ slot: s.name, icon: s.icon ?? '🛡', kind: s.kind ?? s.name, worn: this.gearInfo(this.shell.worn(s.name)) })); }
   giveGear(item: string, level = 1) { return this.gearInfo(this.shell.giveGear(item, level)); }
   equip(what: string) { return this.shell.equip(String(what)); }
   unequip(slot: string) { this.shell.unequip(slot); }
@@ -4643,7 +4653,18 @@ export class Game {
   upgradeGear(id: string) { return this.shell.upgradeGear(id); }
   removeGear(id: string) { return this.shell.removeGear(id); }
   get anyGearReady() { return this.shell.anyGearReady(); }
+  // ---------- 💰 a currency's icon (for a list of rewards) ----------
+  currencyIcon(name: string) { return (this.project.currencies ?? []).find((c) => c.name === name)?.icon ?? ''; }
+  /** 💰 Amounts as a list of { currency, icon, amount } (rewards, prices) for a 🔁 repeated piece. */
+  amounts(r: Record<string, number> | null | undefined) { return Object.entries(r ?? {}).map(([currency, amount]) => ({ currency, icon: this.currencyIcon(currency), amount })); }
   // ---------- 🃏 the collection ----------
+  /** 🃏 Every item with a collection (its "collect" counts): { item, icon, level, stars, have, need, colour }. */
+  get collection() {
+    return (this.project.items ?? []).filter((t) => t.collect?.length).map((t) => {
+      const next = this.shell.useNext(t.name), lv = this.shell.useLevel(t.name), rarity = (t.rarity ?? 'common').toLowerCase();
+      return { item: t.name, icon: t.icon ?? '❔', level: lv, stars: Math.min(5, lv - 1), have: next.have, need: next.need, colour: RARITY_COLOURS[rarity] ?? RARITY_COLOURS.common };
+    });
+  }
   addUse(item: string, n = 1) { this.shell.addUse(item, n); }
   useLevel(item: string) { return this.shell.useLevel(item); }
   /** 🃏 Toward its next level: { have, need } (need 0: at its top). */
@@ -4706,6 +4727,10 @@ export class Game {
   goalAdd(counter: string, n = 1) { this.shell.goalAdd(counter, n); }
   /** 📋 { have, target, done, claimed } today. */
   goalNow(name: string) { return this.shell.goalNow(name); }
+  /** 📋 A goal's words and how it stands today: { name, icon, have, target, done, claimed, reward (a list of amounts) }. */
+  goalInfo(name: string) { const g = this.shell.goal(name); return g ? { name: g.name, icon: g.icon ?? '📋', ...this.shell.goalNow(name), reward: this.amounts(g.reward) } : null; }
+  /** 📅 Seconds until the next day (when the daily goals start again). */
+  get dayLeft() { const d = new Date(); const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime(); return Math.max(0, (next - Date.now()) / 1000); }
   claimGoal(name: string) { return this.shell.claimGoal(name); }
   get anyGoalReady() { return this.shell.anyGoalReady(); }
   // ---------- 🃏 picks between waves ----------

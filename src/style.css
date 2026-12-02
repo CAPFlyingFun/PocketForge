@@ -339,6 +339,8 @@ textarea.code { resize: vertical; border-radius: 0; }
 .var-row { display: flex; gap: 4px; align-items: center; margin: 4px 0; }
 .var-row .var-name { width: 34%; }
 .var-row .var-value { flex: 1; min-width: 0; }
+.var-row.refill-row { margin: -2px 0 6px 52px; }
+.var-row.refill-row .hint { margin: 0; flex: 1; }
 /* 🎲 a random variable: its min – max on a line of their own under its name (side by side they were squeezed to nothing on a phone) */
 .var-row:has(.var-random) { flex-wrap: wrap; }
 .var-row:has(.var-random) .var-name { flex: 1; width: auto; min-width: 0; }
@@ -1139,3 +1141,28 @@ button.off-tag { cursor: pointer; min-height: 24px; }
 .gb-ico { margin-right: 4px; }
 .gb-sub { font-size: 12px; color: var(--dim); }
 .gb-cam { display: inline-block; margin-right: 6px; font-size: 12px; }
+
+/* ============================================================
+   🐚 The Game Shell's cards and UI tool bits
+   ============================================================ */
+.colour-pair { display: inline-flex; gap: 4px; align-items: center; }
+.colour-pair .theme-pick { max-width: 96px; font-size: 12px; }
+.turned-note { background: rgba(94, 232, 200, 0.12); border-radius: 8px; padding: 6px 8px; }
+.tab-row { display: grid; grid-template-columns: 46px 1fr 1fr 1fr 34px; gap: 4px; align-items: center; margin: 4px 0; }
+.tab-row input { min-width: 0; }
+.theme-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; margin: 6px 0; }
+.theme-swatch { display: flex; align-items: center; gap: 6px; font: 12px ui-monospace, monospace; color: var(--dim, #9aa); }
+.theme-swatch input { width: 34px; height: 28px; padding: 0; border: none; background: none; }
+.tree-scroll { overflow: auto; max-height: 340px; padding: 4px; border-radius: 10px; background: rgba(0, 0, 0, 0.18); margin: 6px 0; }
+.tree-grid { position: relative; }
+.tree-lines { position: absolute; left: 0; top: 0; pointer-events: none; }
+.tree-lines line { stroke: rgba(160, 175, 210, 0.55); stroke-width: 3; stroke-linecap: round; }
+.tree-lines line.on { stroke: #5ee8c8; }
+.tree-cell { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 14px;
+  border: 1.5px dashed rgba(160, 175, 210, 0.35); background: transparent; color: rgba(200, 210, 235, 0.55); font-size: 18px; padding: 2px; }
+.tree-cell.has { border: 2px solid #26385a; background: #131e35; color: #eaf2ff; }
+.tree-cell.picked { border-color: #ff5fa2; box-shadow: 0 0 12px rgba(255, 95, 162, 0.55); }
+.tree-cell.needed { border-color: #5ee8c8; }
+.tree-icon { font-size: 24px; line-height: 1; }
+.tree-name { font-size: 10px; line-height: 1.1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-edit { border-top: 1px solid var(--line); padding-top: 6px; }
