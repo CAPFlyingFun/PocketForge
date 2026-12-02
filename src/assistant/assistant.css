@@ -1,0 +1,168 @@
+/* assistant/assistant.css — 🧭 the Forge Assistant: a drawer at the right held sideways, a sheet from the bottom
+   upright (assistant.ts). The editor's colours (style.css), touch targets 36 px and more, text 13 px and more, clear
+   of the notch and the home bar. NO BACKDROP: the room and the panels round it stay usable.
+   Its layer: over the editor's panels and drawers (30, 35), under a game being played (40), Home (45), sheets (50:
+   Review changes comes up over it), menus (60), the tutorial's ring and card (69, 70: ▶ Show me points over it) and
+   toasts (80). */
+
+.fa {
+  position: fixed; z-index: 38;
+  display: flex; flex-direction: column; min-height: 0;
+  background: var(--panel); color: var(--text);
+  border: 1px solid var(--line);
+  box-shadow: 0 0 28px rgba(0, 0, 0, 0.55);
+  font-size: 14px; line-height: 1.4;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: contain;
+  container: fa / inline-size;
+}
+.fa[data-size="closed"] { display: none; }
+.fa [hidden] { display: none !important; }
+
+/* ---------- held sideways: a drawer at the right, from under the top bar to the bottom ---------- */
+.fa.fa-drawer {
+  top: var(--fa-top, calc(40px + var(--st)));
+  right: 0; bottom: var(--fa-kb, 0px);
+  width: min(380px, 42vw);
+  border-right: 0; border-bottom: 0;
+  border-radius: 14px 0 0 0;
+  padding: 0 var(--sr) var(--sb) 0;
+}
+@media (max-height: 440px) { .fa.fa-drawer { top: var(--fa-top, calc(36px + var(--st))); } }
+.fa.fa-drawer[data-size="full"] { left: 0; width: auto; border-left: 0; border-radius: 0; padding-left: var(--sl); }
+/* (minimised: the 🧭 pill instead) */
+.fa.fa-drawer[data-size="min"] { display: none; }
+
+/* ---------- upright: a sheet from the bottom, over the room, above the tabs ---------- */
+.fa.fa-sheet {
+  left: 0; right: 0;
+  bottom: max(var(--fa-tabs, 0px), var(--fa-kb, 0px));
+  height: 50dvh;
+  max-height: calc(100dvh - var(--st) - max(var(--fa-tabs, 0px), var(--fa-kb, 0px)));
+  border-left: 0; border-right: 0; border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  padding: 0 var(--sr) 0 var(--sl);
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.5);
+  transition: height 0.18s ease;
+}
+.fa.fa-sheet[data-size="full"] {
+  top: var(--st); bottom: var(--fa-kb, 0px);
+  height: auto; max-height: none;
+  border-top: 0; border-radius: 0;
+  padding-bottom: var(--sb);
+}
+/* (minimised: a slim floating bar over the bottom of the room, clear of the tabs and of its tray of nodes) */
+.fa.fa-sheet[data-size="min"] {
+  height: auto; max-height: none;
+  left: calc(8px + var(--sl)); right: calc(8px + var(--sr));
+  bottom: calc(max(var(--fa-tabs, 0px), var(--fa-kb, 0px)) + 6px + var(--fa-lift, 0px));
+  padding: 0; border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+}
+.fa.fa-sheet.dragging { transition: none; }
+
+/* the handle (upright): drag it between the sizes; a tap grows it */
+.fa-grip { display: none; }
+.fa.fa-sheet .fa-grip { display: block; flex: none; height: 16px; position: relative; touch-action: none; cursor: grab; }
+.fa.fa-sheet .fa-grip::after { content: ''; position: absolute; left: 50%; top: 6px; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: #555b66; }
+
+/* the slim bar (upright, minimised): its last line, tap or drag it up */
+.fa-bar { display: none; }
+.fa.fa-sheet[data-size="min"] > :not(.fa-bar) { display: none; }
+.fa.fa-sheet[data-size="min"] > .fa-bar {
+  display: flex; align-items: center; gap: 10px; position: relative;
+  min-height: 48px; padding: 0 14px; border: 0; background: none; color: var(--text);
+  font-size: 13px; text-align: left; touch-action: none; cursor: grab;
+}
+.fa-bar-icon { font-size: 20px; flex: none; }
+.fa-bar-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
+.fa-bar-up { flex: none; color: var(--dim); font-size: 16px; }
+.fa-bar .fa-dot { position: static; flex: none; }
+
+/* ---------- the head: 🧭 Forge, how it builds, ↘ ⤢ ✕ ---------- */
+.fa-head { display: flex; align-items: center; gap: 2px; flex: none; min-height: 46px; padding: 4px 2px 4px 4px; border-bottom: 1px solid var(--line); }
+.fa.fa-drawer .fa-head { padding-top: 5px; }
+.fa-title { flex: none; min-width: 36px; min-height: 36px; padding: 0 4px; border: 0; border-radius: 8px; background: none; color: var(--text); font-weight: 700; font-size: 15px; white-space: nowrap; }
+.fa-title:active { background: var(--panel-2); }
+.fa-modes { flex: none; display: flex; gap: 2px; padding: 2px; border-radius: 20px; background: #1b1c21; border: 1px solid var(--line); }
+.fa-mode { min-width: 36px; min-height: 36px; padding: 0 6px; border: 0; border-radius: 18px; background: none; color: var(--dim); font-size: 13px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.fa-mode-icon { font-size: 15px; line-height: 1; }
+.fa-mode .fa-mode-name { display: none; }
+.fa-mode[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.fa-mode[aria-pressed="true"] .fa-mode-name { display: inline; }
+@container fa (min-width: 520px) { .fa-mode .fa-mode-name { display: inline; } }
+/* (a narrow drawer -- a small phone held sideways: 42% of its width -- keeps the buttons and the icons) */
+@container fa (max-width: 360px) {
+  .fa-title-name, .fa-mode[aria-pressed="true"] .fa-mode-name { display: none; }
+  .fa-mode[aria-pressed="true"] { padding: 0 8px; }
+}
+.fa-spacer { flex: 1; min-width: 0; }
+.fa-ib { flex: none; min-width: 36px; min-height: 36px; border: 0; border-radius: 8px; background: none; color: var(--dim); font-size: 17px; display: inline-flex; align-items: center; justify-content: center; }
+.fa-ib:active, .fa-ib:hover { background: var(--panel-2); color: var(--text); }
+
+/* ---------- the conversation ---------- */
+.fa-log {
+  flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 10px 10px 6px;
+}
+.fa-msg { display: flex; flex-direction: column; gap: 6px; max-width: 94%; min-width: 0; }
+.fa-msg.me { align-self: flex-end; align-items: flex-end; }
+.fa-msg.forge { align-self: flex-start; align-items: flex-start; }
+.fa-bubble { padding: 8px 11px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.45; }
+.fa-msg.me .fa-bubble { background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+.fa-msg.forge .fa-bubble { background: var(--panel-2); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+
+/* what changed: a line each, the big ones (made, taken away, replaced) marked */
+.fa-changes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; width: 100%; }
+.fa-change { display: flex; gap: 6px; align-items: baseline; padding: 5px 8px; border-radius: 8px; background: #1b1c21; border: 1px solid var(--line); font-size: 13px; }
+.fa-change.big { border-color: #b8862d; }
+.fa-change-icon { flex: none; width: 1.4em; text-align: center; }
+.fa-change-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fa-change-tag { flex: none; font-size: 13px; color: #f0b44c; white-space: nowrap; }
+
+/* choices: big enough to tap, wrapping; a picked one shown picked */
+.fa-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.fa-choice {
+  min-height: 36px; max-width: 100%; padding: 6px 12px;
+  display: inline-flex; align-items: center; gap: 6px;
+  border-radius: 18px; border: 1px solid #4a6ea8; background: #1f2a3d; color: #c9dcff;
+  font-size: 13.5px; text-align: left; overflow-wrap: anywhere;
+}
+.fa-choice:active { filter: brightness(1.3); }
+.fa-choice.picked { background: var(--accent); border-color: var(--accent); color: #fff; }
+.fa-choices.done .fa-choice:not(.picked) { opacity: 0.55; }
+.fa-choice-label { min-width: 0; }
+.fa-choice-icon { flex: none; }
+.fa-tick { flex: none; font-weight: 800; }
+.fa-pic { flex: none; width: 24px; height: 24px; display: inline-grid; place-items: center; overflow: hidden; border-radius: 5px; font-size: 18px; line-height: 1; }
+.fa-pic > * { max-width: 24px; max-height: 24px; }
+
+.fa-typing { flex: none; padding: 0 14px 6px; color: var(--dim); font-size: 13px; animation: fa-dots 1.2s ease-in-out infinite; }
+@keyframes fa-dots { 50% { opacity: 0.35; } }
+
+/* the first chips, while the conversation is empty */
+.fa-quick { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 10px 8px; }
+.fa-hint { flex-basis: 100%; margin: 0 2px 2px; color: var(--dim); font-size: 13px; }
+
+/* the typing line */
+.fa-type { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 8px 8px; border-top: 1px solid var(--line); }
+.fa-input { flex: 1; min-width: 0; min-height: 40px; padding: 8px 14px; border-radius: 20px; border: 1px solid var(--line); background: #1b1c21; color: var(--text); font-size: 16px; }
+.fa-input:focus { outline: none; border-color: var(--accent); }
+.fa-send { flex: none; min-width: 44px; min-height: 40px; border: 0; border-radius: 20px; background: var(--accent); color: #fff; font-size: 17px; }
+.fa-send:active { filter: brightness(1.2); }
+
+/* ---------- held sideways, minimised: the 🧭 pill at the right edge ---------- */
+.fa-pill {
+  position: fixed; z-index: 38;
+  right: calc(10px + var(--sr)); bottom: calc(14px + var(--sb) + var(--fa-lift, 0px));
+  width: 48px; height: 48px; border-radius: 24px;
+  display: grid; place-items: center;
+  background: #1b2233; border: 1px solid var(--accent); color: #fff; font-size: 22px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+.fa-pill[hidden] { display: none; }
+.fa-dot { display: none; width: 10px; height: 10px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--panel); }
+.fa-pill .fa-dot { position: absolute; top: 4px; right: 4px; }
+[data-unread] > .fa-dot { display: block; }
