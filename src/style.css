@@ -651,7 +651,8 @@ textarea.code { resize: vertical; border-radius: 0; }
 .tut-card.side-right { left: auto; width: min(470px, 50vw); margin: 0; }
 .tut-card.in-play.side-left { right: auto; }
 .tut-foot { position: sticky; bottom: -9px; background: #1b2233; padding-bottom: 2px; padding-top: 4px; box-shadow: 0 -12px 10px -6px #1b2233; }
-.tut-pill.hello { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 12px; }
+/* (the "New here?" pill stays under a sheet: it covered a sheet's last buttons) */
+.tut-pill.hello { z-index: 45; display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 12px; }
 .tut-hello-go { background: none; border: 0; color: #ffd54a; font-weight: 700; font-size: 13px; padding: 6px 2px; }
 .tut-hello-x { background: none; border: 0; color: var(--dim); min-width: 32px; min-height: 32px; }
 /* 📱 a game being played: no text selection, copy menu, magnifier or picture drag while a control is held (iOS) */

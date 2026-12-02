@@ -275,10 +275,15 @@ export function sayEntry(says: PNode[] | null, shown: Record<string, string>, sa
   if (!says) return '';
   const out: string[] = [];
   const has = (seq: PNode[]): boolean => seq.some((n) => (n.t === 'slot' ? said.has(n.name) : n.t === 'opt' ? has(n.seq) : n.t === 'alt' ? n.options.some(has) : false));
+  // (a node said straight after a number other than 1 is said as many: "place 4 Spiders", not "4 Spider")
+  const many = (prev: string | undefined, name: string) => {
+    if (!prev || !/^-?\d+(\.\d+)?$/.test(prev) || Number(prev) === 1 || !/[a-z]$/i.test(name)) return name;
+    return /(s|x|z|ch|sh)$/i.test(name) ? `${name}es` : /[^aeiou]y$/i.test(name) ? `${name.slice(0, -1)}ies` : `${name}s`;
+  };
   const walk = (seq: PNode[]) => {
     for (const n of seq) {
       if (n.t === 'word') out.push(n.w);
-      else if (n.t === 'slot') { const s = shown[n.name]; if (s !== undefined && s !== '') out.push(s); }
+      else if (n.t === 'slot') { const s = shown[n.name]; if (s !== undefined && s !== '') out.push(n.name === 'node' ? many(out[out.length - 1], s) : s); }
       else if (n.t === 'opt') { if (has(n.seq)) walk(n.seq); }
       else walk(n.options.find(has) ?? n.options[0]);
     }
