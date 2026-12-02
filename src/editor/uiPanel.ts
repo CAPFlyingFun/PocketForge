@@ -188,6 +188,7 @@ function pieceSettings(n: UiNode, list: UiNode[], owner: string): HTMLElement {
     check('Bold', () => n.bold !== false, (v) => { n.bold = v; }),
     check('Shadow', () => !!n.shadow, (v) => { n.shadow = v; }),
     check('Wrap onto more lines at its width', () => !!n.wrap, (v) => { n.wrap = v; }),
+    h('p', { class: 'hint tiny' }, n.wrap ? '↘ Dragging its corner keeps the text’s size: the words wrap at the new width.' : '↘ Dragging its corner makes the text bigger or smaller with its box.'),
   );
   if (n.kind === 'bar') sections.push(
     h('div', { class: 'section-title small' }, '📊 Bar'),

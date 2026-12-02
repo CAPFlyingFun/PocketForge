@@ -703,7 +703,8 @@ export class SceneView {
   onDrawn: (() => void) | null = null;
 
   private up() {
-    if (this.uiDrag) { this.uiDrag = null; changed('scene'); return; }
+    // (a piece resized: its panel too -- a text's size follows its box)
+    if (this.uiDrag) { const sized = this.uiDrag.mode === 'size'; this.uiDrag = null; changed(sized ? 'all' : 'scene'); return; }
     if (this.painting) { this.painting = false; changed('scene'); return; }
     if (this.shapeDrag) {
       const d = this.shapeDrag; this.shapeDrag = null;

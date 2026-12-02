@@ -1305,11 +1305,12 @@ test('real runtime', 'a GML script’s line that can’t be translated stops it 
   assert.match(errors[0], /GML line 2/);
   assert.deepEqual([game.all('Player')[0].vars.a, 'c' in game.all('Player')[0].vars], [1, false]);
 });
-test('real runtime', 'none of gmlFunctions’ names is one of the runtime’s own gml table’s', () => {
+test('real runtime', 'the runtime spreads every one of gmlFunctions into its gml table, its own still there', () => {
   const p = structuredClone(PROJECT) as any;
   p.name = `gml own ${Math.random()}`;
   const game: any = new real.Game(p, real.stub, {});
-  assert.deepEqual(GML_FUNCTION_NAMES.filter((n) => n in game.gml), []);
+  assert.deepEqual(GML_FUNCTION_NAMES.filter((n) => !(n in game.gml)), []);
+  for (const own of ['point_direction', 'instance_destroy', 'choose', 'keyboard_check']) assert.equal(typeof game.gml[own], 'function', own);
 });
 test('real runtime', 'PocketForge’s own code still has random(a, b) and irandom(a, b) with the table spread in', () => {
   const p = structuredClone(PROJECT) as any;

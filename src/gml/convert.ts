@@ -42,7 +42,9 @@ function blockOf(id: string, args: Record<string, string> = {}): Item {
   const def = BLOCK_MAP[id];
   return { kind: 'block', action: { block: id, args: { ...defaultArgs(def, ''), ...args } } };
 }
-const codeAction = (code: string): Action => ({ block: 'code', args: { code } });
+/** A Custom code block: what was kept is GML (run through gml/script.ts as the game starts); a plain-words line is a
+ *  JavaScript block of its own, for Say it to read. */
+const codeAction = (code: string, lang: 'gml' | 'js' = 'gml'): Action => ({ block: 'code', args: { code, lang } });
 
 // ============================================================
 // The script
@@ -87,7 +89,7 @@ function assemble(items: Item[], cx: Cx): GmlResult {
     flush();
     if (it.kind === 'english') {
       const text = cx.src.slice(it.s, it.e);
-      actions.push(codeAction(text));
+      actions.push(codeAction(text, 'js'));
       kept.push({ line: at(it.s), text, why: 'not code (Say it can read it)' });
       continue;
     }

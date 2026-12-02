@@ -49,6 +49,8 @@ export function startVars(list: VarDef[] | undefined): Record<string, any> {
   return out;
 }
 import { eventToCode, liveActions, secondsRange } from './blocks';
+import { gmlFunctions, GML_ALL } from './gml/functions';
+import { gmlScriptToJs } from './gml/script';
 import { behaviourEvents } from './behaviours';
 import { mechanicEvents } from './mechanics/uses';
 import type { LiveModels, LiveDraw, Cell } from './live3d';
@@ -93,6 +95,12 @@ const GML_KEYS: Record<string, string> = {
   vk_control: 'Control', vk_alt: 'Alt', vk_escape: 'Escape', vk_tab: 'Tab', vk_backspace: 'Backspace',
 };
 /** GameMaker's own words for a copy's built-in values, as bare names (x += 4; image_angle = direction). */
+/** 🎮 An event as it runs: its Custom code blocks written in GML (args.lang 'gml') read into the runtime's JavaScript
+ *  (gml/script.ts), the game's own names matched (obj_enemy → Enemy). Other events as they are. */
+function gmlInEvent(def: EventDef, project: Project): EventDef {
+  if (!def.actions?.some((a) => a.block === 'code' && a.args?.lang === 'gml')) return def;
+  return { ...def, actions: def.actions.map((a) => (a.block === 'code' && a.args?.lang === 'gml' ? { ...a, args: { ...a.args, code: gmlScriptToJs(String(a.args.code ?? ''), { project }).js, lang: 'js' } } : a)) };
+}
 const GML_SELF: Record<string, string> = {
   x: 'x', y: 'y', speed: 'speed', direction: 'direction', hspeed: 'hspeed', vspeed: 'vspeed', gravity: 'gravity',
   image_angle: 'angle', image_alpha: 'alpha', visible: 'visible', image_index: 'imageIndex', image_speed: 'imageSpeed',
@@ -1726,6 +1734,25 @@ export class Game {
     this.sound = new GameSound(project.assets, (m) => this.warnOnce(m), project.settings.silentSound !== false);
     this.tiles = tileDefs(project.tiles);
     this.loadImages();
+    // 🎮 GameMaker's functions the runtime hasn't its own of (gml/functions.ts: strings, arrays, ds_ lists / maps /
+    // grids, with, alarms in steps…) put under its own -- which win where both have one
+    const own = { ...this.gml };
+    Object.assign(this.gml, gmlFunctions({
+      me: () => this.curSelf,
+      all: (t) => (t === GML_ALL ? this.instances.filter((i) => i.alive) : this.all(t as Names)),
+      everyone: () => this.instances.filter((i) => i.alive),
+      isCopy: (v) => v instanceof GameInstance,
+      runAs: (copy, other, fn) => { const s = this.curSelf, o = this.curOther; this.curSelf = copy; this.curOther = other; try { return fn(); } finally { this.curSelf = s; this.curOther = o; } },
+      random: (a, b) => this.random(a, b),
+      irandom: (a, b) => this.irandom(a, b),
+      log: (t) => this.log(t, 'info'),
+      now: () => this.time * 1000,
+      globals: () => this.vars,
+      message: (t) => this.message(t),
+      playSound: (n) => this.playSound(n),
+      stopSound: (n) => this.stopSound(n),
+      gotoRoom: (n) => this.gotoRoom(n),
+    }), own);
     this.compile();
     this.startModels();
     this.bindInput();
@@ -3479,7 +3506,7 @@ export class Game {
         const key = `${obj.name} › ${at}`;
         // These two helpers are available in all block code.
         // (like GameMaker, a variable's name alone means it: Belly is self.vars.Belly, level is game.vars.level)
-        const body = `const random = (a, b) => game.random(a, b);\nconst irandom = (a, b) => game.irandom(a, b);\nconst pick = (list) => game.pick(list);\nconst shuffle = (list) => game.shuffle(list);\nconst pickFrom = (table) => game.pickFrom(table);\nconst dt = game.dt;\nconst draw = game.draw;\nwith (game.names) with (game.vars) with (self.vars) {\n${eventToCode(def)}\n}`;
+        const body = `const random = (a, b) => game.random(a, b);\nconst irandom = (a, b) => game.irandom(a, b);\nconst pick = (list) => game.pick(list);\nconst shuffle = (list) => game.shuffle(list);\nconst pickFrom = (table) => game.pickFrom(table);\nconst dt = game.dt;\nconst draw = game.draw;\nwith (game.names) with (game.vars) with (self.vars) {\n${eventToCode(gmlInEvent(def, this.project))}\n}`;
         let fn: EventFn | null = null;
         try {
           fn = new Function('self', 'game', 'other', body) as EventFn;

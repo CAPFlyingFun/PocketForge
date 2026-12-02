@@ -17,6 +17,7 @@ import { PARTICLE_CHOICES } from './particles';
 import type { Action, EventDef } from './types';
 import { POINT_BLOCKS } from './pointBlocks';
 import { allHairChoices, beardChoices, eyeChoices, hairColourChoices } from './ccbsLive/liteChoices';
+import { gmlScriptToJs } from './gml/script';
 
 /** What kind of box a block parameter shows in the editor. */
 export type ParamKind =
@@ -929,8 +930,14 @@ game.camera.pitch = ${a.pitch};` : ''}`,
   // ---------------- Code ----------------
   {
     id: 'code', category: 'Code', label: 'Custom code',
-    params: [{ key: 'code', label: 'JavaScript', kind: 'code', default: '// your code here\n' }],
-    toCode: (a) => String(a.code ?? ''),
+    params: [
+      { key: 'code', label: 'Code', kind: 'code', default: '// your code here\n' },
+      // 🎮 GML: GameMaker Language, read into JavaScript as the game starts (gml/script.ts) -- repeat, with, var,
+      // ds_lists, string_ functions… (left out: JavaScript, as every Custom code block before it)
+      { key: 'lang', label: 'Written in', kind: 'choice', default: 'js', options: [['js', 'JavaScript'], ['gml', 'GML (GameMaker)']] },
+    ],
+    // (GML shown, and turned into code, as the JavaScript it runs as; the runtime reads it with the game's own names)
+    toCode: (a) => (a.lang === 'gml' ? gmlScriptToJs(String(a.code ?? '')).js : String(a.code ?? '')),
   },
 
   // ---------- 📋 Lists (a variable holding a list: its own, or the game's) ----------

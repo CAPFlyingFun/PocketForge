@@ -525,7 +525,7 @@ test('cases', 'kept: each line says where it is, and its text is the script’s'
 });
 test('cases', 'a placeholder (hp -= f(x)) is kept: f isn’t a function it knows', () => {
   const r = gmlToBlocks('hp -= f(x)', P, 'o-ship');
-  assert.deepEqual(r.actions, [{ block: 'code', args: { code: 'hp -= f(x)' } }]);
+  assert.deepEqual(r.actions, [{ block: 'code', args: { code: 'hp -= f(x)', lang: 'gml' } }]);
   assert.match(r.kept[0].why, /f isn’t a function/);
 });
 test('cases', 'nothing in, nothing out', () => {
@@ -585,7 +585,7 @@ for (const [line, why] of [
   ['instance_create_layer(x, y, "I", obj_enemy)', /no node obj_enemy/], ['audio_play_sound(snd_boom, 1, false)', /no sound snd_boom/], ['room_goto(rm_boss)', /no room rm_boss/],
   ['instance_create_layer(x, y, "I", Enemy)', /no node Enemy/], ['x = obj_enemy.x', /no node obj_enemy/], ['s = snd_boom', /no sound snd_boom/], ['r = rm_boss', /no room rm_boss/],
 ] as const) {
-  test('names', `an unknown name stays code: ${line}`, () => { const r = gmlToBlocks(line, P, 'o-ship'); assert.deepEqual(r.actions, [{ block: 'code', args: { code: line } }]); assert.match(r.kept[0].why, why); });
+  test('names', `an unknown name stays code: ${line}`, () => { const r = gmlToBlocks(line, P, 'o-ship'); assert.deepEqual(r.actions, [{ block: 'code', args: { code: line, lang: 'gml' } }]); assert.match(r.kept[0].why, why); });
 }
 test('names', 'in a sum, a node’s name is as code types it (obj_rock → Rock, Big_Rock as it is), a sound’s and a room’s are their names', () => {
   const a = gmlToBlocks('if (instance_number(obj_big_rock) > 2 && room == rm_level2) x = 1', P, 'o-ship').actions[0];

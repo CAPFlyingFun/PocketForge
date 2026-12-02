@@ -73,6 +73,13 @@ export function nudge(n: UiNode, dx: number, dy: number) {
 /** Grow a piece by dw, dh, its top left staying where it is (whatever it's pinned to). */
 export function grow(n: UiNode, dw: number, dh: number) {
   const w = Math.max(4, n.w + dw), h = Math.max(4, n.h + dh);
+  // 🔤 a text that doesn't wrap grows and shrinks with its box (its size by the side that changed the most); one that
+  // wraps keeps its size and its words wrap at the new width
+  if (n.kind === 'text' && !n.wrap && n.w > 0 && n.h > 0) {
+    const fw = w / n.w, fh = h / n.h;
+    const f = Math.abs(fh - 1) >= Math.abs(fw - 1) ? fh : fw;
+    n.size = Math.round(Math.max(6, Math.min(400, (n.size ?? 16) * f)) * 10) / 10;
+  }
   dw = w - n.w; dh = h - n.h;
   n.w = w; n.h = h;
   const pinned = (n.space ?? 'screen') === 'screen' && !n.parent;

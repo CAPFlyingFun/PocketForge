@@ -34,3 +34,8 @@ export { templateBlocks };
 
 /** 🎮 GML lines into blocks. */
 export const GML: GmlApi = { looksLikeCode, gmlToBlocks };
+
+// 🎮 fuller GML scripts: a Custom code block written in GML read into the runtime's JavaScript, and GameMaker's
+// functions the runtime spreads into its own (runtime.ts)
+export { gmlScriptToJs } from './script';
+export { gmlFunctions, GML_FUNCTION_NAMES } from './functions';
