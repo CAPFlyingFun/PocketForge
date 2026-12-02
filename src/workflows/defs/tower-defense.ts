@@ -2,10 +2,11 @@
 // ------------------------------------------------------------
 // 🏰 TOWER DEFENSE: waves of enemies come along a lane (straight to the base, or the room's 🛤 path first) and the
 // towers shoot the nearest in range; an enemy that gets to the base takes a life; each one stopped earns 💰 money,
-// and a tap on the screen builds another tower for its cost. Won when the last wave is over and none are left; lost
-// when the lives run out. Kept simple and playable:
+// and a tap on the screen builds another tower for its cost. Won when the last wave is over -- every one of its enemies
+// sent (🌐 toCome back at 0) -- and none are left; lost when the lives run out. Kept simple and playable:
 //   🏰 the base   ✨ When created: its waves' timers   ⏲ "wave": a wave starts (🌐 wavesLeft goes down, its own
-//                 variable left = how many come)   ⏲ "next …": one more comes, level with it at the room's left edge
+//                 variable left = how many come, and 🌐 toCome the same)   ⏲ "next …": one more comes, level with it
+//                 at the room's left edge (left and toCome go down by one)
 //                 👆 When screen is tapped: pay the cost (stop if there isn't enough), build a tower there
 //                 🔁 Every frame: waves left and money at the top
 //   👾 an enemy   ✨ When created: 🔀 the state of its lane ("straight", "path")   🔀 straight: walk to the base
@@ -13,6 +14,11 @@
 //                 ❤️ hit points (hurt by the towers' shots), 📨 died: 💰 +5
 //   🗼 a tower    🔫 Auto-shooter at the nearest enemy in range (160 px), its shot gone off the screen or after 2 s
 // Run again with other answers, the numbers change where they are; another lane is only another state.
+//
+// WHY 🌐 toCome (version 2): the win rule was wavesLeft ≤ 0 and none left -- and wavesLeft reaches 0 the moment the
+// last wave STARTS, so a field cleared just then was won with that wave still to come (MEASURED by the create
+// agent: won at 31.0 s with 10 of 15 bugs sent). The game's rules read only game variables, so the base's own `left`
+// has a game-wide twin, 🌐 toCome: set as a wave starts, one less as each comes. Won needs it back at 0 as well.
 // ------------------------------------------------------------
 import type { WorkflowDef } from '../types';
 import { filledNumber } from '../engine';
@@ -25,7 +31,7 @@ export const towerDefense: WorkflowDef = {
   id: 'pf.tower-defense',
   name: 'Tower defense',
   icon: '🏰',
-  version: 1,
+  version: 2,
   what: 'Waves of enemies along a lane to your base, towers that shoot them, lives, and money to build more towers.',
   words: 'tower towers defense defence td waves wave lane path base castle protect defend creeps enemies attackers turret turrets build building money gold lives bloons kingdom rush',
   steps: [
@@ -142,6 +148,7 @@ export const towerDefense: WorkflowDef = {
       teach: { feature: 'timers', how: '{base}’s ✨ When created › ⏲ Start timer wave and next; ⏲ When timer wave runs out › a wave starts; ⏲ When timer next runs out › one more {enemy} comes.' },
       ops: [
         { op: 'var.set', name: 'wavesLeft', value: filledNumber('{waves}') },
+        { op: 'var.set', name: 'toCome', value: 0 },
         { op: 'block.add', node: B, event: { type: 'create' }, block: 'setVar', args: { name: 'left', of: '', value: 0 }, ensure: { match: ['name'] } },
         { op: 'block.add', node: B, event: { type: 'create' }, block: 'timerStart', args: { name: 'wave', seconds: 1, repeat: 'once', whose: 'mine', offline: 'no' }, ensure: { match: ['name'] } },
         { op: 'block.add', node: B, event: { type: 'create' }, block: 'timerStart', args: { name: 'next', seconds: 0.8, repeat: 'repeat', whose: 'mine', offline: 'no' }, ensure: { match: ['name'] } },
@@ -149,9 +156,12 @@ export const towerDefense: WorkflowDef = {
         { op: 'block.add', node: B, event: { type: 'timerDone', param: 'wave' }, block: 'addGlobal', args: { name: 'wavesLeft', amount: -1 }, ensure: { match: ['name'] } },
         { op: 'block.add', node: B, event: { type: 'timerDone', param: 'wave' }, block: 'setVar', args: { name: 'left', of: '', value: '{perWave}' }, ensure: { match: ['name'] } },
         { op: 'block.add', node: B, event: { type: 'timerDone', param: 'wave' }, block: 'timerStart', args: { name: 'wave', seconds: 15, repeat: 'once', whose: 'mine', offline: 'no' }, ensure: { match: ['name'] } },
+        // (🌐 toCome: how many of this wave are still to come -- the win rule waits for it to be back at 0)
+        { op: 'block.add', node: B, event: { type: 'timerDone', param: 'wave' }, block: 'setGlobal', args: { name: 'toCome', value: '{perWave}' }, ensure: { match: ['name'] } },
         { op: 'block.add', node: B, event: { type: 'timerDone', param: 'next' }, block: 'ifCompare', args: { what: 'left', op: '>', value: 0 }, ensure: { match: ['what'] } },
         { op: 'block.add', node: B, event: { type: 'timerDone', param: 'next' }, block: 'spawn', args: { object: '{enemy}', x: 0, y: 'self.cy - 20' }, ensure: { match: ['object'] } },
         { op: 'block.add', node: B, event: { type: 'timerDone', param: 'next' }, block: 'addVar', args: { name: 'left', of: '', amount: -1 }, ensure: { match: ['name'] } },
+        { op: 'block.add', node: B, event: { type: 'timerDone', param: 'next' }, block: 'addGlobal', args: { name: 'toCome', amount: -1 }, ensure: { match: ['name'] } },
       ],
     },
     {
@@ -165,9 +175,9 @@ export const towerDefense: WorkflowDef = {
       ],
     },
     {
-      kind: 'ops', title: 'Won when the waves are over and no {enemy} is left; lost when the lives run out',
-      teach: { feature: 'win-lose', how: 'Game tab › 🏁 Win & lose: won when 🔢 wavesLeft falls to 0 and 👾 none left of {enemy} (all of them at once); lost when 🖤 lives run out.' },
-      ops: [{ op: 'rules.set', rules: { win: [{ kind: 'var', name: 'wavesLeft', value: 0, below: true }, { kind: 'clear', who: '{enemy}' }], winAll: true, lose: [{ kind: 'lives' }] } }],
+      kind: 'ops', title: 'Won when the waves are over, every {enemy} sent and none left; lost when the lives run out',
+      teach: { feature: 'win-lose', how: 'Game tab › 🏁 Win & lose: won when 🔢 wavesLeft falls to 0, 🔢 toCome falls to 0 and 👾 none left of {enemy} (all of them at once); lost when 🖤 lives run out.' },
+      ops: [{ op: 'rules.set', rules: { win: [{ kind: 'var', name: 'wavesLeft', value: 0, below: true }, { kind: 'var', name: 'toCome', value: 0, below: true }, { kind: 'clear', who: '{enemy}' }], winAll: true, lose: [{ kind: 'lives' }] } }],
     },
   ],
   checks: [
@@ -178,6 +188,7 @@ export const towerDefense: WorkflowDef = {
     { kind: 'event', node: '{base}', event: { type: 'timerDone', param: 'wave' }, text: 'The {base} sends waves of {enemy}s' },
     { kind: 'event', node: '{enemy}', event: { type: 'stateEnter', param: 'path' }, text: '{enemy}s follow the path {pathName}' },
     { kind: 'var', name: 'wavesLeft', text: '🌐 wavesLeft counts the waves still to come' },
-    { kind: 'rules', text: '🏁 Won after the last wave; lost when the lives run out' },
+    { kind: 'var', name: 'toCome', text: '🌐 toCome counts the {enemy}s of a wave still to come' },
+    { kind: 'rules', text: '🏁 Won once the last wave’s {enemy}s are all sent and stopped; lost when the lives run out' },
   ],
 };
