@@ -5,6 +5,9 @@
 //   </> Code  – the real code behind those blocks (and turn blocks into code)
 //   ⚙️ Game   – game name, size, background
 // ------------------------------------------------------------
+import { mechanicsCard } from './mechanicsUi/mechanicsCard';
+import { openSaveAsMechanic } from './mechanicsUi/saveSheet';
+import { mechanicsHooks } from './mechanicsHooks';
 import { sayBox } from './sayBox';
 import { checkHere, runOps } from './opsRun';
 import { hereNow, readingOps, sayNow } from './sayHere';
@@ -326,6 +329,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
     jointCard(obj, { changed: () => changed('inspector') }),
     collisionCard(obj),
     behavioursCard(obj, { changed, field }),
+    mechanicsCard(obj, mechanicsHooks()),
     h('div', { class: 'section-title events-title' }, 'Events',
       h('span', { class: 'fold-all' },
         obj.events.length > 1 && [
@@ -339,7 +343,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
       clip?.kind === 'events' && h('button', { class: 'btn paste-btn', title: `Paste what you copied from ${clip.from}`, onclick: () => { addEvents(obj, pasteCopies(clip.items)); changed('inspector'); toast(`Pasted ${clipCount(clip)}`); } }, `📋 Paste ${clipCount(clip)}`)),
   );
   // ▸ the cards fold (kept on this device): Name & look starts open, and a card in use (variables, a grid)
-  foldCards(body, obj.id, (t) => t.includes('Name & look') || t.includes('ID') || t.includes('Behaviours') || (t.includes('Variables') && !!obj.vars?.length) || (t.includes('Grid') && !!obj.grid) || (t.includes('Pivot & points') && (!!obj.sprite.points?.length || !!obj.sprite.pivot)) || (t.includes('Joint') && !!obj.behaviours?.some((u) => u.id === 'joint')));
+  foldCards(body, obj.id, (t) => t.includes('Name & look') || t.includes('ID') || t.includes('Behaviours') || (t.includes('Mechanics') && !!obj.mechanics?.length) || (t.includes('Variables') && !!obj.vars?.length) || (t.includes('Grid') && !!obj.grid) || (t.includes('Pivot & points') && (!!obj.sprite.points?.length || !!obj.sprite.pivot)) || (t.includes('Joint') && !!obj.behaviours?.some((u) => u.id === 'joint')));
   jumpChips(body, obj.id);
   // (🔹 / 🔷 stays first, over the jump chips)
   const sw = body.querySelector(':scope > .copy-switch');
@@ -1086,6 +1090,7 @@ function renderGroup(obj: ObjectDef, name: string, from: number, to: number) {
       changed('inspector');
     } },
     { label: allOff ? '▶ Switch them all on' : '⏸ Switch them all off', action: () => { evs.forEach((ev) => { if (allOff) delete ev.off; else ev.off = true; }); changed('inspector'); } },
+    { label: '🧩 Save as mechanic (reuse it in any node or game)', action: () => { openSaveAsMechanic(obj, Array.from({ length: to - from }, (_, k) => from + k), mechanicsHooks(), { name }); } },
     { label: '📋 Copy the group', action: () => { copyClip({ kind: 'events', items: pasteCopies(evs), from: obj.name }); toast(`Copied ${evs.length === 1 ? '1 event' : `${evs.length} events`}: paste them into any node`); changed('inspector'); } },
     { label: '⧉ Duplicate the group', action: () => {
       let n = `${name} copy`;
@@ -1188,6 +1193,7 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
     { label: '↓ Move down', disabled: ei === obj.events.length - 1, action: () => moveEvent(1) },
     '-',
     { label: '🗣 Read it back', action: () => { void import('./readItBack').then((m) => m.readEvent(ev, obj.name)); } },
+    { label: '🧩 Save as mechanic', action: () => { openSaveAsMechanic(obj, [ei], mechanicsHooks(), {}); } },
     { label: '⧉ Duplicate', action: () => { obj.events.splice(ei + 1, 0, pasteCopies([ev])[0]); state.openBlocks.clear(); changed('inspector'); } },
     // (an event copied by itself leaves its group behind: "📋 Copy the group" takes the group)
     { label: '📋 Copy', action: () => { const [c] = pasteCopies([ev]); delete c.group; copyClip({ kind: 'events', items: [c], from: obj.name }); toast('Copied the event: paste it into any node'); changed('inspector'); } },

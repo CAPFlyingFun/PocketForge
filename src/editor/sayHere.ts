@@ -72,6 +72,15 @@ export function sayNow(text: string, here: Here): SayAnswer {
   return parser.say(text, state.project, packsNow(), { here, commands });
 }
 
+/** 💬 Said with these commands instead of the ones that are on (the command editor's 🧪 TEST: the command being made
+ *  added, switched on). */
+export function sayWithCommands(text: string, here: Here, list: MechanicDef[]): SayAnswer {
+  const code = gmlReading(text, here);
+  if (code) return code;
+  if (!parser) return { kind: 'none', missed: [], hint: 'Say it is getting ready…' };
+  return parser.say(text, state.project, packsNow(), { here, commands: list });
+}
+
 /** A reading as the changes it makes. */
 export function readingOps(r: SayReading): Op[] {
   if (parser) return parser.readingOps(r);

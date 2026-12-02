@@ -94,6 +94,7 @@ function behaviourItem(obj: ObjectDef, use: BehaviourUse, index: number, hooks: 
         // (🪢 a joint: set up by eye, drawn, with ▶ Try it)
         use.id === 'joint' && h('button', { class: 'btn small', type: 'button', onclick: () => openJointEditor(obj, () => hooks.changed('inspector')) }, '🪢 Set it up by eye…'),
         h('button', { class: 'btn small', type: 'button', onclick: () => openBehaviourHelp(obj, use) }, 'ℹ️ How it works'),
+        h('button', { class: 'btn small', type: 'button', title: 'Hear this behaviour as a sentence', onclick: () => { void import('./readItBack').then((m) => m.readBehaviour(use, obj.name)); } }, '🗣 Read it back'),
         h('button', {
           class: 'btn small', type: 'button',
           onclick: () => {
