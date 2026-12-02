@@ -1,0 +1,71 @@
+/* 🤖 The Playtest sheet (playtest/playtestSheet.ts). Phone first: 430 × 932 upright, 932 × 430 sideways;
+   every control 36 px or more, text 13 px or more. Colours: style.css's variables. ("ptest-": "pt-" is the
+   editor's upright layout's.) */
+.ptest { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.ptest-intro { margin: 0; color: var(--dim); font-size: 13px; line-height: 1.4; }
+.ptest-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ptest-label { min-width: 64px; color: var(--dim); font-size: 13px; }
+.ptest-chips { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.ptest-chip {
+  min-height: 36px; padding: 6px 12px; border-radius: 18px; font-size: 13px;
+  background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ptest-chip.on { border-color: var(--accent); color: #fff; background: color-mix(in srgb, var(--accent) 22%, var(--panel-2)); }
+.ptest-go { display: flex; gap: 8px; }
+.ptest-go .btn { min-height: 40px; font-size: 14px; padding: 8px 16px; }
+.ptest-run { flex: 1; max-width: 260px; }
+
+/* ⏳ how far it is */
+.ptest-progress { display: flex; flex-direction: column; gap: 4px; }
+.ptest-progress[hidden] { display: none; }
+.ptest-bar { height: 8px; border-radius: 4px; background: var(--panel-2); border: 1px solid var(--line); overflow: hidden; }
+.ptest-bar-fill { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.15s linear; }
+.ptest-progress-text { color: var(--dim); font-size: 13px; overflow-wrap: anywhere; }
+
+/* 📋 what it found */
+.ptest-results { display: flex; flex-direction: column; gap: 8px; }
+.ptest-summary { margin: 2px 0 0; font-weight: 700; font-size: 14px; }
+.ptest-summary.bad { color: var(--danger); }
+.ptest-summary.ok { color: var(--ok); }
+.ptest-took { font-weight: 400; color: var(--dim); font-size: 13px; }
+.ptest-honest { margin: 0; color: var(--dim); font-size: 13px; }
+.ptest-cancelled, .ptest-broke { margin: 0; color: #f0b44c; font-size: 13px; }
+.ptest-group { display: flex; flex-direction: column; gap: 6px; }
+.ptest-group-head { margin: 4px 0 0; font-size: 13px; color: var(--dim); font-weight: 600; }
+.ptest-card { background: var(--panel-2); border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.ptest-card.error { border-left-color: var(--danger); }
+.ptest-card.warning { border-left-color: #f0b44c; }
+.ptest-card.tip { border-left-color: var(--accent); }
+.ptest-card.fixed { opacity: 0.6; }
+.ptest-card-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ptest-card-icon { font-size: 15px; }
+.ptest-tag { font-size: 12.5px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ptest-tag.dim { color: var(--dim); }
+.ptest-card-text { margin: 0; font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.ptest-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.ptest-act { min-height: 36px; font-size: 13px; padding: 6px 12px; white-space: normal; text-align: left; }
+.ptest-fix { border-color: var(--accent); color: #cfe0ff; }
+
+/* ▶ what it did, and what it can't tell */
+.ptest-did, .ptest-limits { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; }
+.ptest-sum { min-height: 36px; display: flex; align-items: center; cursor: pointer; font-weight: 600; font-size: 13px; list-style: none; }
+.ptest-sum::-webkit-details-marker { display: none; }
+details[open] > .ptest-sum { color: var(--text); }
+.ptest-did-line { margin: 0 0 8px; color: var(--dim); font-size: 13px; }
+.ptest-room { padding: 6px 0 8px; border-top: 1px solid var(--line); }
+.ptest-room-head { font-weight: 700; font-size: 13.5px; }
+.ptest-room-player { color: var(--dim); font-size: 13px; margin: 2px 0 4px; overflow-wrap: anywhere; }
+.ptest-runs { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.ptest-run-line { font-size: 13px; overflow-wrap: anywhere; }
+.ptest-run-line.won { color: var(--ok); }
+.ptest-run-line.broke { color: var(--danger); }
+.ptest-ms { color: var(--dim); }
+.ptest-limits ul { margin: 0 0 8px; padding-left: 18px; color: var(--dim); font-size: 13px; display: flex; flex-direction: column; gap: 3px; }
+
+/* sideways on a phone: the choices on one line, less space round them */
+@media (max-height: 500px) and (orientation: landscape) {
+  .ptest { gap: 6px; }
+  .ptest-intro { font-size: 13px; }
+  .ptest-label { min-width: 0; }
+}
