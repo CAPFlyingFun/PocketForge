@@ -83,6 +83,8 @@ export const KICK_TOUCH = {
    *  (out, down and back) is worth; and how far it keeps out of her belly and her body, metres (PocketForge's). */
   elbowTries: 24,
   elbowUsual: 0.8,
+  /** Her hand rolled about its length, its thumb's edge lifted off her skin, radians (PocketForge's: 18 degrees). */
+  thumbLift: (18 * Math.PI) / 180,
   /** ...and on her side, how much a forearm coming forward round her belly is worth (PocketForge's). */
   sideForward: 0.6,
   elbowClear: 0.03,
@@ -103,6 +105,7 @@ const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a: V, b: V): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const scale = (a: V, k: number): V => [a[0] * k, a[1] * k, a[2] * k];
 const dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const crossV = (a: readonly number[], b: readonly number[]): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: V): V => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const smooth = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
 const between = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
@@ -403,10 +406,17 @@ export class KickTouch {
           if (cost < best) { best = cost; pole = n; hand = lay(add(fore, scale(inB, T.turnIn))); }
         }
       }
+      // HER THUMB OFF HER BELLY (Joshua, 2026-12-02: "her thumb is in her belly... Add a slight wrist twist"): her hand
+      // rolled a little about its length, its thumb's edge lifted off her skin -- her palm turned that much toward its
+      // thumb's side. (Which side her thumb is on, read off her own hand as rigged: ArmRig's radialAxis.)
+      const press = scale(outB, -1);
+      const thumbSign = Math.sign(dot(crossV(A.along, A.palm), crossV(A.radialAxis, A.along))) || 1;
+      const thumb = scale(unit(crossV(hand, press)), thumbSign);
+      const palm = unit(add(scale(press, Math.cos(T.thumbLift)), scale(thumb, Math.sin(T.thumbLift))));
       angles[h.side === 'L' ? 'armL' : 'armR'] = {
         reach: {
           at: 'chest', off: inArm(A, scale(sub(tb, B(j.chest)), 1 / upm)),
-          hand: inArm(A, hand), palm: inArm(A, scale(outB, -1)), elbow: inArm(A, pole),
+          hand: inArm(A, hand), palm: inArm(A, palm), elbow: inArm(A, pole),
         },
         fingers: T.fingers,
       };

@@ -125,10 +125,10 @@ await test('running she never looks; Hand to the kick off lets go', () => {
 
 await test('her palm lands on the spot, facing her belly, over her standing pose; her head down toward it', () => {
   const t = new KickTouch(measure, bind, toRest);
-  belly(t);
+  const belly0 = belly(t);
   const F = bodyFrame(measure, bind);
   const base = poseHuman(measure, bind, { stance: 'stand', phase: 0, seconds: 1.3, lean: 0 }, []);
-  const bends: number[] = [];
+  const bends: number[] = [], thumbs: number[] = [];
   for (const [round, up, side] of [[0.5, 0.1, 'L'], [-0.6, -0.3, 'R'], [-0.9, -0.45, 'R'], [1.1, 0.3, 'L'], [-0.2, 0.45, 'R']] as const) {
     const p = peek(t);
     const k = kickAt(t, round, up);
@@ -154,18 +154,24 @@ await test('her palm lands on the spot, facing her belly, over her standing pose
     const off = Math.hypot(got[0] - want[0], got[1] - want[1], got[2] - want[2]) * M;
     assert.ok(off < 0.01, `her palm's middle ${(off * 100).toFixed(1)} cm from the spot (${round}, ${up})`);
     const facing = palm[0] * -out[0] + palm[1] * -out[1] + palm[2] * -out[2];
-    assert.ok(facing > 0.9, `her palm faces her belly (${facing.toFixed(2)})`);
+    assert.ok(facing > 0.85, `her palm faces her belly (${facing.toFixed(2)})`);
     // her wrist nearly straight: her hand carries on from her forearm (Joshua, 2026-12-02: "It should be straighter")
     const fore = pos[A.wrist].map((v, i) => v - pos[A.elbow][i]), fl = Math.hypot(...fore);
     const bend = (Math.acos(Math.min(1, (fore[0] * along[0] + fore[1] * along[1] + fore[2] * along[2]) / fl)) * 180) / Math.PI;
     bends.push(Math.round(bend));
+    // her thumb off her belly (Joshua, 2026-12-02: "her thumb is in her belly"): its tip outside the belly laid in front of her
+    const tipJ = A.fingers[0][A.fingers[0].length - 1];
+    const tip = new THREE.Vector3(...pos[tipJ]).applyMatrix4(toRest), e = belly0;
+    const inside = Math.hypot((tip.x - e.centre.x) / e.r.x, (tip.y - e.centre.y) / e.r.y, (tip.z - e.centre.z) / e.r.z);
+    thumbs.push(+inside.toFixed(2));
+    assert.ok(inside > 1, `her thumb's tip inside her belly (${inside.toFixed(2)} of the way out) at (${round}, ${up})`);
     assert.ok(bend < 25, `her wrist bent ${bend.toFixed(0)} degrees (${round}, ${up})`);
     // her head: turned down (its forward lower than standing)
     const fwd0 = qRotate(acc0[j.head], F.fwd), fwd1 = qRotate(acc[j.head], F.fwd);
     const up0 = fwd0[0] * F.up[0] + fwd0[1] * F.up[1] + fwd0[2] * F.up[2], up1 = fwd1[0] * F.up[0] + fwd1[1] * F.up[1] + fwd1[2] * F.up[2];
     assert.ok(up1 < up0 - 0.2, `her head down toward it (${up0.toFixed(2)} → ${up1.toFixed(2)})`);
   }
-  console.log(`   her wrist's bend at five spots: ${bends.join(', ')} degrees`);
+  console.log(`   her wrist's bend at five spots: ${bends.join(', ')} degrees; her thumb's tip ${thumbs.join(', ')} of the way out of her belly`);
 });
 
 await test('the mix: a joint its own turn at 0, the touch\'s at 1; one the base leaves out is added', () => {
