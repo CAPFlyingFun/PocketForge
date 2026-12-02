@@ -142,10 +142,12 @@ const TOUCH: WordEntry[] = [
     tests: ['when this is pressed'],
   }),
   event('holdSelf', 1, {
-    phrases: ['when (this|it) is held [for {seconds} [seconds]]', 'when [a] finger holds (this|it) [for {seconds} [seconds]]', 'on [a] long press'],
+    // ("when held …" was read as When created -- a tower that sold itself as it was built: found playtesting)
+    phrases: ['when (this|it) is held [for {seconds} [seconds]]', 'when held [for {seconds} [seconds]]', 'when [a] finger holds (this|it) [for {seconds} [seconds]]',
+      'when (this|it) is (long pressed|pressed and held)', 'on [a] long press'],
     slots: { seconds: P('seconds', '0.5') },
     says: 'when this is held [for {seconds} seconds]',
-    tests: ['when this is held', ['when this is held for 2 seconds', '2']],
+    tests: ['when this is held', ['when held for 2 seconds', '2'], 'when it is long pressed'],
   }),
   event('releaseSelf', 1, {
     phrases: ['when (this|it) is (let go|released)', 'when [the] finger lets go of (this|it)'],

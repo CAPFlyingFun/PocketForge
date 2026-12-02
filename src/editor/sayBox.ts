@@ -3,7 +3,7 @@
 // 💬 SAY IT 2's BOX: over the room, and at the top of a node's events. Type (or dictate) what you want -- "when this is
 // tapped add 1 to the score and play pop", "make the rock red", "place 3 coins", "hp -= 1" -- and what it understood
 // shows as you type: in words, with the changes it would make. A tap on a reading makes it; Enter / ➤ makes it only when
-// it's SURE (every word caught, nothing guessed, no question) -- otherwise it asks for a tap. Small, clear changes at
+// it's SURE (every word caught, nothing guessed -- a default filled in is fine -- no question) -- otherwise it asks for a tap. Small, clear changes at
 // once (↶ to undo), big ones looked at first (👀 Review changes). It never pretends: what it didn't catch is said.
 // The parser is say/ (no AI); what it makes goes through the operations layer (editor/opsRun.ts).
 // ------------------------------------------------------------
@@ -33,8 +33,12 @@ export interface SayBoxHooks {
 
 /** The most change lines shown under a reading before "+ n more". */
 const LINES_SHOWN = 3;
-/** How sure a reading must be for ➤ / Enter to make it without a tap on it (1: every word used, nothing guessed). */
-const SURE = 0.99;
+/**
+ * How sure a reading must be for ➤ / Enter to make it without a tap on it: every word used (a word missed always
+ * asks), and nothing guessed -- a sensible default filled in (×0.95 each: "when held" for half a second) is fine, a
+ * guess (×0.85) asks. GAME TUNING.
+ */
+const SURE = 0.9;
 /** How long after the last key it reads (ms): GAME TUNING. */
 const READ_AFTER_MS = 140;
 
