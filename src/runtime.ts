@@ -50,6 +50,7 @@ export function startVars(list: VarDef[] | undefined): Record<string, any> {
 }
 import { eventToCode, liveActions, secondsRange } from './blocks';
 import { behaviourEvents } from './behaviours';
+import { mechanicEvents } from './mechanics/uses';
 import type { LiveModels, LiveDraw, Cell } from './live3d';
 import { clampView, nodeView } from './views';
 import { modelBytes } from './modelBytes';
@@ -1716,7 +1717,7 @@ export class Game {
       if (side === 'right') return /game\.joy2|stick\(\s*['"]right/.test(code);
       return /game\.joy\b(?!2)|walkJoystick|stick\(\s*\)|stick\(\s*['"]left/.test(code);
     };
-    const usersOf = (side: 'left' | 'right') => new Set(project.objects.filter((o) => [...o.events, ...behaviourEvents(o)].some((e) => !e.off && liveActions(e.actions).some((a) => usesSide(a, side)))).map((o) => o.id));
+    const usersOf = (side: 'left' | 'right') => new Set(project.objects.filter((o) => [...o.events, ...behaviourEvents(o), ...mechanicEvents(o, project)].some((e) => !e.off && liveActions(e.actions).some((a) => usesSide(a, side)))).map((o) => o.id));
     this.joyObjects = usersOf('left');
     this.joyObjectsR = usersOf('right');
     // (a game with only a right stick still draws it: the left one's flag says "a stick at all")
@@ -1948,7 +1949,7 @@ export class Game {
       } else if (Array.isArray(v)) v.forEach((x) => scan(x));
       else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) scan(x, k);
     };
-    for (const o of this.project.objects) { scan(o.events); scan(behaviourEvents(o)); scan(o.ui); for (const v of o.vars ?? []) used.add(v.name); }
+    for (const o of this.project.objects) { scan(o.events); scan(behaviourEvents(o)); scan(mechanicEvents(o, this.project)); scan(o.ui); for (const v of o.vars ?? []) used.add(v.name); }
     for (const v of this.project.globals ?? []) used.add(v.name);
     this.varNames = [...used];
   }
@@ -3468,6 +3469,8 @@ export class Game {
       // is reported with the behaviour's name ("Piece › 🧲 Draggable › dragging #2")
       const mine = [
         ...behaviourEvents(obj).map((def, k) => ({ def, at: `🧲 ${def.group} › ${def.type} #${k + 1}` })),
+        // 🧩 a node's LINKED mechanics: their events made from the game's own pinned definitions (mechanics/uses.ts)
+        ...mechanicEvents(obj, this.project).map((def, k) => ({ def, at: `🧩 ${def.group} › ${def.type} #${k + 1}` })),
         ...obj.events.map((def, i) => ({ def, at: `${def.type}${def.param ? ' ' + def.param : ''} #${i + 1}` })),
       ];
       mine.forEach(({ def, at }) => {
@@ -4560,7 +4563,7 @@ export class Game {
   private listened(): Set<string> {
     if (!this.uiListened) {
       this.uiListened = new Set();
-      for (const o of this.project.objects) for (const e of [...o.events, ...behaviourEvents(o)]) if (!e.off && e.type.startsWith('ui') && e.param) this.uiListened.add(e.param);
+      for (const o of this.project.objects) for (const e of [...o.events, ...behaviourEvents(o), ...mechanicEvents(o, this.project)]) if (!e.off && e.type.startsWith('ui') && e.param) this.uiListened.add(e.param);
       // (🎮 a piece that sets off an action takes a touch too)
       for (const a of this.project.settings.actions ?? []) for (const u of a.ui ?? []) this.uiListened.add(u);
     }

@@ -40,6 +40,7 @@ import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, EVENT_GRO
 import { editorHooks } from '../tutorial/hooks';
 import { behavioursCard } from './behavioursCard';
 import { behaviourEvents, renameNodeInBehaviours } from '../behaviours';
+import { renameNodeInMechanics } from '../mechanics/rename';
 import { clipCount, copyClip, pasteCopies, readClip } from './clipboard';
 import { blockHelp } from '../blockHelp';
 import { openBlockPicker } from './blockPicker';
@@ -899,6 +900,7 @@ function renameObjectReferences(oldName: string, newName: string) {
   }
   // (🧲 behaviour settings that name it: "Can't be put on: Rock, Tower", "Taken by")
   renameNodeInBehaviours(state.project, oldName, newName);
+  renameNodeInMechanics(state.project, oldName, newName);
 }
 
 /**

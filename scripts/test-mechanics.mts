@@ -936,9 +936,9 @@ test('usesIn: every use in the game, or of one mechanic, with the definition the
 test('a node renamed: a use’s node values (its own, or the default it inherits) and the kept definitions follow', () => {
   const p = game();
   ok(applyOps(p, [use('Rock', SHOOTER, {}, true), use('Player', SHOOTER, { bullet: 'Bullet', speed: 2 }), use('Ship', mechanicFromEvents(ENEMY_EVENTS, node(p, 'Ship'), p, { id: 'mine.spawner', name: 'Spawner', icon: '⏱', what: '' }, []), {}, true)], { newId: counter() }));
-  // (what the lead's wiring does: ops/core.ts renameReferences, then this)
+  // (ops/core.ts renameReferences does it as the node is renamed: nothing's left for a second go)
   ok(applyOps(p, [{ op: 'node.rename', node: { name: 'Bullet' }, to: 'Laser' }]));
-  assert.equal(renameNodeInMechanics(p, 'Bullet', 'Laser'), 3);
+  assert.equal(renameNodeInMechanics(p, 'Bullet', 'Laser'), 0);
   assert.deepEqual(node(p, 'Rock').mechanics![0].params, { bullet: 'Laser' }, 'the default it inherited, set');
   assert.equal(mechanicEvents(node(p, 'Rock'), p)[0].actions[0].args.object, 'Laser');
   assert.equal(mechanicEvents(node(p, 'Ship'), p)[0].actions[0].args.object, 'Laser', 'a name written in a kept definition');

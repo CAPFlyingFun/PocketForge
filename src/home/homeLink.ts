@@ -57,6 +57,8 @@ export const homeHooks = {
 };
 
 let lib: Library | null = null;
+/** 🏠 The games kept on this device (their store), for 📚 My Library's "where used" -- null until Home has opened it. */
+export function homeStore(): LibraryStore | null { return lib?.store ?? null; }
 /** Why there's no library (unavailable), or the last keep's trouble (a full device). */
 let trouble: LibraryError | null = null;
 let started: Promise<void> | null = null;
