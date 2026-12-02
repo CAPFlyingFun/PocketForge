@@ -249,13 +249,13 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
     id: 'angleFromDirUpright', category: 'Looks', label: 'Face moving direction (stay upright)',
     params: [],
     // Same as above, but side-view art (like 🐜) gets mirrored instead of going upside down.
-    toCode: () => `const moving = self.movingDirection();\nif (moving !== null) {\n  self.angle = moving;\n  // pointing more left than right compared to the art? mirror it so it stays upright\n  const turn = moving - (self.obj.sprite.facing ?? 0);\n  self.flipY = Math.cos(turn * Math.PI / 180) < -0.01;\n}`,
+    toCode: () => `const moving = self.movingDirection();\nif (moving !== null) {\n  self.angle = moving;\n  // pointing more left than right compared to the art? mirror it so it stays upright\n  const turn = moving - self.artFacing;\n  self.flipY = Math.cos(turn * Math.PI / 180) < -0.01;\n}`,
   },
   {
     id: 'flipToMove', category: 'Looks', label: 'Flip left/right to face movement (no rotating)',
     params: [],
     // Like GameMaker image_xscale = sign(hspeed): just mirrors, never rotates.
-    toCode: () => `const moving = self.movingDirection();\nif (moving !== null) {\n  const goingLeft = Math.cos(moving * Math.PI / 180) < -0.01;\n  const goingRight = Math.cos(moving * Math.PI / 180) > 0.01;\n  const artFacesLeft = Math.cos((self.obj.sprite.facing ?? 0) * Math.PI / 180) < 0;\n  if (goingLeft || goingRight) self.flipX = goingLeft !== artFacesLeft;\n}`,
+    toCode: () => `const moving = self.movingDirection();\nif (moving !== null) {\n  const goingLeft = Math.cos(moving * Math.PI / 180) < -0.01;\n  const goingRight = Math.cos(moving * Math.PI / 180) > 0.01;\n  const artFacesLeft = Math.cos(self.artFacing * Math.PI / 180) < 0;\n  if (goingLeft || goingRight) self.flipX = goingLeft !== artFacesLeft;\n}`,
   },
   {
     id: 'dirFromAngle', category: 'Move', label: 'Move where it faces (direction = angle)',

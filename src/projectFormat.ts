@@ -7,11 +7,12 @@
 //   1  the first format
 //   2  🧩 mechanics may live in a project (Project.mechanics, a node's mechanics, an event's "from"): optional fields;
 //      🎥 view defaults (views.ts): a model at the game's camera angle follows it (ModelLook.inheritView)
+//   3  🧭 an emoji's Art faces left unset is Auto -- its emoji's own way on each device (emojiFacing.ts); it was →
 // ------------------------------------------------------------
 import type { Project } from './types';
 
 /** The format this PocketForge saves. */
-export const PROJECT_VERSION = 2;
+export const PROJECT_VERSION = 3;
 
 /** Each step: from a version to the next, what it changes (in words), and the change. */
 const STEPS: Record<number, { what: string; step: (p: Project) => void }> = {
@@ -25,6 +26,13 @@ const STEPS: Record<number, { what: string; step: (p: Project) => void }> = {
         const m = o.sprite.model;
         if (m && m.inheritView === undefined && m.elevation === game) m.inheritView = true;
       }
+    },
+  },
+  2: {
+    what: 'an emoji’s Art faces left unset is now 🧭 Auto (its emoji’s own way on each device): one in an older game keeps → Right, as it was',
+    step: (p) => {
+      // (an older game was made, and maybe made to look right, with it as →: it stays so -- 🧭 Auto is a tap away)
+      for (const o of p.objects) if (o.sprite.shape === 'emoji' && o.sprite.facing === undefined) o.sprite.facing = 0;
     },
   },
 };

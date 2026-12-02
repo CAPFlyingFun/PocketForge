@@ -53,7 +53,7 @@ function compileEvent(def: EventDef): Fn {
 const usesLeft = (c: string) => /game\.joy\b(?!2)|walkJoystick|stick\(\s*\)|stick\(\s*['"]left/.test(c);
 const usesRight = (c: string) => /game\.joy2|stick\(\s*['"]right/.test(c);
 
-const emoji = (w = 40, h = 40, facing?: number): Sprite => ({ shape: 'emoji', emoji: '🐞', color: '#fff', w, h, ...(facing !== undefined ? { facing } : {}) });
+const emoji = (w = 40, h = 40, facing?: number): Sprite => ({ shape: 'emoji', emoji: '⭐', color: '#fff', w, h, ...(facing !== undefined ? { facing } : {}) });
 const node = (name: string, events: EventDef[] = [], extra: Partial<ObjectDef> = {}): ObjectDef =>
   ({ id: 'o-' + name, name, sprite: emoji(), events, ...extra });
 const withUse = (obj: ObjectDef, id: string, settings: Settings = {}): BehaviourUse => {

@@ -1192,3 +1192,6 @@ button.off-tag { cursor: pointer; min-height: 24px; }
 .facing-measure .hint { margin: 0; }
 .facing-canvas { border-radius: 12px; border: 1px solid var(--line); touch-action: none; cursor: crosshair; }
 .facing-say { font-weight: 600; min-height: 1.4em; text-align: center; }
+.facing-btn.auto { border: 2px dashed var(--accent); color: var(--accent); }
+.facing-auto { align-self: flex-start; }
+.facing-auto.active { background: var(--accent); border-color: var(--accent); color: #fff; }

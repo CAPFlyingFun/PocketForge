@@ -18,6 +18,7 @@
 // list here, as that does.)
 // ------------------------------------------------------------
 import assert from 'node:assert/strict';
+import { artFacingOf } from '../src/emojiFacing.ts';
 import { readFileSync } from 'node:fs';
 import { eventToCode } from '../src/blocks.ts';
 import { findPath as tilesFindPath, moveAgainstTiles } from '../src/tiles.ts';
@@ -250,6 +251,8 @@ class Inst {
   x: number; y: number; w: number; h: number;
   hspeed = 0; vspeed = 0; gravity = 0; layer = 0; alive = true; dragging = false; onGrid = null; visible = true;
   flipX = false; flipY = false; facing: number | undefined = undefined; angleUsed = false;
+  /** (🧭 as the runtime's: its own, its node's Art faces, or its emoji's own -- emojiFacing.ts) */
+  get artFacing(): number { return artFacingOf(this as any); }
   xprevious: number; yprevious: number;
   readonly id = nextId++;
   readonly noiseSeed = Math.random() * 1000;

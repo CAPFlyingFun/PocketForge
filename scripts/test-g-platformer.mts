@@ -17,6 +17,7 @@
 //     copy the player isn't controlling, and emoji, picture, sprite-sheet and 3D-model nodes alike.
 // ------------------------------------------------------------
 import assert from 'node:assert/strict';
+import { artFacingOf } from '../src/emojiFacing.ts';
 import { eventToCode } from '../src/blocks.ts';
 import type { EventDef, ObjectDef, TileDef } from '../src/types.ts';
 import { moveAgainstTiles, tileAt } from '../src/tiles.ts';
@@ -88,6 +89,8 @@ class Inst {
   get angle() { return this._angle; }
   set angle(a: number) { this._angle = a; this.angleUsed = true; }
   facing: number | undefined = undefined;
+  /** (🧭 as the runtime's: its own, its node's Art faces, or its emoji's own -- emojiFacing.ts) */
+  get artFacing(): number { return artFacingOf(this as any); }
   anim = ''; imageIndex = 0; imageSpeed = 0;
   onGround = false; onWall = false; onCeiling = false;
   dragging = false; attachedTo: Inst | null = null; carriedBy: Inst | null = null;

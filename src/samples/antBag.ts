@@ -41,7 +41,6 @@ export function antBag(): Project {
     { name: 'tiers', value: '🐜,🐞,🪲,🦗,🦂' },
     { name: 'damage', value: '1,3,8,20,50' },
     // which way each tier's emoji art faces (0 right, 90 up, 180 left), so it turns to where it flies
-    { name: 'tierFacing', value: '180,135,135,180,180' },
     { name: 'shotSpeed', value: 7 },
     // ---- the spiders ----
     { name: 'waves', value: 10 },
@@ -134,7 +133,7 @@ if (game.vars.spawnLeft > 0) {
     const e = game.spawn('Enemy', game.width - 10, random(60, 200));
     e.vars.hp = boss ? 40 + game.vars.wave * 12 : game.vars.spiderHp + game.vars.wave * game.vars.spiderHpPerWave;
     e.vars.speed = (boss ? 0.5 : random(0.8, 1.2) * game.vars.spiderSpeed) + game.vars.wave * 0.05;
-    if (boss) { e.emoji = '🦂'; e.facing = 270; e.w = e.h = 64; e.vars.boss = true; }
+    if (boss) { e.emoji = '🦂'; e.w = e.h = 64; e.vars.boss = true; }
   }
 } else if (game.count('Enemy') === 0) {
   game.vars.waveRest -= dt;
@@ -185,7 +184,7 @@ game.vars.base -= other.vars.boss ? 5 : 1;`),
     },
     {
       id: 'unit', name: 'Unit',
-      sprite: { shape: 'emoji', emoji: '🐜', color: '#000000', w: 38, h: 38, facing: 180 },
+      sprite: { shape: 'emoji', emoji: '🐜', color: '#000000', w: 38, h: 38 },
       vars: [{ name: 'level', value: 1 }, { name: 'slot', value: 0 }],
       layer: 1,
       events: [
@@ -200,7 +199,7 @@ if (!target) return;
 const b = game.spawn('Shot', c ? c.x + c.w : 80, (c ? c.cy : 120) - 10 + random(-10, 10));
 const i = self.vars.level - 1;
 b.emoji = self.emoji;
-b.facing = Number(list(game.vars.tierFacing)[i] ?? 180);   // so it turns to where it flies
+// (🧭 its Art faces is Auto: its emoji's own way on this device, so it turns head first to where it flies)
 b.vars.damage = Number(list(game.vars.damage)[i] ?? 1);
 b.vars.target = target;
 `)],
@@ -209,7 +208,7 @@ b.vars.target = target;
     },
     {
       id: 'shot', name: 'Shot',
-      sprite: { shape: 'emoji', emoji: '🐜', color: '#000000', w: 22, h: 22, facing: 180 },
+      sprite: { shape: 'emoji', emoji: '🐜', color: '#000000', w: 22, h: 22 },
       events: [
         {
           type: 'step', actions: [
@@ -237,7 +236,7 @@ if (other.vars.hp <= 0) { other.destroy(); game.score += other.vars.boss ? 15 : 
     {
       id: 'enemy', name: 'Enemy',
       // (the spider emoji is drawn from above, its head up: "Art faces" Up, so it turns to where it walks)
-      sprite: { shape: 'emoji', emoji: '🕷️', color: '#000000', w: 40, h: 40, facing: 90 },
+      sprite: { shape: 'emoji', emoji: '🕷️', color: '#000000', w: 40, h: 40 },
       vars: [{ name: 'hp', value: 3 }, { name: 'speed', value: 1 }, { name: 'boss', value: false }],
       events: [
         {

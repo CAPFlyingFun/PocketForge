@@ -118,7 +118,7 @@ export function gmlOnlyWhy(name: string): string {
  */
 export const INSTANCE_MEMBERS = new Set([
   '_angle', '_dir', '_home', 'addBelly', 'age', 'aimAt', 'aimAtNearest', 'aimOff', 'alarmLeft', 'alarms', 'alive', 'alpha',
-  'angle', 'angleUsed', 'anim', 'attachAimed', 'attachAngle', 'attachAt', 'attachBack', 'attachDies', 'attachLock',
+  'angle', 'angleUsed', 'anim', 'artFacing', 'attachAimed', 'attachAngle', 'attachAt', 'attachBack', 'attachDies', 'attachLock',
   'attachMode', 'attachOff', 'attachSet', 'attachTo', 'attachedTo', 'beginFrame', 'belly', 'bellyChanged', 'bellyNow', 'bite',
   'biteAt', 'bites', 'board', 'burst', 'cancelAlarm', 'carriedBy', 'carryAhead', 'carrying', 'ccbs', 'ccbsNow', 'children',
   'color', 'constructor', 'cooldownLeft', 'cooldowns', 'copyFor', 'currentAnim', 'cx', 'cy', 'deliver', 'destroy', 'detach',

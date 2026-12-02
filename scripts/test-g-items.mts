@@ -19,6 +19,7 @@
 //     own update() -- plain and turned into events, a 💾 save slot taken and loaded mid-play, player.bag read by name.
 // ------------------------------------------------------------
 import assert from 'node:assert/strict';
+import { artFacingOf } from '../src/emojiFacing.ts';
 import { readFileSync } from 'node:fs';
 import { eventToCode } from '../src/blocks.ts';
 import { itemOf, mergeOf } from '../src/items.ts';
@@ -296,6 +297,8 @@ class Inst {
   x: number; y: number; w: number; h: number;
   hspeed = 0; vspeed = 0; layer = 0; alive = true; dragging = false; visible = true; onGrid = null;
   angle = 0; angleUsed = false; flipX = false; facing: number | undefined = undefined;
+  /** (🧭 as the runtime's: its own, its node's Art faces, or its emoji's own -- emojiFacing.ts) */
+  get artFacing(): number { return artFacingOf(this as any); }
   xprevious: number; yprevious: number;
   emoji: string; tag = '';
   vars: Record<string, any>;

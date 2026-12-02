@@ -391,10 +391,36 @@ await test('📐 Art faces measured by two taps: back → front, from East count
   assert.equal(angleFromTaps(c, off, true), 270);
   assert.equal(facingName(225), '↙ Down-left');
   assert.equal(facingName(248), '248°');
-  // (the examples: as an iPhone draws each, measured on one -- 🐜 ←, 🐞 🪲 🕷️ ↑, 🦂 ↓)
+});
+
+await test('🧭 Auto: an emoji’s own way on each kind of device; set by hand, the same everywhere', async () => {
+  const { emojiArtFacing, emojiFamily, artFacingOf, EMOJI_FACING_COUNT } = await import('../src/emojiFacing.ts');
+  assert.ok(EMOJI_FACING_COUNT > 150, `${EMOJI_FACING_COUNT} emoji known`);
+  // (which family a device draws)
+  assert.equal(emojiFamily('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'), 'apple');
+  assert.equal(emojiFamily('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'), 'apple');
+  assert.equal(emojiFamily('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/131'), 'microsoft');
+  assert.equal(emojiFamily('Mozilla/5.0 (Linux; Android 14; Pixel 8)'), 'google');
+  // (as Joshua measured on his iPhone: 🐜 ←, 🐞 🪲 🕷️ ↑, 🦂 ↙ -- and where the others differ)
+  assert.deepEqual(['🐜', '🐞', '🪲', '🕷️', '🦂'].map((e) => emojiArtFacing(e, 'apple')), [180, 90, 90, 90, 225]);
+  assert.equal(emojiArtFacing('🕷️', 'google'), 270, 'Google’s spider faces down');
+  assert.equal(emojiArtFacing('🦂', 'microsoft'), 270);
+  assert.equal(emojiArtFacing('🐌', 'apple'), 0, 'Apple’s snail faces right');
+  // (a skin tone or a gender: the same picture's way; one turned to face right: right everywhere)
+  assert.equal(emojiArtFacing('🚶🏽‍♀️', 'apple'), 180);
+  assert.equal(emojiArtFacing('🏃‍➡️', 'google'), 0);
+  assert.equal(emojiArtFacing('🦉', 'apple'), undefined, 'a front view: no way');
+  // a node: a copy's own, then its Art faces (even → set by hand), then its emoji's own
+  const node = (sprite: any, own?: number, emoji?: string) => ({ facing: own, emoji, obj: { sprite } });
+  assert.equal(artFacingOf(node({ shape: 'emoji', emoji: '🐜' })), 180);
+  assert.equal(artFacingOf(node({ shape: 'emoji', emoji: '🐜', facing: 0 })), 0, 'set by hand to →');
+  assert.equal(artFacingOf(node({ shape: 'emoji', emoji: '🐜', facing: 45 }, 300)), 300, 'a copy’s own');
+  assert.equal(artFacingOf(node({ shape: 'emoji', emoji: '🐜' }, undefined, '⭐')), 0, 'a copy changed to an emoji with no way');
+  assert.equal(artFacingOf(node({ shape: 'image' })), 0);
+  // (the examples leave it Auto)
   const p = antBag2();
-  const facing = (n: string) => p.objects.find((o) => o.name === n)?.sprite.facing ?? 0;
-  assert.deepEqual(['Ant Soldier', 'Ladybug Soldier', 'Beetle Soldier', 'Spider', 'Scorpion'].map(facing), [180, 90, 90, 90, 270]);
+  for (const n of ['Ant', 'Ladybug', 'Beetle', 'Ant Soldier', 'Ladybug Soldier', 'Beetle Soldier', 'Spider', 'Scorpion'])
+    assert.equal(p.objects.find((o) => o.name === n)?.sprite.facing, undefined, `${n}: 🧭 Auto`);
 });
 
 await test('📱 game.safe: nothing in from the edges with no phone around it', () => {

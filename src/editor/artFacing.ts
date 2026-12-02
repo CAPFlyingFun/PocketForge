@@ -8,12 +8,13 @@
 //   - 📐 Measure: its picture, big; tap its BACK end, then its FRONT end -- the line between the two taps is the way it
 //     points (no centre needed: the game turns the picture round its 📍 pivot, which changes where it spins, never
 //     which way it faces). 🧲 Snap rounds it to the nearest of the 8 arrows; off, it's the exact degree.
-// What a phone draws for an emoji differs from phone to phone (an iPhone's bugs are not a computer's), so it's
-// measured on the device it'll be played on -- PocketForge doesn't guess it.
+// 🧭 Auto (an emoji whose Art faces isn't set): the emoji's own way on the device it's played on -- an iPhone's,
+// Windows' and Android's emoji don't all point the same way (emojiFacing.ts). Set by hand, it's the same everywhere.
 // ============================================================
 
 import { h, sheet } from '../ui';
 import { drawSprite } from '../runtime';
+import { emojiArtFacing, emojiArtFacings } from '../emojiFacing';
 import type { Project, Sprite } from '../types';
 
 /** The compass: [degrees, arrow, name] in a 3 × 3 grid, 📐 Measure in its middle. */
@@ -37,24 +38,38 @@ export function angleFromTaps(back: { x: number; y: number }, front: { x: number
   return snap ? norm(Math.round(a / 45) * 45) : norm(a);
 }
 
-/** The Art faces setting: the compass, a degrees box, and 📐 Measure. */
+/** Which way a look's picture points now: set by hand, or (🧭 Auto) its emoji's own on this device. */
+export function effectiveFacing(sprite: Sprite): number {
+  return norm(sprite.facing ?? (sprite.shape === 'emoji' ? emojiArtFacing(sprite.emoji) ?? 0 : 0));
+}
+
+/** The Art faces setting: 🧭 Auto (an emoji), the compass, a degrees box, and 📐 Measure. */
 export function artFacesField(sprite: Sprite, project: Project, changed: () => void): HTMLElement {
-  const set = (deg: number) => {
-    const d = norm(deg);
-    if (d) sprite.facing = d; else delete sprite.facing;
-    changed();
-  };
-  const now = norm(sprite.facing ?? 0);
+  // (set by hand, even → Right, it's kept: the same on every device)
+  const set = (deg: number) => { sprite.facing = norm(deg); changed(); };
+  const isEmoji = sprite.shape === 'emoji', auto = isEmoji && sprite.facing === undefined;
+  const now = effectiveFacing(sprite);
   const grid = h('div', { class: 'facing-compass' }, COMPASS.map(([deg, arrow, name]) => deg < 0
     ? h('button', { class: 'facing-btn measure', title: 'Measure: tap its back end, then its front end', 'aria-label': 'Measure which way it faces', onclick: () => measureFacing(sprite, project, set) }, arrow)
-    : h('button', { class: 'facing-btn' + (now === deg ? ' active' : ''), title: `${name} (${deg}°)`, 'aria-label': name, onclick: () => set(deg) }, arrow)));
+    : h('button', { class: 'facing-btn' + (now === deg ? (auto ? ' auto' : ' active') : ''), title: `${name} (${deg}°)`, 'aria-label': name, onclick: () => set(deg) }, arrow)));
   const degrees = h('input', { type: 'number', inputmode: 'numeric', min: 0, max: 359, step: 1, value: now, 'aria-label': 'Art faces, in degrees',
     onchange: (e: Event) => set(Number((e.target as HTMLInputElement).value) || 0) });
+  // 🧭 Auto: what this emoji is on each kind of device
+  const each = isEmoji ? emojiArtFacings(sprite.emoji) : null;
+  const known = !!each && (each.apple !== undefined || each.google !== undefined || each.microsoft !== undefined);
+  const way = (d: number | undefined) => (d === undefined ? '→ (no way)' : facingName(d));
+  const autoBtn = isEmoji && h('button', { class: 'btn small facing-auto' + (auto ? ' active' : ''), title: 'Its emoji’s own way, on each device',
+    onclick: () => { delete sprite.facing; changed(); } }, auto ? '🧭 Auto ✓' : '🧭 Auto');
+  const hint = auto
+    ? known ? `🧭 Auto: its emoji’s own way on each device — iPhone ${way(each!.apple)}, Android ${way(each!.google)}, Windows ${way(each!.microsoft)}. Tap an arrow to set one for every device.`
+      : `🧭 Auto: this emoji isn’t one PocketForge knows a way for (→). Tap an arrow, or 📐 measure it.`
+    : `Set by hand: ${facingName(now)}, the same on every device.${isEmoji ? ' 🧭 Auto: its emoji’s own on each.' : ''} 0° is →, counting round to the left (90° ↑). 📐 measures it: tap its back, then its front.`;
   return h('div', { class: 'facing-field' },
     grid,
     h('div', { class: 'facing-side' },
+      autoBtn || null,
       h('label', { class: 'facing-deg' }, degrees, h('span', null, '°')),
-      h('div', { class: 'hint tiny' }, `Now: ${facingName(now)}. 0° is →, counting round to the left (90° ↑). 📐 measures it: tap its back, then its front.`)));
+      h('div', { class: 'hint tiny' }, hint)));
 }
 
 /** 📐 Its picture, big: tap its back end, then its front end; Save sets which way it faces. */
@@ -95,7 +110,7 @@ export function measureFacing(sprite: Sprite, project: Project, save: (deg: numb
     const mid = { x: SIZE / 2, y: SIZE / 2 };
     // (the way it faces now: a faint dashed arrow from its middle)
     if (taps.length < 2) {
-      const a = ((sprite.facing ?? 0) * Math.PI) / 180;
+      const a = (effectiveFacing(sprite) * Math.PI) / 180;
       arrowLine(mid, { x: mid.x + Math.cos(a) * 110, y: mid.y - Math.sin(a) * 110 }, 'rgba(255,255,255,0.35)', 2, [6, 6]);
     }
     // the taps: its back (blue), its front (red), and the arrow between them

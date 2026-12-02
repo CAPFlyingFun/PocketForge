@@ -62,6 +62,7 @@ import { modelBytes } from './modelBytes';
 import { Masks } from './collision';
 // 📍 pivots, points, riding on a point, joints (points.ts)
 import { drawOrder, drawPointMarks, faceFront, joinOn, leadsTo, pivotOf, placeFor, placeRider, pointAt as pointOn, rideOn, turnArt, updateAttachments, type AttachAt, type AttachOptions, type Joint, type JoinOptions } from './points';
+import { artFacingOf } from './emojiFacing';
 import { allIds, codeName, idBase } from './names';
 import { isNothing, lootList, pickLoot, scatterOffsets } from './loot';
 
@@ -576,7 +577,7 @@ export class GameInstance {
   faceWhereMoving(how: 'mirror' | 'turn' | 'upright') {
     const dx = this.x - this.xprevious, dy = this.y - this.yprevious, d = Math.hypot(dx, dy);
     if (d < 0.05 || d > 400) return;
-    const art = this.facing ?? this.obj.sprite.facing ?? 0;
+    const art = this.artFacing;
     if (how === 'mirror') {
       if (Math.abs(dx) < 0.05) return; // (straight up or down: as it was)
       this.flipX = (dx < 0) !== (Math.cos(art * Math.PI / 180) < 0);
@@ -614,7 +615,7 @@ export class GameInstance {
    */
   turnToward(want: number, maxTurn = 0, smooth = 0) {
     // (not turned yet: it points the way its picture faces)
-    const from = this.angleUsed ? this.angle : (this.facing ?? this.obj.sprite.facing ?? 0);
+    const from = this.angleUsed ? this.angle : (this.artFacing);
     const turn = ((((want - from) % 360) + 540) % 360) - 180;
     const step = this.turnStep(turn, maxTurn, smooth);
     this.angle = ((from + step) % 360 + 360) % 360;
@@ -754,7 +755,9 @@ export class GameInstance {
     return true;
   }
   /** Where it faces (its picture's angle, or the way its picture faces if it hasn't turned). */
-  get facingAngle() { return this.angleUsed ? this.angle : (this.facing ?? this.obj.sprite.facing ?? 0); }
+  /** 🧭 Which way its picture points: its own, its node's Art faces, or (🧭 Auto) its emoji's own on this device. */
+  get artFacing(): number { return artFacingOf(this); }
+  get facingAngle() { return this.angleUsed ? this.angle : (this.artFacing); }
   /**
    * 🕹 A joystick's push as a move: on the SCREEN (up is up -- "headless", like a drone), or turned to where it
    * FACES (up = ahead, down = back, left/right = a sidestep).
@@ -810,12 +813,12 @@ export class GameInstance {
     // (from its pivot, as it aims)
     const p = pointOn(this, '');
     const want = this.game.pointDirection(p.x, p.y, x, y);
-    return Math.abs(((((want - (this.angleUsed ? this.angle : (this.facing ?? this.obj.sprite.facing ?? 0))) % 360) + 540) % 360) - 180);
+    return Math.abs(((((want - (this.angleUsed ? this.angle : (this.artFacing))) % 360) + 540) % 360) - 180);
   }
   /** Shoot a copy of an object out of its middle, where its picture points (± a random spread), at `speed`. */
   shoot(name: string, speed = 8, spread = 0, ahead = 0): GameInstance | null {
     // (not turned yet: the way its picture points -- a 🚀 with Art faces ↗ shoots up-right from the start)
-    const a = (this.angleUsed ? this.angle : (this.facing ?? this.obj.sprite.facing ?? 0)) + (spread > 0 ? (Math.random() * 2 - 1) * spread : 0);
+    const a = (this.angleUsed ? this.angle : (this.artFacing)) + (spread > 0 ? (Math.random() * 2 - 1) * spread : 0);
     const r = (a * Math.PI) / 180;
     const def = this.game.objectNamed(name);
     const w = def?.sprite.w ?? 0, h = def?.sprite.h ?? 0;
@@ -3488,7 +3491,7 @@ export class Game {
       if (own.color !== undefined) inst.color = own.color;
       if (own.emoji !== undefined) inst.emoji = own.emoji;
       // (turned from the way its art points)
-      if (own.angle) inst.angle = (obj.sprite.facing ?? 0) + own.angle;
+      if (own.angle) inst.angle = inst.artFacing + own.angle;
       if (own.flipX) inst.flipX = true;
       if (own.layer !== undefined) inst.layer = own.layer;
       if (own.hidden) inst.visible = false;
@@ -4306,7 +4309,7 @@ export class Game {
         continue;
       }
       // The art is turned by (angle - which way the art already faces), once the angle is used.
-      const rot = inst.angleUsed ? inst.angle - (inst.facing ?? inst.obj.sprite.facing ?? 0) : 0;
+      const rot = inst.angleUsed ? inst.angle - (inst.artFacing) : 0;
       drawSprite(ctx, inst.obj.sprite, inst.x, inst.y, inst.w, inst.h, flashing ? '#ffffff' : inst.color, inst.emoji, this.images, rot, inst.flipX, inst.flipY);
     }
 
@@ -5292,7 +5295,7 @@ export class Game {
         // (its size on the map, but never too small to tell what it is, nor bigger than a fifth of the map)
         const s = Math.min(size / 5, Math.max(me ? 9 : 7, Math.max(i.w, i.h) * k));
         const sw = i.w >= i.h ? s : s * i.w / i.h, sh = i.h >= i.w ? s : s * i.h / i.w;
-        drawSprite(ctx, i.obj.sprite, x + i.cx * k - sw / 2, y + i.cy * k - sh / 2, sw, sh, i.color, i.emoji, this.images, i.angleUsed ? i.angle - (i.facing ?? i.obj.sprite.facing ?? 0) : 0, i.flipX, i.flipY);
+        drawSprite(ctx, i.obj.sprite, x + i.cx * k - sw / 2, y + i.cy * k - sh / 2, sw, sh, i.color, i.emoji, this.images, i.angleUsed ? i.angle - (i.artFacing) : 0, i.flipX, i.flipY);
         continue;
       }
       ctx.fillStyle = me ? '#fff' : i.color || '#ffcc66';
@@ -5335,7 +5338,7 @@ export class Game {
       if (inst.grid) { this.drawBoard(ctx, inst); continue; }
       if (inst.onGrid) { if (!inst.dragging) this.drawPiece(ctx, inst); continue; }
       const flashing = inst.flashUntil > this.time && Math.floor(this.time * 20) % 2 === 0;
-      drawSprite(ctx, inst.obj.sprite, inst.x, inst.y, inst.w, inst.h, flashing ? '#ffffff' : inst.color, inst.emoji, this.images, inst.angleUsed ? inst.angle - (inst.facing ?? inst.obj.sprite.facing ?? 0) : 0, inst.flipX, inst.flipY);
+      drawSprite(ctx, inst.obj.sprite, inst.x, inst.y, inst.w, inst.h, flashing ? '#ffffff' : inst.color, inst.emoji, this.images, inst.angleUsed ? inst.angle - (inst.artFacing) : 0, inst.flipX, inst.flipY);
     }
     this.lookOff(ctx, screenAt);
     ctx.globalAlpha = 1;

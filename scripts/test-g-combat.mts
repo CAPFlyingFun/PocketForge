@@ -15,6 +15,7 @@
 //     "Every frame, last", "When destroyed"), with points.ts's own pointAt / placeFor / faceFront for points.
 // ------------------------------------------------------------
 import assert from 'node:assert/strict';
+import { artFacingOf } from '../src/emojiFacing.ts';
 import { existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -49,7 +50,7 @@ function compileEvent(def: EventDef): Fn {
 
 type SpriteBits = Partial<ObjectDef['sprite']> & { points?: { name: string; x: number; y: number }[]; pivot?: { x: number; y: number } };
 const node = (name: string, events: EventDef[] = [], extra: Partial<ObjectDef> = {}, sprite: SpriteBits = {}): ObjectDef =>
-  ({ id: 'o-' + name, name, sprite: { shape: 'emoji', emoji: '🐞', color: '#fff', w: 40, h: 40, ...sprite } as ObjectDef['sprite'], events, ...extra });
+  ({ id: 'o-' + name, name, sprite: { shape: 'emoji', emoji: '⭐', color: '#fff', w: 40, h: 40, ...sprite } as ObjectDef['sprite'], events, ...extra });
 /** An event of the node's own, with a line (or a few) of Custom code. */
 const own = (type: string, code: string, param?: string): EventDef => ({ type, actions: [{ block: 'code', args: { code } }], ...(param !== undefined ? { param } : {}) });
 const withUse = (obj: ObjectDef, id: string, settings: Settings = {}): BehaviourUse => {
@@ -322,6 +323,8 @@ class Inst {
   get angle() { return this._angle; }
   set angle(a: number) { this._angle = a; this.angleUsed = true; }
   flipX = false; flipY = false; facing: number | undefined = undefined;
+  /** (🧭 as the runtime's: its own, its node's Art faces, or its emoji's own -- emojiFacing.ts) */
+  get artFacing(): number { return artFacingOf(this as any); }
   anim = ''; imageIndex = 0; imageSpeed = 0; modelDir = 0;
   alive = true; visible = true; alpha = 1; layer = 0; dragging = false; onGrid = null; goneRung = false;
   vars: Record<string, any> = {};

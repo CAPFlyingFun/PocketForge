@@ -22,6 +22,7 @@
 // defaults). scripts/test-create.mts makes every genre, plays it and meets its goal.
 // ------------------------------------------------------------
 import type { Project } from '../types';
+import { PROJECT_VERSION } from '../projectFormat';
 import type { Condition, WorkflowApi, WorkflowDef, WorkflowRun } from '../workflows/types';
 import { WORKFLOW_API, readyParts } from '../workflows/index';
 import { applyOps } from '../ops/index';
@@ -79,7 +80,7 @@ export function genreWorkflow(genre: GenreDef, parts: GenreOpsStep[] = []): Work
     id: `genre.${genre.id}`,
     name: genre.name,
     icon: genre.icon,
-    version: 1,
+    version: PROJECT_VERSION, // (a new game: 🧭 Auto for its emoji's Art faces, and every other newest way)
     what: genre.what,
     words: genre.words,
     steps: genre.questions,

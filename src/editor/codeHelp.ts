@@ -56,6 +56,7 @@ export const BUILT_IN: HelpItem[] = [
   S('self.flipX', 'self.flipX', 'Mirrored left-right (image_xscale = -1)', 'self.flipX = self.hspeed < 0'),
   S('self.flipY', 'self.flipY', 'Mirrored upside down'),
   S('self.facing', 'self.facing', 'Which way THIS copy\'s art faces (0 right, 90 up, 180 left)', "self.emoji = '🐞'; self.facing = 135"),
+  S('self.artFacing', 'self.artFacing', '🧭 Which way its picture points now: its own, its node\'s Art faces, or (Auto) its emoji\'s own on this device', 'const art = self.artFacing'),
   S('self.xprevious', 'self.xprevious', 'Its x at the start of this frame'),
   S('self.yprevious', 'self.yprevious', 'Its y at the start of this frame'),
   S('self.vars', 'self.vars', 'Its own variables (or just the name: hp)', 'self.vars.hp -= 1'),

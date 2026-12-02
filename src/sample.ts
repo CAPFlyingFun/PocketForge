@@ -5,6 +5,7 @@
 // game over — all made with blocks.
 // ------------------------------------------------------------
 import type { Project } from './types';
+import { PROJECT_VERSION } from './projectFormat';
 
 /** Short random id, like "k3f9x2". */
 export const uid = () => Math.random().toString(36).slice(2, 8);
@@ -12,7 +13,7 @@ export const uid = () => Math.random().toString(36).slice(2, 8);
 export function blankProject(name = 'My Game'): Project {
   return {
     format: 'pocketforge',
-    version: 1,
+    version: PROJECT_VERSION, // (a new game: 🧭 Auto for its emoji's Art faces, and every other newest way)
     name,
     settings: { width: 800, height: 400, background: '#2d3a2e', showScore: true },
     objects: [],

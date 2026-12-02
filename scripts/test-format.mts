@@ -23,8 +23,22 @@ test('a version 1 project is brought to this version, and nothing else of it cha
     assert.equal(up.newer, false);
     assert.equal(p.version, PROJECT_VERSION);
     assert.equal(up.steps.length, PROJECT_VERSION - 1);
-    assert.equal(JSON.stringify({ ...p, version: 0 }), before);
+    // (🧭 an emoji whose Art faces was left unset was →: it's kept so, set; nothing else changes)
+    const kept = JSON.parse(before);
+    for (const o of kept.objects) if (o.sprite.shape === 'emoji' && o.sprite.facing === undefined) o.sprite.facing = 0;
+    assert.equal(JSON.stringify({ ...p, version: 0 }), JSON.stringify(kept));
   }
+});
+test('version 3: an older game’s emoji left unset keep →; a new game’s are 🧭 Auto', () => {
+  const old = bugCatcher();
+  old.version = 2;
+  upgradeProject(old);
+  assert.equal(old.objects.find((o) => o.name === 'Bug')?.sprite.facing, 0, 'kept → as it was');
+  assert.equal(old.objects.find((o) => o.name === 'Ant')?.sprite.facing, 180, 'set by hand: as it was');
+  const fresh = bugCatcher();
+  assert.equal(fresh.version, PROJECT_VERSION);
+  upgradeProject(fresh);
+  assert.equal(fresh.objects.find((o) => o.name === 'Bug')?.sprite.facing, undefined, '🧭 Auto');
 });
 test('a project with no version (or a broken one) is read as version 1', () => {
   for (const v of [undefined, 0, -3, 1.5, 'x']) {

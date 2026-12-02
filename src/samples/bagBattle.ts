@@ -31,8 +31,9 @@ const TRAY = { cols: 3, rows: 1 };
 const code = (text: string): Action => ({ block: 'code', args: { code: text.replace(/^\n+/, '').replace(/\n*$/, '\n') } });
 const ev = (type: string, actions: Action[], param?: string): EventDef => ({ type, actions, ...(param !== undefined ? { param } : {}) });
 const use = (id: string, settings: Settings = {}): BehaviourUse => ({ id, settings });
-const emojiNode = (name: string, emoji: string, size: number, extra: Partial<ObjectDef> = {}, color = '#ffffff', facing?: number): ObjectDef =>
-  ({ id: uid(), name, sprite: { shape: 'emoji', emoji, color, w: size, h: size, ...(facing ? { facing } : {}) }, events: [], ...extra });
+// (Art faces left as 🧭 Auto: each emoji's own way on the device it's played on -- emojiFacing.ts)
+const emojiNode = (name: string, emoji: string, size: number, extra: Partial<ObjectDef> = {}, color = '#ffffff'): ObjectDef =>
+  ({ id: uid(), name, sprite: { shape: 'emoji', emoji, color, w: size, h: size }, events: [], ...extra });
 
 /** The battle's own UI: each piece's place upright, and its 📱 sideways place. */
 function battleUi(): UiNode[] {
@@ -168,15 +169,15 @@ export function addBagBattle(p: Project, opts: { room?: string; results?: string
   troop('Ladybug', '🐞', 75, 'Ladybug Soldier');
   troop('Beetle', '🪲', 140, 'Beetle Soldier');
   // ---- the lane: the player's soldiers, the foes, the base ----
-  // (🧭 each faces the way it walks, upright: Art faces as an iPhone draws each -- 🐜 ←, 🐞 🪲 🕷️ ↑ (seen from above),
-  //  🦂 ↓ -- measured by Joshua on his phone, 2026-12-02; another phone's emoji may point elsewhere: 📐 Measure it)
-  const fighter = (name: string, emoji: string, size: number, facing: number, s: Settings) =>
-    addNode(emojiNode(name, emoji, size, { layer: 3, faceMove: 'upright', behaviours: [use('laneFighter', s)] }, '#ffffff', facing));
-  fighter('Ant Soldier', '🐜', 34, 180, { side: 'left', range: 26, rate: 0.8, speed: 1.4 });
-  fighter('Ladybug Soldier', '🐞', 36, 90, { side: 'left', range: 28, rate: 0.9, speed: 1.2 });
-  fighter('Beetle Soldier', '🪲', 40, 90, { side: 'left', range: 30, rate: 1.1, speed: 0.9 });
-  fighter('Spider', '🕷️', 38, 90, { side: 'right', hp: 30, attack: 6, rate: 1, speed: 0.9, range: 26, target: 'Base', coins: 2, currency: 'crumbs', counter: 'Crumbs' });
-  fighter('Scorpion', '🦂', 64, 270, { side: 'right', hp: 380, attack: 22, rate: 1.3, speed: 0.55, range: 30, target: 'Base', coins: 20, currency: 'crumbs', counter: 'Crumbs' });
+  // (🧭 each faces the way it walks, upright, by its emoji's own way on the device -- on an iPhone 🐜 ←, 🐞 🪲 🕷️ ↑
+  //  (seen from above), 🦂 ↙, as Joshua measured on his, 2026-12-02; on Android the 🕷️ is ↓, and so on: emojiFacing.ts)
+  const fighter = (name: string, emoji: string, size: number, s: Settings) =>
+    addNode(emojiNode(name, emoji, size, { layer: 3, faceMove: 'upright', behaviours: [use('laneFighter', s)] }));
+  fighter('Ant Soldier', '🐜', 34, { side: 'left', range: 26, rate: 0.8, speed: 1.4 });
+  fighter('Ladybug Soldier', '🐞', 36, { side: 'left', range: 28, rate: 0.9, speed: 1.2 });
+  fighter('Beetle Soldier', '🪲', 40, { side: 'left', range: 30, rate: 1.1, speed: 0.9 });
+  fighter('Spider', '🕷️', 38, { side: 'right', hp: 30, attack: 6, rate: 1, speed: 0.9, range: 26, target: 'Base', coins: 2, currency: 'crumbs', counter: 'Crumbs' });
+  fighter('Scorpion', '🦂', 64, { side: 'right', hp: 380, attack: 22, rate: 1.3, speed: 0.55, range: 30, target: 'Base', coins: 20, currency: 'crumbs', counter: 'Crumbs' });
   const base = addNode(emojiNode('Base', '🏰', 64, { layer: 2, behaviours: [use('laneBase', { hp: 500, abilities: 'Slow 20, Rocket 30, EMP 45', power: 40 })] }));
   const trash = addNode(emojiNode('Trash', '🗑️', CELL, { layer: 2, behaviours: [use('trashCan', { currency: 'crumbs', counter: 'Crumbs' })] }));
   // ---- 🌊 the Battle Manager: the waves, the layout, the starter pieces ----

@@ -142,7 +142,7 @@ function faceCode(s: Settings): string | false {
   const mirror = (pad: string) => indent(lines(
     '// (which way its art faces: mirrored when it goes the other way)',
     fits && 'const was = self.flipX;',
-    'const artLeft = Math.cos((self.facing ?? self.obj.sprite.facing ?? 0) * Math.PI / 180) < 0;',
+    'const artLeft = Math.cos(self.artFacing * Math.PI / 180) < 0;',
     'self.flipX = (ax < 0) !== artLeft;',
     fits && 'if (!canBe(self.x, self.y)) self.flipX = was; // (not mirrored into a wall)',
   ), pad);

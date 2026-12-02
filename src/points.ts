@@ -22,6 +22,7 @@
 // tried without a browser: scripts/test-points.mts.
 // ------------------------------------------------------------
 import type { Sprite } from './types';
+import { artFacingOf } from './emojiFacing';
 
 /** How many named points a node has room for. Only the editor reads it: raise it and nothing else changes. */
 export const MAX_POINTS = 8;
@@ -178,7 +179,7 @@ export function artPose(n: PointNode): ArtPose {
     pose.rot = n.angleUsed ? n.angle : 0;
     return pose;
   }
-  pose.facing = n.facing ?? s.facing ?? 0;
+  pose.facing = artFacingOf(n);
   pose.rot = n.angleUsed ? n.angle - pose.facing : 0;
   return pose;
 }
@@ -250,7 +251,7 @@ export function effAngle(n: PointNode): number {
   const s = n.obj.sprite;
   if (s.shape === 'model') return n.flipX ? 180 : n.modelDir ?? 0;
   if (s.shape === 'sheet') return 0;
-  return n.facing ?? s.facing ?? 0;
+  return artFacingOf(n);
 }
 
 /** The angle that turns its art's front to `front` (degrees), with its mirrors and its "Art faces" as they are now. */

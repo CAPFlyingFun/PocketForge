@@ -19,6 +19,7 @@
 import type { CollisionMask, ObjectDef } from './types';
 import { drawSprite } from './runtime';
 import type { GameInstance } from './runtime';
+import { artFacingOf } from './emojiFacing';
 import { pivotOf } from './points';
 
 /** Precise masks are worked out at this many pixels on their longer side. */
@@ -146,7 +147,7 @@ export class Masks {
       const directional = s.sheet.directions > 1;
       return { angle: !directional && inst.angleUsed ? inst.angle : 0, flipX: inst.flipX, flipY: directional ? false : inst.flipY };
     }
-    return { angle: inst.angleUsed ? inst.angle - (s.facing ?? 0) : 0, flipX: inst.flipX, flipY: inst.flipY };
+    return { angle: inst.angleUsed ? inst.angle - artFacingOf(inst) : 0, flipX: inst.flipX, flipY: inst.flipY };
   }
 
   private plainBox(inst: GameInstance) {
