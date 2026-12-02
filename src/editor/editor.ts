@@ -637,6 +637,7 @@ export function startEditor(root: HTMLElement) {
     }),
     assistant: () => { void import('./assistantLink').then((m) => m.toggleAssistant()); },
     moreTools: (anchor) => menu(anchor, [
+      { label: '🎬 Show me what you mean: record what you do…', action: () => { void import('./recordLink').then((m) => m.toggleRecording()); } },
       { label: '⛰ Terrain: shape and paint the ground', action: () => { state.tool = 'terrain'; renderToolbar(); scene.draw(); stage.draw(); } },
       { label: '🖼 UI: text, bars, panels, pictures', action: () => { state.tool = 'ui'; state.tab = 'object'; changed('all'); } },
       { label: `🎬 Look round in 3D${is3dViewOpen() ? ' (on)' : ''}`, action: () => toggle3dView(sceneWrap, scene.pictures, renderToolbar) },
@@ -772,6 +773,7 @@ export function startEditor(root: HTMLElement) {
       { label: '📦 Packs from PocketForge (starter mechanics, more words; updates)…', action: () => { void import('./libraryLink').then((m) => m.openPacks()); } },
       { label: '🩺 Check my game (problems, with fixes)…', action: () => { void import('./checkerLink').then((m) => m.openGameCheck()); } },
       { label: '🤖 Forge AI (optional, your own key)…', action: () => { void import('../ai/aiPanel').then((m) => m.openForgeAi()); } },
+      { label: '🎬 Show me what you mean (record a minute → a mechanic, command or workflow)', action: () => { void import('./recordLink').then((m) => m.toggleRecording()); } },
       { label: '🗂 Say it’s words (vocabulary packs)…', action: () => { void import('./sayPacks').then((m) => m.openSayPacks()); } },
       { label: '📚 My Library… (mechanics, Say it commands, workflows, packs)', action: () => { void import('./libraryLink').then((m) => m.openMyLibrary()); } },
       { label: '📄 New project', action: () => { if (confirm(`Start a new empty project? ${keepNote()}`)) { void autoSnapshot('before a new project'); void newBlank(); } } },
