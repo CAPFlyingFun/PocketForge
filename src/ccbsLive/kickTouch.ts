@@ -11,8 +11,9 @@
 //   2. NOT AT ONCE: she notices, then reaches 3-7 s after the kick.
 //   3. WHICH HAND: the one on the kick's side (a kick in her middle: either);
 //      a third of the time BOTH, the other one opposite the kick round her belly.
-//   4. IT RESTS there 3-7 s, her palm on her skin, her fingers lying round her
-//      belly (on her side they point forward, round it).
+//   4. IT RESTS there 3-7 s, her palm on her skin, her fingers carrying on from
+//      her forearm so her wrist stays nearly straight (on her side they point
+//      forward, round her belly).
 //   5. SHE LOOKS sometimes (relaxed 75 %, balanced and busy 50 % of the
 //      touches; never running): 2-3 s after her hand lands her head goes down
 //      to it over 1 s, stays 0.5 s and comes back up over 1 s, and her hands
@@ -75,6 +76,16 @@ export const KICK_TOUCH = {
   palmOff: 0.018,
   /** Her fingers' curl round her belly, 0 straight .. 1 a loose fist (PocketForge's: a belly's curve under a hand). */
   fingers: 0.2,
+  /** Her fingers turned in toward her middle from the line they carry on (GDM's 0.35), and how many times her arm is
+   *  solved again to carry them on from her forearm (PocketForge's). */
+  turnIn: 0.35,
+  /** Her elbow: so many places tried round the line from her shoulder to her wrist; how much nearer the builder's own
+   *  (out, down and back) is worth; and how far it keeps out of her belly and her body, metres (PocketForge's). */
+  elbowTries: 24,
+  elbowUsual: 0.8,
+  /** ...and on her side, how much a forearm coming forward round her belly is worth (PocketForge's). */
+  sideForward: 0.6,
+  elbowClear: 0.03,
   /** Her look: her neck's bend down toward her hand and its turn to it, shares of the way (PocketForge's), and the most. */
   lookFlexShare: 0.75, lookFlexMost: 40,
   lookTurnShare: 0.6, lookTurnMost: 35,
@@ -197,6 +208,21 @@ export class KickTouch {
 
   /** Her belly's egg as measured (for a test or a probe), and the bone that carries it. */
   measured(): { egg: Egg | null; carry: number } { return { egg: this.egg, carry: this.carry }; }
+
+  /** Is a point (her rest frame, metres) inside her belly's egg grown by `grow`, or inside her body (an upright round
+   *  of her trunk's width about her spine, from her hips to her shoulders)? */
+  private inside(p: THREE.Vector3, grow: number): boolean {
+    const e = this.egg;
+    if (e) {
+      const x = (p.x - e.cx) / (e.rx + grow), y = (p.y - e.cy) / (e.ry + grow), z = (p.z - e.cz) / (e.rz + grow);
+      if (x * x + y * y + z * z < 1) return true;
+    }
+    const j = this.measure.joints, sp = this.restOf(j.spine), lo = this.restOf(j.hipL).y, hi = this.restOf(j.neck).y;
+    const wide = Math.abs(this.restOf(j.shoulderL).x - this.restOf(j.shoulderR).x) * 0.5;
+    if (p.y < lo || p.y > hi) return false;
+    const dx = (p.x - sp.x) / (wide * 0.85 + grow), dz = (p.z - sp.z) / (0.12 + grow);
+    return dx * dx + dz * dz < 1;
+  }
 
   /** Where a spot is on her belly's egg: [round from her front, + toward her left; up it]. */
   private roundUp(s: THREE.Vector3): [number, number] {
@@ -325,32 +351,63 @@ export class KickTouch {
     const cb = this.carry >= 0 ? this.carry : j.spine;
     const sp0 = new THREE.Vector3(), way0 = new THREE.Vector3();
     let lookAt: V | null = null;
+    // each hand's spot, where its palm's middle goes, and the frame its arm hangs from (AS AT ITS BIND: carried by her
+    // posed chest, an arm solved there lands on the spot as she stands or walks)
+    const inArm = (A: { out: V }, v: V): [number, number, number] => [dot(v, A.out), dot(v, F.up), dot(v, F.fwd)];
+    // (a point of that frame back in her rest frame as she stood, for "is it inside her")
+    const toRestOf = (p: V, P: number): THREE.Vector3 => {
+      const posed = add(pos[P], qRotate(acc[P], sub(p, B(P))));
+      const atRest = add(B(cb), qRotate(qConj(acc[cb]), sub(posed, pos[cb])));
+      return new THREE.Vector3(atRest[0], atRest[1], atRest[2]).applyMatrix4(this.toRest);
+    };
     for (const h of this.hands) {
       const A = F.arm[h.side];
-      // the spot and its way out of her as she is posed (carried by the bone that carries her belly)
       sp0.copy(h.spot).applyMatrix4(this.toBind);
       way0.copy(h.out).transformDirection(this.toBind);
       const spot = add(pos[cb], qRotate(acc[cb], sub([sp0.x, sp0.y, sp0.z], B(cb))));
       const out = unit(qRotate(acc[cb], [way0.x, way0.y, way0.z]));
       lookAt ??= spot;
       const target = add(spot, scale(out, T.palmOff * upm));
-      // her fingers: on from her shoulder, laid along her skin; on her side, forward round her belly
-      const sh = pos[A.shoulder];
-      let along = sub(spot, sh);
-      along = unit(sub(along, scale(out, dot(along, out))));
-      const fwdNow = qRotate(acc[cb], F.fwd), leftNow = qRotate(acc[cb], F.left);
-      const fwdOn = unit(sub(fwdNow, scale(out, dot(fwdNow, out))));
-      const k = smooth((Math.abs(dot(out, leftNow)) - T.sideFrom) / (T.sideFull - T.sideFrom));
-      const fingers = unit(add(scale(along, 1 - k), scale(fwdOn, k)));
-      // into the frame her arm hangs from, AS AT ITS BIND (carried by her posed chest, it lands on the spot)
       const P = bind[A.clav].parent >= 0 ? bind[A.clav].parent : j.chest;
       const back = qConj(acc[P]);
-      const wristAt = add(B(P), qRotate(back, sub(target, pos[P])));
-      const off = sub(wristAt, B(j.chest));
-      const inArm = (v: V): [number, number, number] => [dot(v, A.out), dot(v, F.up), dot(v, F.fwd)];
-      const offM = inArm(off);
+      // in that frame: where her palm's middle goes, her skin's way out there, toward her middle, her front along her skin
+      const tb = add(B(P), qRotate(back, sub(target, pos[P])));
+      const outB = unit(qRotate(back, out));
+      const lay = (v: V): V => unit(sub(v, scale(outB, dot(v, outB))));
+      const inB = qRotate(back, qRotate(acc[cb], scale(F.left, h.side === 'L' ? -1 : 1)));
+      const fwdB = lay(qRotate(back, qRotate(acc[cb], F.fwd)));
+      const side = smooth((Math.abs(dot(out, qRotate(acc[cb], F.left))) - T.sideFrom) / (T.sideFull - T.sideFrom));
+      // HER FOREARM ALONG HER BELLY, HER HAND STRAIGHT ON FROM IT (Joshua, 2026-12-02, of a hand bent at its wrist: "It
+      // should be straighter"). Her elbow can be anywhere round the line from her shoulder to her wrist; it is put where
+      // her forearm lies most nearly along her skin there (not into her, nor standing off her), never inside her belly
+      // or her body, as near as that lets it to out, down and back (the builder's own way), and on her side where her
+      // forearm comes forward round her belly (GDM's "fingers forward" there); her fingers then carry straight on from her
+      // forearm along her skin, turned a little in toward her middle (GDM's). Her wrist is a hand's length short of her
+      // palm's middle, so it is worked out twice.
+      const S = B(A.shoulder), a = Math.hypot(...sub(B(A.elbow), S)), b = Math.hypot(...sub(B(A.wrist), B(A.elbow)));
+      const usual = unit([A.out[0] - 0.6 * F.up[0] - 0.5 * F.fwd[0], A.out[1] - 0.6 * F.up[1] - 0.5 * F.fwd[1], A.out[2] - 0.6 * F.up[2] - 0.5 * F.fwd[2]]);
+      let hand = lay(add(unit(qRotate(back, sub(spot, pos[A.shoulder]))), scale(inB, T.turnIn)));
+      let pole: V = usual;
+      for (let pass = 0; pass < 2; pass++) {
+        const W = sub(tb, scale(hand, A.palmAt));
+        const D = sub(W, S), d = Math.min(Math.max(Math.hypot(...D), Math.abs(a - b) + 1e-6), (a + b) * 0.999), Dn = unit(D);
+        const cosA = Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d))), C = add(S, scale(Dn, a * cosA)), r = a * Math.sqrt(1 - cosA * cosA);
+        const u = unit(sub(usual, scale(Dn, dot(usual, Dn)))), v: V = [Dn[1] * u[2] - Dn[2] * u[1], Dn[2] * u[0] - Dn[0] * u[2], Dn[0] * u[1] - Dn[1] * u[0]];
+        let best = Infinity;
+        for (let k = 0; k < T.elbowTries; k++) {
+          const ph = (k / T.elbowTries) * Math.PI * 2, n = add(scale(u, Math.cos(ph)), scale(v, Math.sin(ph)));
+          const E = add(C, scale(n, r)), fore = unit(sub(W, E));
+          // (on her side her forearm comes forward round her belly, her elbow back: GDM's "fingers forward" there)
+          let cost = Math.abs(dot(fore, outB)) + T.elbowUsual * (1 - Math.cos(ph)) / 2 + side * T.sideForward * (1 - dot(lay(fore), fwdB)) / 2;
+          if (this.inside(toRestOf(E, P), T.elbowClear)) cost += 10;
+          if (cost < best) { best = cost; pole = n; hand = lay(add(fore, scale(inB, T.turnIn))); }
+        }
+      }
       angles[h.side === 'L' ? 'armL' : 'armR'] = {
-        reach: { at: 'chest', off: [offM[0] / upm, offM[1] / upm, offM[2] / upm], hand: inArm(qRotate(back, fingers)), palm: inArm(qRotate(back, scale(out, -1))) },
+        reach: {
+          at: 'chest', off: inArm(A, scale(sub(tb, B(j.chest)), 1 / upm)),
+          hand: inArm(A, hand), palm: inArm(A, scale(outB, -1)), elbow: inArm(A, pole),
+        },
         fingers: T.fingers,
       };
     }

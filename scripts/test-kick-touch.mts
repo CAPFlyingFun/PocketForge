@@ -28,8 +28,9 @@ async function test(name: string, fn: () => void | Promise<void>) {
 const bind = (bindFile as unknown as { sarah: BindJoint[] }).sarah;
 const measure = measureHuman(bind);
 const j = measure.joints;
-// her bind's units to a rest frame in metres, her lowest joint just off the floor (0.85 m a unit: the builder's rigs)
-const M = 0.85;
+// her bind's units to a rest frame in metres, her lowest joint just off the floor (1.2 m a unit: this skeleton's crown
+// stands 1.6 m up, her shoulders 1.34 m -- the builder's body's are 1.37)
+const M = 1.2;
 const lowest = Math.min(...bind.map((b) => b.y));
 const toRest = new THREE.Matrix4().makeTranslation(0, -lowest * M + 0.03, 0).multiply(new THREE.Matrix4().makeScale(M, M, M));
 const rest = (i: number) => new THREE.Vector3(bind[i].x, bind[i].y, bind[i].z).applyMatrix4(toRest);
@@ -127,7 +128,8 @@ await test('her palm lands on the spot, facing her belly, over her standing pose
   belly(t);
   const F = bodyFrame(measure, bind);
   const base = poseHuman(measure, bind, { stance: 'stand', phase: 0, seconds: 1.3, lean: 0 }, []);
-  for (const [round, up, side] of [[0.5, 0.1, 'L'], [-0.6, -0.3, 'R'], [1.1, 0.3, 'L'], [-0.2, 0.45, 'R']] as const) {
+  const bends: number[] = [];
+  for (const [round, up, side] of [[0.5, 0.1, 'L'], [-0.6, -0.3, 'R'], [-0.9, -0.45, 'R'], [1.1, 0.3, 'L'], [-0.2, 0.45, 'R']] as const) {
     const p = peek(t);
     const k = kickAt(t, round, up);
     withRandom([0.9, 0.9], () => {
@@ -153,11 +155,17 @@ await test('her palm lands on the spot, facing her belly, over her standing pose
     assert.ok(off < 0.01, `her palm's middle ${(off * 100).toFixed(1)} cm from the spot (${round}, ${up})`);
     const facing = palm[0] * -out[0] + palm[1] * -out[1] + palm[2] * -out[2];
     assert.ok(facing > 0.9, `her palm faces her belly (${facing.toFixed(2)})`);
+    // her wrist nearly straight: her hand carries on from her forearm (Joshua, 2026-12-02: "It should be straighter")
+    const fore = pos[A.wrist].map((v, i) => v - pos[A.elbow][i]), fl = Math.hypot(...fore);
+    const bend = (Math.acos(Math.min(1, (fore[0] * along[0] + fore[1] * along[1] + fore[2] * along[2]) / fl)) * 180) / Math.PI;
+    bends.push(Math.round(bend));
+    assert.ok(bend < 25, `her wrist bent ${bend.toFixed(0)} degrees (${round}, ${up})`);
     // her head: turned down (its forward lower than standing)
     const fwd0 = qRotate(acc0[j.head], F.fwd), fwd1 = qRotate(acc[j.head], F.fwd);
     const up0 = fwd0[0] * F.up[0] + fwd0[1] * F.up[1] + fwd0[2] * F.up[2], up1 = fwd1[0] * F.up[0] + fwd1[1] * F.up[1] + fwd1[2] * F.up[2];
     assert.ok(up1 < up0 - 0.2, `her head down toward it (${up0.toFixed(2)} → ${up1.toFixed(2)})`);
   }
+  console.log(`   her wrist's bend at five spots: ${bends.join(', ')} degrees`);
 });
 
 await test('the mix: a joint its own turn at 0, the touch\'s at 1; one the base leaves out is added', () => {
