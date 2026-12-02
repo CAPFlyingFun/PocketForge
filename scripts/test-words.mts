@@ -9,7 +9,7 @@
 //  • how long a sentence takes to read (the packs as they are), measured.
 // The bench's project: nodes Ship, Rock, Bullet, Coin, Player (Player playable); sounds pop, hit, music; rooms
 // "Level 2", Menu; Ship's variables hp, ammo, speed; 🌐 globals gold and a list inventory; a random table Loot; an action
-// Jump; a tile Grass; a story Intro; a path Track in the first room. Said in
+// Jump and Fire; a tile Grass; a story Intro; a path Track in the first room. Said in
 // Ship's events with Every frame open: blocks with no event said go there; "it" is Ship.
 // ------------------------------------------------------------
 import type { Action, Project } from '../src/types.ts';
@@ -28,7 +28,7 @@ function bench(): Project {
   const node = (id: string, name: string, emoji: string, extra: Record<string, unknown> = {}) => ({ id, name, sprite: { shape: 'emoji', emoji, color: '#4da3ff', w: 40, h: 40 }, events: [], ...extra });
   return {
     format: 'pocketforge', version: 2, name: 'Bench',
-    settings: { width: 800, height: 400, background: '#000', showScore: true, actions: [{ name: 'Jump', keys: ['Space'] }] },
+    settings: { width: 800, height: 400, background: '#000', showScore: true, actions: [{ name: 'Jump', keys: ['Space'] }, { name: 'Fire', keys: ['F'] }] },
     objects: [
       node('ship', 'Ship', '🚀', { vars: [{ name: 'hp', value: 10 }, { name: 'ammo', value: 5 }, { name: 'speed', value: 4 }], events: [{ type: 'step', actions: [] }] }),
       node('rock', 'Rock', '🪨'), node('bullet', 'Bullet', '🟡'), node('coin', 'Coin', '🪙'), node('player', 'Player', '🙂', { playable: true }),

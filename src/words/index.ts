@@ -18,6 +18,7 @@ import { GML_WORDS } from './packs/gml';
 
 export * from './types';
 export { packOf } from './pack';
+export { sayBlock, sayEvent, sayBehaviour, sayWhen } from './readBack';
 
 /** The packs built in, in the order Say it tries them. */
 export const BUILT_IN_PACKS: VocabPack[] = [NATIVE, BEGINNER, GML_WORDS];
