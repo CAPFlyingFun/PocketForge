@@ -1,0 +1,1223 @@
+{
+  "id": "pf.more-words",
+  "name": "More words",
+  "icon": "🗣️",
+  "version": 1,
+  "what": "A few dozen more ways to say things to 💬 Say it — gamer talk like “despawn”, “grab a one up”, “run it back” and “when it spawns”. Needs nothing else.",
+  "by": "PocketForge",
+  "needs": [],
+  "words": [
+    {
+      "id": "more-words",
+      "name": "More words",
+      "icon": "🗣️",
+      "version": 1,
+      "what": "Gamer talk and other ways of saying things to 💬 Say it: “despawn”, “summon a rock”, “rack up 20 points”, “grab a one up”, “run it back”, “when it spawns”…",
+      "entries": [
+        {
+          "id": "more-words/block/destroySelf/1",
+          "target": {
+            "kind": "block",
+            "id": "destroySelf"
+          },
+          "phrases": [
+            "despawn [(it|me|this)]",
+            "poof",
+            "self destruct"
+          ],
+          "says": "despawn",
+          "tests": [
+            {
+              "say": "despawn",
+              "make": {
+                "kind": "block",
+                "id": "destroySelf"
+              }
+            },
+            {
+              "say": "self destruct",
+              "make": {
+                "kind": "block",
+                "id": "destroySelf"
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/destroyOther/1",
+          "target": {
+            "kind": "block",
+            "id": "destroyOther"
+          },
+          "phrases": [
+            "despawn (what|the thing) (it|I) (touched|hit|touches|hits)",
+            "despawn the other one"
+          ],
+          "says": "despawn what it touched",
+          "tests": [
+            {
+              "say": "despawn what it hits",
+              "make": {
+                "kind": "block",
+                "id": "destroyOther"
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/spawn/1",
+          "target": {
+            "kind": "block",
+            "id": "spawn"
+          },
+          "phrases": [
+            "summon [a] {object}",
+            "spawn in [a] {object}"
+          ],
+          "slots": {
+            "object": {
+              "role": "node"
+            }
+          },
+          "says": "summon a {object}",
+          "tests": [
+            {
+              "say": "summon a rock",
+              "make": {
+                "kind": "block",
+                "id": "spawn",
+                "args": {
+                  "object": "Rock"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/spawnRandom/1",
+          "target": {
+            "kind": "block",
+            "id": "spawnRandom"
+          },
+          "phrases": [
+            "summon [a] {object} (somewhere|anywhere) [random]",
+            "scatter [a] {object} (about|around)"
+          ],
+          "slots": {
+            "object": {
+              "role": "node"
+            }
+          },
+          "says": "summon a {object} somewhere random",
+          "tests": [
+            {
+              "say": "summon a coin anywhere",
+              "make": {
+                "kind": "block",
+                "id": "spawnRandom",
+                "args": {
+                  "object": "Coin"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/addScore/1",
+          "target": {
+            "kind": "block",
+            "id": "addScore"
+          },
+          "phrases": [
+            "bump the score [up] by {amount}",
+            "rack up {amount} [more] points"
+          ],
+          "slots": {
+            "amount": {
+              "role": "number"
+            }
+          },
+          "says": "bump the score by {amount}",
+          "tests": [
+            {
+              "say": "bump the score up by 5",
+              "make": {
+                "kind": "block",
+                "id": "addScore",
+                "args": {
+                  "amount": 5
+                }
+              }
+            },
+            {
+              "say": "rack up 20 points",
+              "make": {
+                "kind": "block",
+                "id": "addScore",
+                "args": {
+                  "amount": 20
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/setScore/1",
+          "target": {
+            "kind": "block",
+            "id": "setScore",
+            "args": {
+              "value": 0
+            }
+          },
+          "phrases": [
+            "wipe the score",
+            "score back to nothing"
+          ],
+          "says": "wipe the score",
+          "tests": [
+            {
+              "say": "wipe the score",
+              "make": {
+                "kind": "block",
+                "id": "setScore",
+                "args": {
+                  "value": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/addLives/1",
+          "target": {
+            "kind": "block",
+            "id": "addLives",
+            "args": {
+              "n": 1
+            }
+          },
+          "phrases": [
+            "grab a one up",
+            "bonus life",
+            "score a one up"
+          ],
+          "says": "grab a one up",
+          "tests": [
+            {
+              "say": "grab a one up",
+              "make": {
+                "kind": "block",
+                "id": "addLives",
+                "args": {
+                  "n": 1
+                }
+              }
+            },
+            {
+              "say": "bonus life",
+              "make": {
+                "kind": "block",
+                "id": "addLives",
+                "args": {
+                  "n": 1
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/addHealth/1",
+          "target": {
+            "kind": "block",
+            "id": "addHealth",
+            "args": {
+              "n": 10
+            }
+          },
+          "phrases": [
+            "patch (me|it) up",
+            "a quick heal"
+          ],
+          "says": "patch me up",
+          "tests": [
+            {
+              "say": "patch me up",
+              "make": {
+                "kind": "block",
+                "id": "addHealth",
+                "args": {
+                  "n": 10
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/addHealth/2",
+          "target": {
+            "kind": "block",
+            "id": "addHealth"
+          },
+          "phrases": [
+            "restore {n} health",
+            "top up health by {n}"
+          ],
+          "slots": {
+            "n": {
+              "role": "number"
+            }
+          },
+          "says": "restore {n} health",
+          "tests": [
+            {
+              "say": "restore 25 health",
+              "make": {
+                "kind": "block",
+                "id": "addHealth",
+                "args": {
+                  "n": 25
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/addHealth/3",
+          "target": {
+            "kind": "block",
+            "id": "addHealth"
+          },
+          "phrases": [
+            "suffer {n} damage",
+            "get hit for {n}"
+          ],
+          "slots": {
+            "n": {
+              "role": "number",
+              "map": "negate"
+            }
+          },
+          "says": "suffer {n} damage",
+          "tests": [
+            {
+              "say": "suffer 5 damage",
+              "make": {
+                "kind": "block",
+                "id": "addHealth",
+                "args": {
+                  "n": -5
+                }
+              }
+            },
+            {
+              "say": "get hit for 2",
+              "make": {
+                "kind": "block",
+                "id": "addHealth",
+                "args": {
+                  "n": -2
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/addVar/1",
+          "target": {
+            "kind": "block",
+            "id": "addVar"
+          },
+          "phrases": [
+            "bump {name} [up] by {amount}",
+            "top up {name} by {amount}"
+          ],
+          "slots": {
+            "name": {
+              "role": "var"
+            },
+            "amount": {
+              "role": "number"
+            }
+          },
+          "says": "bump {name} by {amount}",
+          "tests": [
+            {
+              "say": "bump coins by 2",
+              "make": {
+                "kind": "block",
+                "id": "addVar",
+                "args": {
+                  "name": "coins",
+                  "amount": 2
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/setVar/1",
+          "target": {
+            "kind": "block",
+            "id": "setVar"
+          },
+          "phrases": [
+            "let {name} be {value}",
+            "lock {name} at {value}"
+          ],
+          "slots": {
+            "name": {
+              "role": "var"
+            },
+            "value": {
+              "role": "number"
+            }
+          },
+          "says": "let {name} be {value}",
+          "tests": [
+            {
+              "say": "let hp be 10",
+              "make": {
+                "kind": "block",
+                "id": "setVar",
+                "args": {
+                  "name": "hp",
+                  "value": 10
+                }
+              }
+            },
+            {
+              "say": "lock lives at 3",
+              "make": {
+                "kind": "block",
+                "id": "setVar",
+                "args": {
+                  "name": "lives",
+                  "value": 3
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/nextRoom/1",
+          "target": {
+            "kind": "block",
+            "id": "nextRoom"
+          },
+          "phrases": [
+            "advance to the next (level|stage)",
+            "(go to|on to) the next stage",
+            "next stage"
+          ],
+          "says": "advance to the next level",
+          "tests": [
+            {
+              "say": "advance to the next stage",
+              "make": {
+                "kind": "block",
+                "id": "nextRoom"
+              }
+            },
+            {
+              "say": "next stage",
+              "make": {
+                "kind": "block",
+                "id": "nextRoom"
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/restartRoom/1",
+          "target": {
+            "kind": "block",
+            "id": "restartRoom"
+          },
+          "phrases": [
+            "(restart|replay) the stage",
+            "run the level back",
+            "run it back"
+          ],
+          "says": "restart the stage",
+          "tests": [
+            {
+              "say": "replay the stage",
+              "make": {
+                "kind": "block",
+                "id": "restartRoom"
+              }
+            },
+            {
+              "say": "run it back",
+              "make": {
+                "kind": "block",
+                "id": "restartRoom"
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/gotoRoom/1",
+          "target": {
+            "kind": "block",
+            "id": "gotoRoom"
+          },
+          "phrases": [
+            "(head|travel) to [the] room {room}",
+            "warp me to {room}"
+          ],
+          "slots": {
+            "room": {
+              "role": "room"
+            }
+          },
+          "says": "head to the room {room}",
+          "tests": [
+            {
+              "say": "head to the room Cave",
+              "make": {
+                "kind": "block",
+                "id": "gotoRoom",
+                "args": {
+                  "room": "Cave"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/gameOver/1",
+          "target": {
+            "kind": "block",
+            "id": "gameOver"
+          },
+          "phrases": [
+            "(it's|that's) game over",
+            "lose the game",
+            "wasted"
+          ],
+          "says": "it's game over",
+          "tests": [
+            {
+              "say": "that's game over",
+              "make": {
+                "kind": "block",
+                "id": "gameOver"
+              }
+            },
+            {
+              "say": "wasted",
+              "make": {
+                "kind": "block",
+                "id": "gameOver"
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/youWin/1",
+          "target": {
+            "kind": "block",
+            "id": "youWin"
+          },
+          "phrases": [
+            "victory",
+            "stage (clear|cleared|complete)",
+            "(clear|beat) the stage"
+          ],
+          "says": "victory",
+          "tests": [
+            {
+              "say": "victory",
+              "make": {
+                "kind": "block",
+                "id": "youWin"
+              }
+            },
+            {
+              "say": "stage clear",
+              "make": {
+                "kind": "block",
+                "id": "youWin"
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/saveGame/1",
+          "target": {
+            "kind": "block",
+            "id": "saveGame"
+          },
+          "phrases": [
+            "checkpoint",
+            "make a checkpoint",
+            "quick save"
+          ],
+          "says": "make a checkpoint",
+          "tests": [
+            {
+              "say": "checkpoint",
+              "make": {
+                "kind": "block",
+                "id": "saveGame"
+              }
+            },
+            {
+              "say": "quick save",
+              "make": {
+                "kind": "block",
+                "id": "saveGame"
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/restart/1",
+          "target": {
+            "kind": "block",
+            "id": "restart"
+          },
+          "phrases": [
+            "reboot the game",
+            "new game",
+            "reset everything"
+          ],
+          "says": "reboot the game",
+          "tests": [
+            {
+              "say": "new game",
+              "make": {
+                "kind": "block",
+                "id": "restart"
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/setSpeed/1",
+          "target": {
+            "kind": "block",
+            "id": "setSpeed",
+            "args": {
+              "h": 0,
+              "v": 0
+            }
+          },
+          "phrases": [
+            "hold (still|position)",
+            "stay put"
+          ],
+          "says": "stay put",
+          "tests": [
+            {
+              "say": "stay put",
+              "make": {
+                "kind": "block",
+                "id": "setSpeed",
+                "args": {
+                  "h": 0,
+                  "v": 0
+                }
+              }
+            },
+            {
+              "say": "hold position",
+              "make": {
+                "kind": "block",
+                "id": "setSpeed",
+                "args": {
+                  "h": 0,
+                  "v": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/turnBy/1",
+          "target": {
+            "kind": "block",
+            "id": "turnBy",
+            "args": {
+              "deg": 180
+            }
+          },
+          "phrases": [
+            "(do|pull) a (u turn|one eighty)",
+            "about face"
+          ],
+          "says": "do a u turn",
+          "tests": [
+            {
+              "say": "pull a one eighty",
+              "make": {
+                "kind": "block",
+                "id": "turnBy",
+                "args": {
+                  "deg": 180
+                }
+              }
+            },
+            {
+              "say": "about face",
+              "make": {
+                "kind": "block",
+                "id": "turnBy",
+                "args": {
+                  "deg": 180
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/jump2d/1",
+          "target": {
+            "kind": "block",
+            "id": "jump2d",
+            "args": {
+              "power": 6
+            }
+          },
+          "phrases": [
+            "do a little hop",
+            "bunny hop",
+            "small hop"
+          ],
+          "says": "do a little hop",
+          "tests": [
+            {
+              "say": "do a little hop",
+              "make": {
+                "kind": "block",
+                "id": "jump2d",
+                "args": {
+                  "power": 6
+                }
+              }
+            },
+            {
+              "say": "bunny hop",
+              "make": {
+                "kind": "block",
+                "id": "jump2d",
+                "args": {
+                  "power": 6
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/moveTowardObject/1",
+          "target": {
+            "kind": "block",
+            "id": "moveTowardObject"
+          },
+          "phrases": [
+            "home in on [the] {object}",
+            "make a beeline for [the] {object}"
+          ],
+          "slots": {
+            "object": {
+              "role": "node"
+            }
+          },
+          "says": "home in on the {object}",
+          "tests": [
+            {
+              "say": "home in on the player",
+              "make": {
+                "kind": "block",
+                "id": "moveTowardObject",
+                "args": {
+                  "object": "Player"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/gravity/1",
+          "target": {
+            "kind": "block",
+            "id": "gravity",
+            "args": {
+              "g": 0.15
+            }
+          },
+          "phrases": [
+            "go floaty",
+            "float down slowly",
+            "low gravity"
+          ],
+          "says": "go floaty",
+          "tests": [
+            {
+              "say": "low gravity",
+              "make": {
+                "kind": "block",
+                "id": "gravity",
+                "args": {
+                  "g": 0.15
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/wrapEdges/1",
+          "target": {
+            "kind": "block",
+            "id": "wrapEdges"
+          },
+          "phrases": [
+            "screen wrap",
+            "loop (round|around) the screen"
+          ],
+          "says": "screen wrap",
+          "tests": [
+            {
+              "say": "screen wrap",
+              "make": {
+                "kind": "block",
+                "id": "wrapEdges"
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/flash/1",
+          "target": {
+            "kind": "block",
+            "id": "flash"
+          },
+          "phrases": [
+            "strobe",
+            "flash on and off"
+          ],
+          "says": "strobe",
+          "tests": [
+            {
+              "say": "strobe",
+              "make": {
+                "kind": "block",
+                "id": "flash"
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/burst/1",
+          "target": {
+            "kind": "block",
+            "id": "burst",
+            "args": {
+              "kind": "explosion"
+            }
+          },
+          "phrases": [
+            "kaboom",
+            "go kaboom",
+            "blow to bits"
+          ],
+          "says": "kaboom",
+          "tests": [
+            {
+              "say": "go kaboom",
+              "make": {
+                "kind": "block",
+                "id": "burst",
+                "args": {
+                  "kind": "explosion"
+                }
+              }
+            },
+            {
+              "say": "blow to bits",
+              "make": {
+                "kind": "block",
+                "id": "burst",
+                "args": {
+                  "kind": "explosion"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/glideSize/1",
+          "target": {
+            "kind": "block",
+            "id": "glideSize",
+            "args": {
+              "pct": 50
+            }
+          },
+          "phrases": [
+            "go tiny",
+            "shrink right down"
+          ],
+          "says": "go tiny",
+          "tests": [
+            {
+              "say": "go tiny",
+              "make": {
+                "kind": "block",
+                "id": "glideSize",
+                "args": {
+                  "pct": 50
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/cameraShake/1",
+          "target": {
+            "kind": "block",
+            "id": "cameraShake"
+          },
+          "phrases": [
+            "shake things up",
+            "make the screen wobble"
+          ],
+          "says": "shake things up",
+          "tests": [
+            {
+              "say": "make the screen wobble",
+              "make": {
+                "kind": "block",
+                "id": "cameraShake"
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/playSound/1",
+          "target": {
+            "kind": "block",
+            "id": "playSound"
+          },
+          "phrases": [
+            "sfx {sound}",
+            "sound effect {sound}"
+          ],
+          "slots": {
+            "sound": {
+              "role": "sound"
+            }
+          },
+          "says": "sfx {sound}",
+          "tests": [
+            {
+              "say": "sfx pop",
+              "make": {
+                "kind": "block",
+                "id": "playSound",
+                "args": {
+                  "sound": "pop"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/playMusic/1",
+          "target": {
+            "kind": "block",
+            "id": "playMusic"
+          },
+          "phrases": [
+            "cue [the] (track|song|tune) {sound}",
+            "put on the (track|song|tune) {sound}"
+          ],
+          "slots": {
+            "sound": {
+              "role": "sound"
+            }
+          },
+          "says": "cue the track {sound}",
+          "tests": [
+            {
+              "say": "cue the song theme",
+              "make": {
+                "kind": "block",
+                "id": "playMusic",
+                "args": {
+                  "sound": "theme"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/message/1",
+          "target": {
+            "kind": "block",
+            "id": "message"
+          },
+          "phrases": [
+            "splash {text} [on the screen]",
+            "banner {text}"
+          ],
+          "slots": {
+            "text": {
+              "role": "text"
+            }
+          },
+          "says": "splash {text} on the screen",
+          "tests": [
+            {
+              "say": "banner \"Level 2\"",
+              "make": {
+                "kind": "block",
+                "id": "message",
+                "args": {
+                  "text": "Level 2"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/block/setHud/1",
+          "target": {
+            "kind": "block",
+            "id": "setHud"
+          },
+          "phrases": [
+            "top text {text}",
+            "header {text}"
+          ],
+          "slots": {
+            "text": {
+              "role": "text"
+            }
+          },
+          "says": "top text {text}",
+          "tests": [
+            {
+              "say": "top text \"Wave 1\"",
+              "make": {
+                "kind": "block",
+                "id": "setHud",
+                "args": {
+                  "text": "Wave 1"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/event/create/1",
+          "target": {
+            "kind": "event",
+            "type": "create"
+          },
+          "phrases": [
+            "when it spawns",
+            "as soon as it exists",
+            "the moment it appears"
+          ],
+          "says": "when it spawns",
+          "tests": [
+            {
+              "say": "when it spawns",
+              "make": {
+                "kind": "event",
+                "type": "create"
+              }
+            },
+            {
+              "say": "as soon as it exists",
+              "make": {
+                "kind": "event",
+                "type": "create"
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/event/destroyed/1",
+          "target": {
+            "kind": "event",
+            "type": "destroyed"
+          },
+          "phrases": [
+            "on death",
+            "when it gets despawned",
+            "when it despawns"
+          ],
+          "says": "on death",
+          "tests": [
+            {
+              "say": "on death",
+              "make": {
+                "kind": "event",
+                "type": "destroyed"
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/event/collision/1",
+          "target": {
+            "kind": "event",
+            "type": "collision"
+          },
+          "phrases": [
+            "(on|upon) (touching|hitting) [(a|an|the)] {node}",
+            "if it overlaps [(a|an|the)] {node}"
+          ],
+          "slots": {
+            "node": {
+              "role": "node",
+              "to": "param"
+            }
+          },
+          "says": "on touching a {node}",
+          "tests": [
+            {
+              "say": "on touching a rock",
+              "make": {
+                "kind": "event",
+                "type": "collision",
+                "param": "Rock"
+              }
+            },
+            {
+              "say": "if it overlaps the coin",
+              "make": {
+                "kind": "event",
+                "type": "collision",
+                "param": "Coin"
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/event/tapSelf/1",
+          "target": {
+            "kind": "event",
+            "type": "tapSelf"
+          },
+          "phrases": [
+            "when (it|this) gets (tapped|clicked|poked)",
+            "when I poke (it|this)"
+          ],
+          "says": "when it gets tapped",
+          "tests": [
+            {
+              "say": "when it gets clicked",
+              "make": {
+                "kind": "event",
+                "type": "tapSelf"
+              }
+            },
+            {
+              "say": "when I poke it",
+              "make": {
+                "kind": "event",
+                "type": "tapSelf"
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/event/timer/1",
+          "target": {
+            "kind": "event",
+            "type": "timer"
+          },
+          "phrases": [
+            "each {seconds} [seconds]",
+            "once each {seconds} [seconds]"
+          ],
+          "slots": {
+            "seconds": {
+              "role": "seconds",
+              "to": "param"
+            }
+          },
+          "says": "each {seconds} seconds",
+          "tests": [
+            {
+              "say": "each 3 seconds",
+              "make": {
+                "kind": "event",
+                "type": "timer",
+                "param": "3"
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/event/gameStart/1",
+          "target": {
+            "kind": "event",
+            "type": "gameStart"
+          },
+          "phrases": [
+            "when the game boots [up]",
+            "on boot"
+          ],
+          "says": "when the game boots",
+          "tests": [
+            {
+              "say": "on boot",
+              "make": {
+                "kind": "event",
+                "type": "gameStart"
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/event/hitEdge/1",
+          "target": {
+            "kind": "event",
+            "type": "hitEdge"
+          },
+          "phrases": [
+            "when it bumps the edge",
+            "when it bonks the edge"
+          ],
+          "says": "when it bumps the edge",
+          "tests": [
+            {
+              "say": "when it bonks the edge",
+              "make": {
+                "kind": "event",
+                "type": "hitEdge"
+              }
+            }
+          ]
+        },
+        {
+          "id": "more-words/event/offscreen/1",
+          "target": {
+            "kind": "event",
+            "type": "offscreen"
+          },
+          "phrases": [
+            "(once|when) (it's|it is) off screen",
+            "when it is out of sight"
+          ],
+          "says": "once it's off screen",
+          "tests": [
+            {
+              "say": "once it's off screen",
+              "make": {
+                "kind": "event",
+                "type": "offscreen"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

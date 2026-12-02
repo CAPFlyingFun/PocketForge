@@ -1,0 +1,1271 @@
+{
+  "id": "pf.starter-mechanics",
+  "name": "Starter mechanics",
+  "icon": "🧰",
+  "version": 1,
+  "what": "Fourteen pieces most games need, made of ordinary blocks you can change: heal over time, damage on touch, collect for points, a timed spawner, patrol, chase, blink when hit, respawn, a countdown, a key and its door, a shield, and winning at a score.",
+  "by": "PocketForge",
+  "needs": [],
+  "mechanics": [
+    {
+      "id": "pf.heal-over-time",
+      "name": "Heal over time",
+      "icon": "💚",
+      "version": 1,
+      "what": "Gains a little health every few seconds, never past its most.",
+      "words": "heal regenerate regen health hp recover over time",
+      "source": "pack:pf.starter-mechanics",
+      "summary": "+{amount} {stat} every {seconds} s, up to {most}",
+      "params": [
+        {
+          "key": "amount",
+          "label": "Heals by",
+          "kind": "number",
+          "default": 1,
+          "min": 0,
+          "max": 1000
+        },
+        {
+          "key": "seconds",
+          "label": "Every (seconds)",
+          "kind": "number",
+          "default": 2,
+          "min": 0.1,
+          "max": 600
+        },
+        {
+          "key": "stat",
+          "label": "Its health variable",
+          "kind": "var",
+          "default": "hp"
+        },
+        {
+          "key": "most",
+          "label": "At most",
+          "kind": "number",
+          "default": 10,
+          "min": 1,
+          "max": 1000000
+        }
+      ],
+      "makes": {
+        "events": [
+          {
+            "type": "timer",
+            "param": "{seconds}",
+            "actions": [
+              {
+                "block": "addVar",
+                "args": {
+                  "name": "{stat}",
+                  "of": "",
+                  "amount": "{amount}"
+                }
+              },
+              {
+                "block": "clampVar",
+                "args": {
+                  "name": "{stat}",
+                  "min": 0,
+                  "max": "{most}"
+                }
+              }
+            ]
+          }
+        ],
+        "vars": [
+          {
+            "name": "{stat}",
+            "value": "{most}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "pf.damage-on-touch",
+      "name": "Damage on touch",
+      "icon": "💥",
+      "version": 1,
+      "what": "Loses health when it touches something that hurts, flashing for a moment when it can’t be hurt again.",
+      "words": "damage hurt hit touch hazard enemy spikes lose health hp",
+      "source": "pack:pf.starter-mechanics",
+      "summary": "−{damage} {stat} from {hazard}, safe for {safe} s",
+      "params": [
+        {
+          "key": "hazard",
+          "label": "Hurt by",
+          "kind": "node",
+          "default": "Enemy"
+        },
+        {
+          "key": "damage",
+          "label": "Damage",
+          "kind": "number",
+          "default": 1,
+          "min": 0,
+          "max": 1000
+        },
+        {
+          "key": "stat",
+          "label": "Its health variable",
+          "kind": "var",
+          "default": "hp"
+        },
+        {
+          "key": "safe",
+          "label": "Safe after a hit (seconds)",
+          "kind": "number",
+          "default": 0.5,
+          "min": 0,
+          "max": 10,
+          "hint": "It flashes meanwhile, and can’t be hurt again."
+        },
+        {
+          "key": "sound",
+          "label": "Sound",
+          "kind": "sound",
+          "default": ""
+        }
+      ],
+      "makes": {
+        "events": [
+          {
+            "type": "collision",
+            "param": "{hazard}",
+            "actions": [
+              {
+                "block": "ifReady",
+                "args": {
+                  "name": "hurt",
+                  "seconds": "{safe}"
+                }
+              },
+              {
+                "block": "addVar",
+                "args": {
+                  "name": "{stat}",
+                  "of": "",
+                  "amount": "-{damage}"
+                }
+              },
+              {
+                "block": "flash",
+                "args": {
+                  "seconds": "{safe}"
+                }
+              },
+              {
+                "block": "playSound",
+                "args": {
+                  "sound": "{sound}",
+                  "volume": 100,
+                  "pitch": 1,
+                  "loop": ""
+                }
+              }
+            ]
+          }
+        ],
+        "vars": [
+          {
+            "name": "{stat}",
+            "value": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "pf.out-at-zero",
+      "name": "Out at zero",
+      "icon": "💀",
+      "version": 1,
+      "what": "When its health runs out it bursts and is gone.",
+      "words": "die dies death destroy health zero out dead explode",
+      "source": "pack:pf.starter-mechanics",
+      "summary": "gone when {stat} reaches 0",
+      "params": [
+        {
+          "key": "stat",
+          "label": "Its health variable",
+          "kind": "var",
+          "default": "hp"
+        },
+        {
+          "key": "sound",
+          "label": "Sound",
+          "kind": "sound",
+          "default": ""
+        }
+      ],
+      "makes": {
+        "events": [
+          {
+            "type": "stepEnd",
+            "actions": [
+              {
+                "block": "ifVar",
+                "args": {
+                  "name": "{stat}",
+                  "value": 0
+                }
+              },
+              {
+                "block": "burst",
+                "args": {
+                  "kind": "explosion",
+                  "emoji": "🌸",
+                  "count": "",
+                  "where": ""
+                }
+              },
+              {
+                "block": "playSound",
+                "args": {
+                  "sound": "{sound}",
+                  "volume": 100,
+                  "pitch": 1,
+                  "loop": ""
+                }
+              },
+              {
+                "block": "destroySelf",
+                "args": {}
+              }
+            ]
+          }
+        ],
+        "vars": [
+          {
+            "name": "{stat}",
+            "value": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "pf.collect-for-points",
+      "name": "Collect for points",
+      "icon": "🪙",
+      "version": 1,
+      "what": "Put it on a coin (or a gem, a star…): when the player touches it, points go to the score and it’s gone with a sparkle.",
+      "words": "collect coin gem star pick up points score collectible",
+      "source": "pack:pf.starter-mechanics",
+      "summary": "+{points} when {collector} touches it",
+      "params": [
+        {
+          "key": "collector",
+          "label": "Collected by",
+          "kind": "node",
+          "default": "Player"
+        },
+        {
+          "key": "points",
+          "label": "Points",
+          "kind": "number",
+          "default": 10,
+          "min": -1000000,
+          "max": 1000000
+        },
+        {
+          "key": "sound",
+          "label": "Sound",
+          "kind": "sound",
+          "default": ""
+        }
+      ],
+      "makes": {
+        "events": [
+          {
+            "type": "collision",
+            "param": "{collector}",
+            "actions": [
+              {
+                "block": "addScore",
+                "args": {
+                  "amount": "{points}"
+                }
+              },
+              {
+                "block": "burst",
+                "args": {
+                  "kind": "sparks",
+                  "emoji": "🌸",
+                  "count": "",
+                  "where": ""
+                }
+              },
+              {
+                "block": "playSound",
+                "args": {
+                  "sound": "{sound}",
+                  "volume": 100,
+                  "pitch": 1,
+                  "loop": ""
+                }
+              },
+              {
+                "block": "destroySelf",
+                "args": {}
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pf.timed-spawner",
+      "name": "Timed spawner",
+      "icon": "⏲️",
+      "version": 1,
+      "what": "Makes a new one of something where it is, every few seconds — never more than so many at once.",
+      "words": "spawn spawner make create every seconds wave enemies generator",
+      "source": "pack:pf.starter-mechanics",
+      "summary": "a {thing} every {seconds} s (at most {most})",
+      "params": [
+        {
+          "key": "thing",
+          "label": "Makes",
+          "kind": "node",
+          "default": "Enemy"
+        },
+        {
+          "key": "seconds",
+          "label": "Every (seconds)",
+          "kind": "number",
+          "default": 2,
+          "min": 0.1,
+          "max": 600
+        },
+        {
+          "key": "most",
+          "label": "At most at once",
+          "kind": "number",
+          "default": 10,
+          "min": 1,
+          "max": 500
+        }
+      ],
+      "makes": {
+        "events": [
+          {
+            "type": "timer",
+            "param": "{seconds}",
+            "actions": [
+              {
+                "block": "capCopies",
+                "args": {
+                  "n": "{most}",
+                  "object": "{thing}"
+                }
+              },
+              {
+                "block": "spawn",
+                "args": {
+                  "object": "{thing}",
+                  "x": "self.x",
+                  "y": "self.y"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pf.patrol",
+      "name": "Patrol left and right",
+      "icon": "↔️",
+      "version": 1,
+      "what": "Walks left and right, turning round every few seconds or at the room’s edge, and faces the way it goes.",
+      "words": "patrol walk back and forth left right guard enemy pace",
+      "source": "pack:pf.starter-mechanics",
+      "summary": "speed {speed}, turning every {seconds} s",
+      "params": [
+        {
+          "key": "speed",
+          "label": "Speed",
+          "kind": "number",
+          "default": 2,
+          "min": 0,
+          "max": 50
+        },
+        {
+          "key": "seconds",
+          "label": "Turns every (seconds)",
+          "kind": "number",
+          "default": 3,
+          "min": 0.1,
+          "max": 600
+        }
+      ],
+      "makes": {
+        "events": [
+          {
+            "type": "create",
+            "actions": [
+              {
+                "block": "setVar",
+                "args": {
+                  "name": "patrolDir",
+                  "of": "",
+                  "value": 1
+                }
+              },
+              {
+                "block": "setSpeed",
+                "args": {
+                  "h": "{speed}",
+                  "v": 0
+                }
+              }
+            ]
+          },
+          {
+            "type": "timer",
+            "param": "{seconds}",
+            "actions": [
+              {
+                "block": "setVar",
+                "args": {
+                  "name": "patrolDir",
+                  "of": "",
+                  "value": "-self.vars.patrolDir"
+                }
+              },
+              {
+                "block": "setSpeed",
+                "args": {
+                  "h": "{speed} * self.vars.patrolDir",
+                  "v": 0
+                }
+              }
+            ]
+          },
+          {
+            "type": "hitEdge",
+            "actions": [
+              {
+                "block": "setVar",
+                "args": {
+                  "name": "patrolDir",
+                  "of": "",
+                  "value": "-self.vars.patrolDir"
+                }
+              },
+              {
+                "block": "setSpeed",
+                "args": {
+                  "h": "{speed} * self.vars.patrolDir",
+                  "v": 0
+                }
+              }
+            ]
+          },
+          {
+            "type": "step",
+            "actions": [
+              {
+                "block": "flipToMove",
+                "args": {}
+              }
+            ]
+          }
+        ],
+        "vars": [
+          {
+            "name": "patrolDir",
+            "value": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "pf.chase-when-near",
+      "name": "Chase when near",
+      "icon": "🎯",
+      "version": 1,
+      "what": "Goes after something once it comes close enough.",
+      "words": "chase follow hunt near close enemy ai",
+      "source": "pack:pf.starter-mechanics",
+      "summary": "chases {target} within {range} px",
+      "params": [
+        {
+          "key": "target",
+          "label": "Chases",
+          "kind": "node",
+          "default": "Player"
+        },
+        {
+          "key": "range",
+          "label": "Notices it within (px)",
+          "kind": "number",
+          "default": 250,
+          "min": 1,
+          "max": 100000
+        },
+        {
+          "key": "speed",
+          "label": "Speed",
+          "kind": "number",
+          "default": 2,
+          "min": 0,
+          "max": 50
+        }
+      ],
+      "makes": {
+        "events": [
+          {
+            "type": "step",
+            "actions": [
+              {
+                "block": "ifNear",
+                "args": {
+                  "object": "{target}",
+                  "px": "{range}"
+                }
+              },
+              {
+                "block": "moveTowardObject",
+                "args": {
+                  "object": "{target}",
+                  "speed": "{speed}"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pf.blink-when-hit",
+      "name": "Blink when hit",
+      "icon": "💡",
+      "version": 1,
+      "what": "Flashes for a moment when something touches it, or when it gets a message (“hurt”).",
+      "words": "blink flash flicker hit hurt feedback",
+      "source": "pack:pf.starter-mechanics",
+      "summary": "blinks {seconds} s when {by} touches it",
+      "params": [
+        {
+          "key": "by",
+          "label": "Hit by",
+          "kind": "node",
+          "default": "Enemy"
+        },
+        {
+          "key": "seconds",
+          "label": "Blinks for (seconds)",
+          "kind": "number",
+          "default": 1,
+          "min": 0.1,
+          "max": 10
+        },
+        {
+          "key": "message",
+          "label": "Or when it gets the message",
+          "kind": "text",
+          "default": "hurt"
+        }
+      ],
+      "makes": {
+        "events": [
+          {
+            "type": "collision",
+            "param": "{by}",
+            "actions": [
+              {
+                "block": "ifReady",
+                "args": {
+                  "name": "blink",
+                  "seconds": "{seconds}"
+                }
+              },
+              {
+                "block": "flash",
+                "args": {
+                  "seconds": "{seconds}"
+                }
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "param": "{message}",
+            "actions": [
+              {
+                "block": "flash",
+                "args": {
+                  "seconds": "{seconds}"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pf.respawn-after-wait",
+      "name": "Respawn after a wait",
+      "icon": "↩️",
+      "version": 1,
+      "what": "When it touches something deadly it vanishes, then comes back where it started a few seconds later.",
+      "words": "respawn come back return start checkpoint die wait",
+      "source": "pack:pf.starter-mechanics",
+      "summary": "back after {seconds} s when {hazard} touches it",
+      "params": [
+        {
+          "key": "hazard",
+          "label": "Out when it touches",
+          "kind": "node",
+          "default": "Enemy"
+        },
+        {
+          "key": "seconds",
+          "label": "Back after (seconds)",
+          "kind": "number",
+          "default": 2,
+          "min": 0,
+          "max": 600
+        },
+        {
+          "key": "alarm",
+          "label": "Alarm it uses",
+          "kind": "choice",
+          "default": "9",
+          "options": [
+            [
+              "0",
+              "Alarm 0"
+            ],
+            [
+              "1",
+              "Alarm 1"
+            ],
+            [
+              "2",
+              "Alarm 2"
+            ],
+            [
+              "3",
+              "Alarm 3"
+            ],
+            [
+              "4",
+              "Alarm 4"
+            ],
+            [
+              "5",
+              "Alarm 5"
+            ],
+            [
+              "6",
+              "Alarm 6"
+            ],
+            [
+              "7",
+              "Alarm 7"
+            ],
+            [
+              "8",
+              "Alarm 8"
+            ],
+            [
+              "9",
+              "Alarm 9"
+            ]
+          ],
+          "hint": "One its own events don’t use."
+        }
+      ],
+      "makes": {
+        "events": [
+          {
+            "type": "create",
+            "actions": [
+              {
+                "block": "setVar",
+                "args": {
+                  "name": "homeX",
+                  "of": "",
+                  "value": "self.x"
+                }
+              },
+              {
+                "block": "setVar",
+                "args": {
+                  "name": "homeY",
+                  "of": "",
+                  "value": "self.y"
+                }
+              }
+            ]
+          },
+          {
+            "type": "collision",
+            "param": "{hazard}",
+            "actions": [
+              {
+                "block": "ifVar",
+                "args": {
+                  "name": "respawning",
+                  "value": 0
+                }
+              },
+              {
+                "block": "setVar",
+                "args": {
+                  "name": "respawning",
+                  "of": "",
+                  "value": 1
+                }
+              },
+              {
+                "block": "setAlpha",
+                "args": {
+                  "pct": 0
+                }
+              },
+              {
+                "block": "setSpeed",
+                "args": {
+                  "h": 0,
+                  "v": 0
+                }
+              },
+              {
+                "block": "setAlarm",
+                "args": {
+                  "n": "{alarm}",
+                  "seconds": "{seconds}"
+                }
+              }
+            ]
+          },
+          {
+            "type": "alarm",
+            "param": "{alarm}",
+            "actions": [
+              {
+                "block": "jumpTo",
+                "args": {
+                  "x": "self.vars.homeX",
+                  "y": "self.vars.homeY"
+                }
+              },
+              {
+                "block": "setAlpha",
+                "args": {
+                  "pct": 100
+                }
+              },
+              {
+                "block": "flash",
+                "args": {
+                  "seconds": 1
+                }
+              },
+              {
+                "block": "setVar",
+                "args": {
+                  "name": "respawning",
+                  "of": "",
+                  "value": 0
+                }
+              }
+            ]
+          }
+        ],
+        "vars": [
+          {
+            "name": "homeX",
+            "value": 0
+          },
+          {
+            "name": "homeY",
+            "value": 0
+          },
+          {
+            "name": "respawning",
+            "value": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "pf.countdown",
+      "name": "Countdown that ends the game",
+      "icon": "⏳",
+      "version": 1,
+      "what": "A clock at the top counts down; at 0 it’s game over. Put it on one node in the room.",
+      "words": "countdown timer clock time limit seconds game over hurry",
+      "source": "pack:pf.starter-mechanics",
+      "summary": "{seconds} s, then “{text}”",
+      "params": [
+        {
+          "key": "seconds",
+          "label": "Starts at (seconds)",
+          "kind": "number",
+          "default": 60,
+          "min": 1,
+          "max": 86400
+        },
+        {
+          "key": "clock",
+          "label": "Its game variable",
+          "kind": "var",
+          "default": "timeLeft"
+        },
+        {
+          "key": "text",
+          "label": "At 0 it says",
+          "kind": "text",
+          "default": "Time’s up!"
+        }
+      ],
+      "makes": {
+        "events": [
+          {
+            "type": "create",
+            "actions": [
+              {
+                "block": "setGlobal",
+                "args": {
+                  "name": "{clock}",
+                  "value": "{seconds}"
+                }
+              },
+              {
+                "block": "setHud",
+                "args": {
+                  "text": "⏳ {{clock}}"
+                }
+              }
+            ]
+          },
+          {
+            "type": "timer",
+            "param": "1",
+            "actions": [
+              {
+                "block": "addGlobal",
+                "args": {
+                  "name": "{clock}",
+                  "amount": -1
+                }
+              },
+              {
+                "block": "setHud",
+                "args": {
+                  "text": "⏳ {{clock}}"
+                }
+              },
+              {
+                "block": "ifCompare",
+                "args": {
+                  "what": "game.vars.{clock}",
+                  "op": "<=",
+                  "value": 0
+                }
+              },
+              {
+                "block": "gameOver",
+                "args": {
+                  "text": "{text}"
+                }
+              }
+            ]
+          }
+        ],
+        "globals": [
+          {
+            "name": "{clock}",
+            "value": "{seconds}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "pf.key",
+      "name": "Key to pick up",
+      "icon": "🔑",
+      "version": 1,
+      "what": "Put it on a key: touching it adds one to the game’s keys, for a 🚪 Door that keys open.",
+      "words": "key keys pick up collect unlock door",
+      "source": "pack:pf.starter-mechanics",
+      "summary": "+1 {keys} when {collector} touches it",
+      "params": [
+        {
+          "key": "collector",
+          "label": "Picked up by",
+          "kind": "node",
+          "default": "Player"
+        },
+        {
+          "key": "keys",
+          "label": "The game’s key count",
+          "kind": "var",
+          "default": "keys"
+        },
+        {
+          "key": "sound",
+          "label": "Sound",
+          "kind": "sound",
+          "default": ""
+        }
+      ],
+      "makes": {
+        "events": [
+          {
+            "type": "collision",
+            "param": "{collector}",
+            "actions": [
+              {
+                "block": "addGlobal",
+                "args": {
+                  "name": "{keys}",
+                  "amount": 1
+                }
+              },
+              {
+                "block": "burst",
+                "args": {
+                  "kind": "sparks",
+                  "emoji": "🌸",
+                  "count": "",
+                  "where": ""
+                }
+              },
+              {
+                "block": "playSound",
+                "args": {
+                  "sound": "{sound}",
+                  "volume": 100,
+                  "pitch": 1,
+                  "loop": ""
+                }
+              },
+              {
+                "block": "destroySelf",
+                "args": {}
+              }
+            ]
+          }
+        ],
+        "globals": [
+          {
+            "name": "{keys}",
+            "value": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "pf.locked-door",
+      "name": "Door that keys open",
+      "icon": "🚪",
+      "version": 1,
+      "what": "Put it on a door: with enough keys it opens (the keys are used up); without, it says it’s locked.",
+      "words": "door locked unlock key keys gate open",
+      "source": "pack:pf.starter-mechanics",
+      "summary": "opens for {need} {keys}",
+      "params": [
+        {
+          "key": "opener",
+          "label": "Opened by",
+          "kind": "node",
+          "default": "Player"
+        },
+        {
+          "key": "keys",
+          "label": "The game’s key count",
+          "kind": "var",
+          "default": "keys"
+        },
+        {
+          "key": "need",
+          "label": "Keys it takes",
+          "kind": "number",
+          "default": 1,
+          "min": 1,
+          "max": 99
+        },
+        {
+          "key": "text",
+          "label": "Says when it’s locked",
+          "kind": "text",
+          "default": "Locked! Find a key 🔑"
+        }
+      ],
+      "makes": {
+        "events": [
+          {
+            "type": "collision",
+            "param": "{opener}",
+            "actions": [
+              {
+                "block": "ifThen",
+                "args": {
+                  "what": "game.vars.{keys}",
+                  "op": ">=",
+                  "value": "{need}"
+                }
+              },
+              {
+                "block": "addGlobal",
+                "args": {
+                  "name": "{keys}",
+                  "amount": "-{need}"
+                }
+              },
+              {
+                "block": "burst",
+                "args": {
+                  "kind": "smoke",
+                  "emoji": "🌸",
+                  "count": "",
+                  "where": ""
+                }
+              },
+              {
+                "block": "destroySelf",
+                "args": {}
+              },
+              {
+                "block": "elseThen",
+                "args": {}
+              },
+              {
+                "block": "ifReady",
+                "args": {
+                  "name": "locked",
+                  "seconds": 2
+                }
+              },
+              {
+                "block": "message",
+                "args": {
+                  "text": "{text}",
+                  "seconds": 1.5
+                }
+              },
+              {
+                "block": "endIf",
+                "args": {}
+              }
+            ]
+          }
+        ],
+        "globals": [
+          {
+            "name": "{keys}",
+            "value": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "pf.shield",
+      "name": "Shield that runs out",
+      "icon": "🛡️",
+      "version": 1,
+      "what": "Hits take a shield point first, then health; the shield wears down over time, shown by a bar over it.",
+      "words": "shield armour armor protect block hits bar wear out",
+      "source": "pack:pf.starter-mechanics",
+      "summary": "{points} shield, −1 every {seconds} s",
+      "params": [
+        {
+          "key": "hazard",
+          "label": "Blocks hits from",
+          "kind": "node",
+          "default": "Enemy"
+        },
+        {
+          "key": "points",
+          "label": "Shield points",
+          "kind": "number",
+          "default": 3,
+          "min": 1,
+          "max": 1000
+        },
+        {
+          "key": "seconds",
+          "label": "Wears down one every (seconds)",
+          "kind": "number",
+          "default": 5,
+          "min": 0.1,
+          "max": 3600
+        },
+        {
+          "key": "stat",
+          "label": "Its health variable",
+          "kind": "var",
+          "default": "hp"
+        },
+        {
+          "key": "damage",
+          "label": "Damage once the shield’s gone",
+          "kind": "number",
+          "default": 1,
+          "min": 0,
+          "max": 1000
+        }
+      ],
+      "makes": {
+        "events": [
+          {
+            "type": "collision",
+            "param": "{hazard}",
+            "actions": [
+              {
+                "block": "ifReady",
+                "args": {
+                  "name": "shieldHit",
+                  "seconds": 0.5
+                }
+              },
+              {
+                "block": "ifThen",
+                "args": {
+                  "what": "self.vars.shield",
+                  "op": ">",
+                  "value": 0
+                }
+              },
+              {
+                "block": "addVar",
+                "args": {
+                  "name": "shield",
+                  "of": "",
+                  "amount": -1
+                }
+              },
+              {
+                "block": "burst",
+                "args": {
+                  "kind": "sparks",
+                  "emoji": "🌸",
+                  "count": "",
+                  "where": ""
+                }
+              },
+              {
+                "block": "elseThen",
+                "args": {}
+              },
+              {
+                "block": "addVar",
+                "args": {
+                  "name": "{stat}",
+                  "of": "",
+                  "amount": "-{damage}"
+                }
+              },
+              {
+                "block": "flash",
+                "args": {
+                  "seconds": 0.5
+                }
+              },
+              {
+                "block": "endIf",
+                "args": {}
+              }
+            ]
+          },
+          {
+            "type": "timer",
+            "param": "{seconds}",
+            "actions": [
+              {
+                "block": "addVar",
+                "args": {
+                  "name": "shield",
+                  "of": "",
+                  "amount": -1
+                }
+              },
+              {
+                "block": "clampVar",
+                "args": {
+                  "name": "shield",
+                  "min": 0,
+                  "max": "{points}"
+                }
+              }
+            ]
+          },
+          {
+            "type": "draw",
+            "actions": [
+              {
+                "block": "drawBarOver",
+                "args": {
+                  "value": "self.vars.shield",
+                  "max": "{points}",
+                  "color": "#3d8bff"
+                }
+              }
+            ]
+          }
+        ],
+        "vars": [
+          {
+            "name": "shield",
+            "value": "{points}"
+          },
+          {
+            "name": "{stat}",
+            "value": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "pf.win-at-score",
+      "name": "Win at a score",
+      "icon": "🏆",
+      "version": 1,
+      "what": "When the score reaches a number, the room is won (the next room, or the win screen in the last one).",
+      "words": "win score goal points reach target level complete",
+      "source": "pack:pf.starter-mechanics",
+      "summary": "win at {points} points",
+      "params": [
+        {
+          "key": "points",
+          "label": "Score to reach",
+          "kind": "number",
+          "default": 100,
+          "min": 1,
+          "max": 100000000
+        },
+        {
+          "key": "text",
+          "label": "It says",
+          "kind": "text",
+          "default": "You win! 🎉"
+        }
+      ],
+      "makes": {
+        "events": [
+          {
+            "type": "stepEnd",
+            "actions": [
+              {
+                "block": "ifScore",
+                "args": {
+                  "value": "{points}"
+                }
+              },
+              {
+                "block": "youWin",
+                "args": {
+                  "text": "{text}"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
