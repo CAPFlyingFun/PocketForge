@@ -1,0 +1,27 @@
+/* 🔎 Where used (whereUsed/whereUsedSheet.ts): phone first -- one column, buttons 38 px tall, words 13 px and up.
+   Colours from style.css's variables; a maybe's amber is Review changes' own (ops.css), kept here as --wu-maybe. */
+.wu { --wu-maybe: #f0b44c; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+.wu-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between;
+  position: sticky; top: -10px; z-index: 1; margin: -10px -10px 0; padding: 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.wu-summary { font-weight: 700; font-size: 15px; flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.wu-summary.none { color: var(--ok); }
+.wu-none { margin: 0; padding: 9px 10px; border-radius: var(--radius); background: var(--panel-2); border: 1px solid var(--line); color: var(--text); font-size: 13px; line-height: 1.4; }
+.wu-note { margin: 0; color: var(--dim); font-size: 13px; line-height: 1.4; }
+.wu .btn { min-height: 38px; font-size: 14px; color: var(--text); }
+.wu-again { flex: none; }
+.wu-group { display: flex; flex-direction: column; gap: 6px; }
+.wu-head { margin: 4px 0 0; font-size: 14px; font-weight: 700; color: var(--dim); overflow-wrap: anywhere; }
+.wu-maybes .wu-head { color: var(--wu-maybe); }
+.wu-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.wu-place { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--radius);
+  background: var(--panel-2); border: 1px solid var(--line); border-left: 4px solid var(--accent); }
+.wu-place.maybe { border-left-color: var(--wu-maybe); }
+.wu-place.off .wu-text { color: var(--dim); }
+.wu-text { flex: 1 1 200px; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.wu-badge { flex: none; padding: 2px 8px; border-radius: 999px; font-size: 13px; color: var(--wu-maybe); border: 1px solid var(--wu-maybe); }
+.wu-go { flex: none; margin-left: auto; }
+.wu-more { align-self: flex-start; }
+/* upright: Go there takes the row's width (a big target for a thumb) */
+@media (max-width: 520px) {
+  .wu-go { flex: 1 1 100%; }
+}
