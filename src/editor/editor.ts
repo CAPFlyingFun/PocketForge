@@ -772,6 +772,7 @@ export function startEditor(root: HTMLElement) {
       { label: '📸 Snapshots… (go back to an earlier version)', action: () => openSnapshots() },
       { label: '📦 Packs from PocketForge (starter mechanics, more words; updates)…', action: () => { void import('./libraryLink').then((m) => m.openPacks()); } },
       { label: '🩺 Check my game (problems, with fixes)…', action: () => { void import('./checkerLink').then((m) => m.openGameCheck()); } },
+      { label: '🤖 Playtest my game (played for you, offline)…', action: () => { void import('./checkerLink').then((m) => m.openGamePlaytest()); } },
       { label: '🤖 Forge AI (optional, your own key)…', action: () => { void import('../ai/aiPanel').then((m) => m.openForgeAi()); } },
       { label: '🎬 Show me what you mean (record a minute → a mechanic, command or workflow)', action: () => { void import('./recordLink').then((m) => m.toggleRecording()); } },
       { label: '🗂 Say it’s words (vocabulary packs)…', action: () => { void import('./sayPacks').then((m) => m.openSayPacks()); } },

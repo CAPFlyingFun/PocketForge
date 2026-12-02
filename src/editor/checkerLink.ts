@@ -14,8 +14,8 @@ import { editorHooks, isUpright } from '../tutorial/hooks';
 import { changed, state } from './state';
 import { runOps } from './opsRun';
 
-/** 📍 Where an issue is, shown. */
-function goTo(w: IssueWhere) {
+/** 📍 Where an issue is, shown (the checker's and the playtester's). */
+export function goTo(w: IssueWhere) {
   if (w.room && state.project.rooms?.some((r) => r.id === w.room)) state.roomId = w.room;
   if (w.rules) { state.tab = 'game'; if (isUpright()) editorHooks.showTab('game'); changed('all'); return; }
   if (w.node && state.project.objects.some((o) => o.id === w.node)) {
@@ -47,4 +47,16 @@ export function openGameCheck() {
     fix: async (ops, label) => !!(await runOps(ops, { by: '🩺 Check my game', intro: label, review: 'auto', selectMade: true })),
     workflow: (id, answers) => { void import('./assistantLink').then((m) => m.startAssistantWorkflow(id, answers)); },
   });
+}
+
+/** 🤖 The offline playtester: each room played three ways (standing still, wandering, seeking its goals), what it
+ *  found with its fixes, taken the same ways as the checker's. */
+export function openGamePlaytest() {
+  void import('../playtest/playtestSheet').then(({ openPlaytest }) => openPlaytest({
+    project: () => state.project,
+    roomNow: () => state.roomId,
+    goTo,
+    fix: async (ops, label) => !!(await runOps(ops, { by: '🤖 Playtest', intro: label, review: 'auto', selectMade: true })),
+    workflow: (id, answers) => { void import('./assistantLink').then((m) => m.startAssistantWorkflow(id, answers)); },
+  }));
 }

@@ -1746,7 +1746,8 @@ function renderGameTab(body: HTMLElement) {
   mount(body,
     // 🩺 the whole game checked (missing names, an If with no End, a win that can't happen…), each with its fix
     h('div', { class: 'row-btns game-check' },
-      h('button', { class: 'btn', type: 'button', 'data-role': 'game-check', onclick: () => { void import('./checkerLink').then((m) => m.openGameCheck()); } }, '🩺 Check my game')),
+      h('button', { class: 'btn', type: 'button', 'data-role': 'game-check', onclick: () => { void import('./checkerLink').then((m) => m.openGameCheck()); } }, '🩺 Check my game'),
+      h('button', { class: 'btn', type: 'button', 'data-role': 'game-playtest', onclick: () => { void import('./checkerLink').then((m) => m.openGamePlaytest()); } }, '🤖 Playtest')),
     h('div', { class: 'card' },
       h('div', { class: 'section-title' }, '🎮 Game & screen'),
       field('Game name', h('input', { value: p.name, onchange: (e: Event) => { p.name = (e.target as HTMLInputElement).value || 'Untitled'; changed('all'); } })),
