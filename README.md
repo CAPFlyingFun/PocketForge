@@ -115,6 +115,17 @@ A game maker you can use **on your phone** — drag-and-drop blocks *and* real c
 - **✨ Particles**: *Burst of* sparks, smoke, confetti, hearts, stars, explosion, dust, bubbles, splash, leaves — or any emoji.
 - **🧩 Parent objects** (Object tab › Parent): a child does its parent's events too and counts as it (touching, game.all).
 - **🧊 3D rooms** (Room ⋯ › 🧊 3D…, and 🎬 3D in the scene toolbar to look round): the same room and rules seen in 3D — the room is the floor, solid tiles stand up as walls, other tiles lie on it, every object is a standing card of its picture (live 3D models move on theirs); the camera follows and orbits (`game.camera.yaw / pitch / distance`). Heights: tiles have a height (steps, platforms) or are ramps; an object set to *Stops at solid tiles* walks up steps and ramps, falls off edges and jumps (*Jump up*, `self.z`, `self.jump()`). ⛰ Terrain (scene toolbar): raise, lower, flatten and smooth the ground into hills and dips, and paint grounds (grass, meadow, dirt, path, sand, rock, snow, water, lava) — walked over in 3D, shaded in 2D; `game.groundKind(x, y)`.
+- **💬 Say it 2** (the 💬 over the room, and the box at the top of a node's ⚡ Events): plain words become blocks or editor changes — *place 3 coins*, *make the rock red*, *make the spider twice as fast*, *when tapped add 5 to the score and destroy it*, *if hp below 1 destroy it otherwise flash*. Paste a line of **GameMaker code** (`hp -= 1; instance_destroy();`) and it becomes blocks too (what no block fits stays code, never dropped). Up to 3 readings, what it didn't catch said; big changes are looked at first (👀 Review changes, with 👻 See it in the room), and each is one ↶ undo. Vocabulary packs: 📘 Native (always), 🌱 Beginner English, 🎮 GML words, and packs you add (File › 🗂 Say it's words). No AI.
+- **🗣 Read it back**: an event's ⋯ (or a behaviour's 🗣) says it as a sentence, in the same words Say it reads — and reads it aloud.
+- **🧩 Mechanics and 📚 My Library**: a group of events (its ⋯ › 🧩 Save as mechanic) becomes a mechanic with the numbers you'd change found for you; put it on any node from its 🧩 Mechanics card, copied or linked (linked ones update). Give it a phrase and it's your own 💬 Say it command (the command editor: phrases, values, 🧪 test, on/off, where used). Everything is kept in My Library (File › 📚, or Home), exported and imported as files.
+- **🧭 Forge Assistant** (the 🧭 over the room: a drawer sideways, a sheet upright): ask *make my player move*, *add health*, *coins to collect*, *ants that bring food home*, *shooting*, *tower defense*, *a camera that follows*, *win and lose* — it asks a few questions (your own nodes as answers) and builds it 🎓 teaching you, 🤝 with you, or ⚡ for you. It knows *it*, *that plant*, *undo that*, *twice as fast*; checks your game; finds where things are; *make me a platformer game* opens ⚡ Quick Create. Conversations are kept on the device.
+- **🩺 Check my game** (⚙️ Game tab, or File): names that aren't nodes, an If with no End, a win that can't happen, nothing playable… each with a fix (looked at first) or a workflow.
+- **⚡ New game**: from scratch, ⚡ Quick Create (platformer, adventure, shooter, collect, tower defense, ants, flappy, merge — a few questions, a whole game with a way to win and to lose), the assistant, a template, the Academy, a .zip.
+- **🎬 Show me what you mean** (File, or the room's ⋯): record a minute of what you do; it offers it as a mechanic, a Say it command or a workflow.
+- **📦 Packs** (File, or Home): official packs of mechanics and words from the PocketForge site, installed into My Library, kept up to date once a day (or rolled back), offline once installed.
+- **🤖 Forge AI (optional)**: your own OpenAI or Claude key, **held in memory only** — never saved, never in a game, export, snapshot, pack or file; never sent while a game plays; sent only to its provider. Offered by the assistant only when nothing offline understood a request, its changes looked at first like everything else.
+- **🏅 Your progress (optional)**: XP, levels, badges and Forge Coins for what you make and learn, with colours and icons to wear — never locks anything; switch it off any time (Help, or Home).
+- **🎥 View defaults**: a 3D model's camera angle follows the game's (⚙️ Game tab), a room's own, or the node's, and a copy can have its own.
 - **🐞 Debug** while playing: FPS, every copy's box, the tapped copy's numbers, alarms and variables; ⏸ pause and ⏭ one frame.
 - Starts with a sample, **Bug Catcher** 🐜
 
@@ -158,6 +169,16 @@ src/
     state.ts         shared editor state + autosave
     modelImport.ts   3D model (.glb) -> sprite sheet renderer (Three.js)
     liveModelPanel.ts  pick a live model + its settings
+  ops/               🧾 the operations layer: every change as typed ops, checked, worded, applied all-or-nothing
+  words/             📘 vocabulary packs (Native, Beginner, GML words), the phrase grammar, Read it back
+  say/               💬 Say it 2: sentences into blocks and ops
+  gml/               🎮 GML lines into blocks
+  mechanics/         🧩 mechanics: made from events, put on nodes (copied / linked), updated
+  library/           📚 My Library (IndexedDB): mechanics, commands, workflows, words, packs
+  workflows/         🧭 the workflow engine and its workflows; assistant/ the Forge Assistant
+  checker/           🩺 Check my game; create/ New game, Quick Create, genres; record/ Show me what you mean
+  packs/             📦 official packs (public/packs/); ai/ optional Forge AI; progress/ optional XP and badges
+  projectFormat.ts   📄 the project format's version and its upgrades; knowledge.ts the one index of what PocketForge knows
 ccbs/                a copy of the Character Builder's code (never edited; ccbs/COPIED_FROM.md), alias @ccbs
 public/
   sw.js              offline service worker
