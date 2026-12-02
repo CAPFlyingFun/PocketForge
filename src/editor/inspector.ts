@@ -1844,6 +1844,9 @@ function renderGameTab(body: HTMLElement) {
       h('label', { class: 'field check' },
         h('input', { type: 'checkbox', checked: !!st.lockShape, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) st.lockShape = true; else delete st.lockShape; changed('scene'); } }),
         h('span', null, `🔒 Lock the shape (${ratioText(st.width, st.height)}): width and height change together`)),
+      field('📱 Held', h('select', { 'data-role': 'game-hold', onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value as 'sideways' | 'upright' | 'either' | ''; if (v) st.hold = v; else delete st.hold; changed('scene'); } },
+        ([['', `by its shape (${st.width >= st.height ? 'sideways' : 'upright'})`], ['sideways', 'sideways'], ['upright', 'upright'], ['either', 'either way']] as const)
+          .map(([v, l]) => h('option', { value: v, selected: (st.hold ?? '') === v }, l)))),
       field('On another shape of screen', h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value as 'exact' | 'more' | 'crop'; if (v === 'exact') delete st.fit; else st.fit = v; changed('scene'); } },
         ([['exact', 'keep it exact (bars beside it)'], ['ui', 'keep it exact, 📌 UI on the whole screen'], ['more', 'show more of the room (no bars)'], ['crop', 'fill the screen (trim the edges)']] as const)
           .map(([v, l]) => h('option', { value: v, selected: (st.fit ?? 'exact') === v }, l)))),
@@ -1867,6 +1870,9 @@ function renderGameTab(body: HTMLElement) {
         h('input', { type: 'checkbox', checked: !!st.showFps, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) st.showFps = true; else delete st.showFps; changed('scene'); } }),
         h('span', null, '⏱ Show FPS while playing (now · average · slow moments)'),
       ),
+      field('⏱ FPS at most', h('select', { 'data-role': 'game-fps', onchange: (e: Event) => { const v = Number((e.target as HTMLSelectElement).value); if (v === 30 || v === 60) st.fpsCap = v; else delete st.fpsCap; changed('scene'); } },
+        ([[0, 'as many as the screen shows (60, or 120 on some)'], [60, '60'], [30, '30 (saves battery)']] as const)
+          .map(([v, l]) => h('option', { value: v, selected: (st.fpsCap ?? 0) === v }, l)))),
       // 🔔 the iPhone's Silent switch
       h('label', { class: 'field check' },
         h('input', { type: 'checkbox', checked: st.silentSound !== false, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) delete st.silentSound; else st.silentSound = false; changed('scene'); } }),

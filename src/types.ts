@@ -387,6 +387,10 @@ export interface ProjectSettings {
   saveRoom?: boolean;
   /** ⏱ Show the frames a second in a corner while playing. */
   showFps?: boolean;
+  /** ⏱ The most frames a second it's drawn at (30 or 60; left out: as many as the screen shows -- 60, or 120 on some). */
+  fpsCap?: 30 | 60;
+  /** 📱 Which way a phone is held for it (left out: by its shape). Its hint to turn the phone, and an Android app. */
+  hold?: 'sideways' | 'upright' | 'either';
   /** 🔔 Its sound plays even with an iPhone's Silent switch on (left out: yes). The game's own mute always wins. */
   silentSound?: boolean;
   /** 🏆 Keep a best score on this device (shown beside the score; game.best in code). */
@@ -402,8 +406,8 @@ export interface ProjectSettings {
   /** 🗺 A little map of the room in a corner (its tiles and every object as a dot). */
   minimap?: 'tl' | 'tr' | 'bl' | 'br';
   /**
-   * 🎮 How it's made into an app (File › Export game): its kind last chosen, name, version and icon; Android's app ID
-   * and which way it's held; Windows' window. Nothing secret: the Android signing key is never in a project.
+   * 🎮 How it's made into an app (File › Export game): its kind last chosen, name, version and icon; Android's app ID;
+   * Windows' window. Nothing secret: the Android signing key is never in a project.
    */
   app?: AppSettings;
 }
@@ -417,9 +421,8 @@ export interface AppSettings {
   version?: string;
   /** Its icon: a node's picture (by the node's id), an emoji, or an image of the person's own (a data: URL, 512 px at most). */
   icon?: { from: 'node'; node: string } | { from: 'emoji'; emoji: string } | { from: 'image'; dataUrl: string };
-  /** Android: its app ID (keep it the same for updates), and which way it's held. */
+  /** Android: its app ID (keep it the same for updates). (Which way it's held is the game's own: settings.hold.) */
   appId?: string;
-  hold?: 'sideways' | 'upright' | 'either';
   /** Windows: a window the game's shape, or the whole screen. */
   window?: 'shape' | 'full';
 }

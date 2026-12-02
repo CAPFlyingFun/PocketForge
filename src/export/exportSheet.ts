@@ -4,7 +4,7 @@
 // the phone, offline, with nothing from anyone else (the players ship with PocketForge: public/players/).
 //   Shared: the app's icon (🔷 a node's picture, 😀 an emoji, 🖼 an image), its name and version.
 //   Windows: a window the game's shape, or the whole screen.
-//   Android: its app ID (the same for every update), which way the phone is held, and the signing key (keyHold.ts:
+//   Android: its app ID (the same for every update), which way the phone is held (the game's own ⚙️ Held), and the signing key (keyHold.ts:
 //   held for this session only, kept by the person as a file).
 // What's chosen is kept in the project (settings.app): nothing in it is secret.
 // ------------------------------------------------------------
@@ -95,7 +95,8 @@ export function openExportSheet(hooks: ExportHooks, on?: Kind): void {
   const app: AppSettings = (p.settings.app ??= {});
   let kind: Kind = on ?? app.kind ?? 'html';
   const name = () => (app.name ?? p.name).trim() || 'My game';
-  const hold = (): Hold => app.hold ?? (p.settings.width >= p.settings.height ? 'sideways' : 'upright');
+  // (the game's own setting, ⚙️ Game › Held: one setting for its hint to turn the phone and for its app)
+  const hold = (): Hold => p.settings.hold ?? (p.settings.width >= p.settings.height ? 'sideways' : 'upright');
   if (!app.appId) app.appId = newAppId(name());
   let busy = false;
   const save = () => hooks.changed();
@@ -290,7 +291,7 @@ export function openExportSheet(hooks: ExportHooks, on?: Kind): void {
       parts.push(h('div', { class: 'ex-col' },
         h('span', { class: 'ex-label' }, 'Hold the phone'),
         h('div', { class: 'ex-row' }, (['sideways', 'upright', 'either'] as const).map((w) =>
-          chip(w[0].toUpperCase() + w.slice(1), hold() === w, () => { app.hold = w; save(); draw(); }))),
+          chip(w[0].toUpperCase() + w.slice(1), hold() === w, () => { p.settings.hold = w; save(); draw(); }))),
       ));
       parts.push(keyCard());
       parts.push(h('p', { class: 'ex-note' }, 'Installs on Android 7 and up (and BlueStacks), offline, as an “unknown app”. Keep your key file backed up: an update has to be signed with the same key.'));

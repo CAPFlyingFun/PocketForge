@@ -904,7 +904,7 @@ export function startEditor(root: HTMLElement) {
       { label: '🎬 Show me what you mean (record a minute → a mechanic, command or workflow)', action: () => { void import('./recordLink').then((m) => m.toggleRecording()); } },
       { label: '🗂 Say it’s words (vocabulary packs)…', action: () => { void import('./sayPacks').then((m) => m.openSayPacks()); } },
       { label: '📚 My Library… (mechanics, Say it commands, workflows, packs)', action: () => { void import('./libraryLink').then((m) => m.openMyLibrary()); } },
-      { label: '📄 New project', action: () => { if (confirm(`Start a new empty project? ${keepNote()}`)) { void autoSnapshot('before a new project'); void newBlank(); } } },
+      { label: '📄 New project', action: () => { if (confirm(`Start a new empty project? ${keepNote()}`)) { void autoSnapshot('before a new project'); void newBlank().then((ok) => { if (ok) homeHooks.gameBasics(); }); } } },
       { label: '⚡ Quick Create (a game from a few questions)…', action: () => { void import('../create/quickCreate').then((m) => m.openQuickCreate({ open: (p) => { if (!homeStatus().available && !confirm(`Make “${p.name}” in place of this game? ${keepNote()}`)) return; void autoSnapshot('before a new project'); void newGame(p).then((ok) => { if (ok) toast(`${p.name}: tap ▶ Play`, 1800); }); } })); } },
       { label: '📂 Open project (.zip)…', action: openProject },
       { label: '🧍 Live 3D models (any .glb, CCBS bodies)…', action: async () => { const m = await import('./liveModelPanel'); m.openModelPicker(null); } },

@@ -2857,8 +2857,9 @@ export class Game {
   private turnHint() {
     let touch = false;
     try { touch = matchMedia('(pointer: coarse)').matches; } catch { /* (no media queries) */ }
-    if (!touch || this.viewW === this.viewH) return;
-    const gameUpright = this.viewH > this.viewW, phoneUpright = window.innerHeight > window.innerWidth;
+    const hold = this.project.settings.hold;
+    if (!touch || hold === 'either' || (!hold && this.viewW === this.viewH)) return;
+    const gameUpright = hold ? hold === 'upright' : this.viewH > this.viewW, phoneUpright = window.innerHeight > window.innerWidth;
     if (gameUpright !== phoneUpright) this.message(gameUpright ? '📱↻ Hold your phone upright for this game' : '📱↻ Turn your phone sideways for this game', 3.5);
   }
   message(text: string, seconds = 1.5) { this.messages.push({ text, until: this.time + seconds }); }
@@ -3359,10 +3360,14 @@ export class Game {
     this.turnHint();
     window.addEventListener('orientationchange', () => setTimeout(() => this.turnHint(), 400));
     const loop = (t: number) => {
+      // ⏱ at most 30 or 60 frames a second (a 120 Hz screen, or a battery spared): a frame come too soon is skipped
+      const cap = this.project.settings.fpsCap;
+      if (cap && t - this.lastT < 1000 / cap - 1.5) { this.raf = requestAnimationFrame(loop); return; }
       this.dt = Math.min(0.05, (t - this.lastT) / 1000); // cap so a lag spike doesn't teleport things
       this.realDt = Math.min(0.25, (t - this.lastT) / 1000); // (fades go by the clock, however slow the frames)
       const st = this.project.settings;
-      this.frames.frame(Math.min(1, (t - this.lastT0) / 1000), st.autoQuality ? (st.autoQualityBelow ?? 40) : 0);
+      // (⏬ automatic quality never takes a game kept to 30 for a slow one)
+      this.frames.frame(Math.min(1, (t - this.lastT0) / 1000), st.autoQuality ? Math.min(st.autoQualityBelow ?? 40, (st.fpsCap ?? 1000) - 5) : 0);
       this.lastT0 = t;
       this.lastT = t;
       this.particles.light = this.frames.quality === 'low';
@@ -4914,7 +4919,9 @@ export class Game {
       const t = `${Math.round(this.frames.now)} fps · avg ${Math.round(this.frames.average)} · low ${Math.round(this.frames.low)}${this.frames.quality === 'low' ? ' · ⏬' : ''}`;
       const w = ctx.measureText(t).width + 10;
       ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(this.viewW - w - 6, this.viewH - 24, w, 18);
-      ctx.fillStyle = this.frames.now >= 55 ? '#9dffb0' : this.frames.now >= 30 ? '#ffd76a' : '#ff8a80';
+      // (green at the game's own most: 30 is good in a game kept to 30)
+      const most = st.fpsCap ?? 60;
+      ctx.fillStyle = this.frames.now >= most - 5 ? '#9dffb0' : this.frames.now >= most / 2 ? '#ffd76a' : '#ff8a80';
       ctx.fillText(t, this.viewW - 11, this.viewH - 8);
     }
     // HUD

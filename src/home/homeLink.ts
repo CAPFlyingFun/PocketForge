@@ -61,6 +61,8 @@ export const homeHooks = {
   /** Before another game is opened over the open one. A tutorial in progress is put aside, to carry on from 🎓
    *  Academy › Continue; false: stay. */
   beforeSwitch: (): Promise<boolean> => putTutorialAside(),
+  /** 🎮 An empty game just started: its basics asked (held, frames a second, 3D seen from: editor/gameBasics.ts). */
+  gameBasics: () => { void import('../editor/gameBasics').then((m) => m.openGameBasics()); },
   /** A game put in by 🏠 Home: the editor's own (the room, the selection and undo start afresh). */
   setProject: (p: Project) => setProject(p),
   /** When the editor's backup was last written (ms; 0: not known). */

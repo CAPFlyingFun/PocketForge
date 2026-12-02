@@ -176,8 +176,8 @@ function newCard(): HTMLElement {
 
 function openNewWays() {
   void import('../create/newProject').then(({ openNewProject }) => openNewProject({
-    open: (p) => startNew(() => newGame(p), `${p.name}: tap ▶ Play`),
-    scratch: () => void startNew(() => newBlank()),
+    open: async (p) => { await startNew(() => newGame(p), `${p.name}: tap ▶ Play`); },
+    scratch: () => void startNew(() => newBlank()).then((ok) => { if (ok) homeHooks.gameBasics(); }),
     assistant: () => { void startNew(() => newBlank()).then(() => homeHooks.openAssistant()); },
     templates: () => { document.querySelector<HTMLElement>('[data-row="starters"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
     academy: () => { closeHome(); homeHooks.openAcademy(); },
@@ -191,12 +191,13 @@ function openNewWays() {
 }
 
 /** A new game, from Home: with no library the one open is replaced, so it's asked first (as File › New asks). */
-async function startNew(make: () => Promise<boolean>, said?: string) {
-  if (!homeStatus().available && !confirm(`Start a new game? ${keepNote()}`)) return;
+async function startNew(make: () => Promise<boolean>, said?: string): Promise<boolean> {
+  if (!homeStatus().available && !confirm(`Start a new game? ${keepNote()}`)) return false;
   const ok = await busy(make);
-  if (!ok) return;
+  if (!ok) return false;
   closeHome();
   if (said) toast(said, 1800);
+  return true;
 }
 
 /** One of your games. */

@@ -52,6 +52,25 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+/** The part of a picture that isn't see-through (a node's art often has empty space round it): its box, in `c0`. */
+function trimmed(img: HTMLImageElement, c0: { x: number; y: number; w: number; h: number }) {
+  try {
+    const w = Math.max(1, Math.round(c0.w)), hh = Math.max(1, Math.round(c0.h));
+    if (w * hh > 4096 * 4096) return c0;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = hh;
+    const ctx = c.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(img, c0.x, c0.y, c0.w, c0.h, 0, 0, w, hh);
+    const d = ctx.getImageData(0, 0, w, hh).data;
+    let x0 = w, y0 = hh, x1 = -1, y1 = -1;
+    for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) {
+      if (d[(y * w + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    if (x1 < 0) return c0;
+    return { x: c0.x + x0, y: c0.y + y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  } catch { return c0; } // (a picture from elsewhere that can't be read back: drawn as it is)
+}
+
 function roundRect(ctx: CanvasRenderingContext2D, s: number) {
   const r = s * 0.22;
   ctx.beginPath();
@@ -89,7 +108,7 @@ export async function drawIcon(source: IconSource, size: number): Promise<HTMLCa
       ctx.fill();
     } else {
       const img = await loadImage(source.src);
-      const c0 = source.crop ?? { x: 0, y: 0, w: img.width, h: img.height };
+      const c0 = trimmed(img, source.crop ?? { x: 0, y: 0, w: img.width, h: img.height });
       const room = size * 0.76;
       const k = Math.min(room / c0.w, room / c0.h);
       // (pixel art stays crisp when it's made bigger)
