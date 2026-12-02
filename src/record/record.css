@@ -1,0 +1,66 @@
+/* record.css — 🎬 Show me what you mean (record/recordBar.ts): the 🔴 recording bar, and the "What you showed me" sheet.
+   Phone first: 430 × 932 upright and 932 × 430 sideways; every control 36 px tall or more, text 13 px and up; inside the
+   safe areas. The bar sits under the top bar (never on it) and under the sheets (z-index 45: a sheet is 50). */
+
+/* ---- 🔴 the bar ---- */
+.rec-bar {
+  position: fixed; z-index: 45; top: calc(46px + var(--st)); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 3px 4px 3px 12px;
+  max-width: calc(100vw - 16px - var(--sl) - var(--sr));
+  background: #2b1a1f; border: 1px solid var(--danger); border-radius: 22px; color: var(--text);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); font-size: 14px; white-space: nowrap;
+}
+.rec-dot { font-size: 13px; animation: rec-blink 1.2s steps(2, start) infinite; }
+@keyframes rec-blink { to { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
+.rec-time { font-variant-numeric: tabular-nums; min-width: 76px; color: var(--text); }
+.rec-btn {
+  min-height: 36px; min-width: 36px; padding: 6px 12px; border-radius: 18px;
+  border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: 14px;
+}
+.rec-btn:active { filter: brightness(1.25); }
+.rec-stop { font-weight: 700; border-color: var(--danger); }
+.rec-throw { color: var(--dim); padding: 6px 10px; }
+/* (sideways the top bar is 36 px) */
+@media (max-height: 440px) { .rec-bar { top: calc(42px + var(--st)); } }
+
+/* ---- 🎬 the sheet ---- */
+.rec-sheet { display: flex; flex-direction: column; gap: 8px; }
+.rec-cols { display: flex; flex-direction: column; gap: 8px; }
+.rec-col { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+/* sideways: what you did beside what can be made of it */
+@media (min-width: 700px) and (max-height: 500px) {
+  .rec-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+}
+.rec-note { color: var(--dim); font-size: 13px; line-height: 1.4; margin: 2px; overflow-wrap: anywhere; }
+.rec-timeup { color: #ffcf6b; }
+.rec-guess { color: #ffcf6b; }
+
+/* what you did, a line each */
+.rec-lines {
+  display: flex; flex-direction: column; gap: 1px; max-height: 34vh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--line); border-radius: var(--radius); padding: 4px; background: var(--panel);
+}
+@media (max-height: 500px) { .rec-lines { max-height: 52vh; } }
+.rec-line { display: flex; gap: 8px; align-items: baseline; padding: 4px 6px; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.rec-line-icon { flex-shrink: 0; width: 20px; text-align: center; }
+.rec-line.gone { color: var(--dim); }
+.rec-line.other .rec-line-text { color: var(--dim); font-style: italic; }
+.rec-more { color: var(--dim); }
+
+/* what can be made of it */
+.rec-offers { display: flex; flex-direction: column; gap: 8px; }
+.rec-offer {
+  display: flex; flex-direction: column; gap: 4px; padding: 8px;
+  border: 1px solid var(--line); border-radius: var(--radius); background: rgba(255, 255, 255, 0.025);
+}
+.rec-offer-btn { min-height: 44px; text-align: left; font-weight: 700; font-size: 15px; white-space: normal; }
+.rec-offer[data-offer="rec-mechanic"] .rec-offer-btn { border-color: var(--accent); }
+.rec-offer-what { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.rec-phrase { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: #9ec5ff; }
+.rec-offer-notes { margin: 2px 0 0; padding-left: 18px; color: var(--dim); font-size: 13px; line-height: 1.4; }
+.rec-nothing { padding: 10px; border: 1px dashed var(--line); border-radius: var(--radius); }
+.rec-nothing-head { margin: 0 0 4px; font-size: 15px; font-weight: 700; }
+
+.rec-buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.rec-buttons .btn { min-height: 44px; font-size: 14px; }
