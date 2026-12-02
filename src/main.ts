@@ -5,6 +5,10 @@
 //   • Normal         -> open the editor.
 // ------------------------------------------------------------
 import './style.css';
+// 🤖 Forge AI's keys: loaded FIRST, before anything can be played, so what a key is sent with (fetch, and the
+// built-ins it's read with) is taken as the page started -- a game played later can't stand in for them (ai/keys.ts)
+import { whenPlayed, whenPlaying } from './ai/keys';
+import { playWatch } from './tutorial/hooks';
 import type { Project } from './types';
 import { Game } from './runtime';
 import { startEditor } from './editor/editor';
@@ -15,6 +19,9 @@ declare global {
 }
 
 const app = document.getElementById('app')!;
+// (no key is ever sent while a game is playing, and the Forge AI sheet warns once one has been: keys.ts)
+whenPlaying(() => playWatch.game !== null || !!document.querySelector('.play-overlay'));
+whenPlayed(() => playWatch.plays > 0);
 
 if (window.__POCKETFORGE_PLAY__) {
   // ---------- Play-only mode (exported .html game) ----------

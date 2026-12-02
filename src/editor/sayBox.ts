@@ -26,6 +26,8 @@ export interface SayBoxHooks {
   check(ops: Op[]): OpsResult;
   /** Make them the editor's way: checked, 👀 looked at first when big, one undo step. null: refused or cancelled. */
   apply(ops: Op[], intro: string): Promise<OpsResult | null>;
+  /** 🧭 Nothing caught: hand the words to the Forge Assistant (it knows workflows, and offers Forge AI). */
+  toAssistant?(text: string): void;
 }
 
 /** The most change lines shown under a reading before "+ n more". */
@@ -91,8 +93,10 @@ export function sayBox(hooks: SayBoxHooks): HTMLElement {
     catch (err) { answer = { kind: 'none', missed: [], hint: `Something went wrong reading that (${(err as Error).message}).` }; }
     last = { text, answer };
     if (answer.kind === 'none') {
+      const text = input.value.trim();
       results.replaceChildren(h('p', { class: 'say2-none', 'data-role': 'say2-none' },
-        answer.missed.length ? `I didn’t catch: ${answer.missed.join(' ')}. ` : 'Nothing caught yet. ', answer.hint));
+        answer.missed.length ? `I didn’t catch: ${answer.missed.join(' ')}. ` : 'Nothing caught yet. ', answer.hint,
+        hooks.toAssistant && text.split(/\s+/).length >= 3 && h('button', { class: 'btn small say2-ask-forge', type: 'button', 'data-role': 'say2-to-assistant', onclick: () => hooks.toAssistant!(text) }, '🧭 Ask the assistant')));
       return;
     }
     if (answer.kind === 'ask') {

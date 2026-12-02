@@ -994,13 +994,28 @@ function doWhere(talk: Talk, rest: string) {
   forge(talk, feats.length ? ['🔎 Here’s where:', ...feats.map((f) => `${f.icon} ${f.title} — ${f.where}`)].join('\n') : teach ? `I can teach you that, step by step:` : 'It’s a node in your game:', { choices });
 }
 
-function doUnknown(talk: Talk, r: Extract<Route, { kind: 'unknown' }>) {
+function doUnknown(talk: Talk, r: Extract<Route, { kind: 'unknown' }>, text = '') {
   const lines = ['I didn’t catch that.'];
   if (r.missing.length) lines.push(`I don’t see ${r.missing.map(quote).join(' or ')} in this game.`);
   if (r.missed.length) lines.push(`Words I don’t know here: ${r.missed.slice(0, 6).map(quote).join(', ')}.`);
   if (r.hint) lines.push(`💬 ${r.hint}`);
-  lines.push('These I do know:');
-  forge(talk, lines.join('\n'), { choices: exampleChoices(4) });
+  // 🤖 Forge AI (optional, your own key): offered when nothing offline understood it -- never used without a tap
+  const ai = talk.deps.ai, ready = ai ? safe(() => ai.ready(), { ready: false }) : null;
+  const aiChoices: Choice[] = !ai || !text ? [] : ready?.ready
+    ? [{ id: cid('ai', 'build', text), label: '🤖 Ask Forge AI to build it' }, { id: cid('ai', 'ask', text), label: '🤖 Ask Forge AI how' }]
+    : [{ id: cid('ai', 'setup'), label: '🤖 Forge AI (your own key)…' }];
+  lines.push(aiChoices.length && ready?.ready ? 'Forge AI could try it, or these I do know:' : 'These I do know:');
+  forge(talk, lines.join('\n'), { choices: [...aiChoices, ...exampleChoices(4)] });
+}
+
+/** 🤖 Forge AI asked (a tap): its answer said, what it changed made the editor's way (Review changes, one undo step). */
+async function askAi(talk: Talk, mode: 'build' | 'ask', text: string) {
+  const ai = talk.deps.ai;
+  if (!ai) return;
+  forge(talk, mode === 'build' ? '🤖 Asking Forge AI to build it… (it can take a little while)' : '🤖 Asking Forge AI…');
+  const a = await ai.ask(text, mode).catch((e: unknown) => ({ say: '', problem: errText(e) } as { say: string; problem?: string; plan?: string; by?: string }));
+  if (a.problem) { forge(talk, `✋ ${a.problem}`); return; }
+  forge(talk, [a.say, a.plan].filter(Boolean).join('\n\n') + (a.by ? `\n— ${a.by}` : ''));
 }
 
 function setMode(talk: Talk, mode: WorkflowMode) {
@@ -1104,7 +1119,7 @@ async function handleText(talk: Talk, text: string, picked: string[]): Promise<R
       sayBehind.set(m, { answer: r.answer, text: r.text });
       break;
     }
-    case 'unknown': doUnknown(talk, r); break;
+    case 'unknown': doUnknown(talk, r, text); break;
     case 'tap': await handleChoice(talk, r.message, r.id, true); break;
     case 'choice': break;
   }
@@ -1191,6 +1206,11 @@ async function handleChoice(talk: Talk, message: ChatMessage, id: string, typed 
     case 'goto': if (nodeById(p, a1)) { talk.session.lastNode = a1; safe(() => { deps.select(a1); }, undefined); talk.save?.(); } return r;
     case 'mode': echo(); await changeMode(talk, a1 as WorkflowMode, ''); return r;
     case 'undo': echo(); forge(talk, safe(() => deps.undo(), false) ? '↶ Undone.' : 'Nothing to undo.'); return r;
+    case 'ai':
+      echo();
+      if (a1 === 'setup') { safe(() => deps.ai?.open(), undefined); forge(talk, '🤖 Forge AI is optional: add your own OpenAI or Claude key (kept in memory only, never saved or shared), then ask again.'); return r; }
+      await askAi(talk, a1 === 'build' ? 'build' : 'ask', a2 ?? '');
+      return r;
     case 'none': echo(); forge(talk, 'OK. Say it another way, or try one of these:', { choices: exampleChoices(4) }); return r;
     case 'wf.start': {
       echo();

@@ -1062,6 +1062,7 @@ function eventsSayBox(): HTMLElement {
       ops: readingOps,
       check: checkHere,
       apply: (ops, intro) => runOps(ops, { by: '💬 Say it', intro }),
+      toAssistant: (text) => { void import('./assistantLink').then((m) => m.askAssistant(text)); },
     }));
   }
   return evSay;

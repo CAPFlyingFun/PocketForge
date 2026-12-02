@@ -26,3 +26,4 @@
 .say-pack input { width: 20px; height: 20px; flex: none; }
 .say-pack-ico { font-size: 20px; flex: none; }
 .say-pack-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.say2-ask-forge { margin-left: 8px; }

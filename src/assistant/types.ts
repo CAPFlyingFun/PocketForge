@@ -54,6 +54,15 @@ export interface AssistantDeps {
   nodePicture(nodeId: string): HTMLElement | null;
   /** The layout: held sideways (a drawer at the side) or upright (a sheet from the bottom). */
   upright(): boolean;
+  /** 🤖 Forge AI (optional, the maker's own key; ai/): offered only when nothing offline understood a request, and
+   *  only used on a tap. Left out: never offered. */
+  ai?: {
+    ready(): { ready: boolean; why?: string };
+    /** Ask it: 'build' changes the game (through Review changes, one undo step); 'ask' answers in words. */
+    ask(text: string, mode: 'build' | 'ask'): Promise<{ say: string; problem?: string; plan?: string; by?: string }>;
+    /** Its sheet: the keys, who answers. */
+    open(): void;
+  };
 }
 
 /** One message in the conversation. */

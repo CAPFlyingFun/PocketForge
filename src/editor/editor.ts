@@ -631,6 +631,7 @@ export function startEditor(root: HTMLElement) {
       ops: readingOps,
       check: checkHere,
       apply: (ops, intro) => runOps(ops, { by: '💬 Say it', intro, selectMade: true }),
+      toAssistant: (text) => { void import('./assistantLink').then((m) => m.askAssistant(text)); },
     }),
     assistant: () => { void import('./assistantLink').then((m) => m.toggleAssistant()); },
     moreTools: (anchor) => menu(anchor, [
@@ -767,6 +768,7 @@ export function startEditor(root: HTMLElement) {
       { label: '🎓 Start a tutorial…', action: () => openAcademy() },
       { label: '📸 Snapshots… (go back to an earlier version)', action: () => openSnapshots() },
       { label: '📦 Packs from PocketForge (starter mechanics, more words; updates)…', action: () => { void import('./libraryLink').then((m) => m.openPacks()); } },
+      { label: '🤖 Forge AI (optional, your own key)…', action: () => { void import('../ai/aiPanel').then((m) => m.openForgeAi()); } },
       { label: '🗂 Say it’s words (vocabulary packs)…', action: () => { void import('./sayPacks').then((m) => m.openSayPacks()); } },
       { label: '📚 My Library… (mechanics, Say it commands, workflows, packs)', action: () => { void import('./libraryLink').then((m) => m.openMyLibrary()); } },
       { label: '📄 New project', action: () => { if (confirm(`Start a new empty project? ${keepNote()}`)) { void autoSnapshot('before a new project'); void newBlank(); } } },

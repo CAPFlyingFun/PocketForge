@@ -9,6 +9,10 @@ import type { AssistantDeps, FeatureRef } from '../assistant/types';
 import type { AssistantHandle } from '../assistant/assistant';
 import type { Issue } from '../checker/types';
 import { openAssistant } from '../assistant/assistant';
+import { aiAsk, aiReady, openForgeAi, type AiHooks } from '../ai/aiPanel';
+import { autoSnapshot } from './snapshots';
+import { library } from './libraryLink';
+import { BUILT_IN_PACKS, sayEvent } from '../words';
 import { WORKFLOW_API, readyParts } from '../workflows';
 import { findKnowledge, knowFeatures } from '../knowledge';
 import { FEATURES, showMe } from '../tutorial/finder';
@@ -57,6 +61,28 @@ function deps(): AssistantDeps {
     select: (id) => { state.selectedObjectId = id; state.selectedInstanceId = null; changed('selection'); },
     nodePicture: (id) => { const o = state.project.objects.find((x) => x.id === id); return o ? nodeIcon(o) : null; },
     upright: isUpright,
+    ai: {
+      ready: () => aiReady(),
+      ask: async (text, mode) => {
+        const a = await aiAsk(text, mode, aiHooks());
+        return { say: a.say + (a.applied ? '\n✓ Made (↶ undoes it).' : ''), problem: a.problem, plan: a.plan?.map((x, i) => `${i + 1}. ${x}`).join('\n'), by: a.by };
+      },
+      open: () => { openForgeAi(); },
+    },
+  };
+}
+
+/** 🤖 What Forge AI may use: the same parts as everything else (it changes nothing itself). */
+export function aiHooks(): AiHooks {
+  return {
+    project: () => state.project,
+    runOps: (ops, o) => runOps(ops, { ...o, selectMade: true }),
+    snapshot: (r) => autoSnapshot(r),
+    keep: async (def) => (await library()).put('mechanic', def, 'mine'),
+    here: () => hereNow('assistant'),
+    issues: () => checkFn(),
+    readBack: (ev) => sayEvent(ev, BUILT_IN_PACKS),
+    places: () => FEATURES.map((f) => ({ title: f.title, where: f.where })),
   };
 }
 
