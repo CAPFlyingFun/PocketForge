@@ -21,6 +21,8 @@
 import type { Project } from '../types';
 import { h, menu, sheet } from '../ui';
 import { isOpen, setOpen } from './folds';
+/** (the kinds that can be looked up: whereUsedLink.ts TREE_USED, kept here so the tree needn't load it) */
+const USED_KIND: Record<string, true> = { objects: true, rooms: true, sounds: true, images: true, items: true, currencies: true, tables: true, shapes: true, stories: true };
 
 /** One asset as the tree shows it. */
 export interface TreeItem { id: string; label: string; icon: Node | string; count?: string; active?: boolean; onTap: () => void }
@@ -243,7 +245,11 @@ function holdToMove(el: HTMLElement, what: Moving, p: Project, changed: () => vo
     } else if (!moved) {
       // held still: the menu
       menu(el, 'id' in what
-        ? [{ label: '📁 Move to folder…', action: () => pickFolder(p, what.kind, `📁 Move ${name} to…`, folderOf(p, what.kind, what.id), (f) => { setFolder(p, what.kind, what.id, f); if (f) setOpen(`tree:${what.kind}:${f}`, true); changed(); }) }]
+        ? [
+          { label: '📁 Move to folder…', action: () => pickFolder(p, what.kind, `📁 Move ${name} to…`, folderOf(p, what.kind, what.id), (f) => { setFolder(p, what.kind, what.id, f); if (f) setOpen(`tree:${what.kind}:${f}`, true); changed(); }) },
+          // 🔎 where it's used (nodes, rooms, sounds, pictures, items, tables, shapes, stories)
+          ...(USED_KIND[what.kind] ? [{ label: '🔎 Where used', action: () => { void import('./whereUsedLink').then((m) => m.openUsed({ kind: m.TREE_USED[what.kind], id: what.id })); } }] : []),
+        ]
         : [{ label: '📁 Move folder to…', action: () => pickFolder(p, what.kind, `📁 Move "${name}" into…`, parentOf(what.folder), (to) => { moveFolder(p, what.kind, what.folder, to ? `${to}/${name}` : name); changed(); }, what.folder) }]);
     }
   };

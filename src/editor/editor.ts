@@ -10,6 +10,7 @@
 //   └─────────┴──────────────────────────────┴──────────────────┘
 // ------------------------------------------------------------
 import { earn } from '../progress';
+import { usesOf } from '../whereUsed';
 import { helloAcademy, openAcademy } from '../tutorial/academyScreen';
 import { resumeOnLoad } from '../tutorial/engine';
 import { editorHooks, playWatch } from '../tutorial/hooks';
@@ -324,6 +325,7 @@ export function startEditor(root: HTMLElement) {
       treeBox,
       sel && h('div', { class: 'obj-actions' },
         h('button', { class: 'btn small', 'data-tut': 'copy-object', onclick: duplicateObject }, '⧉ Copy'),
+        h('button', { class: 'btn small', 'data-role': 'node-where-used', title: 'Where this node is used', onclick: () => { void import('./whereUsedLink').then((m) => m.openUsed({ kind: 'node', id: sel.id })); } }, '🔎 Used'),
         h('button', { class: 'btn small danger', onclick: deleteObject }, '🗑 Delete'),
       ),
     );
@@ -755,7 +757,9 @@ export function startEditor(root: HTMLElement) {
   function deleteObject() {
     const obj = selectedObject();
     if (!obj) return;
-    if (!confirm(`Delete ${obj.name}? This also removes it from the scene.`)) return;
+    // (🔎 what still names it is said first: those places would name a node that isn't there)
+    const named = usesOf(state.project, { kind: 'node', id: obj.id }).filter((u) => u.spot !== 'copies' && u.spot !== 'copy' && u.node !== obj.id).length;
+    if (!confirm(`Delete ${obj.name}? This also removes it from the scene.${named ? `\n\n🔎 ${named === 1 ? '1 other place names' : `${named} other places name`} it (🔎 Used shows where): they’d name a node that isn’t there.` : ''}`)) return;
     const p = state.project;
     p.objects = p.objects.filter((o) => o.id !== obj.id);
     for (const r of roomsOf(p)) r.scene = r.scene.filter((i) => i.objectId !== obj.id);

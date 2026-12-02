@@ -59,17 +59,53 @@ export function eventWords(ref: EventRef): string {
 /** When a node is renamed: the events, blocks and behaviour settings that name it. */
 export function renameReferences(p: Project, from: string, to: string) {
   if (from === to) return;
+  // (a box can name several nodes -- "Rock, Coin" -- and each is its own name)
+  const inList = (v: unknown): unknown => {
+    if (typeof v !== 'string') return v;
+    if (v === from) return to;
+    if (!v.includes(',')) return v;
+    const parts = v.split(',');
+    return parts.some((x) => x.trim() === from) ? parts.map((x) => (x.trim() === from ? x.replace(from, to) : x)).join(',') : v;
+  };
+  // (a list with amounts -- "Rock 2, Coin 1", "Rock 50, Coin 50" -- each name its own)
+  const inAmounts = (v: unknown): unknown => {
+    if (typeof v !== 'string' || !v.includes(from)) return v;
+    return v.split(',').map((part) => {
+      const m = /^(\s*)(.*?)(\s+-?\d+(?:\.\d+)?%?)?(\s*)$/.exec(part);
+      return m && m[2] === from ? `${m[1]}${to}${m[3] ?? ''}${m[4]}` : part;
+    }).join(',');
+  };
   for (const o of p.objects) {
     for (const ev of o.events) {
-      if (ev.type === 'collision' && ev.param === from) ev.param = to;
+      if (ev.type === 'collision' && typeof ev.param === 'string') ev.param = inList(ev.param) as string;
       for (const a of ev.actions) {
         const def = BLOCK_MAP[a.block];
-        def?.params.forEach((q) => { if (q.kind === 'object' && a.args[q.key] === from) a.args[q.key] = to; });
+        def?.params.forEach((q) => { if (q.kind === 'object') a.args[q.key] = inList(a.args[q.key]) as string; });
+        // (Whose: "Rock" alone is the node; an expression naming it is code, left to the editor's renameInCode)
+        if (a.args.of === from) a.args.of = to;
+        if (a.block === 'dropLoot') a.args.from = inAmounts(a.args.from) as string;
       }
+    }
+    for (const u of o.behaviours ?? []) if (u.id === 'loot' && u.settings) {
+      u.settings.list = inAmounts(u.settings.list) as never;
+      u.settings.always = inList(u.settings.always) as never;
     }
   }
   renameNodeInBehaviours(p, from, to);
   renameNodeInMechanics(p, from, to);
+  // 🏁 win & lose rules (the game's and each room's), 🎥 a room's camera, 🎮 who the player starts as, 🎒 an item's
+  // node, 🎲 a table's picks, 💬 a story line's live picture (found missing by 🔎 Where used)
+  const rules = [p.rules, ...(p.rooms ?? []).map((r) => r.rules)];
+  for (const r of rules) for (const g of [...(r?.win ?? []), ...(r?.lose ?? [])]) {
+    if (g.who !== undefined) g.who = inList(g.who) as string;
+    if (g.what !== undefined) g.what = inList(g.what) as string;
+  }
+  for (const r of p.rooms ?? []) if (r.camera?.follow === from) r.camera.follow = to;
+  if (p.settings.startControl === from) p.settings.startControl = to;
+  for (const it of p.items ?? []) if (it.object === from) it.object = to;
+  // (a table's pick that's also an item type's name is the item's: left)
+  if (!(p.items ?? []).some((i) => i.name === from)) for (const t of p.tables ?? []) for (const row of t.rows) if (row.value === from) row.value = to;
+  for (const st of p.stories ?? []) for (const l of st.lines) if (l.live === from) l.live = to;
 }
 
 // ============================================================

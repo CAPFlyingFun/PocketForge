@@ -324,7 +324,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
     look,
     varsCard('📦 Variables', `Each ${obj.name} starts with these (its own: just its name, or self.name). 💾 = saved on this device. Others reach them as ${codeName(obj.name)}.name (every ${obj.name}), nearest(${codeName(obj.name)}).name, or by a copy's 🏷️ ID.`, () => (obj.vars ??= []), () => { if (!obj.vars?.length) delete obj.vars; },
       // (🔹 copies with their own value for it keep it under its new name)
-      (from, to) => renameOwnVar(copiesOf(roomsOf(state.project), obj.id), from, to)),
+      (from, to) => renameOwnVar(copiesOf(roomsOf(state.project), obj.id), from, to), obj.id),
     clashNote(obj.name),
     gridCard(obj),
     pointsCard(obj, { changed: () => changed('inspector'), field }),
@@ -755,7 +755,7 @@ function renameTableUses(was: string, now: string) {
   for (const o of state.project.objects) for (const e of o.events) for (const a of e.actions) if (a.args.table === was) a.args.table = now;
 }
 
-export function varsCard(title: string, hint: string, list: () => VarDef[], tidy: () => void, renamed?: (from: string, to: string) => void) {
+export function varsCard(title: string, hint: string, list: () => VarDef[], tidy: () => void, renamed?: (from: string, to: string) => void, whose?: string | 'game') {
   const rows = list();
   const parse = (t: string): VarDef['value'] => {
     const v = t.trim();
@@ -794,6 +794,7 @@ export function varsCard(title: string, hint: string, list: () => VarDef[], tidy
       }, '🎲'),
       h('label', { class: 'check var-saved', title: '💾 Saved on this device: the next play starts at the value it had' },
         h('input', { type: 'checkbox', checked: !!v.saved, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) v.saved = true; else delete v.saved; changed('scene'); } }), '💾'),
+      whose && h('button', { class: 'icon-btn', 'aria-label': 'Where used', title: 'Where this variable is used', onclick: () => { const name = rows[i]?.name; if (name) void import('./whereUsedLink').then((m) => m.openUsed(whose === 'game' ? { kind: 'global', id: name } : { kind: 'var', id: name, node: whose })); } }, '🔎'),
       h('button', { class: 'icon-btn', 'aria-label': 'Delete', onclick: () => { rows.splice(i, 1); tidy(); changed('inspector'); } }, '🗑'),
     )),
     h('button', { class: 'btn small', onclick: () => { let n = rows.length + 1; while (rows.some((r) => r.name === `var${n}`)) n++; rows.push({ name: `var${n}`, value: 0 }); changed('inspector'); } }, '＋ Variable'),
@@ -1868,7 +1869,7 @@ function renderGameTab(body: HTMLElement) {
     shapesCard(),
     actionsCard(),
     controlCard(),
-    varsCard('🌐 Global variables', 'Shared by everything (global.name — or just its name), carried from room to room, and set back to these when the game starts or restarts. A list holds nodes too: [Rock, Pebble]. 💾 = saved on this device: the next play starts at the value it had.', () => (p.globals ??= []), () => { if (!p.globals?.length) delete p.globals; }),
+    varsCard('🌐 Global variables', 'Shared by everything (global.name — or just its name), carried from room to room, and set back to these when the game starts or restarts. A list holds nodes too: [Rock, Pebble]. 💾 = saved on this device: the next play starts at the value it had.', () => (p.globals ??= []), () => { if (!p.globals?.length) delete p.globals; }, undefined, 'game'),
     ...[...new Set(nameClashes(p).map((c) => c.node))].map((n) => clashNote(n)),
     h('p', { class: 'hint' }, `Tip: 800 × 400 fits an iPhone held sideways, 400 × 800 held upright (📱 Portrait). This game is ${st.height > st.width ? 'upright' : st.height === st.width ? 'square' : 'sideways'}: played on a phone held the other way, it shows a hint to turn it.`),
     h('p', { class: 'hint' }, `Nodes: ${p.objects.length} · Rooms: ${roomsOf(p).length} · Placed: ${allPlaced(p).length} · Images: ${p.assets.filter((a) => a.mime.startsWith('image/')).length} · Sounds: ${p.assets.filter((a) => a.mime.startsWith('audio/')).length}`),

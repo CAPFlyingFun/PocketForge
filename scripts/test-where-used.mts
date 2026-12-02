@@ -449,7 +449,7 @@ function rockEverywhere(): Project {
   p.settings.startControl = 'Rock';                                                                  // who it starts with
   return p;
 }
-test('a node renamed through the ops layer: what renameReferences reaches follows it; the rest is left behind, exactly', () => {
+test('a node renamed through the ops layer: every place follows it but code (the editor renames that)', () => {
   const p = rockEverywhere();
   const rock: UsedRef = { kind: 'node', id: 'rock' };
   const before = sigs(p, rock);
@@ -457,32 +457,17 @@ test('a node renamed through the ops layer: what renameReferences reaches follow
   assert.ok(done.ok);
   const after = sigs(p, rock);
   const left = before.filter((s) => !after.includes(s));
-  // (what follows: block boxes naming it alone, a touching event, a behaviour's node settings and lists with amounts,
-  // a linked mechanic's definition, a switched-off behaviour, and everything by its id: copies placed, a child's parent)
-  assert.deepEqual(after, [
-    'event ship e1 param', 'block ship e7 b0 object', 'behaviour ship health touch', 'behaviour ship draggable notOn',
-    'mechanic enemy u1:e0:b1', 'behaviour enemy wander avoid off', 'copies rock r1 c-rock1',
-  ]);
-  // (what renameReferences doesn't reach -- told to the lead: each now names a node that isn't there)
+  // (what follows: every box naming it -- alone, among several, with amounts, as Whose -- a touching event, a
+  // behaviour's node settings and lists with amounts, loot's lists, a linked mechanic's definition, a switched-off
+  // behaviour, a room's camera, a rule, who the game starts with, an item's node, a table's entry, a story's close up,
+  // and everything by its id: copies placed, a child's parent)
   assert.deepEqual(left, [
-    'block ship e0 b1 of',              // Set hp of Rock: a Whose box is an expression
-    'block ship e0 b16 object',         // "Rock, Coin": a box naming several
-    'block ship e7 b1 object',          // the same, in an If
-    'block ship e7 b3 of',              // Set … of Rock
-    'block ship e7 b4 from',            // 🎁 Drop loot from "Rock 2, Coin 1"
-    'behaviour coin loot list',         // 🎁 loot's list with chances
-    'behaviour coin loot always',       // 🎁 loot's Always drops
-    'room r2 camera',                   // 🎥 a room's camera
-    'rules rules:game win1',            // 🏁 a rule's who / what
-    'settings startControl',            // 🎮 who the game starts with
-    'item object it-great',             // 🎒 an item's node
-    'table tb-loot row3',               // 🎲 a table's entry
-    'story live st-intro line1',        // 💬 a story's close up
     'block ship e0 b17 code maybe',     // code (renameInCode is the editor's, not the ops layer's)
     'block ship e7 b5 code maybe',
   ]);
-  // (and the boxes left behind still say Rock: a look for Boulder by its new name finds nothing there)
-  assert.equal(p.objects[0].events[0].actions[1].args.of, 'Rock');
+  assert.ok(after.includes('room r2 camera') && after.includes('settings startControl') && after.includes('behaviour coin loot list'), 'followed');
+  // (the Whose box followed it)
+  assert.equal(p.objects[0].events[0].actions[1].args.of, 'Boulder');
 });
 
 // ------------------------------------------------------------
