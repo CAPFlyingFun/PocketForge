@@ -21,3 +21,8 @@
 .say2-question { margin: 0 0 4px; font-weight: 600; }
 .say2-options { display: flex; flex-direction: column; gap: 6px; }
 .evv-say { margin: 0 2px 10px; }
+.say-packs { display: flex; flex-direction: column; gap: 8px; }
+.say-pack { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; }
+.say-pack input { width: 20px; height: 20px; flex: none; }
+.say-pack-ico { font-size: 20px; flex: none; }
+.say-pack-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
