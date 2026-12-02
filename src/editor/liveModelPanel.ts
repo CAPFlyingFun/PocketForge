@@ -425,22 +425,46 @@ function liveBodyCard(look: ModelLook, set: (patch: Partial<ModelLook>, picture?
   const say = () => {
     if (!look.liveBody) { line.textContent = 'Off: a still body, the lightest.'; return; }
     const st = getStudio().liveBodyState(PLAIN_PREVIEW_ID);
-    line.textContent = st.state === 'ready' ? `Running · kicks showing now: ${st.kicks}` : st.state === 'opening' ? 'Opening her insides… (the builder’s room, hidden: a few seconds)'
+    line.textContent = st.state === 'ready' ? `Running · kicks showing now: ${st.kicks}${st.hands ? ` · ✋ ${st.hands === 2 ? 'both hands' : 'a hand'} on her belly${st.looking ? ', looking down' : ''}` : ''}` : st.state === 'opening' ? 'Opening her insides… (the builder’s room, hidden: a few seconds)'
       : st.state === 'busy' ? `Waiting: ${LIVE_BODY_MOST} live bodies are running already` : st.state === 'off' ? 'Starts in the preview above and in the game' : `⚠️ ${st.state}`;
   };
   const tick = () => { if (!line.isConnected) return; say(); setTimeout(tick, 600); };
   setTimeout(tick, 0);
   const box = h('div', { class: 'card live-body', 'data-role': 'live-body' },
     h('label', { class: 'check' },
-      h('input', { type: 'checkbox', checked: !!look.liveBody, 'data-role': 'live-body-on', onchange: (e: Event) => { set({ liveBody: (e.target as HTMLInputElement).checked || undefined }, false); say(); preg.hidden = !look.liveBody; } }),
+      h('input', { type: 'checkbox', checked: !!look.liveBody, 'data-role': 'live-body-on', onchange: (e: Event) => { set({ liveBody: (e.target as HTMLInputElement).checked || undefined }, false); say(); preg.hidden = touch.hidden = !look.liveBody; } }),
       h('b', null, ' 🫀 Live body: her baby’s kicks show on her belly')),
     h('p', { class: 'hint tiny' }, 'Runs the Character Builder’s own room for her insides (her baby, womb and springs), hidden and never drawn — as Galaxy Defenders does. Kicks follow her week, which comes from her belly: they show from about 40%. Heavier than a still body: at most ' + LIVE_BODY_MOST + ' at once, so keep it for your main character. In code: self.kicks is how many show now (0–3).'),
     line);
   const preg = h('label', { class: 'check' },
     h('input', { type: 'checkbox', checked: look.pregnant !== false, onchange: (e: Event) => set({ pregnant: (e.target as HTMLInputElement).checked ? undefined : false }, false) }),
     ' Pregnant (no kicks while she isn’t; the Pregnant block changes it in the game)');
-  preg.hidden = !look.liveBody;
-  box.append(preg);
+  // ✋ her hand to a kick, and how often (GDM's moods)
+  const MOODS: [NonNullable<ModelLook['kickMood']>, string, string][] = [
+    ['auto', 'Auto', 'By what she is doing: Relaxed standing still, Balanced walking, Busy running'],
+    ['relaxed', 'Relaxed', 'Every kick: a hand, and a look down 3 times in 4'],
+    ['balanced', 'Balanced', 'Half the kicks: a hand, and a look down half the time'],
+    ['busy', 'Busy', '3 kicks in 10: a hand, and a look down half the time (never while she runs)'],
+  ];
+  const moodNow = () => look.kickMood ?? 'auto';
+  const moodRow = h('div', { class: 'pts-seg kick-mood', role: 'group', 'aria-label': 'Her mood' },
+    MOODS.map(([v, words, title]) => h('button', {
+      type: 'button', title, class: v === moodNow() ? 'on' : '', 'data-mood': v,
+      onclick: () => {
+        set({ kickMood: v === 'auto' ? undefined : v }, false);
+        for (const b of moodRow.querySelectorAll('button')) b.classList.toggle('on', b.getAttribute('data-mood') === moodNow());
+      },
+    }, words)));
+  const touch = h('div', { class: 'kick-touch', 'data-role': 'kick-touch' },
+    h('label', { class: 'check' },
+      h('input', { type: 'checkbox', checked: look.kickTouch !== false, 'data-role': 'kick-touch-on', onchange: (e: Event) => { set({ kickTouch: (e.target as HTMLInputElement).checked ? undefined : false }, false); moodRow.hidden = look.kickTouch === false; } }),
+      h('b', null, ' ✋ Hand to the kick')),
+    h('p', { class: 'hint tiny' }, 'As in Galaxy Defenders: she notices, and 3–7 s later her hand goes to it (her other hand too, now and then, opposite it) and rests 3–7 s; sometimes she looks down at it, and lets go as she looks back up. Her mood says how often:'),
+    moodRow,
+    h('p', { class: 'hint tiny' }, 'In code: self.kickMood = "busy" (auto, relaxed, balanced, busy), self.kickTouch = false, self.handsOnBelly (0–2). Event: 🫀 When her baby kicks.'));
+  moodRow.hidden = look.kickTouch === false;
+  preg.hidden = touch.hidden = !look.liveBody;
+  box.append(preg, touch);
   return box;
 }
 

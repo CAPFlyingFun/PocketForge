@@ -350,6 +350,11 @@ const STATES: WordEntry[] = [
     says: 'when it leaves the state {state}',
     tests: [['when it leaves the state attack', 'attack']],
   }),
+  event('babyKick', 1, {
+    phrases: ['when [(her|the)] baby kicks', 'when [(her|the)] baby (moves|kicks her)', 'when [there is] a [baby] kick', 'when she feels [(the|a)] [baby] kick'],
+    says: 'when her baby kicks',
+    tests: ['when her baby kicks', 'when the baby kicks', 'when she feels a kick'],
+  }),
   event('message', 1, {
     phrases: ['when it gets [the] message {message}', 'when [it] (receives|is sent) [the] message {message}', 'on [the] message {message}'],
     slots: { message: P('text') },

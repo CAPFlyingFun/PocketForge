@@ -33,6 +33,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { bodyWeights } from './ccbsBody';
 import type { LiveBody } from './ccbsLive/liveBody';
+import type { KickMood, KickTouch } from './ccbsLive/kickTouch';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import type { MadeMoves, ModelLook } from './types';
@@ -181,6 +182,11 @@ interface Live {
   shapeKey: string;
   /** 🫀 Its baby's kicks on its skin (its look's Live body on): the numbers its skin's shader reads (attachKicks). */
   kick?: KickUniforms;
+  /** ...each kick's push last frame (a kick begins when its push leaves 0). */
+  kickWas?: number[];
+  /** ✋ Her hand to a kick and her look down at it (a person: its rig), and the shapes its belly was measured on. */
+  touch?: KickTouch;
+  touchShape?: THREE.BufferGeometry;
 }
 
 /** A live body's kicks as one copy's skin shader reads them, and its mesh's units to her rest frame (metres) and back. */
@@ -193,7 +199,7 @@ interface KickUniforms {
 /** 🫀 At most this many live bodies run at once (each is the builder's room, hidden): a main character's, GAME TUNING. */
 export const LIVE_BODY_MOST = 2;
 /** A copy's live body: opening, running, or why it couldn't open. */
-interface BodySlot { body: LiveBody | null; failed: string; seen: number; stepped: number }
+interface BodySlot { body: LiveBody | null; failed: string; seen: number; stepped: number; started: number }
 
 /** Model files are given to us as bytes by the game (from the project, the device, or the web). */
 export type GetBytes = (look: ModelLook) => Promise<ArrayBuffer>;
@@ -337,7 +343,10 @@ export class LiveModels {
       live.seen = this.frameNo;
       // 🫀 its live body: her insides run hidden, her baby's kicks shown on its skin
       if (item.look.liveBody && src.shapeNames.includes('belly200')) this.liveBodyFor(item, live, dt);
-      else if (live.kick) for (const v of live.kick.at.value) v.w = 0;
+      else {
+        if (live.kick) for (const v of live.kick.at.value) v.w = 0;
+        live.touch?.step(item.playing ? dt : 0, null, 'relaxed', false, false);   // (her hand lets go)
+      }
       // (its shapes changed -- a block grew its belly: baked again, and worn from this frame)
       const weights = shapeWeights(item.look), sk = JSON.stringify(weights);
       if (sk !== live.shapeKey) { live.parts = shapeLevels(src, weights); live.shapeKey = sk; live.level = -1; }
@@ -626,11 +635,14 @@ export class LiveModels {
   // 🫀 Live bodies (ccbsLive/liveBody.ts): the builder's room for her insides, hidden, one a copy, LIVE_BODY_MOST at once
   // ============================================================
   private bodies = new Map<number, BodySlot>();
+  /** ✋ Her hand to a kick (loaded with the first live body). */
+  private kickTouchMod: typeof import('./ccbsLive/kickTouch') | null = null;
+  private kickTouchLoading: Promise<unknown> | null = null;
   private liveBodyFor(item: LiveDraw, live: Live, dt: number) {
     let slot = this.bodies.get(item.id);
     if (!slot) {
       if (this.bodies.size >= LIVE_BODY_MOST) return;
-      const made: BodySlot = { body: null, failed: '', seen: this.frameNo, stepped: -1 };
+      const made: BodySlot = { body: null, failed: '', seen: this.frameNo, stepped: -1, started: 0 };
       slot = made;
       this.bodies.set(item.id, made);
       void import('./ccbsLive/liveBody').then((m) => m.openLiveBody({ renderer: this.renderer, belly: item.look.belly ?? 100, pregnant: item.look.pregnant !== false, body: item.look.body }))
@@ -647,6 +659,39 @@ export class LiveModels {
     if (!live.kick) this.attachKicks(live);
     const k = live.kick!;
     for (let i = 0; i < b.kickAt.length; i++) { k.at.value[i].copy(b.kickAt[i]); k.dir.value[i].copy(b.kickDir[i]); }
+    // a kick begins when its push leaves 0 (the game's "when her baby kicks"; the newest is the one she may reach for)
+    const was = (live.kickWas ??= b.kickAt.map(() => 0));
+    let fresh = -1;
+    for (let i = 0; i < b.kickAt.length; i++) {
+      const w = b.kickAt[i].w;
+      if (!(was[i] > 0) && w > 0) { slot.started++; fresh = i; }
+      was[i] = w;
+    }
+    this.touchFor(item, live, fresh >= 0 ? b.kickAt[fresh] : null, fresh >= 0 ? b.kickDir[fresh] : null, dt);
+  }
+  /** ✋ Her hand to a kick, and her look down at it: a person (its rig) with Hand to the kick on. */
+  private touchFor(item: LiveDraw, live: Live, at: THREE.Vector4 | null, dir: THREE.Vector4 | null, dt: number) {
+    if (!live.rig || !live.measure || !live.kick) return;
+    const on = item.look.kickTouch !== false;
+    if (!live.touch) {
+      if (!on) return;
+      if (!this.kickTouchMod) { this.kickTouchLoading ??= import('./ccbsLive/kickTouch').then((m) => { this.kickTouchMod = m; }); return; }
+      live.touch = new this.kickTouchMod.KickTouch(live.measure, live.rig.bind, live.kick.rest.value);
+    }
+    // her belly measured on her skin AS IT IS DRAWN (the body: the skinned mesh with the most points; measured again when
+    // its geometry is another -- her shapes baked in, or another detail level)
+    let body: THREE.Mesh | null = null;
+    for (const m of live.meshes) if ((m as THREE.SkinnedMesh).isSkinnedMesh && (!body || m.geometry.attributes.position.count > body.geometry.attributes.position.count)) body = m;
+    const g = (body as THREE.Mesh | null)?.geometry;
+    if (g && live.touchShape !== g) {
+      const a = g.attributes;
+      if (a.skinIndex && a.skinWeight) live.touch.shape(a.position as THREE.BufferAttribute, a.skinIndex as THREE.BufferAttribute, a.skinWeight as THREE.BufferAttribute);
+      live.touchShape = g;
+    }
+    const running = item.gait === 'run' || item.anim.toLowerCase() === 'run' || (item.gait !== 'walk' && item.pace > 1.6);
+    const mood: KickMood = item.look.kickMood && item.look.kickMood !== 'auto' ? item.look.kickMood : running ? 'busy' : item.pace > 0.02 ? 'balanced' : 'relaxed';
+    const kick = at && dir ? { at: new THREE.Vector3(at.x, at.y, at.z), out: new THREE.Vector3(dir.x, dir.y, dir.z).normalize() } : null;
+    live.touch.step(item.playing ? dt : 0, kick, mood, on, !running);
   }
   /** Her skin's shader shows her baby's kicks (the builder's own smooth bump round each: softBody.ts), on her own copy. */
   private attachKicks(live: Live) {
@@ -676,11 +721,20 @@ export class LiveModels {
     }
   }
   /** 🫀 A copy's live body: 'off', 'opening', 'busy' (two are running already), 'ready', or why it couldn't open; and its kicks now. */
-  liveBodyState(id: number): { state: string; kicks: number } {
+  liveBodyState(id: number): { state: string; kicks: number; hands: number; looking: boolean } {
+    const slot = this.bodies.get(id), live = this.lives.get(id);
+    const hands = live?.touch?.touching ?? 0, looking = live?.touch?.looking ?? false;
+    if (!slot) return { state: this.bodies.size >= LIVE_BODY_MOST ? 'busy' : 'off', kicks: 0, hands, looking };
+    if (slot.failed) return { state: `failed: ${slot.failed}`, kicks: 0, hands, looking };
+    return slot.body ? { state: 'ready', kicks: slot.body.kicking(), hands, looking } : { state: 'opening', kicks: 0, hands, looking };
+  }
+  /** 🫀 How many of her baby's kicks began since the game last asked (its "when her baby kicks"). */
+  takeKicks(id: number): number {
     const slot = this.bodies.get(id);
-    if (!slot) return { state: this.bodies.size >= LIVE_BODY_MOST ? 'busy' : 'off', kicks: 0 };
-    if (slot.failed) return { state: `failed: ${slot.failed}`, kicks: 0 };
-    return slot.body ? { state: 'ready', kicks: slot.body.kicking() } : { state: 'opening', kicks: 0 };
+    if (!slot) return 0;
+    const n = slot.started;
+    slot.started = 0;
+    return n;
   }
 
   private drop(live: Live) {
@@ -780,6 +834,8 @@ export class LiveModels {
       const phase = ((live.walked / Math.max(1e-6, stride * strideX)) % 1 + 1) % 1;
       let turns = poseHuman(live.measure, live.rig.bind, { stance, phase, seconds: live.clock, lean: 0 }, live.out);
       if (stance !== 'stand') turns = weighWalk(live.measure, turns, walkWeight(phase, stance), live.out2);
+      // ✋ her hand on her belly where her baby kicked, her head down to it (her live body's)
+      if (live.touch) turns = live.touch.pose(turns);
       live.rig.apply(turns);
       return;
     }

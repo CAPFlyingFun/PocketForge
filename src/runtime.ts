@@ -447,7 +447,7 @@ export class GameInstance {
    * A plain live model's own look for THIS copy (its belly, bust): what's drawn. The builder's body as a plain model
    * has the belly's and bust's shape keys; another model without them just stays as it is. false: not a plain model.
    */
-  private plainShapes(ch: { belly?: number; bust?: number; body?: Record<string, number>; pregnant?: boolean }): boolean {
+  private plainShapes(ch: { belly?: number; bust?: number; body?: Record<string, number>; pregnant?: boolean; kickTouch?: boolean; kickMood?: 'auto' | 'relaxed' | 'balanced' | 'busy' }): boolean {
     const look = this.obj.sprite.model;
     if (!look || look.ccbs || this.obj.sprite.shape !== 'model') return false;
     const was = this.ownLook ?? look;
@@ -467,6 +467,20 @@ export class GameInstance {
    * on (`self.kicks > 0`). Kept up by the game each frame.
    */
   kicks = 0;
+  /** ...how many kicks began since the last frame (rings "when her baby kicks"). */
+  kicked = 0;
+  /** ✋ How many of her hands are on her belly at a kick now (0-2): a plain body's with Live body on. */
+  handsOnBelly = 0;
+  /** ✋ Whether her hand goes to a kick (on unless set false), and how often: 'auto' (by what she's doing), 'relaxed'
+   *  (every kick), 'balanced' (half), 'busy' (30 %). */
+  get kickTouch(): boolean { return (this.ownLook ?? this.obj.sprite.model)?.kickTouch !== false; }
+  set kickTouch(on: boolean) { this.plainShapes({ kickTouch: !!on }); }
+  get kickMood(): string { return (this.ownLook ?? this.obj.sprite.model)?.kickMood ?? 'auto'; }
+  set kickMood(mood: string) {
+    const m = String(mood ?? '').toLowerCase().trim();
+    if (m !== 'auto' && m !== 'relaxed' && m !== 'balanced' && m !== 'busy') { this.game.warnOnce(`kickMood: "${mood}" isn't a mood (auto, relaxed, balanced or busy)`); return; }
+    this.plainShapes({ kickMood: m });
+  }
   /** ...wear a Character Builder outfit by its name ('her own': her saved clothes again). */
   wearOutfit(name: string) { this.ccbs({ outfit: String(name ?? '') }); }
   /** ...her belly now, 0-200 % (as set on her object, then by blocks). */
@@ -2013,7 +2027,13 @@ export class Game {
   /** 🫀 Each copy with a live body: how many of her baby's kicks show now (self.kicks). */
   private readKicks() {
     if (!this.live) return;
-    for (const inst of this.instances) if (inst.isModel && (inst.ownLook ?? inst.obj.sprite.model)?.liveBody) inst.kicks = this.live.liveBodyState(inst.id).kicks;
+    for (const inst of this.instances) {
+      if (!inst.isModel || !(inst.ownLook ?? inst.obj.sprite.model)?.liveBody) continue;
+      const st = this.live.liveBodyState(inst.id);
+      inst.kicks = st.kicks;
+      inst.handsOnBelly = st.hands;
+      inst.kicked = this.live.takeKicks(inst.id);
+    }
   }
   /** A node's body controls (Ship.body.x): read from its first copy, set on every copy. */
   private nodeBodies = new Map<string, Record<string, number>>();
@@ -4081,6 +4101,10 @@ export class Game {
             break;
           case 'noHealth':
             if (this.outNow.health) this.run(ev, inst, null);
+            break;
+          case 'babyKick':
+            // 🫀 a kick began on her belly (her live body's) since the last frame
+            if (inst.kicked > 0) this.run(ev, inst, null);
             break;
           case 'noLives':
             if (this.outNow.lives) this.run(ev, inst, null);

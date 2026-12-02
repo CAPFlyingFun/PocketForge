@@ -116,6 +116,13 @@ export interface ModelLook {
    */
   liveBody?: boolean;
   pregnant?: boolean;
+  /**
+   * ✋ With a live body: her hand goes to a kick, and sometimes she looks down at it (src/ccbsLive/kickTouch.ts). On
+   * unless false. `kickMood` says how often ('auto', left out: by what she is doing -- relaxed standing, balanced
+   * walking, busy running).
+   */
+  kickTouch?: boolean;
+  kickMood?: 'auto' | 'relaxed' | 'balanced' | 'busy';
   /** Hide the parts with these material names (e.g. the builder body's bikini). */
   hide?: string[];
   /**
