@@ -8,7 +8,8 @@
 //  • Read it back says each test's made block as a sentence with no {slot} left in it;
 //  • how long a sentence takes to read (the packs as they are), measured.
 // The bench's project: nodes Ship, Rock, Bullet, Coin, Player (Player playable); sounds pop, hit, music; rooms
-// "Level 2", Menu; Ship's variables hp, ammo, speed; 🌐 globals gold and a list inventory; a random table Loot. Said in
+// "Level 2", Menu; Ship's variables hp, ammo, speed; 🌐 globals gold and a list inventory; a random table Loot; an action
+// Jump; a tile Grass; a story Intro; a path Track in the first room. Said in
 // Ship's events with Every frame open: blocks with no event said go there; "it" is Ship.
 // ------------------------------------------------------------
 import type { Action, Project } from '../src/types.ts';
@@ -27,12 +28,14 @@ function bench(): Project {
   const node = (id: string, name: string, emoji: string, extra: Record<string, unknown> = {}) => ({ id, name, sprite: { shape: 'emoji', emoji, color: '#4da3ff', w: 40, h: 40 }, events: [], ...extra });
   return {
     format: 'pocketforge', version: 2, name: 'Bench',
-    settings: { width: 800, height: 400, background: '#000', showScore: true },
+    settings: { width: 800, height: 400, background: '#000', showScore: true, actions: [{ name: 'Jump', keys: ['Space'] }] },
     objects: [
       node('ship', 'Ship', '🚀', { vars: [{ name: 'hp', value: 10 }, { name: 'ammo', value: 5 }, { name: 'speed', value: 4 }], events: [{ type: 'step', actions: [] }] }),
       node('rock', 'Rock', '🪨'), node('bullet', 'Bullet', '🟡'), node('coin', 'Coin', '🪙'), node('player', 'Player', '🙂', { playable: true }),
     ],
-    rooms: [{ id: 'r1', name: 'Level 1', scene: [{ id: 'i1', objectId: 'ship', x: 100, y: 100 }] }, { id: 'r2', name: 'Level 2', scene: [] }, { id: 'r3', name: 'Menu', scene: [] }],
+    rooms: [{ id: 'r1', name: 'Level 1', scene: [{ id: 'i1', objectId: 'ship', x: 100, y: 100 }], paths: [{ id: 'pa1', name: 'Track', points: [{ x: 0, y: 0 }, { x: 100, y: 0 }] }] }, { id: 'r2', name: 'Level 2', scene: [] }, { id: 'r3', name: 'Menu', scene: [] }],
+    tiles: [{ id: 'tl1', name: 'Grass', color: '#3a6' }],
+    stories: [{ id: 'st1', name: 'Intro', lines: [] }],
     assets: [
       { id: 'a1', name: 'pop', mime: 'audio/wav', dataUrl: '' }, { id: 'a2', name: 'hit', mime: 'audio/wav', dataUrl: '' }, { id: 'a3', name: 'music', mime: 'audio/mpeg', dataUrl: '' },
     ],
