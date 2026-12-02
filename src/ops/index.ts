@@ -285,7 +285,14 @@ const DEFS: Defs = {
       const def = BEHAVIOUR_MAP[op.id];
       const o = findNode(p, op.node);
       const has = !!o && usesOf(o).some((u) => u.id === op.id);
-      const set = Object.entries(op.settings ?? {}).map(([k, v]) => `${def.settings.find((s) => s.key === k)?.label ?? k}: ${v}`).join(' · ');
+      // (each setting as the card says it: a choice by its words, yes / no, an empty box by what it means -- "the player")
+      const said = (k: string, v: unknown) => {
+        const sd = def.settings.find((s) => s.key === k);
+        const opt = sd?.options?.find(([val]) => val === String(v));
+        const w = v === '' || v === undefined ? (sd?.blank ?? 'none') : opt ? opt[1].split(' (')[0] : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v);
+        return `${sd?.label ?? k}: ${w}`;
+      };
+      const set = Object.entries(op.settings ?? {}).map(([k, v]) => said(k, v)).join(' · ');
       return has
         ? line(def.icon, `${nodeWords(p, op.node)} · ${def.name}${set ? `: ${set}` : ''}`, 'small')
         : line(def.icon, `${nodeWords(p, op.node)}: new behaviour ${def.name}${set ? ` (${set})` : ''}`, 'big');
