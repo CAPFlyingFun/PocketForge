@@ -32,7 +32,7 @@ export function roomCameraFields(room: Room, again: () => void): HTMLElement {
   const save = (whole = false) => { if (!Object.keys(cam).length) delete room.camera; changed('scene'); if (whole) again(); };
   const num = (label: string, v: number, set: (n: number) => void, opts: { min?: number; max?: number; step?: number } = {}) => lab(label,
     h('input', { type: 'number', inputmode: 'decimal', step: opts.step ?? 1, min: opts.min ?? 0, max: opts.max, value: v, onchange: (e: Event) => { set(Number((e.target as HTMLInputElement).value)); save(); } }));
-  const preset = (k: number) => h('button', { class: 'btn small', onclick: () => { room.width = st.width * k; room.height = st.height * (k > 2 ? 2 : 1); save(true); } }, `${k}× wide`);
+  const preset = (k: number) => h('button', { class: 'btn small', onclick: () => { room.width = st.width * k; room.height = st.height * (k > 2 ? 2 : 1); save(true); } }, `${k}× wide${k > 2 ? ', 2× tall' : ''}`); // (it says the height too: "3× wide" made a room twice as tall, found playtesting)
   const zlo = cam.zoomMin ?? 0.25, zhi = cam.zoomMax ?? 4;
   return h('div', null,
     h('p', { class: 'hint tiny' }, `The screen is ${st.width} × ${st.height}. A room bigger than it scrolls: the camera shows a part of it, following what you pick. In the scene, the yellow dashed box is what the screen shows as the room starts.`),
@@ -119,10 +119,10 @@ export function controlsCard(): HTMLElement {
     (() => {
       const t = (p.settings.touch ??= {});
       const num = (label: string, v: number, set: (n: number) => void, step = 1) => lab(label, h('input', { type: 'number', inputmode: 'decimal', step, value: v, onchange: (e: Event) => { set(Number((e.target as HTMLInputElement).value)); changed('scene'); } }));
+      // (a line each: side by side, at a phone's width their labels ran over one another -- found playtesting)
       return h('div', null,
-        h('div', { class: 'row2' },
-          num('Still a tap / hold within (px; further: a drag)', t.tolerance ?? 10, (n) => { if (n > 0 && n !== 10) t.tolerance = n; else delete t.tolerance; }),
-          num('Double tap: taps within (s)', t.doubleGap ?? 0.35, (n) => { if (n > 0 && n !== 0.35) t.doubleGap = n; else delete t.doubleGap; }, 0.05)),
+        num('Still a tap / hold within (px; further: a drag)', t.tolerance ?? 10, (n) => { if (n > 0 && n !== 10) t.tolerance = n; else delete t.tolerance; }),
+        num('Double tap: taps within (s)', t.doubleGap ?? 0.35, (n) => { if (n > 0 && n !== 0.35) t.doubleGap = n; else delete t.doubleGap; }, 0.05),
         tick('A touch on a node is its alone (not a screen tap, swipe or hold too)', t.consume !== false, (v) => { if (v) delete t.consume; else t.consume = false; changed('scene'); }),
         h('p', { class: 'hint tiny' }, 'Each event’s own settings say the rest: how long a hold is (✊ When this is held for … seconds). Several fingers each touch their own node; a drag keeps its node until it’s let go.'));
     })(),

@@ -65,6 +65,11 @@ const sel = (value: string, options: string[], set: (v: string) => void, none = 
 const card = (title: string, hint: string, ...body: unknown[]) => h('div', { class: 'card' }, h('div', { class: 'section-title' }, title), h('p', { class: 'hint tiny' }, hint), ...(body as any[]));
 const curNames = (p: Project) => (p.currencies ?? []).map((c) => c.name);
 const fresh = (list: { name: string }[], base: string) => { let n = list.length + 1; while (list.some((x) => x.name === `${base} ${n}`)) n++; return `${base} ${n}`; };
+/**
+ * (an empty list is taken out of the project as a card is drawn -- so its ＋ puts the list back as it adds to it:
+ * `(p.upgrades = ups).push(…)`. Pushed only to the card's own copy, the 🌳 Upgrade tree's ＋ did nothing in a new
+ * game: found playtesting)
+ */
 function tidy(p: Project) {
   for (const k of ['stats', 'upgrades', 'slots', 'summons', 'levels', 'goals'] as const) if (Array.isArray(p[k]) && !(p[k] as unknown[]).length) delete p[k];
 }
@@ -133,7 +138,7 @@ export function statsCard() {
     del(`the stat “${s.name}”`, () => { stats.splice(i, 1); tidy(p); }));
   const el = card('📈 Stats', 'Named numbers with a base: upgrades, worn gear and picks add to them (+5) or by a % (+10%). Code: game.total("attack") -- its base and every bonus; game.totalText("hp") short (5.35K).',
     stats.map(row),
-    h('button', { class: 'btn small', onclick: () => { stats.push({ id: uid(), name: stats.some((s) => s.name === 'attack') ? (stats.some((s) => s.name === 'hp') ? 'crit' : 'hp') : 'attack', base: stats.length ? 1000 : 100 }); redo(); } }, '＋ Stat'));
+    h('button', { class: 'btn small', onclick: () => { (p.stats = stats).push({ id: uid(), name: stats.some((s) => s.name === 'attack') ? (stats.some((s) => s.name === 'hp') ? 'crit' : 'hp') : 'attack', base: stats.length ? 1000 : 100 }); redo(); } }, '＋ Stat'));
   tidy(p);
   return el;
 }
@@ -162,7 +167,7 @@ export function upgradesCard() {
     } else if (here) treeSel = here.id === treeSel ? '' : here.id;
     else {
       const u: UpgradeDef = { id: uid(), name: fresh(ups, 'Upgrade'), icon: '⬆️', tier, col, levels: 3, cost: { currency: curs[0] ?? 'coins', base: 50, grow: 1.6 } };
-      ups.push(u); treeSel = u.id;
+      (p.upgrades = ups).push(u); treeSel = u.id;
     }
     redo();
   };
@@ -232,7 +237,7 @@ export function slotsCard() {
       inp(s.kind ?? '', 'kind (blank: its name)', (v) => { if (v) s.kind = v; else delete s.kind; }, 'var-value mono'),
       del(`the slot “${s.name}”`, () => { slots.splice(i, 1); tidy(p); }))),
     kinds.length ? h('p', { class: 'hint tiny' }, `Item types’ slot kinds: ${kinds.join(', ')}`) : null,
-    h('button', { class: 'btn small', onclick: () => { const n = ['Weapon', 'Gadget', 'Armour', 'Charm'].find((x) => !slots.some((s) => s.name === x)) ?? fresh(slots, 'Slot'); slots.push({ id: uid(), name: n, kind: n.toLowerCase() }); redo(); } }, '＋ Slot'));
+    h('button', { class: 'btn small', onclick: () => { const n = ['Weapon', 'Gadget', 'Armour', 'Charm'].find((x) => !slots.some((s) => s.name === x)) ?? fresh(slots, 'Slot'); (p.slots = slots).push({ id: uid(), name: n, kind: n.toLowerCase() }); redo(); } }, '＋ Slot'));
   tidy(p);
   return el;
 }
@@ -252,7 +257,7 @@ export function summonsCard() {
       h('span', { class: 'hint tiny' }, 'free every h'), num(s.freeHours, 'hours', (v) => { if (v > 0) s.freeHours = v; else delete s.freeHours; })));
   const el = card('🎰 Summons', 'Picks from a 🎲 random table (its entries are item names) for a price -- ten at once for less -- with a free one every so many hours. What comes is gear. Block: 🎰 Summon. Code: game.summon("Gear", 10), game.freeIn("Gear").',
     sums.map(row),
-    h('button', { class: 'btn small', onclick: () => { sums.push({ id: uid(), name: fresh(sums, 'Summon'), table: tables[0] ?? '', currency: curNames(p)[1] ?? curNames(p)[0] ?? 'gems', cost: 5, cost10: 45, freeHours: 2 }); redo(); } }, '＋ Summon'));
+    h('button', { class: 'btn small', onclick: () => { (p.summons = sums).push({ id: uid(), name: fresh(sums, 'Summon'), table: tables[0] ?? '', currency: curNames(p)[1] ?? curNames(p)[0] ?? 'gems', cost: 5, cost10: 45, freeHours: 2 }); redo(); } }, '＋ Summon'));
   tidy(p);
   return el;
 }
@@ -282,7 +287,7 @@ export function levelsCard() {
     h('label', { class: 'field' }, h('span', null, '🖼 Picture'), inp(l.image ?? '', 'an image’s name (blank: none)', (v) => { if (v) l.image = v; else delete l.image; })));
   const el = card('🗺 Levels', 'Levels in order: each opens when the one before is won. Starting one pays its cost (energy) and goes to its room; finishing gives its rewards, and each chest reached at its wave the first time. Blocks: 🗺 Start level, Level won / lost, Level picker. Code: game.levelAt, game.levelInfo(name), game.lastResult.',
     lv.map(row),
-    h('button', { class: 'btn small', onclick: () => { lv.push({ id: uid(), name: fresh(lv, 'World'), icon: '🗺', room: rooms[1] ?? rooms[0] ?? '', rewards: { [curNames(p)[0] ?? 'coins']: 50 }, waves: 10 }); redo(); } }, '＋ Level'));
+    h('button', { class: 'btn small', onclick: () => { (p.levels = lv).push({ id: uid(), name: fresh(lv, 'World'), icon: '🗺', room: rooms[1] ?? rooms[0] ?? '', rewards: { [curNames(p)[0] ?? 'coins']: 50 }, waves: 10 }); redo(); } }, '＋ Level'));
   tidy(p);
   return el;
 }
@@ -304,7 +309,7 @@ export function goalsCard() {
       inp(amountsText(g.reward), 'gems 5', (v) => { g.reward = amountsFrom(v); }, 'mono')));
   const el = card('📋 Daily goals', 'Goals with a counter (defeat 50, win 3) that start again each day; claimed once for their reward. Count with 📋 Count toward goals (or game.goalAdd("defeat", 1)). Code: game.goalNow(name), game.claimGoal(name), game.anyGoalReady.',
     goals.map(row),
-    h('button', { class: 'btn small', onclick: () => { goals.push({ id: uid(), name: fresh(goals, 'Goal'), icon: '⚔️', counter: 'defeat', target: 50, reward: { [curNames(p)[1] ?? curNames(p)[0] ?? 'gems']: 5 } }); redo(); } }, '＋ Goal'));
+    h('button', { class: 'btn small', onclick: () => { (p.goals = goals).push({ id: uid(), name: fresh(goals, 'Goal'), icon: '⚔️', counter: 'defeat', target: 50, reward: { [curNames(p)[1] ?? curNames(p)[0] ?? 'gems']: 5 } }); redo(); } }, '＋ Goal'));
   tidy(p);
   return el;
 }

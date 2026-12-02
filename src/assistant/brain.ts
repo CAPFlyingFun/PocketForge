@@ -549,8 +549,12 @@ async function askNext(talk: Talk): Promise<void> {
   // (the request named the node: its first node question answered with it, said so -- ↩ Back changes it)
   if (wn.prefill?.length && (a.step.kind === 'node' || a.step.kind === 'nodes')) {
     const id = wn.prefill[0];
-    wn.prefill = [];
-    const o = a.options.find((x) => x.node === id) ?? a.options.find((x) => x.value === id || norm(stripIcon(x.label)) === norm(nodeName(p, id)));
+    // (the node the player plays answers only a question about who plays: "add coins the hero collects" answered
+    // What's collected? with Hero, and "the player reaches a node" Which node does the player reach? -- found
+    // playtesting; it waits for a question that fits, or is let go)
+    const playerOnly = !!a.step.notPlayer && !!p.objects.find((x) => x.id === id)?.playable;
+    if (!playerOnly) wn.prefill = [];
+    const o = playerOnly ? undefined : a.options.find((x) => x.node === id) ?? a.options.find((x) => x.value === id || norm(stripIcon(x.label)) === norm(nodeName(p, id)));
     if (o) {
       forge(talk, `${a.ask}\n→ ${stripIcon(o.label)}, from what you said (↩ Back to change it).`);
       await give(talk, { value: a.step.kind === 'nodes' ? [o.value] : o.value, label: o.label, node: o.node ?? id });
@@ -975,6 +979,9 @@ function featuresFor(talk: Talk, rest: string): FeatureRef[] {
   return [...score.values()].sort((a, b) => b.n - a.n || a.first - b.first).slice(0, TUNING.mostFeatures).map((s) => s.f);
 }
 
+/** 📍 What the last "where is…" found in the game: its choices' ways to go (a choice from an older answer: gone). */
+let foundGo: (() => void)[] = [];
+
 function doWhere(talk: Talk, rest: string) {
   const p = talk.deps.project();
   if (!meaningWords(rest).length) {
@@ -985,22 +992,31 @@ function doWhere(talk: Talk, rest: string) {
     ] });
     return;
   }
+  // 📍 THIS GAME's own things first ("find my Start button": the button in Room 2, not the editor's ▶ Play) --
+  // the same search as 🔍; then the Feature Finder's how-tos
+  const mine = safe(() => talk.deps.findInGame?.(rest) ?? [], [] as { label: string; detail?: string; go: () => void }[]).slice(0, TUNING.mostChoices > 4 ? 4 : TUNING.mostChoices);
+  foundGo = mine.map((m) => m.go);
   const feats = featuresFor(talk, rest);
   const best = safe(() => talk.deps.workflows.findWorkflows(rest, 1), [] as { def: WorkflowDef; score: number }[])[0];
   const teach = best && best.score >= TUNING.workflowMaybe ? best.def : undefined;
   const cx = readContext(rest, p, { lastNode: talk.session.lastNode, selected: here(talk).node });
   const nodes = [...new Set(cx.mentions.filter((m) => m.how === 'name' && m.node).map((m) => m.node!))];
   const choices: Choice[] = [
+    ...mine.map((m, i) => ({ id: cid('find', String(i)), label: `📍 ${m.label}${m.detail ? ` · ${m.detail}` : ''}` })),
     ...feats.map((f) => ({ id: cid('show', f.id), label: `▶ Show me: ${f.icon} ${f.title}` })),
     ...(teach ? [{ id: cid('wf.start', teach.id, 'teach'), label: `🎓 Teach me: ${teach.icon} ${teach.name}` }] : []),
     ...nodes.map((id) => ({ id: cid('goto', id), label: `👀 ${nodeName(p, id)}`, node: id })),
   ];
   if (nodes.length) talk.session.lastNode = nodes[nodes.length - 1];
-  if (!feats.length && !teach && !nodes.length) {
-    forge(talk, `I couldn’t find ${quote(rest)} in the Feature Finder. Try another word — or one of these:`, { choices: exampleChoices(4) });
+  if (!mine.length && !feats.length && !teach && !nodes.length) {
+    forge(talk, `I couldn’t find ${quote(rest)} in your game or the Feature Finder. Try another word — or one of these:`, { choices: exampleChoices(4) });
     return;
   }
-  forge(talk, feats.length ? ['🔎 Here’s where:', ...feats.map((f) => `${f.icon} ${f.title} — ${f.where}`)].join('\n') : teach ? `I can teach you that, step by step:` : 'It’s a node in your game:', { choices });
+  const lines = [
+    ...(mine.length ? ['📍 In your game:', ...mine.map((m) => `${m.label}${m.detail ? ` — ${m.detail}` : ''}`)] : []),
+    ...(feats.length ? [mine.length ? '🔎 And how-tos:' : '🔎 Here’s where:', ...feats.map((f) => `${f.icon} ${f.title} — ${f.where}`)] : []),
+  ];
+  forge(talk, lines.length ? lines.join('\n') : teach ? `I can teach you that, step by step:` : 'It’s a node in your game:', { choices });
 }
 
 function doUnknown(talk: Talk, r: Extract<Route, { kind: 'unknown' }>, text = '') {
@@ -1218,6 +1234,7 @@ async function handleChoice(talk: Talk, message: ChatMessage, id: string, typed 
     case 'send': if (!typed) mine(talk, a1); return handleText(talk, a1, []);
     case 'type': talk.type?.(a1); return r;
     case 'show': talk.beforeShow?.(); safe(() => { deps.showFeature(a1); }, undefined); return r;
+    case 'find': { const go = foundGo[Number(a1)]; if (go) { talk.beforeShow?.(); safe(() => go(), undefined); } else forge(talk, 'That was an older answer: ask me again to find it.'); return r; }
     case 'goto': if (nodeById(p, a1)) { talk.session.lastNode = a1; safe(() => { deps.select(a1); }, undefined); talk.save?.(); } return r;
     case 'mode': echo(); await changeMode(talk, a1 as WorkflowMode, ''); return r;
     case 'undo': echo(); forge(talk, safe(() => deps.undo(), false) ? '↶ Undone.' : 'Nothing to undo.'); return r;

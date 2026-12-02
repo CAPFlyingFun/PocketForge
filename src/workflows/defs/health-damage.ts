@@ -24,7 +24,7 @@ export const healthDamage: WorkflowDef = {
       teach: { feature: 'behaviour-health', how: '❤️ Health & damage’s card › Most hit points.' },
     },
     {
-      id: 'hurtBy', ask: 'What hurts {who}?', kind: 'node', from: 'nodes', allowNew: true, default: 'Spike',
+      id: 'hurtBy', ask: 'What hurts {who}?', notPlayer: true, kind: 'node', from: 'nodes', allowNew: true, default: 'Spike',
       options: [{ value: '', label: 'only what attacks it (📨 damage, attack)', icon: '📨' }],
       teach: { feature: 'behaviour-health', how: '❤️ Health & damage’s card › Hurt by touching (a hazard that stays) or Hit by shots (used up as they hit).' },
     },

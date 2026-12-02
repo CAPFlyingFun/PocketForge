@@ -17,6 +17,7 @@ import assert from 'node:assert/strict';
 import type { Project } from '../src/types.ts';
 import { OP_KINDS, applyOps, checkOps, findEvent, findNode, needsReview, renameReferences, type Op } from '../src/ops/index.ts';
 import { roomsOf } from '../src/rooms.ts';
+import { deleteBlock } from '../src/blocks.ts';
 
 let passed = 0;
 const failures: string[] = [];
@@ -283,6 +284,16 @@ test('renaming reaches collisions, object boxes and behaviour settings', () => {
   assert.equal(p.objects[0].events[1].param, 'Stone');
   assert.equal(p.objects[0].events[1].actions[0].args.object, 'Stone');
   assert.equal(p.objects[0].behaviours[0].settings!.notOn, 'Stone');
+});
+
+test('🗑 deleting an If takes its End if, its "…and" lines and its Else; what was inside stays (a lone End if was left)', () => {
+  const A = (block: string, args: Record<string, unknown> = {}) => ({ block, args });
+  const ev = [A('ifThen', { what: 'a' }), A('ifThen', { what: 'b', join: 'and' }), A('addScore'), A('ifThen'), A('flash'), A('endIf'), A('elseThen'), A('destroySelf'), A('endIf'), A('playSound')];
+  assert.deepEqual(deleteBlock(ev as any, 0), { gone: 4, withElse: true });
+  assert.deepEqual(ev.map((x) => x.block), ['addScore', 'ifThen', 'flash', 'endIf', 'destroySelf', 'playSound']);
+  const plain = [A('addScore'), A('flash')];
+  assert.deepEqual(deleteBlock(plain as any, 0), { gone: 1, withElse: false });
+  assert.deepEqual(plain.map((x) => x.block), ['flash']);
 });
 
 if (failures.length) {

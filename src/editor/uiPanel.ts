@@ -61,15 +61,30 @@ function choose<T extends string>(get: () => T | undefined, set: (v: T) => void,
 
 /** 🔘 A button's settings: its label and look, and its job (no event needed). */
 export const BUTTON_JOBS: [NonNullable<UiNode['does']>['job'], string][] = [
-  ['action', '🎮 holds an action while pressed'], ['camTurn', '🧭 camera: North up ⇄ Node up'], ['zoomIn', '🔍 camera: zoom in'], ['zoomOut', '🔎 camera: zoom out'],
+  ['action', '🎮 holds an action while pressed'], ['nextRoom', '▶ goes to the next room (a ▶ Start or Next button)'], ['gotoRoom', '🚪 goes to a room…'],
+  ['camTurn', '🧭 camera: North up ⇄ Node up'], ['zoomIn', '🔍 camera: zoom in'], ['zoomOut', '🔎 camera: zoom out'],
   ['recentre', '🎯 camera: back on what it follows'], ['nextPlayer', '🎮 switch to the next playable node'], ['pause', '⏸ pause / go on'], ['restart', '🔄 restart the game'], ['mute', '🔇 sound off / on'],
 ];
+/** 🔘 A button widened to fit words put on it (a round 🔘 with "▶ START" spilt out of it, found playtesting): never
+ *  narrowed (a size set by hand stays), its corners kept round as a pill. A {variable} label is measured as typed. */
+function fitLabel(n: UiNode) {
+  const label = (n.text ?? '').trim();
+  if (!label || [...label].length <= 2) return;
+  const c = document.createElement('canvas').getContext('2d');
+  if (!c) return;
+  c.font = `bold ${n.size ?? 28}px system-ui, sans-serif`;
+  const want = Math.ceil(c.measureText(label).width + (n.size ?? 28) * 1.1);
+  if (want > n.w) {
+    if ((n.round ?? 0) * 2 >= n.w - 1) n.round = Math.round(n.h / 2);
+    n.w = want;
+  }
+}
 function buttonSettings(n: UiNode): HTMLElement {
   const d = (n.does ??= { job: 'action', name: '' });
   const actions = (state.project.settings.actions ?? []).map((a) => a.name);
   return h('div', null,
     h('div', { class: 'section-title small' }, '🔘 Button'),
-    field('Label (an emoji, words, or {variable})', txt(() => n.text, (v) => { n.text = v; }, '🔥')),
+    field('Label (an emoji, words, or {variable})', txt(() => n.text, (v) => { n.text = v; fitLabel(n); }, '🔥')),
     h('div', { class: 'row2' }, field('Label size', num(n, 'size')), field('Label colour', colour(() => n.colour, (v) => { n.colour = v; }))),
     h('div', { class: 'row2' }, field('Colour', colour(() => n.fill, (v) => { n.fill = v; }, '#3d5a80')), field('Roundness', num(n, 'round'))),
     field('Or a picture (its name)', txt(() => n.image, (v) => { n.image = v || undefined; }, 'Button')),
@@ -77,6 +92,8 @@ function buttonSettings(n: UiNode): HTMLElement {
     field('🔘 What it does', choose(() => d.job, (v) => { d.job = v; }, BUTTON_JOBS, true)),
     d.job === 'action' && field('Action', h('select', { onchange: (e: Event) => { d.name = (e.target as HTMLSelectElement).value; redraw(); } },
       h('option', { value: '' }, actions.length ? '(pick an action)' : '(none yet: Game tab › 🎮 Actions)'), [...new Set([...actions, ...(d.name ? [d.name] : [])])].map((a) => h('option', { value: a, selected: a === d.name }, a)))),
+    d.job === 'gotoRoom' && field('Room', h('select', { onchange: (e: Event) => { d.name = (e.target as HTMLSelectElement).value; redraw(); } },
+      h('option', { value: '' }, '(pick a room)'), (state.project.rooms ?? []).map((r) => h('option', { value: r.name, selected: r.name === d.name }, `🚪 ${r.name}`)))),
     h('p', { class: 'hint tiny' }, 'It does its job by itself: no event needed. Its 👆 events below still ring too, for anything more.'),
   );
 }
@@ -368,11 +385,15 @@ export function addUiPiece(kind: UiNode['kind'], make: (kind: UiNode['kind'], sp
   changed('all');
 }
 
-/** ⚡ An event for a piece (its name): on its object (🔗), or -- the room's or a template's -- on the selected object,
- *  or a "UI events" object made for it (and placed in the room). Then the inspector shows it. */
+/** ⚡ An event for a piece (its name): on its object (🔗), or -- the room's or a template's -- on the selected object
+ *  WHEN A COPY OF IT IS IN THIS ROOM (or it goes from room to room), or else a "UI events" object made for it (and
+ *  placed in the room). A room's piece's event on a node that isn't in that room never runs: a Start button on a
+ *  title screen, its event on the player who is only in the next room (a new user's dead end, found playtesting). */
 function addUiEvent(owner: string, n: UiNode, type: string) {
   const p = state.project, room = editRoom();
-  let obj: ObjectDef | undefined = owner !== 'room' && !owner.startsWith('tpl:') ? p.objects.find((o) => o.id === owner) : selectedObject() ?? undefined;
+  const here = (o: ObjectDef | null | undefined) => !!o && (room.scene.some((i) => i.objectId === o.id) || !!o.persistent);
+  let obj: ObjectDef | undefined = owner !== 'room' && !owner.startsWith('tpl:') ? p.objects.find((o) => o.id === owner)
+    : here(selectedObject()) ? selectedObject() ?? undefined : undefined;
   if (!obj) {
     obj = p.objects.find((o) => o.name === 'UI events');
     if (!obj) {
@@ -385,7 +406,7 @@ function addUiEvent(owner: string, n: UiNode, type: string) {
   state.selectedObjectId = obj.id;
   setOpen(`${obj.id}:ev:${type}:${n.name}:0`, true);
   state.tool = 'move';
-  toast(`⚡ Added to ${obj.name}: add its blocks`);
+  toast(obj.name === 'UI events' ? `⚡ Added to “UI events”, a hidden node in ${room.name} that runs this room’s UI events: add its blocks` : `⚡ Added to ${obj.name}: add its blocks`, 4500);
   changed('all');
 }
 

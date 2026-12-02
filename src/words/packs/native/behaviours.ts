@@ -196,6 +196,45 @@ export const BEHAVIOURS: PackPart = {
       says: 'make it a car that drifts',
       tests: [['make it a car that drifts']],
     }),
+    // 🚀 Moves by itself: a rock that falls, a cloud that drifts, a ship that flies up
+    bh('mover', 1, {
+      phrases: [`make ${IT} (fall|drop) [down] by itself`, `make ${IT} fall [down] on its own`],
+      settings: { way: 'down' },
+      says: 'make it fall by itself',
+      tests: [['make it fall by itself'], ['make the rock fall on its own']],
+    }),
+    bh('mover', 2, {
+      phrases: [`make ${IT} (move|go|fly|drift|float) (up|upwards|upward) by itself`],
+      settings: { way: 'up' },
+      says: 'make it move up by itself',
+      tests: [['make it fly up by itself']],
+    }),
+    bh('mover', 3, {
+      phrases: [`make ${IT} (move|go|fly|drift|scroll) (left|leftwards) by itself`],
+      settings: { way: 'left' },
+      says: 'make it move left by itself',
+      tests: [['make it drift left by itself']],
+    }),
+    bh('mover', 4, {
+      phrases: [`make ${IT} (move|go|fly|drift|scroll) (right|rightwards) by itself`],
+      settings: { way: 'right' },
+      says: 'make it move right by itself',
+      tests: [['make it move right by itself']],
+    }),
+    bh('mover', 5, {
+      phrases: [`make ${IT} fall by itself at [(a|the)] speed [of] {speed}`],
+      slots: { speed: s('number') },
+      settings: { way: 'down' },
+      says: 'make it fall by itself at speed {speed}',
+      tests: [['make it fall by itself at speed 5', { speed: 5 }]],
+    }),
+    // 🏭 Spawner: it makes copies of a node, over and over
+    bh('spawner', 1, {
+      phrases: [`make ${IT} a spawner (of|for) [the] {what}`, `make ${IT} spawn [the] {what} over and over`],
+      slots: { what: s('node') },
+      says: 'make it a spawner of {what}',
+      tests: [['make it a spawner of rock', { what: 'Rock' }]],
+    }),
     bh('joint', 1, {
       phrases: [`hang ${IT} from [the] {to} [(by|on) a rope]`, `(tie|join|attach) ${IT} to [the] {to} (with|by) a rope`],
       slots: { to: s('node') },

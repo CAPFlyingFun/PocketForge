@@ -398,6 +398,11 @@ const C: Case[] = [
   ['space', 'room', 'make the player twice as fast', R(E({ op: 'behaviour.ensure', node: 'Player', id: 'platformer', settings: { speed: 8 } }))],
   ['space', 'room', 'make the big rock twice as big', R(E({ op: 'node.look', node: 'Big Rock', look: { w: 240, h: 200 } }))],
   ['space', 'room', 'make the rock twice as fast', NONE(/speed|fast|mov/i)],
+  // 🦘 a jump made higher (its 🦘 Platformer's jump height, default 140) -- about the node named, whichever is picked
+  ['space', 'room', 'make the player jump higher', R(E({ op: 'behaviour.ensure', node: 'Player', id: 'platformer', settings: { jump: 175 } }))],
+  ['space', 'room', 'make the player jump twice as high', R(E({ op: 'behaviour.ensure', node: 'Player', id: 'platformer', settings: { jump: 280 } }))],
+  ['space', 'room', 'make the player jump 50% lower', R(E({ op: 'behaviour.ensure', node: 'Player', id: 'platformer', settings: { jump: 70 } }))],
+  ['space', 'room', 'make the rock jump higher', NONE(/jump/i)],
 
   // ---- custom commands ----
   ['bench', 'bench', 'patch up 7', R(L('Ship', 'step', B('addVar', { name: 'hp', amount: 7 }), B('flash', { seconds: 0.3 })))],
@@ -476,6 +481,19 @@ for (const [g, h, text, want] of C) {
   check('a relative change says what it left as it is (a box of code)', !!r && /random\(1, 3\)/.test(r.said) && /left as it is/.test(r.said), r?.said);
   const n = say('make the rock twice as fast', spaceGame(), PACKS, { here: { where: 'room' } });
   check('nothing speed-like: an honest none, naming the node', n.kind === 'none' && /Rock/.test(n.hint), n.kind === 'none' ? n.hint : n.kind);
+}
+
+// ---- a node told to make more of itself, again and again: said, and unsure (so it's shown, not made) ----
+{
+  const p = benchGame();
+  const rock = p.objects.find((o) => o.name === 'Rock')!;
+  const a = say('every 6 seconds create a rock at a random spot', p, PACKS, { here: { where: 'events', node: rock.id } });
+  const r = a.kind === 'readings' ? a.readings[0] : null;
+  check('a node spawning itself every few seconds is warned of, and unsure', !!r && r.sure <= 0.5 && /make more of itself/.test(r.said), r ? `${r.sure} ${r.said}` : JSON.stringify(a).slice(0, 200));
+  const ship = p.objects.find((o) => o.name === 'Ship')!;
+  const b = say('every 6 seconds create a rock at a random spot', p, PACKS, { here: { where: 'events', node: ship.id } });
+  const rb = b.kind === 'readings' ? b.readings[0] : null;
+  check('…another node spawning it is not', !!rb && rb.sure === 1 && !/make more of itself/.test(rb.said), rb ? `${rb.sure} ${rb.said}` : '');
 }
 
 // ---- readingOps: logic → event.ensure + block.add each; edit → its ops ----

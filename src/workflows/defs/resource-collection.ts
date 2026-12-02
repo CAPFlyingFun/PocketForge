@@ -37,7 +37,7 @@ export const resourceCollection: WorkflowDef = {
       teach: { feature: 'new-object', how: 'Pick the node in Assets › 🔷 Nodes — or ＋ make one (🐜).' },
     },
     {
-      id: 'resource', ask: 'What does {worker} collect from?', kind: 'node', from: 'nodes', allowNew: true, default: 'Plant',
+      id: 'resource', ask: 'What does {worker} collect from?', notPlayer: true, kind: 'node', from: 'nodes', allowNew: true, default: 'Plant',
       teach: { feature: 'new-object', how: 'Pick the node (🌿) — or ＋ make one and ➕ Place a few.' },
     },
     {
@@ -53,7 +53,7 @@ export const resourceCollection: WorkflowDef = {
       teach: { feature: 'variables', how: '{worker}’s variable takes (Node tab › 📦 Variables): piece or whole — its blocks read it.' },
     },
     {
-      id: 'piece', ask: 'What’s a piece of {resource} called?', kind: 'node', from: 'nodes', allowNew: true, default: 'Leaf', when: { step: 'take', is: 'piece' },
+      id: 'piece', ask: 'What’s a piece of {resource} called?', notPlayer: true, kind: 'node', from: 'nodes', allowNew: true, default: 'Leaf', when: { step: 'take', is: 'piece' },
       teach: { feature: 'new-object', how: 'Make a small node for it (＋ in Assets, 🍃): one is made each time a piece is bitten off.' },
     },
     {

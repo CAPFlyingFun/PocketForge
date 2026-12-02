@@ -2,7 +2,8 @@
 // ------------------------------------------------------------
 // 💬 SAY IT 2's BOX: over the room, and at the top of a node's events. Type (or dictate) what you want -- "when this is
 // tapped add 1 to the score and play pop", "make the rock red", "place 3 coins", "hp -= 1" -- and what it understood
-// shows as you type: in words, with the changes it would make. A tap (or Enter) makes it: small, clear changes at
+// shows as you type: in words, with the changes it would make. A tap on a reading makes it; Enter / ➤ makes it only when
+// it's SURE (every word caught, nothing guessed, no question) -- otherwise it asks for a tap. Small, clear changes at
 // once (↶ to undo), big ones looked at first (👀 Review changes). It never pretends: what it didn't catch is said.
 // The parser is say/ (no AI); what it makes goes through the operations layer (editor/opsRun.ts).
 // ------------------------------------------------------------
@@ -32,6 +33,8 @@ export interface SayBoxHooks {
 
 /** The most change lines shown under a reading before "+ n more". */
 const LINES_SHOWN = 3;
+/** How sure a reading must be for ➤ / Enter to make it without a tap on it (1: every word used, nothing guessed). */
+const SURE = 0.99;
 /** How long after the last key it reads (ms): GAME TUNING. */
 const READ_AFTER_MS = 140;
 
@@ -53,10 +56,26 @@ export function sayBox(hooks: SayBoxHooks): HTMLElement {
   }) as HTMLInputElement;
   const go = h('button', { class: 'say2-go', type: 'button', 'aria-label': 'Do it', 'data-role': 'say2-go', onclick: () => { clearTimeout(timer); draw(); first(); } }, '➤');
 
-  /** The best reading, made (Enter / ➤). */
+  /** The best reading, made (Enter / ➤) -- ONLY when it's sure: every word caught and nothing guessed. A question
+   *  (which event? which node?) or a best guess that left words out is never made by ➤: those are tapped, the
+   *  reading the maker means, having seen what it would do. (Found playtesting: ➤ made a question's FIRST option --
+   *  "when the Start button is tapped go on" became "When created: go to the next room", the title screen skipped --
+   *  and a best guess that dropped "at a random x at the top", each shown done with a ✅.) */
   function first() {
-    const btn = results.querySelector<HTMLButtonElement>('.say2-reading:not([disabled])');
-    btn?.click();
+    const a = last?.answer;
+    const best = a?.kind === 'readings' ? a.readings[0] : undefined;
+    if (best && best.sure >= SURE && !best.missed.length) {
+      results.querySelector<HTMLButtonElement>('.say2-reading:not([disabled])')?.click();
+      return;
+    }
+    if (!a || a.kind === 'none') return;
+    results.querySelector('.say2-hint')?.remove();
+    results.prepend(h('p', { class: 'say2-hint', 'data-role': 'say2-hint' }, a.kind === 'ask'
+      ? '👆 Which one? Tap it (nothing is made until you do).'
+      : `⚠️ Not sure I got all of that${best?.missed.length ? ` (didn’t catch: ${best.missed.join(' ')})` : ''}. Tap the reading you mean, or say it another way.`));
+    results.classList.remove('say2-nudge');
+    void results.offsetWidth;
+    results.classList.add('say2-nudge');
   }
 
   /** A reading's changes, in words -- or why they can't be made. */
@@ -74,7 +93,12 @@ export function sayBox(hooks: SayBoxHooks): HTMLElement {
       class: 'say2-reading' + (problem ? ' refused' : ''), type: 'button', disabled: !!problem || !ops.length, 'data-role': 'say2-reading',
       onclick: async () => {
         const res = await hooks.apply(ops, reading.said);
-        if (res) { input.value = ''; results.replaceChildren(h('p', { class: 'say2-done', 'data-role': 'say2-done' }, `✅ ${reading.said}`)); last = null; }
+        if (res) {
+          input.value = '';
+          results.replaceChildren(h('p', { class: 'say2-done', 'data-role': 'say2-done' }, reading.missed.length
+            ? `⚠️ Made: ${reading.said} (didn’t catch: ${reading.missed.join(' ')}; ↶ to undo)` : `✅ ${reading.said}`));
+          last = null;
+        }
       },
     },
       h('span', { class: 'say2-tag' }, label),

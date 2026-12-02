@@ -21,6 +21,8 @@ import { draggable } from './draggable';
 import { gridSnap } from './gridSnap';
 import { topDown } from './topDown';
 import { vehicle } from './vehicle';
+import { mover } from './mover';
+import { spawner } from './spawner';
 import { health } from './health';
 import { autoShooter } from './autoShooter';
 import { bobSway } from './bobSway';
@@ -52,7 +54,7 @@ export type { BehaviourDef, BehaviourHost, BehaviourUse, OptionalEvent, SettingD
 /** 🧲 Every behaviour, in the order the ＋ Add behaviour picker lists them (in their groups). */
 export const BEHAVIOURS: BehaviourDef[] = [
   draggable, gridSnap,
-  platformer, platform, topDown, vehicle, joint,
+  platformer, platform, topDown, vehicle, mover, spawner, joint,
   wander, flock, pathfinding, followAttack,
   health, autoShooter,
   bobSway, pulse, flashFade, shake, tween,

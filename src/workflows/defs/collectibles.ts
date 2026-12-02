@@ -20,7 +20,7 @@ export const collectibles: WorkflowDef = {
   words: 'collect collects collecting collectible collectibles coin coins gem gems star stars pick up pickup pickups power up powerup item items treasure loot points score money gold ding grab',
   steps: [
     {
-      id: 'item', ask: 'What’s collected?', kind: 'node', from: 'nodes', allowNew: true, default: 'Coin',
+      id: 'item', ask: 'What’s collected?', notPlayer: true, kind: 'node', from: 'nodes', allowNew: true, default: 'Coin',
       teach: { feature: 'collectible', how: 'Pick the node in Assets › 🔷 Nodes — or ＋ make one (a 🪙 coin, a 💎 gem).' },
     },
     {

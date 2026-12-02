@@ -258,6 +258,7 @@ export const BUILT_IN: HelpItem[] = [
   G('game.quality', 'game.quality', "⏬ 'high' or 'low' (lighter particles and 3D models); Automatic quality sets it", "if (game.quality === 'low') return"),
   G('game.countIs(', 'game.countIs(name, cmp, n)', 'How many of a node, compared', "if (game.countIs('Ant', '<', 30)) game.spawn('Ant', 100, 100)"),
   G('game.lives', 'game.lives', '❤️ Lives left (hearts at the top)', 'game.lives -= 1'),
+  G('game.changeLives', 'game.changeLives(n)', '❤️ Lives up or down by n -- a life lost is safe for a second after (touching a spike every frame takes one)', 'game.changeLives(-1)'),
   G('game.health', 'game.health', '💚 Health, 0..game.healthMax', 'game.health -= 10'),
   G('game.ask(', 'game.ask(question, variable)', '⌨️ Ask the player to type something; the answer goes in game.vars[variable]', "game.ask('Your name?', 'playerName')"),
   G('game.saveSlot(', 'game.saveSlot(n)', '💾 Keep the whole game as it is in slot n', 'game.saveSlot(1)'),

@@ -161,6 +161,15 @@ const CASES: Case[] = [
     without: (p) => node(p, 'Coin').events.push(ev('tapSelf', [b('destroySelf')])) },
   { name: 'a touching event with no node', rule: 'collision-no-node', level: 'error', fix: 'none',
     make: (p) => node(p, 'Coin').events.push(ev('collision', [b('destroySelf')], '')) },
+  { name: 'a title room’s Start button whose tapped event is on a node never in that room', rule: 'ui-event-elsewhere', level: 'warning', fix: 'none', says: /never in Title/,
+    make: (p) => {
+      p.rooms!.push({ id: 'r-title', name: 'Title', scene: [], ui: [{ id: 'u-start', name: 'Start', kind: 'button', x: 0, y: 0, w: 120, h: 50 }] } as any);
+      node(p, 'Player').events.push(ev('uiRelease', [b('nextRoom', { how: '' })], 'Start'));
+    },
+    without: (p) => {
+      p.rooms!.push({ id: 'r-title', name: 'Title', scene: [{ id: 'c9', objectId: 'o-coin', name: 'Coin9', x: 0, y: 0 }], ui: [{ id: 'u-start', name: 'Start', kind: 'button', x: 0, y: 0, w: 120, h: 50 }] } as any);
+      node(p, 'Coin').events.push(ev('uiRelease', [b('nextRoom', { how: '' })], 'Start'));
+    } },
   { name: 'a timer at 0 seconds', rule: 'timer-zero', level: 'error', fix: 'none',
     make: (p) => node(p, 'Coin').events.push(ev('timer', [b('flash', { seconds: 0.1 })], '0')),
     without: (p) => node(p, 'Coin').events.push(ev('timer', [b('flash', { seconds: 0.1 })], '1-3')) },

@@ -63,15 +63,15 @@ export function toast(text: string, ms = 2200) {
 export function sheet(title: string, body: Node, opts: { wide?: boolean; onClose?: () => void } = {}): () => void {
   let open = true;
   const close = () => { if (!open) return; open = false; backdrop.remove(); opts.onClose?.(); };
-  const backdrop = h(
-    'div',
-    { class: 'sheet-backdrop', onpointerdown: (e: Event) => { if (e.target === backdrop) close(); } },
-    h('div', { class: 'sheet' + (opts.wide ? ' wide' : '') },
-      h('div', { class: 'sheet-head' }, h('span', null, title), h('button', { class: 'icon-btn', onclick: close, 'aria-label': 'Close' }, '✕')),
-      h('div', { class: 'sheet-body' }, body),
-    ),
-  );
+  const box = h('div', { class: 'sheet' + (opts.wide ? ' wide' : '') },
+    h('div', { class: 'sheet-head' }, h('span', null, title), h('button', { class: 'icon-btn', onclick: close, 'aria-label': 'Close' }, '✕')),
+    h('div', { class: 'sheet-body' }, body),
+  ) as HTMLElement;
+  const backdrop = h('div', { class: 'sheet-backdrop', onpointerdown: (e: Event) => { if (e.target === backdrop) close(); } }, box);
   document.body.appendChild(backdrop);
+  // 📌 a sheet never shrinks under the finger: typed into its find box, its list (and so the sheet) got shorter and its
+  // ✕ moved down, and a tap aimed at the ✕ after clearing the box landed on a card -- found playtesting
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { if (open && box.getBoundingClientRect) box.style.minHeight = `${box.getBoundingClientRect().height}px`; });
   return close;
 }
 

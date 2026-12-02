@@ -199,17 +199,30 @@ export function openChip(action: Action, p: BlockParam, set: (v: string) => void
           ...others.map((o) => choice(`${o.sprite.emoji ?? ''} ${o.name}`.trim(), `The nearest ${o.name}’s ${axis}`, false, () => use(`game.nearest('${o.name}', self)?.c${axis} ?? 0`))));
       }, true),
       choice('A number', axis === 'x' ? `A fixed spot: 0 is the left edge, ${state.project.settings.width} the right` : `A fixed spot: 0 is the top, ${state.project.settings.height} the bottom`, /^-?\d/.test(cur), () => (body.querySelector('.chip-type input') as HTMLInputElement | null)?.focus()),
-      choice('Random', 'Somewhere between two numbers you pick', /random\(/.test(cur), () => randomIn(cur, use)),
+      choice('Random', axis === 'x' ? `Somewhere across the room (0 to ${state.project.settings.width}), or between two numbers you pick` : `Somewhere down the room (0 to ${state.project.settings.height}), or between two numbers you pick`,
+        /random\(/.test(cur), () => randomIn(cur, use, [0, axis === 'x' ? state.project.settings.width : state.project.settings.height])),
     );
     typeIt(`a number, or code like game.pointer.${axis} + 20`);
   } else if (kind === 'num') {
     say(p.label);
     const nums = h('div', { class: 'chip-nums' }, quickNumbers(p, cur).map((n) => h('button', { class: 'btn small' + (String(n) === cur ? ' on' : ''), type: 'button', onclick: () => use(String(n)) }, String(n))));
     body.append(nums,
-      choice('Random', 'A new random number each time it runs', /random\(/.test(cur), () => randomIn(cur, use)));
+      choice('Random', 'A new random number each time it runs', /random\(/.test(cur), () => randomIn(cur, use, randomRange(p))));
     const vars = [...(state.project.globals ?? []).map((v) => ({ code: `game.vars.${v.name}`, name: v.name, who: 'game' })),
       ...(state.project.objects.find((o) => o.id === state.selectedObjectId)?.vars ?? []).map((v) => ({ code: `self.vars.${v.name}`, name: v.name, who: 'this node' }))];
-    for (const v of vars.slice(0, 6)) body.append(choice(`Variable: ${v.name}`, `Its value (${v.who})`, cur === v.code, () => use(v.code)));
+    // (the game's own score, lives and health first; then every variable -- 6 shown, the rest a tap away: only the first
+    // 6 were offered, and a 7th couldn't be picked -- found playtesting)
+    const st = state.project.settings;
+    const own = [{ code: 'game.score', name: st.scoreLabel || 'Score', who: 'the score' },
+      ...(st.lives ? [{ code: 'game.lives', name: 'Lives', who: 'lives left' }] : []),
+      ...(st.showHealth ? [{ code: 'game.health', name: 'Health', who: 'the game’s health' }] : [])];
+    for (const v of own) body.append(choice(v.name, `Its value now (${v.who})`, cur === v.code, () => use(v.code)));
+    const shown = (v: { code: string; name: string; who: string }) => choice(`Variable: ${v.name}`, `Its value (${v.who})`, cur === v.code, () => use(v.code));
+    for (const v of vars.slice(0, 6)) body.append(shown(v));
+    if (vars.length > 6) {
+      const more = choice(`…${vars.length - 6} more variables`, vars.slice(6).map((v) => v.name).join(', '), false, () => { more.replaceWith(...vars.slice(6).map(shown)); }, true);
+      body.append(more);
+    }
     typeIt('a number, or code like irandom(1, 5)');
   } else if (p.key === 'state' && p.kind === 'text') {
     // 🔀 a state: the ones this node already uses (its state events, its Go to state blocks)
@@ -257,11 +270,21 @@ function quickNumbers(p: BlockParam, cur: string): number[] {
   return [...new Set(steps.filter((v) => v !== 0 || base === 0))];
 }
 
-/** 🎲 Between two numbers. */
-function randomIn(cur: string, use: (v: string) => void) {
+/** 🎲 A random range that fits a box (its label says what it is): an angle 0–360, seconds 1–3, a distance 50–200,
+ *  else a dice's 1–6. (A place across the room is given by its caller: 0 to the room's width or height.) */
+function randomRange(p: BlockParam): [number, number] {
+  if (/turn|angle|deg|°|direction/i.test(p.label + p.key)) return [0, 360];
+  if (/second|time|every|wait/i.test(p.label + p.key)) return [1, 3];
+  if (/speed/i.test(p.label + p.key)) return [2, 5];
+  if (/px|pixel|within|range|distance/i.test(p.label + p.key)) return [50, 200];
+  return [1, 6];
+}
+
+/** 🎲 Between two numbers (`range`: what it starts at when the box isn't random yet). */
+function randomIn(cur: string, use: (v: string) => void, range: [number, number] = [1, 6]) {
   const m = /(i?random)\(\s*([^,]+)\s*,\s*([^)]+)\)/.exec(cur);
-  const min = h('input', { type: 'number', inputmode: 'decimal', value: m ? m[2] : 1 , enterkeyhint: 'done' }) as HTMLInputElement;
-  const max = h('input', { type: 'number', inputmode: 'decimal', value: m ? m[3] : 6 , enterkeyhint: 'done' }) as HTMLInputElement;
+  const min = h('input', { type: 'number', inputmode: 'decimal', value: m ? m[2] : range[0], enterkeyhint: 'done' }) as HTMLInputElement;
+  const max = h('input', { type: 'number', inputmode: 'decimal', value: m ? m[3] : range[1], enterkeyhint: 'done' }) as HTMLInputElement;
   const whole = h('input', { type: 'checkbox', checked: !m || m[1] === 'irandom' }) as HTMLInputElement;
   const close = sheet('🎲 Random', h('div', null,
     h('div', { class: 'row2' }, h('label', { class: 'field' }, h('span', null, 'From'), min), h('label', { class: 'field' }, h('span', null, 'To'), max)),

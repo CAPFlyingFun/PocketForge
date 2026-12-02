@@ -230,7 +230,23 @@ export function openBlockPicker(onPick: (b: BlockDef) => void, info: (id: string
     k.open = on ? [...new Set([...k.open, cat])] : k.open.filter((c) => c !== cat);
     keep(k);
   };
-  const list = h('div', { class: 'bp-list' }, top);
+  // 🎯 searching: the blocks whose NAME has a word starting with what's typed, first -- a block found only by its
+  // help ("…in the room") no longer comes before "Go to room" (found playtesting: "room" listed dozens first)
+  const best = h('div', { class: 'bp-best', hidden: true });
+  const fitting = sections.flatMap((x) => x.groups.flatMap(([, bs]) => bs));
+  const bestFor = (q: string): BlockDef[] => {
+    const words = q.split(/\s+/).filter(Boolean);
+    const partsOf = (t: string) => t.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
+    const rank = (b: BlockDef): number => {
+      // (its name outside brackets first: "(3D room)" says where a block works, not what it does)
+      const main = partsOf(b.label.replace(/\([^)]*\)/g, ' ')), all = partsOf(b.label);
+      if (words.every((w) => main.some((p) => p.startsWith(w)))) return 1 + (main[0]?.startsWith(words[0]) ? 2 : 0) + (main.includes(words[words.length - 1]) ? 1 : 0);
+      return words.every((w) => all.some((p) => p.startsWith(w))) ? 0 : -1;
+    };
+    return fitting.map((b) => ({ b, r: rank(b) })).filter((x) => x.r >= 0)
+      .sort((x, y) => y.r - x.r || x.b.label.length - y.b.label.length).slice(0, 8).map((x) => x.b);
+  };
+  const list = h('div', { class: 'bp-list' }, top, best);
   let lastHeading = '';
   for (const { heading, section, groups } of sections) {
     if (heading !== lastHeading) { list.append(h('div', { class: 'bp-heading' }, heading)); lastHeading = heading; }
@@ -250,6 +266,9 @@ export function openBlockPicker(onPick: (b: BlockDef) => void, info: (id: string
       const q = find.value.trim().toLowerCase();
       root.classList.toggle('searching', !!q);
       top.hidden = !!q;
+      const hits = q ? bestFor(q) : [];
+      best.hidden = !hits.length;
+      best.replaceChildren(...(hits.length ? [h('div', { class: 'bp-group' }, '🎯 Best matches'), ...hits.map(row), h('div', { class: 'bp-group' }, '…and every block that mentions it')] : []));
       for (const s of secEls) {
         let any = false;
         s.body.querySelectorAll<HTMLElement>('.bp-item').forEach((it) => { const on = !q || (it.dataset.find ?? '').includes(q); it.hidden = !on; any ||= on; });

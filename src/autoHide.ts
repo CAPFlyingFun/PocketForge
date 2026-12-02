@@ -32,16 +32,31 @@ export function autoHide(bar: HTMLElement, opts: { keep?: () => boolean; after?:
     bar.classList.add('faded');
     dot.hidden = false;
   };
-  const show = () => {
+  let swallowUntil = 0;
+  const show = (stay = after) => {
     bar.classList.remove('faded');
     dot.hidden = true;
     window.clearTimeout(timer);
-    timer = window.setTimeout(hide, after);
+    timer = window.setTimeout(hide, stay);
   };
   const shown = () => !bar.classList.contains('faded');
   // (using one of them: they stay for another few seconds)
-  const onBar = () => show();
-  const onDot = (e: Event) => { e.preventDefault(); e.stopPropagation(); show(); };
+  const onBar = (e: Event) => { if (performance.now() >= swallowUntil) show(); else { e.preventDefault(); e.stopPropagation(); } };
+  // (the dot: the buttons come back, for longer -- and the rest of that same tap is swallowed: its click used to land
+  // on the ↻ Restart that had just appeared under the finger, and restarted the game, losing what was earned --
+  // found playtesting, twice)
+  const onDot = (e: Event) => {
+    e.preventDefault(); e.stopPropagation();
+    // (held as long as the finger is down, and a moment after it lifts, for the click that follows)
+    swallowUntil = Infinity;
+    const lift = () => { swallowUntil = performance.now() + 400; window.removeEventListener('pointerup', lift, true); window.removeEventListener('pointercancel', lift, true); };
+    window.addEventListener('pointerup', lift, true);
+    window.addEventListener('pointercancel', lift, true);
+    show(after * 2);
+  };
+  // (a click on the dot with no finger before it -- a keyboard, a screen reader -- just shows them)
+  const onDotClick = (e: Event) => { e.preventDefault(); e.stopPropagation(); if (!shown()) show(after * 2); };
+  const onBarClick = (e: Event) => { if (performance.now() < swallowUntil) { e.preventDefault(); e.stopPropagation(); } };
   // 📱 three fingers on the screen
   const onTouch = (e: TouchEvent) => { if (e.touches.length >= 3) show(); };
   // 💻 U, not while typing
@@ -52,14 +67,16 @@ export function autoHide(bar: HTMLElement, opts: { keep?: () => boolean; after?:
     if (shown()) hide(); else show();
   };
   bar.addEventListener('pointerdown', onBar, true);
+  bar.addEventListener('click', onBarClick, true);
   dot.addEventListener('pointerdown', onDot);
-  dot.addEventListener('click', onDot);
+  dot.addEventListener('click', onDotClick);
   window.addEventListener('touchstart', onTouch, { passive: true, capture: true });
   window.addEventListener('keydown', onKey);
   show();
   return () => {
     window.clearTimeout(timer);
     bar.removeEventListener('pointerdown', onBar, true);
+    bar.removeEventListener('click', onBarClick, true);
     window.removeEventListener('touchstart', onTouch, { capture: true } as EventListenerOptions);
     window.removeEventListener('keydown', onKey);
     dot.remove();

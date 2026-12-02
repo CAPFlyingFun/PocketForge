@@ -310,16 +310,28 @@ export class SceneView {
     this.draw();
   }
 
-  /** 🧱 Paint (or rub out) the cell under a point. */
-  private paint(pt: { x: number; y: number }) {
+  /** 🧱 Paint (or rub out) the cell under a point -- and every cell on the way from the last one (a quick drag's
+   *  finger jumps a cell or two between moves: it left gaps, 13 of 20 cells painted -- found playtesting). */
+  private paint(pt: { x: number; y: number }, from: { x: number; y: number } | null = this.paintFrom) {
+    this.paintFrom = pt;
     const room = editRoom();
     const layer = (room.tiles ??= { size: TILE_SIZE, cells: {} }), s = layer.size || TILE_SIZE;
-    if (pt.x < 0 || pt.y < 0) return;
-    const key = cellKey(Math.floor(pt.x / s), Math.floor(pt.y / s));
-    if (state.tileBrush) { if (layer.cells[key] === state.tileBrush) return; layer.cells[key] = state.tileBrush; }
-    else { if (!(key in layer.cells)) return; delete layer.cells[key]; }
-    this.draw();
+    const c1 = Math.floor(pt.x / s), r1 = Math.floor(pt.y / s);
+    const c0 = from ? Math.floor(from.x / s) : c1, r0 = from ? Math.floor(from.y / s) : r1;
+    const n = Math.max(Math.abs(c1 - c0), Math.abs(r1 - r0));
+    let any = false;
+    for (let i = 0; i <= n; i++) {
+      const c = n ? Math.round(c0 + ((c1 - c0) * i) / n) : c1, r = n ? Math.round(r0 + ((r1 - r0) * i) / n) : r1;
+      if (c < 0 || r < 0) continue;
+      const key = cellKey(c, r);
+      if (state.tileBrush) { if (layer.cells[key] === state.tileBrush) continue; layer.cells[key] = state.tileBrush; }
+      else { if (!(key in layer.cells)) continue; delete layer.cells[key]; }
+      any = true;
+    }
+    if (any) this.draw();
   }
+  /** (where the brush last was, in this stroke) */
+  private paintFrom: { x: number; y: number } | null = null;
   /** ▦ A box or an oval being drawn with the Tiles tool (room pixels, corner to corner). */
   private shapeDrag: { ax: number; ay: number; bx: number; by: number } | null = null;
   /** The room's size in cells. */
@@ -490,7 +502,7 @@ export class SceneView {
       if (sh === 'box' || sh === 'circle') { this.shapeDrag = { ax: pt.x, ay: pt.y, bx: pt.x, by: pt.y }; this.canvas.setPointerCapture(e.pointerId); return; }
       if (sh === 'fill') { this.fillAt(pt); return; }
       if (sh === 'polygon') { this.polyTap(pt); return; }
-      this.painting = true; this.paint(pt); this.canvas.setPointerCapture(e.pointerId); return;
+      this.painting = true; this.paint(pt, null); this.canvas.setPointerCapture(e.pointerId); return;
     }
     if (state.tool === 'terrain') {
       const t = editRoom().terrain;
@@ -552,6 +564,17 @@ export class SceneView {
       return;
     }
     if (state.tool === 'place') {
+      // (a copy already there, tapped: it's picked, and ＋ Place goes back to ✋ Move -- found playtesting: after ＋ New,
+      // tapping the player to pick it stamped a new rock on top of it, unseen)
+      if (hit) {
+        state.tool = 'move';
+        state.selectedIds = [hit.id];
+        state.selectedInstanceId = hit.id;
+        state.selectedObjectId = hit.objectId;
+        toast(`✋ ${state.project.objects.find((o) => o.id === hit.objectId)?.name ?? 'It'} picked (＋ to place more copies)`);
+        changed('all');
+        return;
+      }
       const obj = selectedObject();
       if (!obj) return;
       const inst = { id: uid(), objectId: obj.id, x: this.snap(pt.x - obj.sprite.w / 2), y: this.snap(pt.y - obj.sprite.h / 2) };
@@ -734,7 +757,7 @@ export class SceneView {
   private up() {
     // (a piece resized: its panel too -- a text's size follows its box)
     if (this.uiDrag) { const sized = this.uiDrag.mode === 'size'; this.uiDrag = null; changed(sized ? 'all' : 'scene'); return; }
-    if (this.painting) { this.painting = false; changed('scene'); return; }
+    if (this.painting) { this.painting = false; this.paintFrom = null; changed('scene'); return; }
     if (this.shapeDrag) {
       const d = this.shapeDrag; this.shapeDrag = null;
       const s = editRoom().tiles?.size || TILE_SIZE;

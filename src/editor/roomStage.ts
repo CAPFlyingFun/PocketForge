@@ -122,8 +122,8 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
   }
   function drawFabs() {
     mount(fabs,
-      hooks.sayBox ? h('button', { class: 'stage-tool fab' + (sayOpen ? ' on' : ''), title: 'Say it: tell it what you want', 'aria-label': 'Say it', 'data-role': 'fab-say', 'data-tut': 'say-it', onclick: () => toggleSay() }, h('span', { class: 'st-ico' }, '💬')) : null,
-      hooks.assistant ? h('button', { class: 'stage-tool fab', title: 'Forge Assistant', 'aria-label': 'Forge Assistant', 'data-role': 'fab-assistant', 'data-tut': 'assistant', onclick: () => hooks.assistant!() }, h('span', { class: 'st-ico' }, '🧭')) : null,
+      hooks.sayBox ? h('button', { class: 'stage-tool fab' + (sayOpen ? ' on' : ''), title: 'Say it: tell it what you want', 'aria-label': 'Say it', 'data-role': 'fab-say', 'data-tut': 'say-it', onclick: () => toggleSay() }, h('span', { class: 'st-ico' }, '💬'), h('span', { class: 'st-cap' }, 'Say it')) : null,
+      hooks.assistant ? h('button', { class: 'stage-tool fab', title: 'Forge Assistant', 'aria-label': 'Forge Assistant', 'data-role': 'fab-assistant', 'data-tut': 'assistant', onclick: () => hooks.assistant!() }, h('span', { class: 'st-ico' }, '🧭'), h('span', { class: 'st-cap' }, 'Forge')) : null,
     );
   }
   stage.append(strip, bar, card, dock, tray, fabs);

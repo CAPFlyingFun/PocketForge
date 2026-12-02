@@ -1316,6 +1316,19 @@ test('play: its node also "Stops at solid tiles": it lands, stops at walls and j
   assert.deepEqual(b.sent, a.sent);
   assert.deepEqual(b.at, a.at);
 });
+test('play: a hero exactly a cell tall walks under a platform with one cell of room under it (it stood 0.001 in it, a wall)', () => {
+  for (const solidTiles of [false, true]) {
+    const g = new Game();
+    // (the floor on row 12; a platform on row 10, x 240 to 360: one 40 px row between them)
+    level(g, [...Array.from({ length: 10 }, () => '....................'), '......###...........', '....................', '#'.repeat(20)]);
+    const p = g.make(heroNode({}, solidTiles ? { solidTiles: true } : {}, [], { shape: 'rect', color: '#4a4', w: 40, h: 40 }), 80, 440);
+    g.frames(20);
+    near(p.y, 440, 'standing on the floor, exactly');
+    g.joyIn.x = 1; g.frames(120);
+    assert.ok(p.x > 400, `walked under it and on (${p.x.toFixed(1)}${solidTiles ? ', Stops at solid tiles too' : ''})`);
+    assert.ok(!inTile(g, p), 'never in a tile');
+  }
+});
 test('play: made during a frame by another copy (after the game moved everything), it starts moving the next frame', () => {
   const g = new Game();
   level(g, [...Array.from({ length: 12 }, () => '#...................'), '#'.repeat(20)]); // (a wall from x 0 to 40)

@@ -173,6 +173,12 @@ const HELP: HelpDef[] = [
 // 3. Matching
 // ------------------------------------------------------------
 const words = (s: string) => s.toLowerCase().split(/[^a-z0-9.:_]+/).filter(Boolean);
+/** A name as words: TapToStart, Tap_To_Start and "Tap to start" are all tap to start (camelCase and _ parted). */
+const spaced = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/_+/g, ' ');
+/** Words a search is said with that say nothing about what's looked for ("find MY start button", "where is THE shop"). */
+const SEARCH_FILLER = new Set(['my', 'the', 'a', 'an', 'is', 'are', 'where', 'whats', 'what', 'find', 'show', 'me', 'of', 'in', 'on', 'to', 'for', 'please', 'our', 'your', 'this', 'that', 'its', 'it', 'i', 'can', 'do', 'how']);
+/** A UI piece's words beyond its name: its name parted into words, and the words it shows (a button's label, a text's). */
+const uiWords = (u: UiNode) => `${spaced(u.name)} ${(u.text ?? '').replace(/\{[^}]*\}/g, ' ')} ${u.bar?.label ?? ''}`;
 
 /** How well a query's words match: 0 = no (every word must be found somewhere). Title beats keywords beats the rest. */
 function rate(q: string[], title: string, keywords: string, extra: string): number {
@@ -209,7 +215,8 @@ function flatUi(list: UiNode[] | undefined): UiNode[] { return list ?? []; }
 
 /** Every hit for a query, best first. An empty query gives the how-to questions and the rooms. */
 export function searchItems(q: string): SearchHit[] {
-  const qw = words(q);
+  const all = words(q), kept = all.filter((w) => !SEARCH_FILLER.has(w));
+  const qw = kept.length ? kept : all;
   const hits: SearchHit[] = [];
   const add = (hit: Omit<SearchHit, 'score'>, score: number) => { if (score > 0) hits.push({ ...hit, score }); };
   const empty = !qw.length;
@@ -240,7 +247,7 @@ export function searchItems(q: string): SearchHit[] {
   if (!empty) {
     for (const o of p.objects) {
       const em = o.sprite?.shape === 'emoji' ? o.sprite.emoji ?? '' : '';
-      add({ group: 'Nodes & UI', title: `${em ? em + ' ' : ''}${o.name}`, detail: 'Node', where: 'Node', go: () => searchHooks.toNodeCard?.(o.id) }, rate(qw, o.name, 'node object', ''));
+      add({ group: 'Nodes & UI', title: `${em ? em + ' ' : ''}${o.name}`, detail: 'Node', where: 'Node', go: () => searchHooks.toNodeCard?.(o.id) }, rate(qw, o.name, `node object ${spaced(o.name)}`, ''));
       // 📦 its own variables ("range" -- found by its name, and opened on the node's 📦 Variables card)
       for (const v of o.vars ?? []) {
         add({ group: 'Nodes & UI', title: `📦 ${v.name}`, detail: `${o.name}’s variable · starts at ${Array.isArray(v.value) ? 'a list' : String(v.value)}`, where: `Node › ${o.name} › 📦 Variables`,
@@ -248,7 +255,7 @@ export function searchItems(q: string): SearchHit[] {
       }
       for (const u of flatUi(o.ui)) {
         add({ group: 'Nodes & UI', title: u.name, detail: `${uiKind[u.kind] ?? u.kind} on ${o.name}`, where: `Node › ${o.name} › UI`,
-          go: () => { searchHooks.toNodeCard?.(o.id); searchHooks.selectUi?.(o.id, u.id); } }, rate(qw, u.name, `${u.kind} ${uiKind[u.kind] ?? ''} ui`, o.name));
+          go: () => { searchHooks.toNodeCard?.(o.id); searchHooks.selectUi?.(o.id, u.id); } }, rate(qw, u.name, `${u.kind} ${uiKind[u.kind] ?? ''} ui ${uiWords(u)}`, o.name));
       }
     }
     // 🌐 the game's variables
@@ -258,7 +265,7 @@ export function searchItems(q: string): SearchHit[] {
     }
     for (const r of roomsOf(p)) for (const u of flatUi(r.ui)) {
       add({ group: 'Nodes & UI', title: u.name, detail: `${uiKind[u.kind] ?? u.kind} in ${r.name}`, where: `Room › ${r.name} › UI`,
-        go: () => { if (editRoom().id !== r.id) searchHooks.openRoom?.(r.id); searchHooks.selectUi?.('room', u.id); } }, rate(qw, u.name, `${u.kind} ${uiKind[u.kind] ?? ''} ui`, r.name));
+        go: () => { if (editRoom().id !== r.id) searchHooks.openRoom?.(r.id); searchHooks.selectUi?.('room', u.id); } }, rate(qw, u.name, `${u.kind} ${uiKind[u.kind] ?? ''} ui ${uiWords(u)}`, r.name));
     }
   }
 

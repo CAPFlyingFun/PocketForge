@@ -11,7 +11,7 @@
 // The game runs them (runtime.ts checkRules): checked at the end of every frame, lost first. A room with rules of its
 // own (Room.rules) uses those instead -- a menu room with none of its own rules but empty ones is never won or lost.
 // ------------------------------------------------------------
-import { h } from '../ui';
+import { h, toast } from '../ui';
 import type { GameRule, Room, WinLoseRules } from '../types';
 import { changed, editRoom, state } from './state';
 import { nodePicker } from './behavioursCard';
@@ -109,6 +109,10 @@ function rulesEditor(r: WinLoseRules, keep: (r: WinLoseRules) => void, room?: Ro
       const v = (e.target as HTMLSelectElement).value as Kind;
       if (!v) return;
       (side === 'win' ? r.win : r.lose).push(newRule(v, side));
+      // (a rule about lives or health with none to run out: some given at once -- found playtesting: Lives stayed
+      // "none" and the rule could never happen)
+      if (v === 'lives' && !(p.settings.lives ?? 0)) { p.settings.lives = 3; toast('❤️ The game starts with 3 lives (change it here, or in 🎮 Game & screen)', 3500); }
+      if (v === 'health' && !p.settings.showHealth && p.settings.healthMax === undefined) { p.settings.showHealth = true; toast('💚 A health bar is shown (game.health; 🎮 Game & screen)', 3500); }
       done();
     },
   },
@@ -174,7 +178,10 @@ function rulesEditor(r: WinLoseRules, keep: (r: WinLoseRules) => void, room?: Ro
           h('option', { value: 'below', selected: !!rule.below }, 'falls to')),
         value(side === 'win' ? '50' : '0')];
         break;
-      case 'lives': parts = ['🖤 Lives run out', !(p.settings.lives ?? 0) && h('span', { class: 'hint tiny' }, '(set ❤️ Lives in 🎮 Game & screen)')]; break;
+      case 'lives': parts = ['🖤 Lives run out · starts with',
+        h('input', { class: 'rule-num', type: 'number', inputmode: 'numeric', min: 0, value: p.settings.lives ?? 0, 'aria-label': 'Lives at the start',
+          onchange: (e: Event) => { const n = Math.max(0, Math.round(Number((e.target as HTMLInputElement).value) || 0)); if (n) p.settings.lives = n; else delete p.settings.lives; done(); } }),
+        '❤️', !(p.settings.lives ?? 0) && h('span', { class: 'hint tiny' }, '(0: no lives, so it never happens)')]; break;
       case 'health': parts = ['💔 Health runs out', !p.settings.showHealth && p.settings.healthMax === undefined && h('span', { class: 'hint tiny' }, '(💚 tick Show a health bar in 🎮 Game & screen)')]; break;
       default: parts = [String(rule.kind)];
     }

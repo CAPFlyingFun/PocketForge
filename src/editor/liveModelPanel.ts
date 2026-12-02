@@ -269,7 +269,9 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
   const hideBox = h('div', { class: 'hide-parts' });
   const shapeBox = h('div', { class: 'shape-box' });
   // (the Character Builder's body used as a plain model: no clothes -- offered as a live character instead)
-  const builderBody = MODEL_PRESETS.find((pr) => pr.url === look.url || pr.name === look.name);
+  // (only the Character Builder's two bodies: any model of the catalogue was told so -- an ant, a dodo, a spider: found
+  // playtesting)
+  const builderBody = MODEL_PRESETS.find((pr) => pr.key.startsWith('ccbs-') && (pr.url === look.url || pr.name === look.name));
   mount(slot,
     builderBody && h('div', { class: 'card live-hint' },
       h('b', null, '👗 This is the Character Builder’s body as a plain 3D model'),
@@ -313,12 +315,12 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
 
   try {
     const m = await getStudio().info(look);
-    info.textContent = `${m.triangles.toLocaleString()} triangles · ${m.clips.length ? `animations: ${m.clips.join(', ')}` : 'no animations'}${m.human ? ' · 🚶 human skeleton' : ''}`;
+    info.textContent = `${m.triangles.toLocaleString()} triangles · ${m.clips.length ? `animations: ${m.clips.join(', ')}` : 'no animations'}${m.human ? ' · 🚶 a two-legged skeleton' : ''}`;
     if (m.human) {
       mount(hideBox,
         h('label', { class: 'check' },
           h('input', { type: 'checkbox', checked: look.human !== false, onchange: (e: Event) => set({ human: (e.target as HTMLInputElement).checked }) }),
-          ' Walk it like a person (the Character Builder\'s walk)'),
+          ' Walk it on two legs (the Character Builder\'s walk: a person, a bird…)'),
       );
     }
     // ITS SHAPES: the Character Builder body's belly and bust, and every shape key the model has

@@ -27,3 +27,7 @@
 .say-pack-ico { font-size: 20px; flex: none; }
 .say-pack-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .say2-ask-forge { margin-left: 8px; }
+/* (➤ on a reading it isn't sure of: a hint, and the readings flash once, to be tapped) */
+.say2-hint { margin: 0; font-size: 13px; color: #f0b44c; padding: 2px 4px; font-weight: 600; }
+.say2-nudge .say2-reading:not(.refused) { animation: say2-nudge 0.7s ease-out 1; }
+@keyframes say2-nudge { 0%, 60% { box-shadow: 0 0 0 3px #f0b44c; } 100% { box-shadow: 0 0 0 0 transparent; } }

@@ -588,6 +588,9 @@ export interface Room {
   background?: string;
   /** 🎬 How the game goes into this room (a fade to black when left out). */
   transition?: Transition;
+  /** 🖥 The score, ❤️ lives, 💚 health bar and 🎯 goal at the top: shown (true) or not (false) in this room. Left out:
+   *  shown -- but on a TITLE SCREEN (the first of several rooms, with a button that goes on to another room) not. */
+  hud?: boolean;
   /** 🎵 Its music as it starts: a sound's name; '' silence; left out, what was playing goes on. */
   music?: string;
   /** 📐 Its size (bigger than the screen: the camera shows a part of it). Left out: the game's width and height. */
@@ -747,11 +750,12 @@ export interface StickSettings {
   /** 🎛 Up to 8 things it does by itself: a part of it (a way it's pushed) sets a variable or holds an action. */
   binds?: StickBind[];
 }
-/** 🔘 What a button does by itself: holds an action while pressed, or (tapped) turns / zooms / re-centres the camera,
- *  switches who the player controls, pauses, restarts, or mutes. */
+/** 🔘 What a button does by itself: holds an action while pressed, or (tapped) goes to the next room or a room it
+ *  names (a title screen's ▶ Start, a menu), turns / zooms / re-centres the camera, switches who the player controls,
+ *  pauses, restarts, or mutes. */
 export interface ButtonJob {
-  job: 'action' | 'camTurn' | 'zoomIn' | 'zoomOut' | 'recentre' | 'nextPlayer' | 'pause' | 'restart' | 'mute';
-  /** (an action's name) */
+  job: 'action' | 'nextRoom' | 'gotoRoom' | 'camTurn' | 'zoomIn' | 'zoomOut' | 'recentre' | 'nextPlayer' | 'pause' | 'restart' | 'mute';
+  /** (an action's name; for 'gotoRoom', a room's) */
   name?: string;
 }
 /** 🎛 One of a joystick's assignments. */

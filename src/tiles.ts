@@ -49,15 +49,17 @@ export function moveAgainstTiles(layer: TileLayer | undefined, defs: Map<string,
     const sx = dx / steps, sy = dy / steps;
     if (sx && !hitX) {
       if (boxHitsSolid(layer, defs, x + sx, y, w, h, blocks)) {
-        // (to the wall's face)
-        x = sx > 0 ? Math.floor((x + sx + w) / s) * s - w - 0.001 : Math.ceil((x + sx) / s) * s + 0.001;
+        // (to the wall's face, exactly: a box's far edges are open (boxHitsSolid), so it touches without being in it --
+        // set 0.001 short, a hero exactly a cell tall stood 0.001 into the platform over a one-cell gap, which then
+        // stopped it as a wall: found playtesting)
+        x = sx > 0 ? Math.floor((x + sx + w) / s) * s - w : Math.ceil((x + sx) / s) * s;
         if (boxHitsSolid(layer, defs, x, y, w, h, blocks)) x -= sx; // (already in: no move)
         hitX = true;
       } else x += sx;
     }
     if (sy && !hitY) {
       if (boxHitsSolid(layer, defs, x, y + sy, w, h, blocks)) {
-        y = sy > 0 ? Math.floor((y + sy + h) / s) * s - h - 0.001 : Math.ceil((y + sy) / s) * s + 0.001;
+        y = sy > 0 ? Math.floor((y + sy + h) / s) * s - h : Math.ceil((y + sy) / s) * s;
         if (boxHitsSolid(layer, defs, x, y, w, h, blocks)) y -= sy;
         hitY = true;
       } else y += sy;

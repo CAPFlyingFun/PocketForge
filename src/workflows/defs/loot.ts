@@ -115,7 +115,7 @@ export const loot: WorkflowDef = {
       teach: { feature: 'loot', how: '🎁 Drops loot’s card › What it drops, from: 📝 a list, or 🎲 a random table (Game tab › 🎲 Random tables).' },
     },
     {
-      id: 'drop', ask: 'What is it? (a node named like one of your 🎒 item types goes in a bag as that item)', kind: 'node', from: 'nodes', allowNew: true, default: 'Coin',
+      id: 'drop', ask: 'What is it? (a node named like one of your 🎒 item types goes in a bag as that item)', notPlayer: true, kind: 'node', from: 'nodes', allowNew: true, default: 'Coin',
       when: { step: 'source', in: ['one', 'two'] },
       teach: { feature: 'items', how: 'Pick the node (or ＋ make one: 🪙). Named like an item type (Game tab › 🎒 Item types), it’s that item in a bag.' },
     },

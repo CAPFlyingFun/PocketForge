@@ -44,7 +44,7 @@ export function outfitNames(male: boolean, paintedOnly = true): string[] {
 function isPainted(o: (typeof OUTFITS)[number]): boolean {
   return (o.paint?.length ?? 0) > 0 && !o.procedural && !o.skirt && o.garments.every((g) => g === 'bikini');
 }
-import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, EVENT_GROUPS, EVENT_WHEN, whenText, EVENT_MAP, blockSummary, defaultArgs, eventTitle, secondsRange, IF_OPENERS, joinsAbove, eventToCode, actionToCode, offMask, sectionEnd, opensSection, isStructural, blockTag, splitEvent, isCheck, whenTag, type Category } from '../blocks';
+import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, EVENT_GROUPS, EVENT_WHEN, whenText, EVENT_MAP, blockSummary, defaultArgs, eventTitle, secondsRange, IF_OPENERS, joinsAbove, eventToCode, actionToCode, offMask, sectionEnd, deleteBlock, opensSection, isStructural, blockTag, splitEvent, isCheck, whenTag, type Category } from '../blocks';
 import { editorHooks } from '../tutorial/hooks';
 import { behavioursCard } from './behavioursCard';
 import { behaviourEvents, renameNodeInBehaviours } from '../behaviours';
@@ -238,6 +238,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
         obj.name = name;
         renameObjectReferences(old, name);
         renameInCode(state.project, codeName(old), codeName(name));
+        renameCopies(obj.id, old, name);
         changed('all');
       },
     })),
@@ -940,6 +941,28 @@ function sheetInfo(obj: ObjectDef) {
 }
 
 /** When an object is renamed, update blocks/events that point at it by name. */
+/** 🏷️ A node renamed: its placed copies named after it (Node11, Node12 -- its old name and a number) take the new
+ *  name (Rocket1, Rocket2), and code that names them by their IDs follows. A copy given a name of its own keeps it.
+ *  (Found playtesting: the rocket's copy still said "Node11" after the node was called Rocket.) */
+function renameCopies(objectId: string, oldName: string, newName: string) {
+  const from = codeName(oldName), to = codeName(newName);
+  if (!from || !to || from === to) return;
+  const p = state.project;
+  const all = (p.rooms ?? []).flatMap((r) => r.scene ?? []);
+  const taken = new Set(all.map((i) => i.name).filter(Boolean));
+  const own = new RegExp(`^${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\d+)$`);
+  for (const i of all) {
+    if (i.objectId !== objectId || !i.name) continue;
+    const m = own.exec(i.name);
+    if (!m) continue;
+    let n = Number(m[1]), next = `${to}${n}`;
+    while (taken.has(next)) next = `${to}${++n}`;
+    taken.delete(i.name); taken.add(next);
+    renameInCode(p, i.name, next);
+    i.name = next;
+  }
+}
+
 function renameObjectReferences(oldName: string, newName: string) {
   if (oldName === newName) return;
   for (const o of state.project.objects) {
@@ -1535,7 +1558,11 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
           onclick: () => { if (action.off) delete action.off; else action.off = true; changed('inspector'); },
         }, action.off ? '▶' : '⏸'),
         h('span', { class: 'spacer' }),
-        h('button', { class: 'icon-btn danger', 'aria-label': 'Delete block', onclick: () => { ev.actions.splice(ai, 1); state.openBlocks.clear(); changed('inspector'); } }, '🗑'),
+        h('button', { class: 'icon-btn danger', 'aria-label': 'Delete block', onclick: () => {
+          const r = deleteBlock(ev.actions, ai);
+          state.openBlocks.clear(); changed('inspector');
+          if (r.gone > 1) toast(r.withElse ? '🗑 Deleted the If, its Else and End if: the blocks inside always run now (↶ to undo)' : '🗑 Deleted it and its End: the blocks inside stay');
+        } }, '🗑'),
       ),
     )
     : null;
@@ -1634,6 +1661,12 @@ function openPalette(obj: ObjectDef, ev: EventDef, at = ev.actions.length, check
     });
     // (a distance check starts measuring to the nearest of something else)
     if (b.id === 'ifDistThen' && !args.to) args.to = `self.find('${firstOther}')`;
+    // (an If starts on one of this node's own variables, or the game's -- "If Belly > 200" meant nothing in an ant game:
+    // found playtesting; with none, the score)
+    if (b.id === 'ifThen') {
+      const v = obj.vars?.[0]?.name ?? state.project.globals?.[0]?.name;
+      if (v) { args.what = v; args.op = '>='; args.value = '1'; }
+    }
     // Animation boxes start on this object's first animation
     // (smart picks: a "walk"/"run" animation for moving, a "still"/"idle" one for standing)
     const anims = animNamesOf(obj);

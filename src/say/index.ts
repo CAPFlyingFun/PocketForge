@@ -524,6 +524,23 @@ function shapeOf(intents: SayIntent[]): string {
     : i.ops.map((o) => Object.entries(o).map(([k, v]) => (typeof v === 'string' && !['op', 'flag', 'key', 'id'].includes(k) ? [k, '…'] : [k, v])))));
 }
 
+/** Events that ring again and again: a node that makes more of itself in one runs away (or never starts). */
+const AGAIN = new Set(['timer', 'step', 'stepBegin', 'stepEnd', 'alarm', 'keyHold', 'actionHold']);
+/**
+ * 🐇 A node told to make more of ITSELF over and over ("every 6 seconds create a Medkit", put on Medkit): with none
+ * placed nothing ever comes, with one they double every 6 s (found playtesting). Said, and made unsure, so it's shown
+ * before it's made: a spawner, or the node that should make them, is picked first.
+ */
+function selfSpawnWarned(r: SayReading, p: import('../types').Project): SayReading {
+  for (const it of r.intents) {
+    if (it.kind !== 'logic' || !AGAIN.has(it.event.type)) continue;
+    const name = p.objects.find((o) => o.id === it.node)?.name;
+    if (!name || !it.actions.some((a) => /^spawn/.test(a.block) && String(a.args.object ?? '') === name)) continue;
+    return { ...r, sure: Math.min(r.sure, 0.5), said: `${r.said} ⚠️ ${name} would make more of itself: with none placed none come, with one they double. Pick the node that makes them (a spawner) first, then say it again.` };
+  }
+  return r;
+}
+
 /** A draft as a reading. */
 function reading(d: Draft): SayReading {
   const sure = d.words ? ((d.words - d.missedCount) / d.words) * Math.pow(0.95, d.defaults) * Math.pow(0.85, d.guess) : 0;
@@ -633,7 +650,7 @@ export function say(text: string, p: import('../types').Project, packs: VocabPac
     if (no) { why ??= no; continue; }
     seen.add(k);
     seen.add(uses);
-    out.push(reading(d));
+    out.push(selfSpawnWarned(reading(d), p));
   }
   if (!out.length) {
     if (first.nothing) return { kind: 'none', missed: [], hint: first.nothing };

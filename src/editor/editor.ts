@@ -102,7 +102,8 @@ export function startEditor(root: HTMLElement) {
     class: 'menu-btn', onclick: () => menu(helpBtn, [
       { label: '🎓 Academy — learn by making games', action: () => openAcademy() },
       { label: '🏅 Your progress (optional XP, badges, coins)…', action: () => { void import('../progress/progressScreen').then((m) => m.openProgress()); } },
-      { label: '🧭 Where is…? (find a feature)', action: () => void import('../tutorial/finder').then((m) => m.openFinder()) },
+      { label: '🧭 Forge assistant — ask it to build or find something (the 🧭 Forge button over the room)', action: () => void import('./assistantLink').then((m) => m.toggleAssistant()) },
+      { label: '🔎 Where is…? (find a feature)', action: () => void import('../tutorial/finder').then((m) => m.openFinder()) },
       { label: '❓ How PocketForge works', action: () => showHelp() },
       { label: '🔄 Check for updates', action: () => void checkForUpdates() },
       '-',
@@ -485,6 +486,12 @@ export function startEditor(root: HTMLElement) {
         { label: '🎬 Transition into this room…', action: () => transitionSheet(room) },
         { label: `🎵 Music…${room.music ? ' (' + room.music + ')' : room.music === '' ? ' (silence)' : ''}`, action: () => roomMusicSheet(room.id) },
         { label: '🎨 Background colour…', action: () => pickColour(room.background ?? p.settings.background, (c) => { room.background = c; changed('scene'); }) },
+        // 🖥 the score, lives and goal at the top here: auto (none on a title screen) → shown → hidden → auto
+        { label: `🖥 Score, lives & goal here: ${room.hud === undefined ? 'auto (not on a title screen)' : room.hud ? 'shown' : 'hidden'}`, action: () => {
+          if (room.hud === undefined) room.hud = true; else if (room.hud) room.hud = false; else delete room.hud;
+          toast(`🖥 Score, lives & goal in ${room.name}: ${room.hud === undefined ? 'auto — not on a title screen (the first room, with a button that goes on)' : room.hud ? 'shown' : 'hidden'}`, 3500);
+          changed('scene');
+        } },
         ...(at > 0 ? [{ label: '⬆️ Move earlier', action: () => moveTo(at - 1) }] : []),
         ...(at < rooms.length - 1 ? [{ label: '⬇️ Move later', action: () => moveTo(at + 1) }] : []),
         ...(rooms.length > 1 ? [{ label: '🗑 Delete this room', action: () => { if (confirm(`Delete "${room.name}" and everything placed in it?`)) { rooms.splice(at, 1); pick(rooms[Math.max(0, at - 1)].id); } } }] : []),
@@ -494,9 +501,45 @@ export function startEditor(root: HTMLElement) {
   }
 
   /** 🖼 The UI tool: ＋ a piece (text, bar, panel, picture), where it goes, and the 📱 notch shown or not. */
+  /** (held upright on a phone: a function, so the toolbar can ask before the editor's own `upright` is made) */
+  function heldUpright() { return window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches; }
+  /** 🖼 Every UI piece ＋ can add, as one menu: held upright on a phone, where the toolbar's row of ＋ buttons ran off
+   *  the screen's right edge (only "＋ Text" showed: found playtesting), it's this, at the start of the row. */
+  function uiAddMenu(): HTMLElement {
+    const b: HTMLButtonElement = h('button', { class: 'tool tool-ui-add', 'data-role': 'ui-add', onclick: () => menu(b, [
+      { label: '🔤 Text', action: () => addUiPiece('text', newUiNode) },
+      { label: '🔘 Button (▶ Start, a jump, pause…)', action: () => addUiPiece('button', newUiNode) },
+      { label: '📊 Bar (health, a timer)', action: () => addUiPiece('bar', newUiNode) },
+      { label: '▭ Panel (holds pieces)', action: () => addUiPiece('panel', newUiNode) },
+      { label: '🖼 Picture', action: () => addUiPiece('image', newUiNode) },
+      { label: '🕹 Joystick', action: () => addUiPiece('stick', newUiNode) },
+      '-',
+      ...uiMoreItems(),
+    ]) }, '＋ UI ▾');
+    return b;
+  }
+  function uiMoreItems() {
+    return [
+      { label: '⬚ Group (holds and lays out pieces)', action: () => addUiPiece('group', newUiNode) },
+      { label: '📜 Scroll box', action: () => addUiPiece('scroll', newUiNode) },
+      '-' as const,
+      { label: '🎚 Slider', action: () => addUiPiece('slider', newUiNode) },
+      { label: '☑ Checkbox', action: () => addUiPiece('check', newUiNode) },
+      { label: '▾ Dropdown', action: () => addUiPiece('dropdown', newUiNode) },
+      '-' as const,
+      { label: '🗂 Tab bar (pages)', action: () => addUiPiece('tabs', newUiNode) },
+      { label: '🌳 Upgrade tree', action: () => addUiPiece('tree', newUiNode) },
+      '-' as const,
+      { label: '🎮 Add controls for… (top-down, platformer, tank, car, crane, twin-stick)', action: () => openControlKits() },
+      ...((state.project.uiTemplates ?? []).length ? ['-' as const, ...(state.project.uiTemplates ?? []).map((t) => ({ label: `⭐ ${t.name}`, action: () => placeTemplate(t) }))] : []),
+    ];
+  }
+
   function uiControls(): HTMLElement[] {
     const obj = selectedObject();
+    const compact = heldUpright();
     return [
+      ...(compact ? [] : [
       h('button', { class: 'tool', onclick: () => addUiPiece('text', newUiNode) }, '＋ 🔤 Text'),
       h('button', { class: 'tool', onclick: () => addUiPiece('bar', newUiNode) }, '＋ 📊 Bar'),
       h('button', { class: 'tool', onclick: () => addUiPiece('panel', newUiNode) }, '＋ ▭ Panel'),
@@ -517,6 +560,7 @@ export function startEditor(root: HTMLElement) {
         { label: '🎮 Add controls for… (top-down, platformer, tank, car, crane, twin-stick)', action: () => openControlKits() },
         ...((state.project.uiTemplates ?? []).length ? ['-' as const, ...(state.project.uiTemplates ?? []).map((t) => ({ label: `⭐ ${t.name}`, action: () => placeTemplate(t) }))] : []),
       ]) }, '＋ More ▾'); return b; })(),
+      ]),
       h('select', { class: 'tool', title: 'Where ＋ puts it', onchange: (e: Event) => { state.uiAddTo = (e.target as HTMLSelectElement).value as typeof state.uiAddTo; } },
         h('option', { value: 'screen', selected: state.uiAddTo === 'screen' }, '📌 on the screen'),
         h('option', { value: 'room', selected: state.uiAddTo === 'room' }, '🗺 in the room'),
@@ -541,21 +585,33 @@ export function startEditor(root: HTMLElement) {
       style: t.color ? { background: t.color } : {},
       onclick: () => { if (state.tileBrush === t.id) tileSheet(t, renderToolbar); else { state.tileBrush = t.id; renderToolbar(); } },
     }, t.emoji || (t.assetId ? '🖼' : ''), t.solid ? h('span', { class: 'tile-solid' }, '■') : null);
+    // 📱 held upright: how they're laid and ▦ the grid are one small menu at the front -- in the bar they were off the
+    // right edge, found only by swiping it (found playtesting)
+    const SHAPES = [['paint', '✏️ Paint'], ['box', '▭ Box'], ['circle', '◯ Oval'], ['polygon', '⬠ Polygon'], ['fill', '🪣 Fill']] as const;
+    const pickShape = (v: typeof state.tileShape) => { state.tileShape = v; state.polyPts = []; renderToolbar(); scene.draw(); };
+    const howMenu: HTMLButtonElement | null = heldUpright() ? h('button', { class: 'tool', title: 'How tiles are laid, and the grid', onclick: () => menu(howMenu!, [
+      ...SHAPES.map(([v, l]) => ({ label: `${state.tileShape === v ? '✓ ' : ''}${l}`, action: () => pickShape(v) })),
+      '-',
+      { label: '▦ Grid: cell size, shown while playing…', action: () => gridSheet() },
+    ]) }, `${(SHAPES.find(([v]) => v === state.tileShape) ?? SHAPES[0])[1].split(' ')[0]} ▾`) : null;
+    // (the rubber and ＋ first, the tiles after them: with the tiles first, each new one moved the rubber along and a tap
+    // meant for it painted -- found playtesting)
     return [
-      ...tiles.map(chip),
+      ...(howMenu ? [howMenu] : []),
       h('button', { class: 'tool' + (!state.tileBrush ? ' active' : ''), title: 'Rub out', onclick: () => { state.tileBrush = ''; renderToolbar(); } }, '🧽'),
       h('button', { class: 'tool', title: 'New tile', onclick: () => {
         const t: TileDef = { id: uid(), name: `Tile ${tiles.length + 1}`, emoji: '🟫', solid: true };
         (state.project.tiles ??= []).push(t); state.tileBrush = t.id; changed('scene'); tileSheet(t, renderToolbar);
       } }, '＋'),
+      ...tiles.map(chip),
       // ▦ how they're laid: one by one, a box, an oval, a polygon (tap its corners), or a fill
-      h('select', { class: 'tool', title: 'How tiles are laid', onchange: (e: Event) => { state.tileShape = (e.target as HTMLSelectElement).value as typeof state.tileShape; state.polyPts = []; renderToolbar(); scene.draw(); } },
-        ([['paint', '✏️ Paint'], ['box', '▭ Box'], ['circle', '◯ Oval'], ['polygon', '⬠ Polygon'], ['fill', '🪣 Fill']] as const).map(([v, l]) => h('option', { value: v, selected: state.tileShape === v }, l))),
+      ...(howMenu ? [] : [h('select', { class: 'tool', title: 'How tiles are laid', onchange: (e: Event) => pickShape((e.target as HTMLSelectElement).value as typeof state.tileShape) },
+        SHAPES.map(([v, l]) => h('option', { value: v, selected: state.tileShape === v }, l)))]),
       ...(state.tileShape === 'polygon' ? [
         h('button', { class: 'tool', title: 'Fill the polygon', onclick: () => { scene.closePolygon(); renderToolbar(); } }, '✓ Fill it'),
         h('button', { class: 'tool', title: 'Start the polygon again', onclick: () => { state.polyPts = []; scene.draw(); } }, '✕'),
       ] : []),
-      h('button', { class: 'tool', title: 'The grid: cell size, shown while playing', onclick: () => gridSheet() }, '▦ Grid'),
+      ...(howMenu ? [] : [h('button', { class: 'tool', title: 'The grid: cell size, shown while playing', onclick: () => gridSheet() }, '▦ Grid')]),
     ];
   }
   /** ▦ The room's grid: its cell size (the tiles laid stay on their cells), and its lines while playing. */
@@ -667,6 +723,10 @@ export function startEditor(root: HTMLElement) {
     const obj = selectedObject();
     mount(toolbar,
       roomPicker(),
+      // (🖼 held upright: ＋ a UI piece first, where it's seen)
+      ...(state.tool === 'ui' && heldUpright() ? [uiAddMenu()] : []),
+      // (🧱 held upright: the tiles, the rubber and ＋ first too -- after the view's buttons they were off the screen)
+      ...(state.tool === 'tiles' && heldUpright() ? tileControls() : []),
       ...viewControls(),
       h('button', { class: 'tool tool-pick' + (state.tool === 'move' ? ' active' : ''), onclick: () => { state.viewPan = false; state.tool = 'move'; renderToolbar(); } }, '✋ Move'),
       h('button', {
@@ -682,7 +742,7 @@ export function startEditor(root: HTMLElement) {
       h('button', { class: 'tool tool-pick' + (state.tool === 'ui' ? ' active' : ''), title: 'Design the UI: text, bars, panels, pictures', onclick: () => { state.viewPan = false; state.tool = 'ui'; state.tab = 'object'; changed('all'); } }, '🖼 UI'),
       h('button', { class: 'tool tool-pick' + (is3dViewOpen() ? ' active' : ''), title: 'Look round the room in 3D', onclick: () => toggle3dView(sceneWrap, scene.pictures, renderToolbar) }, '🎬 3D'),
       ...scaleControls(),
-      ...(state.tool === 'tiles' ? tileControls() : []),
+      ...(state.tool === 'tiles' && !heldUpright() ? tileControls() : []),
       ...(state.tool === 'path' ? pathControls() : []),
       ...(state.tool === 'terrain' ? terrainControls() : []),
       ...(state.tool === 'ui' ? uiControls() : []),

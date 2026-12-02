@@ -255,4 +255,6 @@ function openBehaviourPicker(obj: ObjectDef, hooks: BehavioursCardHooks) {
     h('p', { class: 'hint tiny' }, 'A behaviour runs as events of its own, set by its settings. ⇄ Turn into events (in its card) hands you those events, to read and change.'),
   );
   const close = sheet('＋ Add a behaviour', body);
+  // ⌨ on a computer the find box is ready to type in; a phone keeps its keyboard down (it would cover half the list)
+  if (matchMedia('(pointer: fine)').matches) body.querySelector<HTMLInputElement>('.bh-find')?.focus({ preventScroll: true });
 }

@@ -24,6 +24,7 @@ import { FEATURES, showMe } from '../tutorial/finder';
 import { isUpright } from '../tutorial/hooks';
 import { changed, state, undoRedo } from './state';
 import { checkHere, runOps } from './opsRun';
+import { searchItems } from './search';
 import { hereNow, readingOps, sayNow } from './sayHere';
 import { nodeIcon } from './roomStage';
 
@@ -40,6 +41,9 @@ function featureFor(kind: string, id: string): string {
 }
 
 let handle: AssistantHandle | null = null;
+/** 📍 How well a thing in the game must match "find my …" for Forge to offer it (search.ts rate: 50 is every word in
+ *  its kind or its words, 85 in its name): GAME TUNING. */
+const FIND_IN_GAME_SCORE = 50;
 
 function deps(): AssistantDeps {
   knowFeatures(FEATURES.map((f) => ({ kind: 'feature' as const, id: f.id, icon: f.icon, title: f.title, what: f.what, where: f.where, words: f.words })));
@@ -53,6 +57,9 @@ function deps(): AssistantDeps {
     undo: () => undoRedo(-1),
     workflows: WORKFLOW_API,
     check: () => checkFn(),
+    findInGame: (text) => searchItems(text)
+      .filter((x) => (x.group === 'Nodes & UI' || x.group === 'Rooms') && x.score >= FIND_IN_GAME_SCORE)
+      .slice(0, 4).map((x) => ({ label: x.title, detail: x.detail, go: x.go })),
     findFeatures: (text): FeatureRef[] => findKnowledge(text, 6).map(({ item }) => ({
       id: `${item.kind}:${item.id}`, icon: item.icon, title: item.title, what: item.what, where: item.where ?? '',
     })),

@@ -1,6 +1,7 @@
 // say/relative.ts
 // ------------------------------------------------------------
 // 💬 RELATIVE CHANGES, as editor changes worked out from the project: "make the ship twice as fast", "50% faster",
+// "make the rocks fall faster" (a way of moving before it: the speed),
 // "slower by 20%", "make it bigger", "half the size", "double the ship's speed", "speed it up", "make the rock 3 times
 // as big".
 //   SPEED: everything speed-like the node has, each times the factor --
@@ -29,7 +30,7 @@ import type { NodeInfo } from './world';
 export const STEP_UP = 1.25;
 
 /** What changes. */
-export type RelWhat = 'speed' | 'size' | 'w' | 'h';
+export type RelWhat = 'speed' | 'size' | 'w' | 'h' | 'jump';
 /** A relative change said: whose (null: the node it's about), what, by what factor, and how it was said. */
 export interface RelSpec { target: Ref | null; what: RelWhat; factor: number; shown: string }
 export interface RelRead { end: number; spec: RelSpec; lit: number }
@@ -49,6 +50,13 @@ const VERB: Record<string, number> = { double: 2, triple: 3, quadruple: 4, halve
 const UP_VERB = new Set(['increase', 'raise', 'boost', 'grow', 'up']);
 const DOWN_VERB = new Set(['decrease', 'reduce', 'lower', 'cut', 'shrink', 'drop']);
 const LEAD = new Set(['make', 'set', 'turn', 'get']);
+/** A way of moving said before "faster" / "slower": "make the rocks FALL faster", "make my ant MOVE slower" -- speed. */
+const MOTION = new Set(['fall', 'move', 'go', 'run', 'drop', 'fly', 'drive', 'swim', 'walk', 'roll', 'travel', 'come', 'race', 'crawl', 'scroll']);
+/**
+ * 🦘 "make the dodo JUMP higher / lower / twice as high / 50% higher": its jump (the 🦘 Platformer's jump height, its
+ * Jump blocks' power). It had gone to "When should it happen?" and made "create Dodo here" (found playtesting).
+ */
+const JUMP_UP: Record<string, 1 | -1> = { higher: 1, further: 1, farther: 1, lower: -1, less: -1 };
 
 const W = (toks: Tok[], i: number) => (toks[i] && (toks[i].kind === 'word' || toks[i].kind === 'poss' || toks[i].kind === 'sign') ? toks[i].w : '');
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -125,24 +133,40 @@ export function readRelative(cx: ReadCx, p: number): RelRead[] {
     }
     // FACTOR the NOUN: "half the size", "twice the speed"
     if (f && w(f.end) === 'the' && NOUN[w(f.end + 1)]) push(f.end + 2, t.ref, NOUN[w(f.end + 1)], f.f, base + 2);
-    // AMOUNT COMPARATIVE: "50% faster", "3 times bigger"
-    const a = amountAt(toks, k);
-    if (a && COMPARATIVE[w(a.end)]) {
-      const [what, dir] = COMPARATIVE[w(a.end)];
-      let end = a.end + 1;
-      if (w(end) === 'than' && ['before', 'now', 'usual'].includes(w(end + 1))) end += 2;
-      push(end, t.ref, what, byAmount(a, dir), base + 2);
-    }
-    // COMPARATIVE [by AMOUNT]: "faster", "slower by 20%", "bigger by half"
-    if (COMPARATIVE[w(k)]) {
-      const [what, dir] = COMPARATIVE[w(k)];
-      let end = k + 1;
-      if (w(end) === 'than' && ['before', 'now', 'usual'].includes(w(end + 1))) end += 2;
-      if (w(end) === 'by') {
-        const b = amountAt(toks, end + 1);
-        if (b) push(b.end, t.ref, what, byAmount(b, dir), base + 2);
+    // 🦘 jump [AMOUNT] higher / lower; jump twice as high
+    if (w(k) === 'jump' || w(k) === 'jumps') {
+      const a = amountAt(toks, k + 1);
+      if (a && JUMP_UP[w(a.end)]) push(a.end + 1, t.ref, 'jump', byAmount(a, JUMP_UP[w(a.end)]), base + 3);
+      if (JUMP_UP[w(k + 1)]) {
+        const dir = JUMP_UP[w(k + 1)];
+        if (w(k + 2) === 'by') { const b = amountAt(toks, k + 3); if (b) push(b.end, t.ref, 'jump', byAmount(b, dir), base + 3); }
+        push(k + 2, t.ref, 'jump', dir > 0 ? STEP_UP : 1 / STEP_UP, base + 2);
       }
-      push(end, t.ref, what, dir > 0 ? STEP_UP : 1 / STEP_UP, base + 1);
+      const jf = factorAt(toks, k + 1);
+      if (jf && w(jf.end) === 'as' && (w(jf.end + 1) === 'high' || w(jf.end + 1) === 'far')) push(jf.end + 2, t.ref, 'jump', jf.f, base + 4);
+    }
+    // (a way of moving before it -- "fall faster", "move 50% slower" -- says it's the speed, and counts as a word read)
+    for (const [kk, extra] of (MOTION.has(w(k)) ? [[k + 1, 1]] : [[k, 0]]) as [number, number][]) {
+      const speedOnly = extra > 0;
+      // AMOUNT COMPARATIVE: "50% faster", "3 times bigger"
+      const a = amountAt(toks, kk);
+      if (a && COMPARATIVE[w(a.end)] && (!speedOnly || COMPARATIVE[w(a.end)][0] === 'speed')) {
+        const [what, dir] = COMPARATIVE[w(a.end)];
+        let end = a.end + 1;
+        if (w(end) === 'than' && ['before', 'now', 'usual'].includes(w(end + 1))) end += 2;
+        push(end, t.ref, what, byAmount(a, dir), base + 2 + extra);
+      }
+      // COMPARATIVE [by AMOUNT]: "faster", "slower by 20%", "bigger by half"
+      if (COMPARATIVE[w(kk)] && (!speedOnly || COMPARATIVE[w(kk)][0] === 'speed')) {
+        const [what, dir] = COMPARATIVE[w(kk)];
+        let end = kk + 1;
+        if (w(end) === 'than' && ['before', 'now', 'usual'].includes(w(end + 1))) end += 2;
+        if (w(end) === 'by') {
+          const b = amountAt(toks, end + 1);
+          if (b) push(b.end, t.ref, what, byAmount(b, dir), base + 2 + extra);
+        }
+        push(end, t.ref, what, dir > 0 ? STEP_UP : 1 / STEP_UP, base + 1 + extra);
+      }
     }
   }
   // ---- double / triple / halve [TARGET's | the] NOUN [of TARGET] ----
@@ -229,6 +253,7 @@ export function relativeOps(spec: RelSpec, node: NodeInfo): { ops: Op[]; said: s
   const o = node.obj;
   const ref = { id: node.id, name: node.name };
   const times = spec.factor >= 1 ? `×${r2(spec.factor)}` : `×${r2(spec.factor)}`;
+  if (spec.what === 'jump') return jumpOps(spec, node, times);
   if (spec.what !== 'speed') {
     const w0 = o.sprite?.w ?? 40, h0 = o.sprite?.h ?? 40;
     const fit = (n: number) => Math.max(1, Math.min(4096, Math.round(n)));
@@ -300,4 +325,41 @@ export function relativeOps(spec: RelSpec, node: NodeInfo): { ops: Op[]; said: s
     };
   }
   return { ops, said: `${node.name} ${times}: ${parts.join(', ')}${left.length ? ` (${left.join('; ')})` : ''}` };
+}
+
+/** 🦘 A jump made higher or lower: the 🦘 Platformer's jump height (in its range), its Jump blocks' power. */
+function jumpOps(spec: RelSpec, node: NodeInfo, times: string): { ops: Op[]; said: string } | { nothing: string } {
+  const o = node.obj;
+  const ref = { id: node.id, name: node.name };
+  const ops: Op[] = [];
+  const parts: string[] = [];
+  const left: string[] = [];
+  for (const use of usesOf(o)) {
+    if (use.id !== 'platformer') continue;
+    const def = BEHAVIOUR_MAP[use.id];
+    const sd = def?.settings.find((x) => x.key === 'jump');
+    const v = num(settingsOf(use).jump);
+    if (!def || v === null || v === 0) continue;
+    const nv = Math.round(Math.max(sd?.min ?? 1, Math.min(sd?.max ?? Infinity, v * spec.factor)));
+    if (nv === v) { left.push(`${def.icon} ${def.name}’s jump is at its ${spec.factor > 1 ? 'most' : 'least'} (${v})`); continue; }
+    ops.push({ op: 'behaviour.ensure', node: ref, id: use.id, settings: { jump: nv } });
+    parts.push(`${def.icon} ${def.name} jump height ${v} → ${nv} px`);
+  }
+  o.events.forEach((ev, k) => {
+    ev.actions.forEach((a, at) => {
+      if (a.block !== 'jump2d' && a.block !== 'jump3d') return;
+      const raw = a.args.power;
+      const v = num(raw);
+      if (v === null) { if (String(raw ?? '').trim()) left.push(`a Jump block’s power is code (${String(raw)}): left as it is`); return; }
+      if (v === 0) return;
+      // (a jump's height goes with its speed squared: the power is scaled by the root, so "twice as high" is twice as high)
+      const nv = r2(v * Math.sqrt(spec.factor));
+      ops.push({ op: 'block.set', node: ref, event: eventRefOf(o, k), at, args: { power: nv } });
+      parts.push(`Jump power ${v} → ${nv}`);
+    });
+  });
+  if (!ops.length) {
+    return { nothing: left.length ? `${node.name}’s jump can’t be worked out: ${left.join('; ')}.` : `${node.name} doesn’t jump: no 🦘 Platformer character, no Jump block. Give it one first (Move › Add controls for… › 🦘 Platformer).` };
+  }
+  return { ops, said: `${node.name}’s jump ${times}: ${parts.join(', ')}${left.length ? ` (${left.join('; ')})` : ''}` };
 }

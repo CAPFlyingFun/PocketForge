@@ -856,7 +856,9 @@ button.off-tag { cursor: pointer; min-height: 24px; }
 .stage-say-x { position: absolute; top: 8px; right: 6px; width: 32px; height: 38px; border: 0; background: none; color: var(--dim); font-size: 16px; }
 .stage-fabs { position: absolute; right: 10px; bottom: 76px; display: flex; flex-direction: column; gap: 8px; }
 .stage-fabs:empty { display: none; }
-.stage-tool.fab { width: 48px; height: 48px; font-size: 21px; }
+.stage-tool.fab { width: 52px; height: 52px; font-size: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+/* (a word under each round button's picture: 💬 is Say it, 🧭 the Forge assistant -- they weren't told apart) */
+.stage-tool .st-cap { font-size: 9px; font-weight: 700; line-height: 1; color: #cfd6e4; letter-spacing: 0.01em; }
 .stage-bar { position: absolute; display: none; gap: 2px; padding: 4px; border-radius: 14px; background: rgba(22,24,30,0.95); border: 1px solid rgba(255,255,255,0.13); box-shadow: 0 6px 22px rgba(0,0,0,0.5); max-width: calc(100% - 12px); overflow-x: auto; scrollbar-width: none; }
 .stage-bar::-webkit-scrollbar { display: none; }
 .stage-bar.on { display: flex; }

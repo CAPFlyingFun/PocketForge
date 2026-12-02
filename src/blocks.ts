@@ -599,9 +599,9 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
   {
     id: 'ifThen', category: 'Logic', label: 'If {what} {op} {value}',
     params: [
-      { key: 'what', label: 'This (a variable, or code)', kind: 'expr', default: 'Belly' },
-      { key: 'op', label: 'Is', kind: 'choice', default: '>', options: [['<=', '≤'], ['<', '<'], ['==', '='], ['!=', '≠'], ['>=', '≥'], ['>', '>']] },
-      { key: 'value', label: 'Value', kind: 'expr', default: 200 },
+      { key: 'what', label: 'This (a variable, score, or code)', kind: 'expr', default: 'score' },
+      { key: 'op', label: 'Is', kind: 'choice', default: '>=', options: [['<=', '≤'], ['<', '<'], ['==', '='], ['!=', '≠'], ['>=', '≥'], ['>', '>']] },
+      { key: 'value', label: 'Value', kind: 'expr', default: 10 },
     ],
     toCode: (a) => `if ((${ex(a.what)}) ${['<=', '<', '==', '!=', '>=', '>'].includes(a.op) ? a.op : '>'} (${ex(a.value)})) {`,
   },
@@ -1708,8 +1708,8 @@ if (name !== undefined && !game.spawnOnGrid(String(name), ${str(a.board)}, 0, 0,
   // ---------- ❤️ Lives & health ----------
   {
     id: 'addLives', category: 'Score', label: 'Change lives by {n}',
-    params: [{ key: 'n', label: 'By (−1 loses one)', kind: 'expr', default: -1 }],
-    toCode: (a) => `game.lives += ${ex(a.n, '-1')};`,
+    params: [{ key: 'n', label: 'By (−1 loses one; safe for a second after)', kind: 'expr', default: -1 }],
+    toCode: (a) => `game.changeLives(${ex(a.n, '-1')});`,
   },
   {
     id: 'setLives', category: 'Score', label: 'Set lives to {n}',
@@ -1839,8 +1839,14 @@ export const EVENT_WHEN: Record<string, 'once' | 'every' | 'end' | 'cancel'> = {
   touchCancel: 'cancel', dropFailed: 'cancel',
 };
 export const WHEN_BADGE = { once: '① once', every: '🔁 every frame', end: '🏁 when it ends', cancel: '✖ when cancelled' } as const;
+/**
+ * A tap that rings as the finger lifts (a UI button's, a node's own): a moment to whoever makes a game, so its tag is
+ * ONCE -- "END · when it ends" on "When Start is tapped" read as the game's end (found playtesting).
+ */
+const AS_IT_LIFTS = new Set(['uiRelease', 'releaseSelf']);
 /** When an event's blocks run, in a few words (an "Every … seconds" runs again and again, not every frame). */
 export function whenText(type: string): string {
+  if (AS_IT_LIFTS.has(type)) return '① once, as the finger lifts';
   return type === 'timer' ? '🔁 again and again' : WHEN_BADGE[EVENT_WHEN[type] ?? 'once'];
 }
 /** (a line on what each of the first events is for: the ＋ Event picker shows it) */
@@ -2076,6 +2082,30 @@ export function sectionEnd(actions: Action[], i: number): number {
 }
 
 /**
+ * 🗑 Delete the block at i. An If or a For each goes with its own End (and an If's "…and" / "…or" lines and Else):
+ * the blocks inside stay, now under what was above it. A lone End if was left behind (found playtesting). Returns
+ * how many blocks went, and whether an Else went with it.
+ */
+export function deleteBlock(actions: Action[], i: number): { gone: number; withElse: boolean } {
+  const a = actions[i];
+  if (!a || !opensSection(a) || joinsAbove(actions, i)) { actions.splice(i, 1); return { gone: 1, withElse: false }; }
+  const end = sectionEnd(actions, i);
+  const drop = new Set<number>([i]);
+  let j = i + 1;
+  while (j < actions.length && joinsAbove(actions, j)) drop.add(j++);
+  let depth = 0, withElse = false;
+  for (let k = j; k < end; k++) {
+    if (joinsAbove(actions, k)) continue;
+    if (opensSection(actions[k])) depth++;
+    else if (closesSection(actions[k])) depth--;
+    else if (depth === 0 && actions[k].block === 'elseThen') { drop.add(k); withElse = true; }
+  }
+  if (end > i && closesSection(actions[end])) drop.add(end);
+  for (const k of [...drop].sort((x, y) => y - x)) actions.splice(k, 1);
+  return { gone: drop.size, withElse };
+}
+
+/**
  * ⏸ Which blocks don't run: those switched off, and everything inside an If or a For each that's switched off
  * (its "…and" / "…or" lines and its own End too). An "…and" / "…or" line that's off on its own just drops out of
  * its If's test.
@@ -2146,6 +2176,7 @@ export const isCheck = (b: { id: string }) => IF_OPENERS.includes(b.id) || /^if[
 export function whenTag(type: string): 'START' | 'ONCE' | 'WHILE' | 'ALWAYS' | 'REPEAT' | 'END' | 'CANCEL' {
   if (type === 'create' || type === 'roomStart' || type === 'gameStart') return 'START';
   if (type === 'timer') return 'REPEAT';
+  if (AS_IT_LIFTS.has(type)) return 'ONCE';
   const w = EVENT_WHEN[type] ?? 'once';
   if (w === 'every') return ['step', 'stepBegin', 'stepEnd', 'draw', 'drawUnder', 'drawGui'].includes(type) ? 'ALWAYS' : 'WHILE';
   return w === 'end' ? 'END' : w === 'cancel' ? 'CANCEL' : 'ONCE';

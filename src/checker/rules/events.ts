@@ -8,6 +8,7 @@
 //                      Skip with nothing to close: it does nothing. Fix: taken out.
 //   empty-event        an event with no blocks. Fix: deleted.
 //   collision-no-node  a 💥 When touching event that names no node: it never happens.
+//   ui-event-elsewhere a room's UI piece (a Start button) whose 👆 tapped event is on a node never in that room.
 //   timer-zero         ⏱ Every … seconds at 0 or less (it rings 20 times a second), or not a number at all.
 //   message-unheard    📨 a message sent that nothing listens for (a Send message block; 🗡 Follow & attack's
 //                      "attack"). Fix: the close name it was meant to be; or ❤️ Health & damage, which takes attacks.
@@ -121,6 +122,31 @@ const collisionNoNode: CheckRule = {
       if (ev.type !== 'collision' || ev.off || namesIn(ev.param).length) return;
       out.push(issue('collision-no-node', `${o.name}:e${e}`, 'error', `${nodeSaid(o)} · 💥 When touching …: it names no node, so it never happens (pick what it touches).`, { node: o.id, event: e }));
     });
+    return out;
+  },
+};
+
+// ------------------------------------------------------------
+// ui-event-elsewhere: a room's UI piece whose 👆 tapped (pressed, held, changes) event is on a node not in that room
+// ------------------------------------------------------------
+const UI_EVENTS = new Set(['uiRelease', 'uiPress', 'uiHold', 'uiChange']);
+const UI_SAID: Record<string, string> = { uiRelease: '👆 tapped', uiPress: '👇 pressed', uiHold: '✊ held', uiChange: '🎚 changes' };
+const uiEventElsewhere: CheckRule = {
+  id: 'ui-event-elsewhere',
+  what: 'A room’s UI piece whose event is on a node that is never in that room (tapping it does nothing there).',
+  check(p) {
+    const scan = scanOf(p);
+    const out: Issue[] = [];
+    for (const r of p.rooms ?? []) for (const n of r?.ui ?? []) {
+      if (!n?.name) continue;
+      const on = scan.nodes.filter((o) => eventsOf(o).some((ev) => UI_EVENTS.has(ev.type) && !ev.off && ev.param === n.name));
+      if (!on.length) continue;
+      if (on.some((o) => o.persistent || (r.scene ?? []).some((i) => i?.objectId === o.id))) continue;
+      const o = on[0], e = eventsOf(o).findIndex((ev) => UI_EVENTS.has(ev.type) && ev.param === n.name);
+      out.push(issue('ui-event-elsewhere', `${r.name}:${n.name}`, 'warning',
+        `🚪 ${r.name} · “${n.name}”: its ${UI_SAID[eventsOf(o)[e].type] ?? 'UI'} event is on ${nodeSaid(o)}, which is never in ${r.name}, so it does nothing there. Put it on a node placed in ${r.name}: select “${n.name}” with 🖼 UI and tap its ⚡ event button again (it goes on a hidden “UI events” node in that room).`,
+        { node: o.id, event: e, room: r.id }));
+    }
     return out;
   },
 };
@@ -357,4 +383,4 @@ const missingThing: CheckRule = {
 };
 
 /** ⚡ The rules about events and blocks, in the order they're checked. */
-export const EVENT_RULES: CheckRule[] = [unknown, ifNoEnd, emptyEvent, collisionNoNode, timerZero, messageUnheard, messageUnsent, varUnset, missingThing];
+export const EVENT_RULES: CheckRule[] = [unknown, ifNoEnd, emptyEvent, collisionNoNode, uiEventElsewhere, timerZero, messageUnheard, messageUnsent, varUnset, missingThing];

@@ -45,7 +45,7 @@ export const shootingCombat: WorkflowDef = {
       teach: { feature: 'behaviour-autoshooter', how: '🔫 Auto-shooter’s card › Range (px).' },
     },
     {
-      id: 'bullet', ask: 'What does {shooter} shoot?', kind: 'node', from: 'nodes', allowNew: true, default: 'Bullet',
+      id: 'bullet', ask: 'What does {shooter} shoot?', notPlayer: true, kind: 'node', from: 'nodes', allowNew: true, default: 'Bullet',
       teach: { feature: 'spawn', how: 'A small node for a shot (＋ in Assets, 🔸): each shot is a copy of it.' },
     },
     {

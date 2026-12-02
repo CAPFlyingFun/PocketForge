@@ -46,7 +46,7 @@ export const winLose: WorkflowDef = {
     },
     { id: 'winScore', ask: 'What score wins?', kind: 'number', default: 10, min: 1, max: 1000000, when: { step: 'win', is: 'score' }, teach: { feature: 'win-lose', how: '🏆 The score reaches… (points made in the room).' } },
     { id: 'winClear', ask: 'None left of which node?', kind: 'node', from: 'notPlayable', when: { step: 'win', is: 'clear' }, teach: { feature: 'win-lose', how: '👾 None left of a node: pick the node.' } },
-    { id: 'winReach', ask: 'Which node does the player reach?', kind: 'node', from: 'nodes', allowNew: true, default: 'Flag', when: { step: 'win', is: 'reach' }, teach: { feature: 'win-lose', how: '🏁 Reaching a node: pick it (and put one in the room).' } },
+    { id: 'winReach', ask: 'Which node does the player reach?', notPlayer: true, kind: 'node', from: 'nodes', allowNew: true, default: 'Flag', when: { step: 'win', is: 'reach' }, teach: { feature: 'win-lose', how: '🏁 Reaching a node: pick it (and put one in the room).' } },
     { id: 'winTime', ask: 'Won after surviving how many seconds?', kind: 'number', default: 60, min: 1, max: 36000, when: { step: 'win', is: 'time' }, teach: { feature: 'win-lose', how: '⏱ Surviving for some seconds.' } },
     { id: 'winVar', ask: 'Which game variable?', kind: 'text', from: 'globals', default: 'coins', when: { step: 'win', is: 'var' }, teach: { feature: 'globals', how: '🔢 A variable or 💰 currency reaches…: one of the 🌍 Game variables (Game tab).' } },
     { id: 'winVarAt', ask: 'Won when {winVar} reaches…?', kind: 'number', default: 10, when: { step: 'win', is: 'var' }, teach: { feature: 'win-lose', how: 'The number it reaches.' } },

@@ -568,6 +568,18 @@ await test('🎓 Teach me: nothing made but on 🪄; "the ant" answers its node 
   assert.equal(b.session.run, undefined);
 });
 
+await test('the node the player plays answers who picks it up, never what\'s collected or reached (it did: "What\'s collected? → Hero")', async () => {
+  // (the real workflows: 🍃 Collectibles asks what's collected first, 🏁 Win & lose which node the player reaches)
+  const b = bench(game(), { workflows: WORKFLOW_API });
+  b.p.objects.find((o) => o.name === 'Ant')!.playable = true;
+  await b.say('with me: add coins the ant collects');
+  if (/Did you mean one of these\?/.test(b.since(0))) await b.tap(/Collectibles/);
+  assert.match(b.since(0), /What’s collected\?/);
+  assert.doesNotMatch(b.since(0), /What’s collected\?\n→ Ant/, 'not what’s collected');
+  await b.say('coin');
+  assert.match(b.since(0), /→ Ant, from what you said/, 'it waited for who picks one up');
+});
+
 await test('🎓 ⏭ Go on leaves a part; at the end 🪄 Do the rest for me makes it', async () => {
   const b = bench();
   await b.say('teach me to add health');

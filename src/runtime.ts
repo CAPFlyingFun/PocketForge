@@ -94,6 +94,10 @@ const stickName = (n: UiNode) => (n.stick?.name ?? '').trim() || 'left';
 /** (events a copy not controlled doesn't run: the player's input always, and when it stands idle the rest) */
 const INPUT_EVENTS = new Set(['keyPress', 'keyHold', 'keyRelease', 'actionPress', 'actionHold', 'actionRelease', 'tapScreen', 'swipe']);
 const IDLE_SKIPS = new Set([...INPUT_EVENTS, 'step', 'timer', 'atTime', 'alarm', 'stateStep']);
+/** ❤️ After a life is lost (the Change lives block), how long no other is (seconds of the game's time). */
+const LIFE_GRACE = 1;
+/** 🏆 GameMaker's built-in score, lives and health, as bare words in code: the game's own. */
+const GAME_WORDS = new Set(['score', 'lives', 'health']);
 const GML_KEYS: Record<string, string> = {
   vk_left: 'Left', vk_right: 'Right', vk_up: 'Up', vk_down: 'Down', vk_space: 'Space', vk_enter: 'Enter', vk_shift: 'Shift',
   vk_control: 'Control', vk_alt: 'Alt', vk_escape: 'Escape', vk_tab: 'Tab', vk_backspace: 'Backspace',
@@ -1945,10 +1949,13 @@ export class Game {
    * only for names that aren't a variable (its own or the game's): those come first.
    */
   readonly names: object = new Proxy({}, {
-    has: (_t, k) => typeof k === 'string' && (this.nameSet.has(k) || k in GML_KEYS || k in this.gml || (k in GML_SELF && !!this.curSelf)),
+    has: (_t, k) => typeof k === 'string' && (this.nameSet.has(k) || GAME_WORDS.has(k) || k in GML_KEYS || k in this.gml || (k in GML_SELF && !!this.curSelf)),
     get: (_t, k) => {
       if (typeof k !== 'string') return undefined;
       if (k === 'global') return this.vars;
+      // (GameMaker's score, lives and health: the game's own -- an If on "score" said "score is not defined", found
+      // playtesting; a variable of yours with the same name still comes first)
+      if (GAME_WORDS.has(k) && !this.nameSet.has(k)) return (this as any)[k];
       if (k === 'player') return this.controlled ?? this.missingRef('player');
       if (k in GML_KEYS) return GML_KEYS[k];
       if (k in this.gml) return this.gml[k];
@@ -1960,7 +1967,11 @@ export class Game {
       return this.missingRef(k);
     },
     // (GameMaker's x += 4, speed = 2, image_angle = 90: about the copy whose code is running)
-    set: (_t, k, v) => { if (typeof k === 'string' && k in GML_SELF && this.curSelf) (this.curSelf as any)[GML_SELF[k]] = v; return true; },
+    set: (_t, k, v) => {
+      if (typeof k === 'string' && GAME_WORDS.has(k) && !this.nameSet.has(k)) (this as any)[k] = v;
+      else if (typeof k === 'string' && k in GML_SELF && this.curSelf) (this.curSelf as any)[GML_SELF[k]] = v;
+      return true;
+    },
   });
   /**
    * 🟢 GameMaker's own words in code, and the finders (nearest('Rock'), nearest(global.debris)): about the copy
@@ -2137,7 +2148,9 @@ export class Game {
   /** 🎮 Who's controlled as a room starts: the game's choice (an ID or a node), else the first playable copy placed. */
   private startControl() {
     const now = this.control[0];
-    if (now && now.alive) return;
+    // (kept only if it's in this room: after ↻, Restart this room, Play again or the next level, control was still
+    // on the copy left behind, and the new one couldn't be moved -- found playtesting)
+    if (now && now.alive && this.instances.includes(now)) return;
     this.control[0] = null;
     const want = this.project.settings.startControl;
     const list = this.players;
@@ -2264,6 +2277,20 @@ export class Game {
   /** Lives left (Game tab › Lives starts it; hearts at the top). Reaching 0 rings "When lives run out". */
   get lives() { return this._lives; }
   set lives(n: number) { const was = this._lives; this._lives = Math.max(0, Math.round(Number(n) || 0)); if (was > 0 && this._lives === 0) this.outNext.lives = true; }
+  /**
+   * ❤️ Lives changed by n -- a life LOST is safe for a moment after (LIFE_GRACE seconds): "When touching Slime: lose a
+   * life" rings every frame it touches, and took all 3 in 3 frames (found playtesting). The Change lives block's. A
+   * life gained, or game.lives set, is as it was.
+   */
+  changeLives(n: number) {
+    const by = Math.round(Number(n) || 0);
+    if (by < 0) {
+      if (this.time - this.lifeLostAt < LIFE_GRACE) return;
+      this.lifeLostAt = this.time;
+    }
+    this.lives = this._lives + by;
+  }
+  private lifeLostAt = -Infinity;
   /** The biggest health can be (Game tab › Health, 100 when left out). */
   get healthMax() { return Math.max(1, this.project.settings.healthMax ?? 100); }
   /** Health, 0..healthMax (a bar at the top with Game tab › Show health). Reaching 0 rings "When health runs out". */
@@ -2989,6 +3016,7 @@ export class Game {
     // (its sounds stop; the first room's music starts again)
     this.sound.stop();
     this.sound.stopMusic(0.3);
+    for (const i of this.instances) i.alive = false;
     this.instances = [];
     // the game's own variables, at their starting values (a 💾 saved one at its saved value)
     this.vars = startVars(this.project.globals);
@@ -3013,6 +3041,7 @@ export class Game {
     this.flies = []; this.pops = [];
     this.score = this.project.settings.saveScore ? Number(this.saved.score ?? 0) : 0;
     this.time = 0;
+    this.lifeLostAt = -Infinity;
     this.messages = [];
     this.overText = null;
     this.ended = null;
@@ -3186,6 +3215,29 @@ export class Game {
   winRoom() { if (this.overText === null && !this.going) this.endWith('won'); }
   /** 💀 Lose now (as the rules would). */
   loseRoom() { if (this.overText === null && !this.going) this.endWith('lost'); }
+  /** 🖥 Whether the score, lives, health bar and goal are drawn in this room: the room's own say (Room.hud), else not
+   *  on a TITLE SCREEN -- the first of several rooms, with a UI piece that goes on to another room (a 🔘 button whose
+   *  job is that, or a 👆 event on it with Next room / Go to room / Start level) -- and drawn everywhere else. (Found
+   *  playtesting: "Score: 0", hearts and "🏆 0 / 20" over a title screen's ▶ START.) Worked out once a room. */
+  private hudHere(): boolean {
+    const room = this.rooms[this.roomIndex];
+    if (!room) return true;
+    if (room.hud !== undefined) return room.hud !== false;
+    if (this.hudFor?.room === room) return this.hudFor.on;
+    let title = false;
+    if (this.roomIndex === 0 && this.rooms.length > 1) {
+      const goesOn = new Set(['nextRoom', 'gotoRoom', 'startLevel']);
+      const names = new Set<string>();
+      for (const n of room.ui ?? []) {
+        if (n.does && (n.does.job === 'nextRoom' || n.does.job === 'gotoRoom')) { title = true; break; }
+        names.add(n.name);
+      }
+      if (!title) title = this.project.objects.some((o) => (o.events ?? []).some((e) => (e.type === 'uiRelease' || e.type === 'uiPress') && names.has(String(e.param ?? '')) && (e.actions ?? []).some((a) => goesOn.has(a.block))));
+    }
+    this.hudFor = { room, on: !title };
+    return !title;
+  }
+  private hudFor: { room: unknown; on: boolean } | null = null;
   /** 🎯 The goal, as words for the top of the screen ("👾 3 left  ·  ⏱ 0:42"); '' none. */
   goalText(): string {
     const r = this.rulesNow;
@@ -3346,6 +3398,8 @@ export class Game {
     this.width = Math.max(this.viewW, room?.width ?? this.viewW);
     this.height = Math.max(this.viewH, room?.height ?? this.viewH);
     const carried = this.instances.filter((i) => i.alive && i.obj.persistent);
+    // (the rest are gone with the room they were in)
+    for (const i of this.instances) if (!carried.includes(i)) i.alive = false;
     this.instances = carried;
     this.messages = [];
     this.tags.clear();
@@ -5202,6 +5256,8 @@ export class Game {
       case 'zoomIn': this.zoomTo(c.zoom * 1.25); break;
       case 'zoomOut': this.zoomTo(c.zoom / 1.25); break;
       case 'recentre': this.camera.recentre(); break;
+      case 'nextRoom': this.buttonPaused = false; this.nextRoom(); break;
+      case 'gotoRoom': if (d.name) { this.buttonPaused = false; this.gotoRoom(d.name); } break;
       case 'nextPlayer': this.controlStep(1); break;
       case 'pause': this.buttonPaused = !this.buttonPaused; this.message(this.buttonPaused ? '⏸ Paused' : '▶ Go', 1); break;
       case 'restart': this.buttonPaused = false; this.restart(); break;
@@ -5402,16 +5458,17 @@ export class Game {
     this.drawJuice(ctx);
     // 🗺 the minimap
     if (this.project.settings.minimap) this.drawMinimap(ctx, this.project.settings.minimap);
-    // ❤️ lives and health, under the score
+    // ❤️ lives and health, under the score (🖥 none on a title screen, or where the room says so)
     const st = this.project.settings;
-    let hy = st.showScore ? 44 : 8;
-    if (st.lives !== undefined) {
+    const hudOn = this.hudHere();
+    let hy = st.showScore && hudOn ? 44 : 8;
+    if (st.lives !== undefined && hudOn) {
       ctx.font = '18px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       const shown = Math.min(this._lives, 10);
       ctx.fillText('❤️'.repeat(shown) + (this._lives > 10 ? ` ×${this._lives}` : '') || '🖤', 10, hy + 12);
       hy += 28;
     }
-    if (st.showHealth) {
+    if (st.showHealth && hudOn) {
       const share = this._health / this.healthMax;
       ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(8, hy, 130, 14);
       ctx.fillStyle = share > 0.5 ? '#3ecf5a' : share > 0.25 ? '#f0c040' : '#ff5a4a';
@@ -5429,7 +5486,7 @@ export class Game {
       ctx.fillText(t, this.viewW - 11, this.viewH - 8);
     }
     // HUD
-    if (this.project.settings.showScore) {
+    if (this.project.settings.showScore && hudOn) {
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
       ctx.fillRect(8, 8, 130, 30);
       ctx.fillStyle = '#fff';
@@ -5445,7 +5502,7 @@ export class Game {
       ctx.fillText(label, 16, 23);
     }
     // 🎯 the goal (🏁 Win & lose), at the top -- under game.hud when there's one
-    const goal = this.overText === null ? this.goalText() : '';
+    const goal = this.overText === null && hudOn ? this.goalText() : '';
     if (goal) {
       ctx.font = 'bold 16px system-ui, sans-serif';
       ctx.textAlign = 'center';
@@ -5739,6 +5796,9 @@ export class Game {
       this.sound.wake();
       const r = c.getBoundingClientRect();
       const localX = e.clientX - r.left;
+      // 🏁 the end screen (won / lost) is drawn over everything, and takes the touch before anything under it: its left
+      // button sat on the platformer's joystick, which took the press -- "▶ Next level" did nothing (found playtesting)
+      if (this.overText !== null && !this.stopped) { this.tapped = this.toGame(e.clientX, e.clientY); this.tapDownIn = true; return; }
       // 🖼 the UI first: a button, a slider, a scroll box... (then nothing else gets this touch)
       if (!this.stopped && !this.asking && this.uiHits.length) {
         const q = this.toGame(e.clientX, e.clientY);

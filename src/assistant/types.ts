@@ -45,6 +45,9 @@ export interface AssistantDeps {
   workflows: WorkflowApi;
   /** 🩺 Check the game. */
   check(): Issue[];
+  /** 🔍 THIS GAME's own things matching some words -- its nodes, UI pieces (by name or the words they show), rooms,
+   *  variables -- best first, each with a way to go to it (select it, open its settings). "Find my Start button". */
+  findInGame?(text: string): { label: string; detail?: string; go: () => void }[];
   /** 🔎 Features matching some words (the Feature Finder), and ▶ Show me one (opens its tab, rings its control). */
   findFeatures(text: string): FeatureRef[];
   showFeature(id: string): void;

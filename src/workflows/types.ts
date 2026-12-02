@@ -45,6 +45,11 @@ export interface WorkflowStep {
   from?: StepFrom;
   /** A node question: "a new node" offered too (its name the answer; it's made by the workflow's changes). */
   allowNew?: boolean;
+  /**
+   * A node question the player's own node never answers from the words of the request (what's collected, what's
+   * reached): "add coins the hero collects" had answered What's collected? with Hero (found playtesting).
+   */
+  notPlayer?: boolean;
   /** Its answer when the maker doesn't say (⚡ Build for me takes it without asking, unless `must`). */
   default?: unknown;
   /** Always asked, even building for the maker (there's no good default: which node is the player). */
