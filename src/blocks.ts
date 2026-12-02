@@ -16,6 +16,7 @@
 import { PARTICLE_CHOICES } from './particles';
 import type { Action, EventDef } from './types';
 import { POINT_BLOCKS } from './pointBlocks';
+import { SHELL_BLOCKS } from './shell/blocks';
 import { allHairChoices, beardChoices, eyeChoices, hairColourChoices } from './ccbsLive/liteChoices';
 import { gmlScriptToJs } from './gml/script';
 
@@ -58,7 +59,7 @@ export interface BlockDef {
   toCode: (a: Record<string, string>) => string;
 }
 
-export type Category = 'Move' | 'Objects' | 'Score' | 'Variables' | 'Lists' | 'Items' | 'Shapes' | 'Grids' | 'Looks' | 'Draw' | 'Character' | 'Bug' | 'Animate' | 'Logic' | 'Sound' | 'Camera' | 'Game' | 'Code';
+export type Category = 'Move' | 'Objects' | 'Score' | 'Variables' | 'Lists' | 'Items' | 'Progress' | 'Shapes' | 'Grids' | 'Looks' | 'Draw' | 'Character' | 'Bug' | 'Animate' | 'Logic' | 'Sound' | 'Camera' | 'Game' | 'Code';
 
 /** Colors for each category, so blocks are easy to tell apart at a glance. */
 export const CATEGORY_COLORS: Record<Category, string> = {
@@ -69,6 +70,7 @@ export const CATEGORY_COLORS: Record<Category, string> = {
   Character: '#d8608c',
   Lists: '#d4a017',
   Items: '#c2577a',
+  Progress: '#14a39a',
   Shapes: '#2a9d8f',
   Grids: '#3d7ea6',
   Looks: '#9b59d0',
@@ -1791,6 +1793,8 @@ if (name !== undefined && !game.spawnOnGrid(String(name), ${str(a.board)}, 0, 0,
   },
   // 📍 make at a point, 🔗 ride on a point, let go, 🪢 joints (pointBlocks.ts)
   ...POINT_BLOCKS,
+  // 🏆 the Game Shell's tools: upgrades, gear, summons, levels, goals, idle, cooldowns, picks, pages, juice (shell/blocks.ts)
+  ...SHELL_BLOCKS,
 ];
 
 /** A shape argument: "{piece}" is the variable piece's shape; anything else a name or its text. */
@@ -1974,6 +1978,13 @@ export const EVENT_TYPES: EventTypeDef[] = [
   { type: 'uiRelease', label: 'When UI … is tapped (let go on it)', icon: '👆', param: { kind: 'ui', label: 'UI piece', default: '' } },
   { type: 'uiHold', label: 'While UI … is held (every frame)', icon: '✊', param: { kind: 'ui', label: 'UI piece', default: '' } },
   { type: 'uiChange', label: 'When UI … changes (a slider, checkbox, dropdown)', icon: '🎚', param: { kind: 'ui', label: 'UI piece', default: '' } },
+  // 🐚 the Game Shell's: an upgrade bought, an item levelled up (gear upgraded, or its collection), a new day, a clock
+  // currency come back, the player back after being away
+  { type: 'upgraded', label: 'When an upgrade is bought …', icon: '🌳', param: { kind: 'name', label: 'Upgrade (blank: any)', default: '' }, help: 'An upgrade’s level bought (🌳 Buy upgrade): a sound, coins flying. game.uiItem is not it -- the upgrade is the event’s name.' },
+  { type: 'levelUp', label: 'When an item levels up …', icon: '⭐', param: { kind: 'name', label: 'Item (blank: any)', default: '' }, help: 'A piece of gear upgraded, or an item’s collection count reaching its next level.' },
+  { type: 'newDay', label: 'When a new day starts', icon: '📅', help: 'The device’s calendar moved on (as it plays, or since the last play): daily goals start again by themselves.' },
+  { type: 'refilled', label: 'When a clock currency comes back …', icon: '⚡', param: { kind: 'name', label: 'Currency (blank: any)', default: '' }, help: 'Energy (a currency with a refill) came back by the clock.' },
+  { type: 'cameBack', label: 'When the player comes back', icon: '🏕', help: 'Once, as the game starts, when the 💾 profile was last kept a minute or more ago: game.away is how many minutes. Show "while you were away" and the idle rewards.' },
 ];
 
 for (const e of EVENT_TYPES) if (!e.help && OLD_HELP[e.type]) e.help = OLD_HELP[e.type];

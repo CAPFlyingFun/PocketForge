@@ -67,6 +67,15 @@ export const PICKER_HEADINGS: Heading[] = [
       ['⚗️ Merge & craft', ['mergeTwo', 'ifMerge', 'mergePieces', 'craftList', 'ifCanCraft']],
       ['💰 Currencies & 🛒 shop', ['earn', 'spend', 'ifAfford', 'buyItem', 'sellItem']],
     ] },
+    { cat: 'Progress', icon: '🏆', groups: [
+      ['🌳 Upgrades', ['buyUpgrade', 'ifUpgrade', 'setUpgradeLevel']],
+      ['🛡 Gear', ['giveGear', 'equip', 'unequip', 'autoEquip', 'upgradeGear', 'summon', 'addUse']],
+      ['🗺 Levels', ['startLevel', 'finishLevel', 'levelPick']],
+      ['📋 Goals, 🏕 idle, ⏳ cooldowns', ['goalAdd', 'claimGoal', 'claimIdle', 'coolStart', 'ifCool']],
+      ['🃏 Picks between waves', ['offerPicks', 'takePick']],
+      ['🗂 Pages, 💾 profile', ['goPage', 'profileDo', 'useSlot']],
+      ['🔴 Juice', ['flyTo', 'popText', 'vibrate']],
+    ] },
     { cat: 'Lists', icon: '📋', groups: [
       ['Lists', ['listAdd', 'listRemove', 'listRemoveAt', 'listSetAt', 'listPick', 'listShuffle', 'listSort', 'listClear', 'ifInList']],
       ['For each', ['forEach', 'nextItem', 'endForEach']],

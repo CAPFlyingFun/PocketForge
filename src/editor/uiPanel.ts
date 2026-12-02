@@ -14,9 +14,10 @@ import { sheet, toast } from '../ui';
 import { setOpen } from './folds';
 import { changed, editRoom, selectedObject, state } from './state';
 import { field } from './inspector';
-import { tidyUi, uiListOf, uiSelected } from './uiEdit';
+import { placeTarget, tidyUi, turnedKey, uiListOf, uiSelected } from './uiEdit';
+import { THEMES, THEME_TOKENS } from '../shell/theme';
 
-export const KIND_ICON: Record<UiNode['kind'], string> = { text: '🔤', bar: '📊', panel: '▭', image: '🖼', group: '⬚', slider: '🎚', check: '☑', dropdown: '▾', scroll: '📜', use: '⭐', stick: '🕹', button: '🔘' };
+export const KIND_ICON: Record<UiNode['kind'], string> = { text: '🔤', bar: '📊', panel: '▭', image: '🖼', group: '⬚', slider: '🎚', check: '☑', dropdown: '▾', scroll: '📜', use: '⭐', stick: '🕹', button: '🔘', tabs: '🗂', tree: '🌳' };
 const CONTAINER = new Set<UiNode['kind']>(['panel', 'group', 'scroll']);
 const SPACE_ICON = { screen: '📌', room: '🗺', follow: '🔗' } as const;
 
@@ -31,8 +32,14 @@ function num(n: UiNode, key: keyof UiNode, step = 1) {
 function txt(get: () => string | undefined, set: (v: string) => void, placeholder = '') {
   return h('input', { value: get() ?? '', placeholder, spellcheck: false, autocapitalize: 'off', oninput: (e: Event) => { set((e.target as HTMLInputElement).value); redraw(); } });
 }
+/** A colour: picked, or 🎨 one of the theme's by name ($primary: it changes with the theme). */
 function colour(get: () => string | undefined, set: (v: string) => void, dflt = '#ffffff') {
-  return h('input', { type: 'color', value: get() || dflt, oninput: (e: Event) => { set((e.target as HTMLInputElement).value); redraw(); } });
+  const now = get() ?? '';
+  const T = THEMES[state.project.theme?.base ?? 'shell'].colours as Record<string, string>;
+  const pick = h('input', { type: 'color', value: now.startsWith('$') ? (T[now.slice(1).split('@')[0]] ?? dflt) : now || dflt, oninput: (e: Event) => { set((e.target as HTMLInputElement).value); redraw(); rebuild(); } });
+  const token = h('select', { class: 'theme-pick', title: '🎨 A theme colour: it changes with the theme (Game tab › 🎨 Theme)', onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) { set(v); redraw(); rebuild(); } } },
+    h('option', { value: '' }, now.startsWith('$') ? now : '🎨'), THEME_TOKENS.map((t) => h('option', { value: `$${t}`, selected: now === `$${t}` }, `$${t}`)));
+  return h('span', { class: 'colour-pair' }, pick, token);
 }
 function check(label: string, get: () => boolean, set: (v: boolean) => void, again = false) {
   return h('label', { class: 'field check' }, h('input', { type: 'checkbox', checked: get(), onchange: (e: Event) => { set((e.target as HTMLInputElement).checked); again ? rebuild() : redraw(); } }), h('span', null, label));
@@ -56,6 +63,7 @@ function buttonSettings(n: UiNode): HTMLElement {
     h('div', { class: 'row2' }, field('Label size', num(n, 'size')), field('Label colour', colour(() => n.colour, (v) => { n.colour = v; }))),
     h('div', { class: 'row2' }, field('Colour', colour(() => n.fill, (v) => { n.fill = v; }, '#3d5a80')), field('Roundness', num(n, 'round'))),
     field('Or a picture (its name)', txt(() => n.image, (v) => { n.image = v || undefined; }, 'Button')),
+    glowDrop(n),
     field('🔘 What it does', choose(() => d.job, (v) => { d.job = v; }, BUTTON_JOBS, true)),
     d.job === 'action' && field('Action', h('select', { onchange: (e: Event) => { d.name = (e.target as HTMLSelectElement).value; redraw(); } },
       h('option', { value: '' }, actions.length ? '(pick an action)' : '(none yet: Game tab › 🎮 Actions)'), [...new Set([...actions, ...(d.name ? [d.name] : [])])].map((a) => h('option', { value: a, selected: a === d.name }, a)))),
@@ -149,6 +157,9 @@ export function renderUiPanel(body: HTMLElement) {
 
 function pieceSettings(n: UiNode, list: UiNode[], owner: string): HTMLElement {
   const space = n.space ?? 'screen';
+  // 📱 previewed held the other way: where it goes, its size and layout are its place for that way
+  const turned = turnedKey(state.project);
+  const t = placeTarget(state.project, n);
   const descends = (x: UiNode, id: string): boolean => { for (let q: UiNode | undefined = x, k = 0; q && k < 30; q = list.find((y) => y.id === q!.parent), k++) if (q.id === id) return true; return false; };
   const bar: NonNullable<UiNode['bar']> = n.kind === 'bar' ? (n.bar ??= {}) : {};
   const sections: (HTMLElement | null | false | undefined | '' | 0)[] = [];
@@ -159,21 +170,27 @@ function pieceSettings(n: UiNode, list: UiNode[], owner: string): HTMLElement {
   );
   // ---- where ----
   if (owner === 'room' && !n.parent) sections.push(field('Where', choose(() => space as 'screen' | 'room', (v) => { n.space = v; if (v === 'screen') n.pin ??= 'tl'; }, [['screen', '📌 pinned to the screen'], ['room', '🗺 at a place in the room']], true)));
+  if (turned) sections.push(h('p', { class: 'hint tiny turned-note' }, `📱 Held ${turned}: its place, size and layout here are its own for that way (the other way keeps its own). `,
+    (n as any)[turned] ? h('button', { class: 'btn small', onclick: () => { delete (n as any)[turned]; rebuild(); } }, '↺ Same as the other way') : null));
   if (space === 'screen' && !n.parent) sections.push(field('📌 Pinned to', h('div', { class: 'pin-grid' }, ANCHORS.map(([a, label]) => h('button', {
-    class: 'pin-btn' + ((n.pin ?? 'tl') === a ? ' active' : ''), title: label, onclick: () => { n.pin = a; rebuild(); },
+    class: 'pin-btn' + ((t.pin ?? 'tl') === a ? ' active' : ''), title: label, onclick: () => { t.pin = a; rebuild(); },
   }, label.split(' ')[0])))));
   sections.push(
     h('p', { class: 'hint tiny' }, n.parent ? 'x / y: from its parent’s top left.' : space === 'screen' ? 'x / y: how far in from the corner it’s pinned to.' : space === 'follow' ? 'x / y: moved from just over the middle of the node (0, 0: centred over its head).' : 'x / y: its place in the room.'),
-    h('div', { class: 'row2' }, field('x', num(n, 'x')), field('y', num(n, 'y'))),
-    h('div', { class: 'row2' }, field('Width', num(n, 'w')), field('Height', num(n, 'h'))),
+    h('div', { class: 'row2' }, field('x', num(t, 'x')), field('y', num(t, 'y'))),
+    h('div', { class: 'row2' }, field('Width', num(t, 'w')), field('Height', num(t, 'h'))),
     field('Inside (parent)', choose(() => n.parent ?? '', (v) => {
       // (it stays where it is on the screen: its x / y become from its new parent's top left)
       if (v) n.parent = v; else delete n.parent;
       n.x = 8; n.y = 8;
     }, [['', '(nothing: on its own)'], ...list.filter((x) => x.id !== n.id && !descends(x, n.id)).map((x) => [x.id, `${KIND_ICON[x.kind]} ${x.name}`] as [string, string])], true)),
     h('div', { class: 'row2' }, field('Layer (higher: over)', num(n, 'layer')), field('Solid %', h('input', { type: 'number', inputmode: 'numeric', value: Math.round((n.alpha ?? 1) * 100), onchange: (e: Event) => { const v = Number((e.target as HTMLInputElement).value); n.alpha = Math.max(0, Math.min(1, (isNaN(v) ? 100 : v) / 100)); if (n.alpha === 1) delete n.alpha; redraw(); } }))),
-    check('🙈 Hidden as the game starts (a block or code shows it)', () => !!n.hidden, (v) => { if (v) n.hidden = true; else delete n.hidden; }, true),
+    check('🙈 Hidden as the game starts (a block or code shows it)', () => !!t.hidden, (v) => { if (v) t.hidden = true; else if (turned) t.hidden = false; else delete n.hidden; }, true),
     field('Show only if (code)', txt(() => n.showIf, (v) => { if (v.trim()) n.showIf = v; else delete n.showIf; }, 'hp < 25')),
+    !n.parent && field('🗂 Only on page (a 🗂 tab bar’s page; blank: every page)', txt(() => n.page, (v) => { if (v.trim()) n.page = v.trim(); else delete n.page; }, 'play')),
+    h('div', { class: 'row2' },
+      field('🔴 Badge while (code)', txt(() => n.badge?.when, (v) => { if (v.trim()) n.badge = { ...(n.badge ?? {}), when: v }; else delete n.badge; }, 'game.anyUpgradeReady')),
+      field('Badge', choose(() => n.badge?.kind ?? 'alert', (v) => { if (n.badge) n.badge.kind = v; }, [['alert', '❗ red !'], ['up', '⬆️ green arrow'], ['count', '🔢 a number (its value)']]))),
   );
   // ---- its look ----
   if (n.kind === 'text') sections.push(
@@ -187,6 +204,7 @@ function pieceSettings(n: UiNode, list: UiNode[], owner: string): HTMLElement {
     h('div', { class: 'row2' }, field('Outline', colour(() => n.outline, (v) => { n.outline = v; }, '#000000')), field('Thickness', num(n, 'outlineW'))),
     check('Bold', () => n.bold !== false, (v) => { n.bold = v; }),
     check('Shadow', () => !!n.shadow, (v) => { n.shadow = v; }),
+    field('Letters spaced (em: a small title’s 0.28)', h('input', { type: 'number', step: 0.02, value: n.spaced ?? 0, onchange: (e: Event) => { const v = Number((e.target as HTMLInputElement).value) || 0; if (v) n.spaced = v; else delete n.spaced; redraw(); } })),
     check('Wrap onto more lines at its width', () => !!n.wrap, (v) => { n.wrap = v; }),
     h('p', { class: 'hint tiny' }, n.wrap ? '↘ Dragging its corner keeps the text’s size: the words wrap at the new width.' : '↘ Dragging its corner makes the text bigger or smaller with its box.'),
   );
@@ -219,6 +237,7 @@ function pieceSettings(n: UiNode, list: UiNode[], owner: string): HTMLElement {
     h('div', { class: 'row2' }, field('Border', num(n, 'borderW')), field('Border colour', colour(() => n.border, (v) => { n.border = v; }))),
     field('Or a picture (its name)', txt(() => n.image, (v) => { n.image = v || undefined; }, 'Frame')),
     field('Picture: corners kept (9-slice px)', num(n, 'slice')),
+    glowDrop(n),
   );
   if (n.kind === 'image') sections.push(
     h('div', { class: 'section-title small' }, '🖼 Picture'),
@@ -236,6 +255,14 @@ function pieceSettings(n: UiNode, list: UiNode[], owner: string): HTMLElement {
     h('p', { class: 'hint tiny' }, `As it plays, a tap sets the variable, and “🎚 When UI “${n.name}” changes” rings.`),
   );
   if (n.kind === 'stick') sections.push(stickSettings(n));
+  if (n.kind === 'tabs') sections.push(tabsSettings(n));
+  if (n.kind === 'tree') sections.push(
+    h('div', { class: 'section-title small' }, '🌳 Upgrade tree'),
+    h('p', { class: 'hint tiny' }, 'It draws the game’s upgrades (Game tab › 🌳 Upgrade tree) in their tiers, each bought, ready, too dear or locked. A tap picks one: its variable is set and “🎚 When UI changes” rings (game.uiItem: the upgrade). Put it in a 📜 scroll box for a tall tree.'),
+    field('Variable it sets (the upgrade picked)', txt(() => n.varName, (v) => { n.varName = v.trim(); }, 'picked')),
+    field('Only these tiers (commas; blank: all)', txt(() => (n.tiers ?? []).join(', '), (v) => { const t = v.split(',').map((x) => Math.round(Number(x))).filter((x) => x > 0); if (t.length) n.tiers = t; else delete n.tiers; }, '1, 2')),
+    field('Padding', num(n, 'pad')),
+  );
   if (n.kind === 'button') sections.push(buttonSettings(n));
   if (n.kind === 'scroll') sections.push(
     h('div', { class: 'section-title small' }, '📜 Scroll box'),
@@ -263,7 +290,7 @@ function pieceSettings(n: UiNode, list: UiNode[], owner: string): HTMLElement {
     n.repeat && h('p', { class: 'hint tiny' }, 'What’s inside it is made once per item: {item} and {index} in its texts and code; game.uiItem in its events.'),
   );
   // ---- 👆 touches and events ----
-  const evTypes: [string, string][] = [['uiRelease', '👆 tapped'], ['uiPress', '👇 pressed'], ['uiHold', '✊ held'], ...(n.kind === 'slider' || n.kind === 'check' || n.kind === 'dropdown' ? [['uiChange', '🎚 changes'] as [string, string]] : [])];
+  const evTypes: [string, string][] = [['uiRelease', '👆 tapped'], ['uiPress', '👇 pressed'], ['uiHold', '✊ held'], ...(n.kind === 'slider' || n.kind === 'check' || n.kind === 'dropdown' || n.kind === 'tabs' || n.kind === 'tree' ? [['uiChange', '🎚 changes'] as [string, string]] : [])];
   sections.push(
     h('div', { class: 'section-title small' }, '👆 Touches'),
     check('Takes every tap on it (a menu over the game)', () => !!n.modal, (v) => { if (v) n.modal = true; else delete n.modal; }),
@@ -315,7 +342,7 @@ export function addUiPiece(kind: UiNode['kind'], make: (kind: UiNode['kind'], sp
   const to = stickOnly ? 'screen' : into ? (into.node.space ?? 'screen') : tpl ? 'room' : state.uiAddTo === 'follow' && !obj ? 'screen' : state.uiAddTo;
   const owner = into ? state.uiSel!.owner : tpl ? `tpl:${tpl.id}` : to === 'follow' ? obj!.id : 'room';
   const list = uiListOf(p, room, owner)!;
-  const label = { text: 'Text', bar: 'Bar', panel: 'Panel', image: 'Picture', group: 'Group', slider: 'Slider', check: 'Checkbox', dropdown: 'Dropdown', scroll: 'Scroll box', use: 'Template', stick: 'Joystick', button: 'Button' }[kind];
+  const label = { text: 'Text', bar: 'Bar', panel: 'Panel', image: 'Picture', group: 'Group', slider: 'Slider', check: 'Checkbox', dropdown: 'Dropdown', scroll: 'Scroll box', use: 'Template', stick: 'Joystick', button: 'Button', tabs: 'Tab bar', tree: 'Upgrade tree' }[kind];
   let k = 1; while (list.some((x) => x.name === `${label} ${k}`)) k++;
   const n = make(kind, to, uid(), `${label} ${k}`);
   if (into) { n.parent = into.node.id; n.x = 10; n.y = 10; delete n.pin; if (n.w > into.node.w - 20) n.w = Math.max(20, into.node.w - 20); }
@@ -410,3 +437,30 @@ export function placeTemplate(t: UiTemplate) {
   rebuild();
 }
 void sheet;
+
+/** 🎨 A panel's or button's glow (a colour) and its solid shadow under it (px). */
+function glowDrop(n: UiNode) {
+  return h('div', { class: 'row2' },
+    field('✨ Glow (blank: none)', h('span', { class: 'colour-pair' },
+      colour(() => n.glow, (v) => { n.glow = v; }, '#5ee8c8'),
+      n.glow ? h('button', { class: 'icon-btn', 'aria-label': 'No glow', onclick: () => { delete n.glow; rebuild(); } }, '✕') : null)),
+    field('Shadow under it (px)', h('input', { type: 'number', inputmode: 'numeric', value: n.drop ?? 0, onchange: (e: Event) => { const v = Math.max(0, Number((e.target as HTMLInputElement).value) || 0); if (v) n.drop = v; else delete n.drop; redraw(); } })));
+}
+/** 🗂 A tab bar: its tabs (a name, an icon, the page it opens, a badge's code), the big one, its colour. */
+function tabsSettings(n: UiNode): HTMLElement {
+  const tabs = (n.tabs ??= []);
+  return h('div', null,
+    h('div', { class: 'section-title small' }, '🗂 Tab bar'),
+    h('p', { class: 'hint tiny' }, 'Each tab opens a PAGE: pieces with “Only on page” show on theirs. Along the bottom while it’s wider than tall, down the side (a rail) while it’s taller -- give it a 📱 sideways place. Code: game.page, game.goPage("shop").'),
+    tabs.map((t, i) => h('div', { class: 'tab-row' },
+      h('input', { class: 'item-icon', value: t.icon ?? '', placeholder: '🛒', onchange: (e: Event) => { t.icon = (e.target as HTMLInputElement).value.trim() || undefined; redraw(); } }),
+      h('input', { value: t.name, placeholder: 'Shop', onchange: (e: Event) => { t.name = (e.target as HTMLInputElement).value; redraw(); } }),
+      h('input', { class: 'mono', value: t.page, placeholder: 'page', title: 'The page it opens', onchange: (e: Event) => { t.page = (e.target as HTMLInputElement).value.trim() || t.name.toLowerCase(); redraw(); } }),
+      h('input', { class: 'mono', value: t.badge ?? '', placeholder: 'badge while…', title: '🔴 A dot on it while this is true (code)', onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); if (v) t.badge = v; else delete t.badge; redraw(); } }),
+      h('button', { class: 'icon-btn', 'aria-label': 'Take it out', onclick: () => { tabs.splice(i, 1); if ((n.big ?? -1) >= tabs.length) delete n.big; rebuild(); } }, '🗑'))),
+    h('div', { class: 'row-btns' },
+      tabs.length < 7 && h('button', { class: 'btn small', onclick: () => { tabs.push({ name: `Tab ${tabs.length + 1}`, icon: '⭐', page: `tab${tabs.length + 1}` }); rebuild(); } }, '＋ Tab')),
+    field('The big tab', choose(() => String(n.big ?? -1), (v) => { const k = Number(v); if (k >= 0) n.big = k; else delete n.big; }, [['-1', '(none)'], ...tabs.map((t, i) => [String(i), `${t.icon ?? ''} ${t.name}`] as [string, string])])),
+    field('Bar colour', colour(() => n.fill, (v) => { n.fill = v; }, '#0b1222')),
+  );
+}

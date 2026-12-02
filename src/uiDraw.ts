@@ -203,6 +203,8 @@ export interface TextStyle {
   /** Turned (degrees, + anticlockwise as everything in PocketForge) and scaled. */
   angle?: number;
   scale?: number;
+  /** 🎨 Its letters spaced apart (em: 0.28 a small title's). */
+  spacing?: number;
 }
 /** (emoji in any font: each list ends with the emoji fonts) */
 const EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"';
@@ -236,6 +238,9 @@ export function drawTextAt(c: CanvasRenderingContext2D, text: string, t: TextSty
   if (t.angle) c.rotate((-t.angle * Math.PI) / 180);
   if (t.scale && t.scale !== 1) c.scale(t.scale, t.scale);
   c.font = fontOf(t, size);
+  // (spaced letters: where the canvas can -- the space after the last letter taken back so it stays centred)
+  const spaced = t.spacing && 'letterSpacing' in c ? t.spacing * size : 0;
+  if (spaced) (c as any).letterSpacing = `${spaced}px`;
   const lines = wrapLines(c, String(text), t.wrap ?? 0);
   const lh = size * (t.lineHeight ?? 1.2);
   const total = lh * lines.length;
@@ -246,12 +251,13 @@ export function drawTextAt(c: CanvasRenderingContext2D, text: string, t: TextSty
   lines.forEach((ln, i) => {
     const y = top + i * lh + (lh - size) / 2;
     w = Math.max(w, c.measureText(ln).width);
+    const x = spaced ? (c.textAlign === 'center' ? spaced / 2 : c.textAlign === 'right' ? spaced : 0) : 0;
     if (t.outline !== '' && (t.outline || t.outline === undefined)) {
       c.lineJoin = 'round'; c.lineWidth = t.outlineW ?? Math.max(2, size / 6); c.strokeStyle = t.outline || 'rgba(0,0,0,0.6)';
-      c.strokeText(ln, 0, y);
+      c.strokeText(ln, x, y);
     }
     c.fillStyle = t.colour || '#fff';
-    c.fillText(ln, 0, y);
+    c.fillText(ln, x, y);
   });
   c.restore();
   return { w, h: total };
@@ -266,6 +272,10 @@ export interface PanelStyle {
   /** A picture to stretch (9-slice: its corners `slice` px each are kept as they are). */
   image?: CanvasImageSource | null;
   slice?: number;
+  /** 🎨 A soft glow round it (a colour), and a solid shadow under it (px) in `shadow`'s colour: a chunky button. */
+  glow?: string;
+  drop?: number;
+  shadow?: string;
 }
 /** ▭ A panel `w` × `h` at (0, 0): a rounded box, or a picture stretched 9-slice. */
 export function drawPanelAt(c: CanvasRenderingContext2D, w: number, h: number, p: PanelStyle = {}) {
@@ -283,6 +293,8 @@ export function drawPanelAt(c: CanvasRenderingContext2D, w: number, h: number, p
       }
     }
   } else {
+    if (p.drop && p.drop > 0) { roundRect(c, 0, p.drop, w, h, p.round ?? 10); c.fillStyle = p.shadow ?? 'rgba(0,0,0,0.45)'; c.fill(); }
+    if (p.glow) { c.save(); c.shadowColor = p.glow; c.shadowBlur = Math.min(24, Math.max(8, Math.min(w, h) / 3)); roundRect(c, 0, 0, w, h, p.round ?? 10); c.fillStyle = p.fill ?? 'rgba(20,22,28,0.82)'; c.fill(); c.restore(); }
     roundRect(c, 0, 0, w, h, p.round ?? 10);
     c.fillStyle = p.fill ?? 'rgba(20,22,28,0.82)'; c.fill();
     const bw = p.borderW ?? (p.border ? 2 : 0);

@@ -21,7 +21,7 @@ import { DrawApi } from '../drawApi';
 import { drawUi, type LivePiece, type UiBox } from '../uiNodes';
 import { toShape } from '../shapes';
 import { aroundView, editorScreenAspect } from '../screenShape';
-import { grow, nudge, previewEval, uiSelected } from './uiEdit';
+import { grow, nudge, previewEval, uiSelected, placeTarget, previewUpright } from './uiEdit';
 import { markPlacedPoints } from './pointsEditor';
 import { pivotOf, turnArt } from '../points';
 import { toast } from '../ui';
@@ -87,7 +87,9 @@ export class SceneView {
     const p = state.project, room = editRoom();
     const RW = Math.max(p.settings.width, room.width ?? 0), RH = Math.max(p.settings.height, room.height ?? 0);
     const cam = room.camera ?? {}, z = Math.max(0.25, Math.min(4, cam.zoom ?? 1));
-    const vw = p.settings.width / z, vh = p.settings.height / z;
+    // (📱 previewed held the other way: the screen turned)
+    const [SW, SH] = state.uiTurned ? [p.settings.height, p.settings.width] : [p.settings.width, p.settings.height];
+    const vw = SW / z, vh = SH / z;
     let x = cam.x ?? 0, y = cam.y ?? 0;
     const obj = cam.follow ? p.objects.find((o) => o.name === cam.follow) : undefined;
     const at = obj ? room.scene.find((i) => i.objectId === obj.id) : undefined;
@@ -109,7 +111,7 @@ export class SceneView {
     d.shapeOf = (s) => { const named = (p.shapes ?? []).find((x) => x.name === s); return toShape(named ? named.text : String(s ?? '')); };
     const scr = this.screenRect();
     // (📱 the notch and home bar, roughly, as on an iPhone, when shown)
-    const sideways = p.settings.width >= p.settings.height;
+    const sideways = !previewUpright(p);
     const safe = state.uiSafe ? (sideways ? { l: 44, r: 44, t: 0, b: 16 } : { l: 0, r: 0, t: 44, b: 30 }) : { l: 0, r: 0, t: 0, b: 0 };
     d.screen = { w: scr.w, h: scr.h, safe };
     this.uiHits = [];
@@ -221,7 +223,8 @@ export class SceneView {
     if (!got) return;
     let dx = pt.x - d.x, dy = pt.y - d.y;
     if (state.snap) { dx = Math.round(dx / 4) * 4; dy = Math.round(dy / 4) * 4; if (!dx && !dy) return; }
-    if (d.mode === 'move') nudge(got.node, dx, dy); else grow(got.node, dx, dy);
+    const piece = placeTarget(state.project, got.node);
+    if (d.mode === 'move') nudge(piece, dx, dy); else grow(piece, dx, dy);
     d.x += dx; d.y += dy;
     this.draw();
   }

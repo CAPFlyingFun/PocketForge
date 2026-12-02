@@ -484,4 +484,38 @@ const PIECES: WordEntry[] = [
   }),
 ];
 
-export const EVENTS: PackPart = { entries: [...START, ...TIME, ...TOUCH, ...SCREEN, ...KEYS, ...PLACES, ...STATES, ...PLAYER, ...DRAWING, ...PIECES] };
+// ============================================================
+// 🐚 The Game Shell's
+// ============================================================
+const SHELL: WordEntry[] = [
+  event('upgraded', 1, {
+    phrases: ['when the upgrade {upgrade} is (bought|upgraded)', 'when (an|the) upgrade is (bought|upgraded)'],
+    slots: { upgrade: P('text', '') },
+    says: 'when the upgrade {upgrade} is bought',
+    tests: [['when the upgrade Fortify is bought', 'Fortify'], 'when an upgrade is bought'],
+  }),
+  event('levelUp', 1, {
+    phrases: ['when the item {item} levels up', 'when (an|the) item levels up', 'when (a|the) card levels up'],
+    slots: { item: P('text', '') },
+    says: 'when the item {item} levels up',
+    tests: [['when the item Blaster levels up', 'Blaster'], 'when an item levels up'],
+  }),
+  event('newDay', 1, {
+    phrases: ['when [a] new day starts', 'when [the] day changes', 'at [the] start of [(a|each|every)] day', 'every day'],
+    says: 'when a new day starts',
+    tests: ['when a new day starts', 'every day'],
+  }),
+  event('refilled', 1, {
+    phrases: ['when [the] {currency} comes back', 'when [the] {currency} refills', 'when [the] energy (comes back|refills)'],
+    slots: { currency: P('text', '') },
+    says: 'when the {currency} comes back',
+    tests: [['when the stamina comes back', 'stamina']],
+  }),
+  event('cameBack', 1, {
+    phrases: ['when the player comes back', 'when [the player] (returns|comes back) [after being away]', 'while you were away'],
+    says: 'when the player comes back',
+    tests: ['when the player comes back'],
+  }),
+];
+
+export const EVENTS: PackPart = { entries: [...START, ...TIME, ...TOUCH, ...SCREEN, ...KEYS, ...PLACES, ...STATES, ...PLAYER, ...DRAWING, ...PIECES, ...SHELL] };

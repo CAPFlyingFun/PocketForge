@@ -19,7 +19,7 @@ import { DrawApi } from './drawApi';
 import { affords, canCraft as canCraftList, craft as craftList, craftable as craftableList, itemOf, mergeOf as mergeItems } from './items';
 import type { ItemType } from './types';
 import { placedAt } from './anchor';
-import { drawUi, dropChoiceAt, optionsOf, pieceAt, rangeOf, scrollRange, stickRadius, widgetValue, type LivePiece, type UiBase, type UiEval } from './uiNodes';
+import { drawUi, dropChoiceAt, optionsOf, pieceAt, rangeOf, scrollRange, stickRadius, tabAt, treeAt, widgetValue, type LivePiece, type TreeItem, type UiBase, type UiEval } from './uiNodes';
 import type { UiNode } from './types';
 import { GridBoard, type PieceSpot, type CellState } from './grids';
 import { toShape, turnShape as turnShapeOf, flipShape as flipShapeOf, STARTER_SHAPES, type Shape } from './shapes';
@@ -30,6 +30,9 @@ import { TILE_SIZE, cellKey, drawGridLines, drawTiles, findPath, groundAt, moveA
 import type { TileDef } from './types';
 import { movesParts } from './partMotion';
 import type { CcbsChange } from './ccbsLive/ccbsActors';
+import { Shell, shortNumber, stateFrom, timeText, RARITY_COLOURS, type Gear } from './shell/progress';
+import { chooseSlot, chosenSlot, clearAll as clearSaves, loadSaveFile, saveFileText, slotKey } from './shell/profile';
+import { themeOf, type Theme } from './shell/theme';
 
 /** A variable's starting value: its value, or a new random number between its min and max. */
 export function startValue(v: VarDef): VarDef['value'] {
@@ -1197,16 +1200,21 @@ export interface SaveData {
   characters?: Record<string, CcbsChange>;
   score?: number;
   room?: string;
+  /** 💾 A profile's (shell/profile.ts): its currencies, the shell's progress, the page last open, when it was kept. */
+  currencies?: Record<string, number>;
+  shell?: unknown;
+  page?: string;
+  at?: number;
 }
-/** Where a game's save is kept on this device (by the game's name). */
-export const saveKey = (name: string) => `pocketforge-save:${name || 'Untitled'}`;
-function readSave(name: string): SaveData {
-  try { const t = localStorage.getItem(saveKey(name)); return t ? (JSON.parse(t) as SaveData) : {}; } catch { return {}; }
+/** Where a game's save is kept on this device (by the game's name; a profile's slot 2 and on: …#2). */
+export const saveKey = (name: string, slot = 1) => slotKey(name, slot);
+function readSave(name: string, slot = 1): SaveData {
+  try { const t = localStorage.getItem(saveKey(name, slot)); return t ? (JSON.parse(t) as SaveData) : {}; } catch { return {}; }
 }
-function writeSave(name: string, data: SaveData | null) {
+function writeSave(name: string, data: SaveData | null, slot = 1) {
   try {
-    if (!data || !Object.keys(data).length) localStorage.removeItem(saveKey(name));
-    else localStorage.setItem(saveKey(name), JSON.stringify(data));
+    if (!data || !Object.keys(data).length) localStorage.removeItem(saveKey(name, slot));
+    else localStorage.setItem(saveKey(name, slot), JSON.stringify(data));
   } catch { /* (a full or private store: nothing kept) */ }
 }
 
@@ -1708,7 +1716,8 @@ export class Game {
     private opts: GameOptions = {},
   ) {
     this.rooms = roomsOf(project);
-    this.saved = readSave(project.name);
+    this.saveSlotNow = project.profile?.on ? chosenSlot(project.name, project.profile.slots ?? 1) : 1;
+    this.saved = readSave(project.name, this.saveSlotNow);
     try { this.best = this.bestKept = Number(localStorage.getItem(this.bestKey()) ?? 0) || 0; } catch { this.best = 0; }
     this.rememberCharacters();
     this.width = this.viewW = project.settings.width;
@@ -2684,17 +2693,11 @@ export class Game {
   craftable(list: unknown): string[] { return craftableList(this.project, list).map((r) => r.name); }
   /** 💰 Add to a currency (never past its most). */
   earn(currency: string, amount: number) {
-    const c = (this.project.currencies ?? []).find((x) => x.name === currency);
-    let v = (Number(this.vars[currency]) || 0) + (Number(amount) || 0);
-    if (c?.max) v = Math.min(c.max, v);
-    this.vars[currency] = Math.max(0, v);
+    this.shell.earn(currency, amount);
   }
-  /** 💰 Pay from a currency: false (and nothing paid) if there isn't enough. */
+  /** 💰 Pay from a currency: false (and nothing paid) if there isn't enough. (⚡ A clock currency's clock starts.) */
   spend(currency: string, amount: number): boolean {
-    const have = Number(this.vars[currency]) || 0, n = Number(amount) || 0;
-    if (have < n) return false;
-    this.vars[currency] = have - n;
-    return true;
+    return this.shell.spend(currency, amount);
   }
   /** 💰 Can the currencies pay a price ({ food: 10, exp: 5 }), or an item's price (its name)? */
   canAfford(price: Record<string, number> | string): boolean {
@@ -2842,7 +2845,9 @@ export class Game {
    * no size of its own is the view's size, so wrapping and edges are the screen's edges.
    */
   private fitView(aspect: number) {
-    const W = this.project.settings.width, H = this.project.settings.height;
+    let W = this.project.settings.width, H = this.project.settings.height;
+    // 📱 a game held either way: its own size turned to the phone's way (an upright game held sideways is H × W)
+    if (this.project.settings.hold === 'either' && (aspect > 1) !== (W > H) && W !== H) [W, H] = [H, W];
     const vw = aspect > W / H ? Math.round(H * aspect) : W;
     const vh = aspect > W / H ? H : Math.round(W / aspect);
     if (vw === this.viewW && vh === this.viewH) return;
@@ -2919,6 +2924,18 @@ export class Game {
     for (const c of this.project.currencies ?? []) if (!(c.name in this.vars)) this.vars[c.name] = c.start;
     this.tableRows = new Map((this.project.tables ?? []).map((t) => [t.name, t.rows.map((r) => ({ ...r }))]));
     for (const v of this.project.globals ?? []) if (v.saved && this.saved.vars && v.name in this.saved.vars) this.vars[v.name] = this.saved.vars[v.name];
+    // 🐚 the shell's progress: 💾 a profile's from its save (its currencies too), or fresh
+    const prof = !!this.project.profile?.on;
+    if (prof) for (const [k, v] of Object.entries(this.saved.currencies ?? {})) if ((this.project.currencies ?? []).some((c) => c.name === k)) this.vars[k] = Number(v) || 0;
+    if (prof && typeof this.saved.page === 'string' && !('page' in this.vars)) this.vars.page = this.saved.page;
+    this.shell = new Shell(this.project, { get: (n) => Number(this.vars[n]) || 0, set: (n, v) => { this.vars[n] = v; } }, () => Date.now(), (t) => { const v = this.pickFrom(t); return v === undefined ? undefined : String(v); },
+      stateFrom(prof ? this.saved.shell : null, Date.now()));
+    this.awayMin = prof && this.saved.at ? Math.max(0, (Date.now() - Number(this.saved.at)) / 60000) : 0;
+    this.shell.tick();
+    this.shell.rings = this.shell.rings.filter((r) => r.type === 'newDay');
+    // 🏕 back after a minute or more away: "When the player comes back" rings once, on the first frame
+    if (this.awayMin >= 1) this.shell.rings.push({ type: 'cameBack', name: '' });
+    this.flies = []; this.pops = [];
     this.score = this.project.settings.saveScore ? Number(this.saved.score ?? 0) : 0;
     this.time = 0;
     this.messages = [];
@@ -3323,13 +3340,23 @@ export class Game {
     if (Object.keys(chars).length) data.characters = chars;
     if (this.project.settings.saveScore) data.score = Math.floor(this.score);
     if (this.project.settings.saveRoom) data.room = this.rooms[this.going?.to ?? this.roomIndex]?.name ?? this.saved.room;
+    // 💾 a profile: its currencies, the shell's progress (not this run's picks), the page open, when
+    if (this.project.profile?.on && this.shell) {
+      const cur: Record<string, number> = {};
+      for (const c of this.project.currencies ?? []) cur[c.name] = Number(this.vars[c.name]) || 0;
+      data.currencies = cur;
+      data.shell = { ...this.shell.state, picks: [] };
+      if (typeof this.vars.page === 'string') data.page = this.vars.page;
+      data.at = Date.now();
+      this.profileKept = JSON.stringify([cur, this.shell.state, data.vars]);
+    }
     this.saved = data;
-    writeSave(this.project.name, data);
+    writeSave(this.project.name, data, this.saveSlotNow);
   }
   /** Forget everything this game saved on the device (the next play starts fresh). */
   eraseSave() {
     this.saved = {};
-    writeSave(this.project.name, null);
+    writeSave(this.project.name, null, this.saveSlotNow);
   }
   /** 💾 A character who remembers her changes starts the game as she was left (laid on her look before she loads). */
   private rememberCharacters() {
@@ -3737,6 +3764,7 @@ export class Game {
 
     this.time += this.dt;
     this.stepTimers();
+    this.stepShell();
     // 🏆 a new best (kept on the device at most once a second, and as the game stops)
     if (this.project.settings.bestScore && Math.floor(this.score) > this.best) this.best = Math.floor(this.score);
     if (this.best > this.bestKept && Math.floor(this.time) !== Math.floor(this.time - this.dt)) this.keepBest();
@@ -4083,7 +4111,7 @@ export class Game {
     }
     // 📐 another shape of screen: show more of the room (the view takes the screen's shape), or fill and crop
     const fit = this.project.settings.fit;
-    if (fit === 'more' && cw > 0 && ch > 0) this.fitView(cw / ch);
+    if ((fit === 'more' || this.project.settings.hold === 'either') && cw > 0 && ch > 0) this.fitView(cw / ch);
     this.scale = fit === 'crop' ? Math.max(cw / this.viewW, ch / this.viewH) : Math.min(cw / this.viewW, ch / this.viewH);
     this.offX = (cw - this.viewW * this.scale) / 2;
     this.offY = (ch - this.viewH * this.scale) / 2;
@@ -4492,6 +4520,312 @@ export class Game {
   }
   private safeAt: { t: number; v: { l: number; r: number; t: number; b: number } } | null = null;
   // ============================================================
+  // 🐚 THE GAME SHELL'S TOOLS (shell/progress.ts keeps the rules; these are the game's words for them)
+  // ============================================================
+  /** The shell's progress: upgrades, gear, levels, goals… (a 💾 profile keeps it between plays). */
+  shell!: Shell;
+  /** (the profile save's slot this play uses, and what it last kept -- a change is saved within a couple of seconds) */
+  private saveSlotNow = 1;
+  private profileKept = '';
+  private profileCheckAt = 0;
+  private shellTickAt = 0;
+  /** 🏕 Minutes since the profile was last kept (as the game started): "while you were away". */
+  awayMin = 0;
+  /** (as it ticks: each second, the shell brought up to now; what it rang rung as events; a changed profile kept) */
+  private stepShell() {
+    const now = Date.now();
+    if (now - this.shellTickAt >= 1000) { this.shellTickAt = now; this.shell.tick(); }
+    const rings = this.shell.rings;
+    if (rings.length) {
+      this.shell.rings = [];
+      // (one named rings its own event and the "any" one)
+      for (const r of rings) {
+        const named = r.type !== 'newDay' && r.type !== 'cameBack' && !!r.name;
+        if (named) this.ringFor(null, r.type, r.name);
+        this.ringFor(null, r.type, '');
+      }
+    }
+    if (this.project.profile?.on && now - this.profileCheckAt >= 2000) {
+      this.profileCheckAt = now;
+      const cur: Record<string, number> = {};
+      for (const c of this.project.currencies ?? []) cur[c.name] = Number(this.vars[c.name]) || 0;
+      const gv: Record<string, any> = {};
+      for (const v of this.project.globals ?? []) if (v.saved) gv[v.name] = this.vars[v.name];
+      const sig = JSON.stringify([cur, this.shell.state, Object.keys(gv).length ? gv : undefined]);
+      if (sig !== this.profileKept) this.saveGame();
+    }
+  }
+  // ---------- 📱 the phone's way, 🗂 pages ----------
+  /** 📱 Held upright (the screen taller than wide) -- or sideways. */
+  get upright() { return this.viewH >= this.viewW; }
+  get sideways() { return !this.upright; }
+  /** 🗂 The page open (a 🗂 tab bar sets it; pieces with a page show only on theirs). */
+  get page(): string { return typeof this.vars.page === 'string' ? this.vars.page : ''; }
+  set page(p: string) { this.goPage(p); }
+  /** 🗂 Open a page (rings "When UI … changes" for the tab bars that show it). */
+  goPage(name: string) {
+    const p = String(name ?? '');
+    if (this.vars.page === p) return;
+    this.vars.page = p;
+    for (const n of this.rooms[this.roomIndex]?.ui ?? []) if (n.kind === 'tabs') this.uiQueue.push({ type: 'uiChange', name: n.name, inst: null, scope: { item: p } });
+  }
+  // ---------- 🔢 words for numbers and times ----------
+  /** ⏱ Seconds as a clock: 4:58, 1:53:57. */
+  timeText(seconds: number) { return timeText(seconds); }
+  /** 🔢 A number made short: 1.1K, 5.35K. */
+  short(n: number) { return shortNumber(n); }
+  // ---------- ⚡ clock currencies, ⏳ cooldowns, 📅 the day ----------
+  /** ⚡ Seconds until a clock currency's next one comes back (0: full). */
+  refillIn(currency: string) { return this.shell.refillIn(currency); }
+  /** ⚡ "4:58" until the next (or '' when it's full). */
+  refillText(currency: string) { const s = this.shell.refillIn(currency); return s > 0 ? timeText(s) : ''; }
+  /** ⚡ Seconds until it's full. */
+  fullIn(currency: string) { return this.shell.fullIn(currency); }
+  /** ⏳ A cooldown by its name: game.cooldown('Free chest').start(7200); .ready; .left; .text ("1:53:57"). Runs by the clock. */
+  cooldown(name: string) {
+    const sh = () => this.shell;
+    return {
+      start(seconds: number) { sh().startCool(name, seconds); return this; },
+      get ready() { return sh().coolReady(name); },
+      get left() { return sh().coolLeft(name); },
+      get text() { return timeText(sh().coolLeft(name)); },
+      clear() { delete sh().state.cool[name]; return this; },
+    };
+  }
+  /** 📅 Today, as a name ("2026-12-01"): daily goals start again when it changes ("When a new day starts"). */
+  get day() { return this.shell.state.day; }
+  // ---------- 🏕 idle rewards ----------
+  /** 🏕 What's waiting: { minutes, amounts: { coins: 120 }, ready, full }. */
+  get idle() { return this.shell.idleNow(); }
+  /** 🏕 Claim the idle rewards (×2: twice as much). What was given. */
+  claimIdle(times = 1) { return this.shell.claimIdle(times); }
+  /** 🏕 Minutes away since the last play (while you were away). */
+  get away() { return this.awayMin; }
+  // ---------- 🌳 the upgrade tree ----------
+  upgradeLevel(name: string) { return this.shell.upgradeLevel(name); }
+  upgradeCost(name: string) { return this.shell.upgradeCost(name); }
+  /** 'ready' (can be bought), 'short' (can't be paid), 'locked' (needs another first), 'max' (at its top). */
+  upgradeState(name: string) { return this.shell.upgradeState(name); }
+  /** 🌳 Buy an upgrade's next level: false (nothing paid) if it can't be. Rings "When an upgrade is bought". */
+  buyUpgrade(name: string) { return this.shell.buyUpgrade(name); }
+  setUpgradeLevel(name: string, level: number) { this.shell.setUpgradeLevel(name, level); }
+  get anyUpgradeReady() { return this.shell.anyUpgradeReady(); }
+  /** 🌳 An upgrade's words: its name, icon, about, level, levels, cost and what each level gives. */
+  upgradeInfo(name: string) {
+    const u = this.shell.upgrade(name);
+    if (!u) return null;
+    const cur = (this.project.currencies ?? []).find((c) => c.name === u.cost.currency);
+    const gives = (u.bonus ?? []).map((b) => `${b.add ? `+${b.add}` : ''}${b.pct ? `+${b.pct}%` : ''} ${b.stat}`).join(', ');
+    return { name: u.name, icon: u.icon ?? '⬆️', about: u.about ?? '', level: this.shell.upgradeLevel(name), levels: u.levels, cost: this.shell.upgradeCost(name), currency: u.cost.currency, currencyIcon: cur?.icon ?? '', gives, state: this.shell.upgradeState(name) };
+  }
+  // ---------- 📈 stats ----------
+  /** 📈 A stat's total: its base (or `base`) and every bonus -- upgrades, worn gear, this run's picks. */
+  total(stat: string, base?: number) { return this.shell.total(stat, base); }
+  /** 📈 The same, short (5.35K). */
+  totalText(stat: string) { return this.shell.totalText(stat); }
+  // ---------- 🛡 equipment ----------
+  /** 🛡 Owned gear, best first: each { id, item, icon, level, rarity, colour, worn, slot }. For a 🔁 repeated list. */
+  get gear() { return this.shell.gearList().map((g) => this.gearInfo(g)); }
+  gearInfo(g: Gear | string | null | undefined) {
+    const piece = typeof g === 'string' ? this.shell.findGear(g) : g;
+    if (!piece) return null;
+    const t = this.shell.itemType(piece.item);
+    const rarity = (t?.rarity ?? 'common').toLowerCase();
+    return { id: piece.id, item: piece.item, icon: t?.icon ?? '❔', level: piece.level, rarity, colour: RARITY_COLOURS[rarity] ?? RARITY_COLOURS.common, worn: this.shell.isWorn(piece.id), slot: this.shell.slotFor(piece)?.name ?? '', cost: this.shell.gearCost(piece.id) };
+  }
+  giveGear(item: string, level = 1) { return this.gearInfo(this.shell.giveGear(item, level)); }
+  equip(what: string) { return this.shell.equip(String(what)); }
+  unequip(slot: string) { this.shell.unequip(slot); }
+  /** 🛡 What's worn in a slot (its info), or null. */
+  worn(slot: string) { return this.gearInfo(this.shell.worn(slot)); }
+  autoEquip(stat = '') { this.shell.autoEquip(stat); }
+  gearCost(id: string) { return this.shell.gearCost(id); }
+  upgradeGear(id: string) { return this.shell.upgradeGear(id); }
+  removeGear(id: string) { return this.shell.removeGear(id); }
+  get anyGearReady() { return this.shell.anyGearReady(); }
+  // ---------- 🃏 the collection ----------
+  addUse(item: string, n = 1) { this.shell.addUse(item, n); }
+  useLevel(item: string) { return this.shell.useLevel(item); }
+  /** 🃏 Toward its next level: { have, need } (need 0: at its top). */
+  useNext(item: string) { return this.shell.useNext(item); }
+  // ---------- 🎰 summons ----------
+  /** 🎰 Summon (1 or 10): its free one if ready, else paid. What came (also in game.summoned). */
+  summon(name: string, times: 1 | 10 = 1) { const got = this.shell.doSummon(name, Number(times) === 10 ? 10 : 1); this.summoned = got; return got; }
+  summoned: string[] = [];
+  /** 🎰 Seconds until its free one (0 ready, -1 none). */
+  freeIn(name: string) { return this.shell.freeIn(name); }
+  // ---------- 🗺 levels ----------
+  /** 🗺 The levels' names, in order. */
+  get levels() { return (this.project.levels ?? []).map((l) => l.name); }
+  /** 'locked', 'open' or 'beaten'. */
+  levelState(name: string) { return this.shell.levelState(name); }
+  /** 🗺 A level's words: its name, icon, picture, room, cost, rewards, chests (with each reached or not), best wave. */
+  levelInfo(name: string) {
+    const l = this.shell.level(name);
+    if (!l) return null;
+    const rec = this.shell.state.levels[name];
+    return { ...l, state: this.shell.levelState(name), best: rec?.best ?? 0, number: (this.project.levels ?? []).indexOf(l) + 1,
+      chests: (l.chests ?? []).map((c) => ({ ...c, got: (rec?.chests ?? []).includes(c.wave) })) };
+  }
+  /** 🗺 The level a picker shows (its index; it starts at the furthest open). */
+  get levelAt(): number {
+    const n = (this.project.levels ?? []).length;
+    if (typeof this.vars.levelAt !== 'number') this.vars.levelAt = this.shell.furthestLevel();
+    return Math.max(0, Math.min(n - 1, Math.floor(this.vars.levelAt)));
+  }
+  set levelAt(i: number) { const n = (this.project.levels ?? []).length; this.vars.levelAt = Math.max(0, Math.min(n - 1, Math.floor(Number(i) || 0))); }
+  /** 🗺 The level the picker shows (its name). */
+  get levelPicked(): string { return this.levels[this.levelAt] ?? ''; }
+  /** 🗺 The level being played (its name). */
+  get levelNow(): string { return typeof this.vars.levelNow === 'string' ? this.vars.levelNow : ''; }
+  /** 🗺 Start a level (left out: the picker's): its cost paid, its room gone to. False if it's locked or can't be paid. */
+  startLevel(name = '', how?: TransitionKind | '') {
+    const lv = name || this.levelPicked;
+    const room = this.shell.startLevel(lv);
+    if (!room) return false;
+    this.vars.levelNow = lv;
+    this.shell.clearRun();
+    this.gotoRoom(room, how);
+    return true;
+  }
+  /** 🗺 The level being played is over: won or not, the wave reached. Its rewards are given (game.result has them). */
+  finishLevel(won: boolean, wave = 0) {
+    const lv = this.levelNow;
+    const r = this.shell.finishLevel(lv, !!won, Number(wave) || 0);
+    this.lastResult = { level: lv, won: !!won, wave: Number(wave) || 0, rewards: r.rewards, chests: r.chests,
+      lines: Object.entries(r.rewards).map(([c, n]) => ({ currency: c, icon: (this.project.currencies ?? []).find((x) => x.name === c)?.icon ?? '', amount: n })) };
+    this.vars.lastResult = this.lastResult;
+    this.shell.clearRun();
+    return this.lastResult;
+  }
+  lastResult: { level: string; won: boolean; wave: number; rewards: Record<string, number>; chests: number[]; lines: { currency: string; icon: string; amount: number }[] } | null = null;
+  // ---------- 📋 daily goals ----------
+  /** 📋 The goals' names. */
+  get goals() { return (this.project.goals ?? []).map((g) => g.name); }
+  /** 📋 Count toward the goals with this counter (defeat, win…). */
+  goalAdd(counter: string, n = 1) { this.shell.goalAdd(counter, n); }
+  /** 📋 { have, target, done, claimed } today. */
+  goalNow(name: string) { return this.shell.goalNow(name); }
+  claimGoal(name: string) { return this.shell.claimGoal(name); }
+  get anyGoalReady() { return this.shell.anyGoalReady(); }
+  // ---------- 🃏 picks between waves ----------
+  /** 🃏 `n` different picks from a random table (three upgrade cards to choose from). */
+  offer(table: string, n = 3) { return this.shell.offer(table, n); }
+  /** 🃏 Take a pick: this run keeps it (an item's bonus counts in the totals until the level is over). */
+  takePick(name: string) { this.shell.takePick(name); }
+  get picks() { return this.shell.state.picks.slice(); }
+  clearRun() { this.shell.clearRun(); }
+  // ---------- 💾 the profile save ----------
+  /**
+   * 💾 The profile: its slot (and how many), save now, reset (start fresh), use another slot (the game starts again in
+   * it), and a save file out (a download) and in.
+   */
+  get profile() {
+    const game = this, name = this.project.name, slots = Math.max(1, Math.min(5, this.project.profile?.slots ?? 1));
+    return {
+      get slot() { return game.saveSlotNow; },
+      get slots() { return slots; },
+      save() { game.saveGame(); return true; },
+      reset() { game.saved = {}; writeSave(name, null, game.saveSlotNow); game.restart(); },
+      useSlot(n: number) {
+        const k = Math.max(1, Math.min(slots, Math.round(Number(n) || 1)));
+        if (k === game.saveSlotNow) return;
+        game.saveGame();
+        chooseSlot(name, k); game.saveSlotNow = k; game.saved = readSave(name, k); game.restart();
+      },
+      /** When a slot was last kept (ms; 0 never). */
+      keptAt(n = game.saveSlotNow) { return Number(readSave(name, n).at) || 0; },
+      exportFile() {
+        game.saveGame();
+        try {
+          const blob = new Blob([saveFileText(name, game.saveSlotNow)], { type: 'application/json' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob); a.download = `${name.replace(/[^\w -]+/g, '').trim() || 'game'} save.json`;
+          document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        } catch { game.warnOnce('Couldn’t make the save file here'); }
+      },
+      importFile() {
+        try {
+          const input = document.createElement('input');
+          input.type = 'file'; input.accept = '.json,application/json';
+          input.onchange = () => {
+            const f = input.files?.[0];
+            if (!f) return;
+            f.text().then((t) => { const why = loadSaveFile(name, game.saveSlotNow, t); if (why) game.message(why, 2.5); else { game.saved = readSave(name, game.saveSlotNow); game.restart(); game.message('💾 Save loaded', 1.5); } });
+          };
+          input.click();
+        } catch { game.warnOnce('Couldn’t open a file here'); }
+      },
+      /** Every slot erased (the next play starts fresh). */
+      clearAll() { clearSaves(name, slots); game.saved = {}; game.saveSlotNow = 1; game.restart(); },
+    };
+  }
+  // ---------- 🔴 juice: coins flying to their counter, number pops, a buzz ----------
+  /** (what's flying, and what's popping: drawn over the screen UI) */
+  private flies: { icon: string; x0: number; y0: number; to: string; t: number; delay: number; dur: number; wob: number }[] = [];
+  private pops: { text: string; x: number; y: number; colour: string; t: number; room: boolean }[] = [];
+  /**
+   * 🪙 Icons fly from a place (the room's x, y -- or the screen's, `screen`) to a piece of UI (its name): coins into
+   * their counter. `count` of them, one after another.
+   */
+  fly(icon: string, x: number, y: number, toUi: string, count = 6, screen = false) {
+    const p = screen ? { x, y } : this.roomToScreen(x, y);
+    const n = Math.max(1, Math.min(30, Math.floor(Number(count) || 1)));
+    for (let i = 0; i < n; i++) this.flies.push({ icon: String(icon || '🪙'), x0: p.x + (Math.random() - 0.5) * 30, y0: p.y + (Math.random() - 0.5) * 30, to: String(toUi), t: 0, delay: i * 0.06, dur: 0.65 + Math.random() * 0.2, wob: (Math.random() - 0.5) * 120 });
+  }
+  /** ➕ A number (or any words) pops up at a place and floats away: +1, -58, CRIT! (`screen`: x, y on the screen). */
+  pop(text: unknown, x: number, y: number, colour = '#ffffff', screen = false) {
+    if (this.pops.length > 60) this.pops.shift();
+    this.pops.push({ text: String(text), x, y, colour, t: 0, room: !screen });
+  }
+  /** 📳 A buzz (a phone that can), unless the player turned vibration off (game variable vibrateOn false). */
+  vibrate(ms = 30) {
+    if (this.vars.vibrateOn === false) return;
+    try { (navigator as any).vibrate?.(Math.max(1, Math.min(1000, Number(ms) || 30))); } catch { /* (it can't) */ }
+  }
+  /** (a place in the room, on the screen's frame -- for flies and pops) */
+  private roomToScreen(x: number, y: number) {
+    const c = this.cam;
+    return { x: (x - c.x) * c.zoom + (this.offX - this.hudOX) / this.scale, y: (y - c.y) * c.zoom + (this.offY - this.hudOY) / this.scale };
+  }
+  /** (flies and pops, over the screen UI) */
+  private drawJuice(ctx: CanvasRenderingContext2D) {
+    if (!this.flies.length && !this.pops.length) return;
+    const dt = this.realDt;
+    const target = (name: string) => {
+      for (const h of this.uiHits) if (h.screen) for (const l of h.live) if (l.src.name === name && l.box.shown) return { x: l.box.x + Math.min(l.box.h, l.box.w) / 2, y: l.box.y + l.box.h / 2 };
+      return { x: this.hudW / 2, y: 20 };
+    };
+    this.flies = this.flies.filter((f) => {
+      f.t += dt;
+      const k = (f.t - f.delay) / f.dur;
+      if (k < 0) return true;
+      if (k >= 1) return false;
+      const to = target(f.to), e = k * k * (3 - 2 * k);
+      const x = f.x0 + (to.x - f.x0) * e + Math.sin(k * Math.PI) * f.wob, y = f.y0 + (to.y - f.y0) * e - Math.sin(k * Math.PI) * 40;
+      ctx.save(); ctx.globalAlpha = k > 0.85 ? (1 - k) / 0.15 : 1;
+      ctx.font = `${Math.round(22 * (1 - 0.3 * k))}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(f.icon, x, y); ctx.restore();
+      return true;
+    });
+    this.pops = this.pops.filter((p) => {
+      p.t += dt;
+      if (p.t >= 1) return false;
+      const at = p.room ? this.roomToScreen(p.x, p.y) : { x: p.x, y: p.y };
+      ctx.save(); ctx.globalAlpha = p.t > 0.6 ? (1 - p.t) / 0.4 : 1;
+      const k = 1 + 0.25 * Math.max(0, 1 - p.t * 6);
+      ctx.font = `900 ${Math.round(20 * k)}px ui-rounded, "SF Pro Rounded", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineJoin = 'round';
+      ctx.strokeText(p.text, at.x, at.y - p.t * 42); ctx.fillStyle = p.colour; ctx.fillText(p.text, at.x, at.y - p.t * 42);
+      ctx.restore();
+      return true;
+    });
+  }
+  /** 🎨 The game's theme (its $colours), when it has one or a piece asks for one. */
+  private themeNow: Theme | null = null;
+  get theme(): Theme { return (this.themeNow ??= themeOf(this.project)); }
+
+  // ============================================================
   // 🖼 UI made in the UI tool (uiNodes.ts draws it)
   // ============================================================
   /** Shown / hidden, and settings changed, by blocks and code: by "copy id:piece id", or the piece's id. */
@@ -4536,6 +4870,12 @@ export class Game {
       templates: this.project.uiTemplates,
       scroll: this.uiScroll,
       open: this.uiOpen,
+      // 🐚 the theme, the page open, the way the phone's held, the upgrade tree
+      theme: this.theme,
+      themed: !!this.project.theme,
+      page: this.pageShown(),
+      upright: this.upright,
+      tree: () => this.treeItems(),
       pressed: (liveId) => !!this.uiPress && !this.uiPress.scrolling && this.uiPress.lp.id === liveId && this.uiPress.hit.ev.key === (self ? String(self.id) : 'room'),
       stick: (n, liveId) => {
         const name = stickName(n);
@@ -4604,7 +4944,17 @@ export class Game {
   /** Is a piece one that takes a touch: a widget, a scroll box, one some event listens to, or a menu (modal)? */
   private takesTouch(lp: LivePiece) {
     const n = lp.node;
-    return n.kind === 'slider' || n.kind === 'check' || n.kind === 'dropdown' || n.kind === 'scroll' || n.kind === 'button' || n.modal || this.listened().has(lp.src.name);
+    return n.kind === 'slider' || n.kind === 'check' || n.kind === 'dropdown' || n.kind === 'scroll' || n.kind === 'button' || n.kind === 'tabs' || n.kind === 'tree' || n.modal || this.listened().has(lp.src.name);
+  }
+  /** 🗂 The page shown: the one open -- or, none yet, the first tab bar's big tab (or its first). */
+  private pageShown(): string {
+    if (typeof this.vars.page === 'string' && this.vars.page) return this.vars.page;
+    const bar = (this.rooms[this.roomIndex]?.ui ?? []).find((n) => n.kind === 'tabs' && n.tabs?.length);
+    return bar ? (bar.tabs![bar.big ?? 0] ?? bar.tabs![0]).page : '';
+  }
+  /** 🌳 The upgrades as a tree piece draws them. */
+  private treeItems(): TreeItem[] {
+    return (this.project.upgrades ?? []).map((u) => ({ name: u.name, icon: u.icon ?? '⬆️', tier: u.tier, col: u.col ?? 0, level: this.shell.upgradeLevel(u.name), levels: Math.max(1, u.levels), state: this.shell.upgradeState(u.name), needs: u.needs ?? [], cost: this.shell.upgradeCost(u.name) }));
   }
   /** Is any piece showing that pauses the game (a pause menu, a shop)? */
   get uiPausing(): boolean {
@@ -4686,6 +5036,17 @@ export class Game {
     if (n.kind === 'check') this.uiWrite(pr.hit, pr.lp, !widgetValue(n, pr.hit.ev, pr.lp.scope));
     if (n.kind === 'dropdown') this.uiOpen = `${pr.hit.ev.key}:${pr.lp.id}`;
     if (n.kind === 'button' && n.does) this.buttonJob(n.does);
+    // 🗂 a tab: its page opens; 🌳 an upgrade: it's picked (its tree's variable) -- the piece's item is which
+    if (n.kind === 'tabs') {
+      const t = n.tabs?.[tabAt(pr.lp, x, y)];
+      if (t) { this.vars.page = t.page; if (n.varName && n.varName !== 'page' && /^[A-Za-z_$][\w$]*$/.test(n.varName)) this.vars[n.varName] = t.page; this.uiQueue.push({ type: 'uiChange', name: pr.lp.src.name, inst: pr.hit.inst, scope: { ...pr.lp.scope, item: t.page } }); }
+      return;
+    }
+    if (n.kind === 'tree') {
+      const u = treeAt(pr.lp, this.treeItems(), x, y);
+      if (u) { if (n.varName && /^[A-Za-z_$][\w$]*$/.test(n.varName)) this.vars[n.varName] = u; this.uiQueue.push({ type: 'uiChange', name: pr.lp.src.name, inst: pr.hit.inst, scope: { ...pr.lp.scope, item: u } }); if (this.listened().has(pr.lp.src.name)) this.uiQueue.push({ type: 'uiRelease', name: pr.lp.src.name, inst: pr.hit.inst, scope: { ...pr.lp.scope, item: u } }); }
+      return;
+    }
     if (this.listened().has(pr.lp.src.name)) this.uiQueue.push({ type: 'uiRelease', name: pr.lp.src.name, inst: pr.hit.inst, scope: pr.lp.scope });
   }
   /** ⏸ Paused by a 🔘 pause button (only the UI goes on). */
@@ -4896,6 +5257,8 @@ export class Game {
     this.runDraws(ctx, 'drawGui', null);
     // 🖼 the UI tool's, pinned to the screen
     this.drawScreenUi(ctx);
+    // 🪙 coins flying to their counter, ➕ number pops
+    this.drawJuice(ctx);
     // 🗺 the minimap
     if (this.project.settings.minimap) this.drawMinimap(ctx, this.project.settings.minimap);
     // ❤️ lives and health, under the score

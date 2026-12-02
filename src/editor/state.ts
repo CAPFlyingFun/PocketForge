@@ -56,6 +56,10 @@ export const state = {
   uiSel: null as { owner: string; id: string } | null,
   uiAddTo: 'screen' as 'screen' | 'room' | 'follow',
   uiSafe: false,
+  /** 📱 The UI previewed held the other way (sideways for an upright game): moving a piece then sets its place for that way. */
+  uiTurned: false,
+  /** 🗂 The page previewed ('' every page's pieces). */
+  uiPage: '' as string,
   /** ⭐ The UI template being edited (its id), drawn in the middle of the screen. */
   uiTpl: null as string | null,
   /** Which blocks are opened up for editing (by "objectId:eventIndex:actionIndex"). */

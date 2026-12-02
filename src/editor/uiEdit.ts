@@ -6,8 +6,42 @@
 // whatever corner it's pinned to.
 // ------------------------------------------------------------
 
-import type { ObjectDef, Project, Room, UiNode, VarDef } from '../types';
-import type { UiEval } from '../uiNodes';
+import type { ObjectDef, Project, Room, UiNode, UiPlace, VarDef } from '../types';
+import type { TreeItem, UiEval } from '../uiNodes';
+import { themeOf } from '../shell/theme';
+import { state } from './state';
+
+/** 📱 Is the editor showing the game held upright (its own shape, or turned by 📱↻)? */
+export function previewUpright(p: Project): boolean {
+  const own = p.settings.height >= p.settings.width;
+  return state.uiTurned ? !own : own;
+}
+/** 📱 Which of a piece's places the preview shows: its own, or (turned) its 'sideways' / 'upright' one. */
+export function turnedKey(p: Project): 'sideways' | 'upright' | null {
+  if (!state.uiTurned) return null;
+  return previewUpright(p) ? 'upright' : 'sideways';
+}
+const PLACE_KEYS = new Set(['pin', 'x', 'y', 'w', 'h', 'layout', 'cols', 'hidden', 'size', 'gap', 'pad', 'cellW', 'cellH']);
+/**
+ * 📱 A piece to move and size: itself -- or, previewed held the other way, a stand-in whose place reads its place for
+ * that way (its own where that has none) and writes there.
+ */
+export function placeTarget(p: Project, n: UiNode): UiNode {
+  const key = turnedKey(p);
+  if (!key) return n;
+  return new Proxy(n, {
+    get(t, k) { const o = t[key] as UiPlace | undefined; return typeof k === 'string' && PLACE_KEYS.has(k) && o && k in o ? (o as any)[k] : (t as any)[k]; },
+    set(t, k, v) { if (typeof k === 'string' && PLACE_KEYS.has(k)) { ((t[key] ??= {}) as any)[k] = v; return true; } (t as any)[k] = v; return true; },
+  });
+}
+/** 🌳 The upgrades as the editor's tree previews them: a few bought, the next ready, the rest locked. */
+function previewTree(p: Project): TreeItem[] {
+  return (p.upgrades ?? []).map((u) => {
+    const lv = u.tier <= 1 ? Math.min(u.levels, 1) : 0;
+    const state = lv >= u.levels ? 'max' : u.tier <= 2 ? 'ready' : 'locked';
+    return { name: u.name, icon: u.icon ?? '⬆️', tier: u.tier, col: u.col ?? 0, level: lv, levels: Math.max(1, u.levels), state, needs: u.needs ?? [], cost: u.cost.base } as TreeItem;
+  });
+}
 
 /** The pieces a UI selection's owner has ('room': the room's; else the object's with that id). */
 export function uiListOf(p: Project, room: Room, owner: string): UiNode[] | null {
@@ -53,6 +87,7 @@ export function previewEval(p: Project, obj: ObjectDef | null): UiEval {
   };
   return {
     key: 'edit', editor: true, val, templates: p.uiTemplates,
+    theme: themeOf(p), themed: !!p.theme, page: state.uiPage || undefined, upright: previewUpright(p), tree: () => previewTree(p),
     text: (t, scope) => String(t).replace(/\{(\w+)\}/g, (_, n: string) => {
       const v = scope && n in scope ? scope[n] : n in own ? own[n] : n in globals ? globals[n] : n === 'score' ? 0 : n === 'lives' ? game.lives : n === 'health' ? game.health : n === 'room' ? 'Room' : `{${n}}`;
       return Array.isArray(v) ? v.join(' ') : String(v ?? '');

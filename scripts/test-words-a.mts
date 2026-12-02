@@ -92,7 +92,7 @@ test('every block of the ten categories has an entry', () => {
 test('every event has an entry', () => {
   const missing = Object.keys(EVENT_MAP).filter((t) => !EVENTS.entries.some((e) => e.target.kind === 'event' && e.target.type === t));
   assert.deepEqual(missing, []);
-  assert.equal(Object.keys(EVENT_MAP).length, 70);
+  assert.equal(Object.keys(EVENT_MAP).length, 75, '70, and the Game Shell’s 5');
 });
 test('the parts hold only their own (blocks of the ten categories; events)', () => {
   for (const e of BLOCKS_A.entries) assert.ok(e.target.kind === 'block' && MY_IDS.includes(e.target.id), `${e.id} is for one of these blocks`);

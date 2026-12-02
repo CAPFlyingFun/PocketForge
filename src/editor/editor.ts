@@ -510,6 +510,9 @@ export function startEditor(root: HTMLElement) {
         { label: '☑ Checkbox', action: () => addUiPiece('check', newUiNode) },
         { label: '▾ Dropdown', action: () => addUiPiece('dropdown', newUiNode) },
         '-',
+        { label: '🗂 Tab bar (pages)', action: () => addUiPiece('tabs', newUiNode) },
+        { label: '🌳 Upgrade tree', action: () => addUiPiece('tree', newUiNode) },
+        '-',
         { label: '🎮 Add controls for… (top-down, platformer, tank, car, crane, twin-stick)', action: () => openControlKits() },
         ...((state.project.uiTemplates ?? []).length ? ['-' as const, ...(state.project.uiTemplates ?? []).map((t) => ({ label: `⭐ ${t.name}`, action: () => placeTemplate(t) }))] : []),
       ]) }, '＋ More ▾'); return b; })(),
@@ -518,6 +521,14 @@ export function startEditor(root: HTMLElement) {
         h('option', { value: 'room', selected: state.uiAddTo === 'room' }, '🗺 in the room'),
         obj && h('option', { value: 'follow', selected: state.uiAddTo === 'follow' }, `🔗 on every ${obj.name}`)),
       h('button', { class: 'tool' + (state.uiSafe ? ' active' : ''), title: 'Show where a phone’s notch and home bar are', onclick: () => { state.uiSafe = !state.uiSafe; renderToolbar(); scene.draw(); } }, '📱 Notch'),
+      // 📱↻ the UI held the other way (a piece moved then gets its place for that way); 🗂 one page's pieces
+      h('button', { class: 'tool' + (state.uiTurned ? ' active' : ''), title: 'See the UI held the other way: a piece moved or sized then keeps its own place for that way', onclick: () => { state.uiTurned = !state.uiTurned; renderToolbar(); changed('all'); } },
+        state.uiTurned ? (state.project.settings.height >= state.project.settings.width ? '📱↻ Sideways' : '📱↻ Upright') : '📱↻ Turn'),
+      ...(() => {
+        const pages = [...new Set([...(editRoom().ui ?? []).flatMap((n) => (n.kind === 'tabs' ? (n.tabs ?? []).map((t) => t.page) : n.page ? [n.page] : []))])];
+        return pages.length ? [h('select', { class: 'tool', title: '🗂 Which page’s pieces to show', onchange: (e: Event) => { state.uiPage = (e.target as HTMLSelectElement).value; changed('all'); } },
+          h('option', { value: '' }, '🗂 every page'), pages.map((pg) => h('option', { value: pg, selected: state.uiPage === pg }, `🗂 ${pg}`)))] : [];
+      })(),
     ];
   }
 

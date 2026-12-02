@@ -603,7 +603,7 @@ export interface UiNode {
   name: string;
   /** text, bar, panel, picture; 'group' (an unseen box that holds and lays out pieces); the widgets: 'slider',
    *  'check' (a checkbox), 'dropdown', 'scroll' (a box its pieces scroll in); 'use' (a ⭐ template, placed). */
-  kind: 'text' | 'bar' | 'panel' | 'image' | 'group' | 'slider' | 'check' | 'dropdown' | 'scroll' | 'use' | 'stick' | 'button';
+  kind: 'text' | 'bar' | 'panel' | 'image' | 'group' | 'slider' | 'check' | 'dropdown' | 'scroll' | 'use' | 'stick' | 'button' | 'tabs' | 'tree';
   space?: 'screen' | 'room' | 'follow';
   pin?: 'tl' | 'tc' | 'tr' | 'ml' | 'mc' | 'mr' | 'bl' | 'bc' | 'br';
   x: number;
@@ -679,7 +679,26 @@ export interface UiNode {
   modal?: boolean;
   /** While it shows, the game waits (a pause menu, a shop): only UI and its events go on. */
   pauses?: boolean;
+  // ---- 🐚 the Game Shell's ----
+  /** 📱 Its place, size and layout when the phone is held sideways (wider than tall), or upright, over its own. */
+  sideways?: UiPlace;
+  upright?: UiPlace;
+  /** 🗂 Shown only on this page (game.page: a 🗂 tab bar switches it). Left out: on every page. */
+  page?: string;
+  /** 🗂 A tab bar's tabs: a page each (its name, an icon, a badge's code). `big`: the tab drawn big (the middle's). */
+  tabs?: { name: string; icon?: string; page: string; badge?: string }[];
+  big?: number;
+  /** 🌳 An upgrade tree: only these tiers (left out: all). */
+  tiers?: number[];
+  /** 🔴 A badge on its corner while `when` is true: a red ! ('alert'), a green arrow ('up'), or a number ('count': `when`'s value). */
+  badge?: { when: string; kind?: 'alert' | 'up' | 'count' };
+  /** 🎨 Text: its letters spaced (em: a small title's 0.28). A panel or button: a glow round it (a colour). A button: a solid shadow under it (px). */
+  spaced?: number;
+  glow?: string;
+  drop?: number;
 }
+/** 📱 A piece's place for the other way of holding the phone (each left out: its own). */
+export type UiPlace = Partial<Pick<UiNode, 'pin' | 'x' | 'y' | 'w' | 'h' | 'layout' | 'cols' | 'hidden' | 'size' | 'gap' | 'pad' | 'cellW' | 'cellH'>>;
 
 /**
  * 🕹 A joystick placed as a piece of UI. Its box is where it is (FIXED: the stick in the middle of it) or where a
@@ -739,6 +758,14 @@ export interface ItemType {
   /** What it costs to buy (currency name → amount), and what it sells for. */
   price?: Record<string, number>;
   sell?: Record<string, number>;
+  /** 🛡 As equipment: the slot kind it goes in (weapon, gadget…). */
+  slot?: string;
+  /** 📈 What it gives while worn (or, a pick between waves, while the run lasts); at level n, n× its `add` (its % as is). */
+  bonus?: Bonus[];
+  /** 🛡 Its upgrade: a level costs `base` of `currency` × `grow` per level, up to `maxLevel`. */
+  upgrade?: { currency: string; base: number; grow?: number; maxLevel?: number };
+  /** 🃏 Its collection: uses (kills with it) needed for each next level ([10, 30, 80]); its stars are the levels reached. */
+  collect?: number[];
 }
 /** ⚗️ A recipe: these items (by name, or "#tag" for any item with that tag) make that one. `merge`: two pieces
  *  dropped on each other make it (exactly two inputs). */
@@ -757,6 +784,121 @@ export interface Currency {
   icon?: string;
   start: number;
   max?: number;
+  /** ⚡ A CLOCK currency (energy): `amount` (1) comes back every `minutes` -- while the game is closed too -- up to
+   *  `upTo` (left out: its most). Spending it can take it under; earning can take it over `upTo` (to its most). */
+  refill?: { minutes: number; amount?: number; upTo?: number };
+}
+
+// ============================================================
+// 🐚 THE GAME SHELL'S TOOLS (shell/): an upgrade tree, stats and bonuses, equipment, a collection, summons, levels,
+// daily goals, idle rewards, picks between waves, UI themes and one save for a profile. Every one is plain data here,
+// so a game can rename, delete or add to any of it; none is needed by a game that doesn't use it.
+// ============================================================
+/** 📈 A bonus to a stat: so much more (+5) and/or so many % more (+22%). */
+export interface Bonus {
+  stat: string;
+  add?: number;
+  pct?: number;
+}
+/** 📈 A named stat (attack, HP, crit…): its base, and how it's shown. game.total('attack') is base + every bonus. */
+export interface StatDef {
+  id: string;
+  name: string;
+  icon?: string;
+  base: number;
+  /** Shown as a whole number (the default), with decimals, or as a % . */
+  show?: 'whole' | 'decimal' | 'pct';
+}
+/** 🌳 An upgrade in the tree: its tier (row) and column, how many levels, what a level costs, what it needs, what a
+ *  level gives. */
+export interface UpgradeDef {
+  id: string;
+  name: string;
+  icon?: string;
+  about?: string;
+  /** Its row in the tree (1 the first) and its place in the row (0 the first). */
+  tier: number;
+  col?: number;
+  /** How many times it can be bought (1: once). */
+  levels: number;
+  /** A level's price: `base` of `currency`, times `grow` for each level bought (1.5: each costs half again more). */
+  cost: { currency: string; base: number; grow?: number };
+  /** The upgrades it needs first (their names), each at `needLevel` (1). */
+  needs?: string[];
+  needLevel?: number;
+  /** What EACH level gives (two levels: twice). */
+  bonus?: Bonus[];
+}
+/** 🛡 An equipment slot (Weapon, Gadget…): items whose `slot` is its `kind` go in it. */
+export interface SlotDef {
+  id: string;
+  name: string;
+  icon?: string;
+  /** The kind of item it takes (an item type's `slot`). Left out: its name. */
+  kind?: string;
+}
+/** 🎰 A summon: picks from a random table for a price, a free one every so often; what it gives is gear. */
+export interface SummonDef {
+  id: string;
+  name: string;
+  /** The random table it picks from (its entries are item names). */
+  table: string;
+  currency: string;
+  cost: number;
+  /** Ten at once (left out: 10 × cost). */
+  cost10?: number;
+  /** A free one every so many hours (0 / left out: none). */
+  freeHours?: number;
+}
+/** 🗺 A level: the room it's played in, what starting it costs, what winning gives, chests at waves. */
+export interface LevelDef {
+  id: string;
+  name: string;
+  icon?: string;
+  /** A picture's name (an image of the project's), shown in the level picker. */
+  image?: string;
+  room: string;
+  /** What starting it costs (energy 5). */
+  cost?: { currency: string; amount: number };
+  /** Won: these. */
+  rewards?: Record<string, number>;
+  /** A chest at a wave: reached (or won), its rewards. */
+  chests?: { wave: number; rewards: Record<string, number> }[];
+  waves?: number;
+}
+/** 📋 A daily goal: a counter (defeat, win…) to reach, and what claiming it gives. Every goal starts again each day. */
+export interface GoalDef {
+  id: string;
+  name: string;
+  icon?: string;
+  counter: string;
+  target: number;
+  reward: Record<string, number>;
+}
+/** 🏕 Idle rewards: so much of a currency a minute while away, up to `maxHours`. */
+export interface IdleDef {
+  rates: { currency: string; perMinute: number }[];
+  maxHours: number;
+  /** Away less than this (minutes): nothing to claim yet. */
+  minMinutes?: number;
+}
+/** 🎨 A theme's colours, by name ($primary in a piece's colour). */
+export type ThemeToken = 'bg' | 'panel' | 'panel2' | 'line' | 'ink' | 'dim' | 'primary' | 'onPrimary' | 'spend' | 'onSpend' | 'pick' | 'good' | 'bad' | 'shadow';
+/** 🎨 The game's UI theme: a built-in one, with colours, a font, roundness and glow of its own over it. */
+export interface ThemeDef {
+  base: 'shell' | 'neutral' | 'galaxy';
+  colours?: Partial<Record<ThemeToken, string>>;
+  font?: string;
+  round?: number;
+  glow?: boolean;
+  /** A small title's letter spacing (em). */
+  spaced?: number;
+}
+/** 💾 One save for the whole profile: every 💾 variable, the currencies and the shell's progress, in a few slots. */
+export interface ProfileSettings {
+  on?: boolean;
+  /** How many save slots (1 to 5; left out: 1). */
+  slots?: number;
 }
 
 export interface UiTemplate {
@@ -883,4 +1025,23 @@ export interface Project {
   /** 🧩 The mechanics its nodes use (mechanics/), kept in it so it opens anywhere -- on a device whose library hasn't
    *  them. A game never needs them to run: a linked mechanic's events are made from here as the game starts. */
   mechanics?: MechanicDef[];
+  // ---- 🐚 the Game Shell's tools (shell/) ----
+  /** 🎨 Its UI theme (left out: none -- pieces keep their own colours; $tokens are the Shell theme's). */
+  theme?: ThemeDef;
+  /** 💾 One save for the profile. */
+  profile?: ProfileSettings;
+  /** 📈 Named stats. */
+  stats?: StatDef[];
+  /** 🌳 The upgrade tree. */
+  upgrades?: UpgradeDef[];
+  /** 🛡 Equipment slots. */
+  slots?: SlotDef[];
+  /** 🎰 Summons. */
+  summons?: SummonDef[];
+  /** 🗺 Levels, in order: each opens when the one before is won. */
+  levels?: LevelDef[];
+  /** 📋 Daily goals. */
+  goals?: GoalDef[];
+  /** 🏕 Idle rewards. */
+  idle?: IdleDef;
 }

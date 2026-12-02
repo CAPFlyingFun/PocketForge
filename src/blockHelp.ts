@@ -8,6 +8,7 @@
 // ------------------------------------------------------------
 
 import { POINT_BLOCK_HELP } from './pointBlocks';
+import { SHELL_BLOCK_HELP } from './shell/blocks';
 
 export interface BlockHelp {
   /** One line: what it does. */
@@ -246,6 +247,7 @@ const H: Record<string, BlockHelp> = {
   bugFeed: { help: 'A live 3D bug works its jaws in small strokes (eating).' },
   // ---- 📍 Points, 🔗 riding, 🪢 joints (pointBlocks.ts) ----
   ...POINT_BLOCK_HELP,
+  ...SHELL_BLOCK_HELP,
 };
 
 /** What a block does (null when it has no page yet). */

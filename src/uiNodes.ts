@@ -22,6 +22,12 @@
 import type { DrawApi } from './drawApi';
 import type { UiNode, UiTemplate } from './types';
 import type { BarKind } from './uiDraw';
+import { THEMES, themed, type Theme } from './shell/theme';
+
+/** 🌳 An upgrade as a tree piece draws it. */
+export interface TreeItem { name: string; icon: string; tier: number; col: number; level: number; levels: number; state: 'max' | 'locked' | 'short' | 'ready' | 'none'; needs: string[]; cost: number }
+/** (the Shell theme's colours, for $tokens in a game without a theme of its own) */
+const SHELL_THEME: Theme = { ...THEMES.shell };
 
 /** What a piece's settings are worked out with (the game: its variables; the editor: their starting values). */
 export interface UiEval {
@@ -44,6 +50,16 @@ export interface UiEval {
   stick?(n: UiNode, liveId: string): { on: boolean; ox: number; oy: number; x: number; y: number } | null;
   /** In the editor: preview values, hidden pieces drawn faint, nothing skipped for its showIf. */
   editor?: boolean;
+  /** 🎨 The game's theme ($primary in a colour: its), and whether the game has one (then a piece's own round and font
+   *  'theme' are its). */
+  theme?: Theme;
+  themed?: boolean;
+  /** 🗂 The page open (a piece with another page isn't made). Left out: every page's pieces. */
+  page?: string;
+  /** 📱 Held upright (true) or sideways (false): a piece's place for that way is laid over its own. */
+  upright?: boolean;
+  /** 🌳 The upgrades as the tree draws them now, and the one picked. */
+  tree?(): TreeItem[];
   /** (lag trails and live ids are kept apart by this) */
   key: string;
 }
@@ -74,14 +90,22 @@ export interface LivePiece {
 
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
 /** A piece's settings with what a block or code changed over them. */
-const withSet = (n: UiNode, e: UiEval): UiNode => { const s = e.set?.(n); return s ? { ...n, ...s } : n; };
+const withSet = (n: UiNode, e: UiEval): UiNode => {
+  // 📱 its place for the way the phone is held, over its own; then what blocks changed
+  const turned = e.upright === undefined ? undefined : e.upright ? n.upright : n.sideways;
+  const t = turned ? { ...n, ...turned } : n;
+  const s = e.set?.(n);
+  return s ? { ...t, ...s } : t;
+};
+/** 🗂 On another page than the one open (not made at all). */
+const offPage = (n: UiNode, e: UiEval) => !!n.page && e.page !== undefined && n.page !== e.page;
 const CONTAINERS = new Set(['panel', 'group', 'scroll']);
 
 /** 1. Expand: templates placed, lists repeated -- every live piece, a parent before its own. */
 function expand(nodes: UiNode[], e: UiEval): { live: Omit<LivePiece, 'box' | 'clip' | 'shift'>[] } {
   const out: Omit<LivePiece, 'box' | 'clip' | 'shift'>[] = [];
   const emit = (list: UiNode[], raw: UiNode, parent: string | null, scope: Record<string, unknown>, prefix: string, inTpl: boolean, depth: number) => {
-    if (depth > 12) return;
+    if (depth > 12 || offPage(raw, e)) return;
     const n = withSet(raw, e);
     const id = prefix + raw.id;
     out.push({ id, node: n, src: raw, parent, scope, inTemplate: inTpl });
@@ -198,18 +222,21 @@ export function rangeOf(n: UiNode, e: UiEval, scope: Record<string, unknown>) {
 export function drawUi(draw: DrawApi, nodes: UiNode[], base: UiBase, e: UiEval): LivePiece[] {
   const live = drawOrder(layoutUi(draw, nodes, base, e));
   const a0 = draw.alpha;
+  const T = e.theme ?? SHELL_THEME;
   let dropdown: LivePiece | null = null;
   for (const lp of live) {
-    const b = lp.box, n = lp.node, sc = lp.scope;
+    const b = lp.box, sc = lp.scope;
+    // 🎨 its $colours made the theme's (and, a game with a theme: its round and font 'theme' too)
+    const n = themedNode(lp.node, T, !!e.themed);
     if (!b.shown && !e.editor) continue;
     const alpha = Math.max(0, Math.min(1, (n.alpha ?? 1) * (n.bind?.alpha ? Number(e.val(n.bind.alpha, 1, sc)) : 1)));
     draw.alpha = a0 * alpha * (b.shown ? 1 : 0.3);
-    const colour = n.bind?.colour ? String(e.val(n.bind.colour, n.colour ?? '', sc)) || undefined : undefined;
+    const colour = n.bind?.colour ? themed(String(e.val(n.bind.colour, n.colour ?? '', sc)) || undefined, T) : undefined;
     const image = n.bind?.image ? String(e.val(n.bind.image, n.image ?? '', sc)) : n.image;
     if (lp.clip) draw.clipTo(lp.clip.x, lp.clip.y, lp.clip.w, lp.clip.h);
     try {
       if (n.kind === 'panel' || n.kind === 'scroll') {
-        if (n.kind === 'panel' || n.fill) draw.panel(b.x, b.y, b.w, b.h, { fill: colour ?? n.fill, round: n.round, border: n.border, borderW: n.borderW, image: image || undefined, slice: n.slice });
+        if (n.kind === 'panel' || n.fill) draw.panel(b.x, b.y, b.w, b.h, { fill: colour ?? n.fill, round: n.round, border: n.border, borderW: n.borderW, image: image || undefined, slice: n.slice, glow: n.glow, drop: n.drop, shadow: T.colours.shadow });
         if (e.editor && n.kind === 'scroll' && !n.fill) draw.rect(b.x, b.y, b.w, b.h, 'rgba(255,255,255,0.35)', false);
       } else if (n.kind === 'group') {
         if (e.editor && !lp.id.includes('#')) draw.rect(b.x, b.y, b.w, b.h, 'rgba(255,255,255,0.25)', false);
@@ -258,9 +285,11 @@ export function drawUi(draw: DrawApi, nodes: UiNode[], base: UiBase, e: UiEval):
         // 🔘 a button: its panel (a little darker while held) and its label in the middle
         const down = !!e.pressed?.(lp.id), a1 = draw.alpha;
         if (down) draw.alpha = a1 * 0.7;
-        draw.panel(b.x, b.y, b.w, b.h, { fill: colour ?? n.fill ?? '#3d5a80', round: n.round ?? Math.min(b.w, b.h) / 2, border: n.border, borderW: n.borderW, image: image || undefined, slice: n.slice });
+        // (pressed, a chunky button sinks onto its shadow)
+        const sink = down && n.drop ? n.drop : 0;
+        draw.panel(b.x, b.y + sink, b.w, b.h, { fill: colour ?? n.fill ?? '#3d5a80', round: n.round ?? Math.min(b.w, b.h) / 2, border: n.border, borderW: n.borderW, image: image || undefined, slice: n.slice, glow: n.glow, drop: n.drop ? n.drop - sink : 0, shadow: T.colours.shadow });
         draw.alpha = a1;
-        drawLabel(draw, e.text(n.text ?? '', sc), b, { ...n, align: 'center', valign: 'middle', colour: n.colour ?? '#ffffff' });
+        drawLabel(draw, e.text(n.text ?? '', sc), { ...b, y: b.y + sink }, { ...n, align: 'center', valign: 'middle', colour: n.colour ?? '#ffffff' });
       } else if (n.kind === 'stick') {
         // 🕹 a joystick: its base, and its knob pushed as far as the stick is (in the editor: at rest, its name on it)
         const st = n.stick ?? {}, now = e.stick?.(n, lp.id) ?? null, floating = st.mode === 'floating';
@@ -276,6 +305,15 @@ export function drawUi(draw: DrawApi, nodes: UiNode[], base: UiBase, e: UiEval):
           draw.alpha = a1;
           if (e.editor) draw.text(`🕹 ${st.name || 'left'}`, cx, cy + r + 10, { size: 13, colour: '#fff', align: 'center', valign: 'middle', outline: '#000000', outlineW: 3 });
         }
+      } else if (n.kind === 'tabs') {
+        drawTabs(draw, lp, n, e, T);
+      } else if (n.kind === 'tree') {
+        drawTree(draw, lp, n, e, T);
+      }
+      // 🔴 its badge, on its top right corner, while its code is true
+      if (n.badge?.when?.trim()) {
+        const v = e.editor ? (n.badge.kind === 'count' ? 3 : true) : e.val(n.badge.when, false, sc);
+        if (v && v !== '0') drawBadge(draw, b.x + b.w, b.y, n.badge.kind ?? 'alert', v, T);
       }
     } catch { /* a setting's code that fails draws nothing, and the game goes on */ }
     if (lp.clip) draw.unclip();
@@ -301,6 +339,130 @@ function drawLabel(draw: DrawApi, t: string, b: { x: number; y: number; w: numbe
   const py = valign === 'top' ? b.y : valign === 'bottom' ? b.y + b.h : b.y + b.h / 2;
   draw.text(t, px, py, { size: n.size ?? 18, colour: colour ?? n.colour ?? '#fff', font: n.font ?? 'system', bold: n.bold !== false, align, valign,
     outline: (n.outlineW ?? 3) > 0 ? (n.outline ?? '#000000') : '', outlineW: n.outlineW ?? 3, shadow: n.shadow ? 'rgba(0,0,0,0.6)' : '', wrap: n.wrap ? b.w : 0 });
+}
+
+// ============================================================
+// 🎨 themes, 🗂 tab bars, 🌳 upgrade trees, 🔴 badges
+// ============================================================
+const COLOUR_KEYS = ['colour', 'fill', 'border', 'outline', 'glow'] as const;
+/** A piece with its $colours the theme's (with a theme of the game's: its round and 'theme' font too). */
+export function themedNode(n: UiNode, T: Theme, themedGame: boolean): UiNode {
+  let out: UiNode | null = null;
+  const set = <K extends keyof UiNode>(k: K, v: UiNode[K]) => { (out ??= { ...n })[k] = v; };
+  for (const k of COLOUR_KEYS) { const v = n[k]; if (typeof v === 'string' && v[0] === '$') set(k, themed(v, T)); }
+  if (n.bar) {
+    const bar = { ...n.bar };
+    let changed = false;
+    for (const k of ['colour', 'back', 'lowColour', 'border'] as const) { const v = bar[k]; if (typeof v === 'string' && v[0] === '$') { bar[k] = themed(v, T)!; changed = true; } }
+    if (changed) set('bar', bar);
+  }
+  if (n.font === 'theme') set('font', T.font);
+  if (themedGame && n.round === undefined && (n.kind === 'panel' || n.kind === 'scroll' || n.kind === 'dropdown')) set('round', T.round);
+  return out ?? n;
+}
+/** 🔴 A badge at a corner: a red !, a green ↑, or a number. */
+function drawBadge(draw: DrawApi, x: number, y: number, kind: 'alert' | 'up' | 'count', v: unknown, T: Theme) {
+  const r = 9;
+  const text = kind === 'count' ? String(typeof v === 'number' ? (v > 99 ? '99+' : Math.floor(v)) : v) : kind === 'up' ? '↑' : '!';
+  const w = Math.max(r * 2, kind === 'count' ? text.length * 8 + 8 : r * 2);
+  draw.panel(x - w + 4, y - 6, w, r * 2, { fill: kind === 'up' ? T.colours.good : T.colours.bad, round: r, border: T.colours.bg, borderW: 2 });
+  draw.text(text, x - w / 2 + 4, y - 6 + r, { size: 12, colour: '#ffffff', align: 'center', valign: 'middle', outline: '', bold: true, font: 'rounded' });
+}
+/** 🗂 A tab bar's tabs: each one's box (along a bar wider than tall, down a rail taller than wide). */
+export function tabRects(lp: { node: UiNode; box: { x: number; y: number; w: number; h: number } }): { x: number; y: number; w: number; h: number }[] {
+  const n = lp.node, b = lp.box, tabs = n.tabs ?? [];
+  const k = Math.max(1, tabs.length), row = b.w >= b.h;
+  return tabs.map((_, i) => (row ? { x: b.x + (b.w / k) * i, y: b.y, w: b.w / k, h: b.h } : { x: b.x, y: b.y + (b.h / k) * i, w: b.w, h: b.h / k }));
+}
+/** 🗂 Which tab is at a place (-1: none). */
+export function tabAt(lp: { node: UiNode; box: { x: number; y: number; w: number; h: number } }, x: number, y: number): number {
+  return tabRects(lp).findIndex((r) => x >= r.x && x <= r.x + r.w && y >= r.y - 24 && y <= r.y + r.h);
+}
+const isEmoji = (t: string) => EMOJI_RE.test(t);
+function drawTabs(draw: DrawApi, lp: LivePiece, n: UiNode, e: UiEval, T: Theme) {
+  const b = lp.box, c = T.colours;
+  if (n.fill) draw.panel(b.x, b.y, b.w, b.h, { fill: n.fill, round: n.round ?? 0, border: n.border, borderW: n.borderW });
+  const now = e.page ?? '';
+  const rects = tabRects(lp);
+  (n.tabs ?? []).forEach((t, i) => {
+    const r = rects[i], on = t.page === now, big = n.big === i;
+    const label = t.name, icon = t.icon ?? '';
+    const lab = Math.max(10, Math.min(13, r.h * 0.16));
+    if (big) {
+      // the big tab: a circle standing up out of the bar, ringed in the bar's colour
+      const d = Math.min(r.w * 0.92, r.h * 0.95, 76), cx = r.x + r.w / 2, cy = r.y + r.h * 0.42 - (b.w >= b.h ? d * 0.18 : 0);
+      draw.circle(cx, cy, d / 2 + 4, n.fill ?? c.bg);
+      draw.circle(cx, cy, d / 2, on ? c.primary : c.panel);
+      if (icon) { if (isEmoji(icon)) draw.icon(icon, cx - d * 0.24, cy - d * 0.24, d * 0.48); else draw.text(icon, cx, cy, { size: d * 0.42, colour: on ? c.onPrimary : c.ink, align: 'center', valign: 'middle', outline: '', font: 'rounded' }); }
+      draw.text(label, cx, cy + d / 2 + 4 + lab / 2, { size: lab, colour: on ? c.ink : c.dim, align: 'center', valign: 'middle', outline: '', font: n.font ?? 'rounded' });
+    } else {
+      const tw = Math.min(46, r.w * 0.7), th = Math.min(36, r.h * 0.46), cx = r.x + r.w / 2, ty = r.y + r.h * 0.42 - th / 2 - lab / 2;
+      if (on) draw.panel(cx - tw / 2, ty, tw, th, { fill: c.primary, round: 10 });
+      if (icon) { if (isEmoji(icon)) draw.icon(icon, cx - th * 0.36, ty + th * 0.14, th * 0.72); else draw.text(icon, cx, ty + th / 2, { size: th * 0.6, colour: on ? c.onPrimary : c.dim, align: 'center', valign: 'middle', outline: '', font: 'rounded' }); }
+      draw.text(label, cx, ty + th + 4 + lab / 2, { size: lab, colour: on ? c.primary : c.dim, align: 'center', valign: 'middle', outline: '', font: n.font ?? 'rounded' });
+      // a tab's badge: a green dot by its icon
+      const bv = t.badge?.trim() ? (e.editor ? i === 1 : e.val(t.badge, false, lp.scope)) : false;
+      if (bv && bv !== '0') { draw.circle(cx + tw / 2 - 2, ty + 2, 7, n.fill ?? c.bg); draw.circle(cx + tw / 2 - 2, ty + 2, 5, c.good); }
+    }
+  });
+}
+/** 🌳 Where each upgrade of a tree piece is (its middle and size), and each tier's row. */
+export function treeSpots(lp: { node: UiNode; box: { x: number; y: number; w: number; h: number } }, items: TreeItem[]) {
+  const n = lp.node, b = lp.box;
+  const shown = n.tiers?.length ? items.filter((u) => n.tiers!.includes(u.tier)) : items;
+  const tiers = [...new Set(shown.map((u) => u.tier))].sort((a, c) => a - c);
+  const cols = Math.max(1, ...shown.map((u) => u.col + 1));
+  const pad = n.pad ?? 10, left = 26;
+  const rowH = (b.h - pad * 2) / Math.max(1, tiers.length), colW = (b.w - pad * 2 - left) / cols;
+  const size = Math.max(24, Math.min(rowH * 0.6, colW * 0.78, 76));
+  const at = new Map<string, { x: number; y: number; s: number; u: TreeItem }>();
+  for (const u of shown) {
+    const row = tiers.indexOf(u.tier);
+    at.set(u.name, { x: b.x + pad + left + colW * (u.col + 0.5), y: b.y + pad + rowH * (row + 0.5) - 6, s: size, u });
+  }
+  return { at, tiers, rowH, pad, left };
+}
+/** 🌳 The upgrade at a place ('' none). */
+export function treeAt(lp: LivePiece, items: TreeItem[], x: number, y: number): string {
+  for (const p of treeSpots(lp, items).at.values()) if (Math.abs(x - p.x) <= p.s / 2 + 6 && Math.abs(y - p.y) <= p.s / 2 + 14) return p.u.name;
+  return '';
+}
+function drawTree(draw: DrawApi, lp: LivePiece, n: UiNode, e: UiEval, T: Theme) {
+  const c = T.colours, b = lp.box;
+  const items = e.tree?.() ?? [];
+  if (!items.length) { if (e.editor) draw.text('🌳 (no upgrades yet: Game tab › 🌳 Upgrade tree)', b.x + b.w / 2, b.y + b.h / 2, { size: 13, colour: c.dim, align: 'center', valign: 'middle', outline: '' }); return; }
+  const { at, tiers, rowH, pad } = treeSpots(lp, items);
+  const picked = n.varName ? String(e.val(n.varName, '', lp.scope) ?? '') : '';
+  // each tier's band: its name down the side; UNLOCKED once any of it is
+  tiers.forEach((t, i) => {
+    const y = b.y + pad + rowH * i;
+    const open = [...at.values()].some((p) => p.u.tier === t && p.u.state !== 'locked');
+    if (i % 2 === 0) draw.panel(b.x + 2, y + 2, b.w - 4, rowH - 4, { fill: c.panel2, round: 10 });
+    draw.text(`TIER ${t}`, b.x + 14, y + rowH / 2, { size: 10, colour: open ? c.primary : c.dim, align: 'center', valign: 'middle', outline: '', font: 'rounded', angle: 90, spacing: 0.2 });
+  });
+  // the lines from what each needs
+  for (const p of at.values()) for (const need of p.u.needs) {
+    const q = at.get(need);
+    if (!q) continue;
+    const met = q.u.level > 0;
+    draw.line(q.x, q.y + q.s / 2, p.x, p.y - p.s / 2, met ? c.primary : c.line, met ? 3 : 2);
+  }
+  for (const p of at.values()) {
+    const u = p.u, s = p.s, x = p.x - s / 2, y = p.y - s / 2;
+    const fill = u.state === 'max' ? c.primary + '33' : u.state === 'locked' ? c.panel2 : c.panel;
+    const ring = u.name === picked ? c.pick : u.state === 'ready' ? c.spend : u.state === 'max' ? c.primary : c.line;
+    const a = draw.alpha;
+    if (u.state === 'locked') draw.alpha = a * 0.55;
+    draw.panel(x, y, s, s, { fill, round: Math.min(16, s * 0.24), border: ring, borderW: u.name === picked ? 3 : 2, glow: u.state === 'ready' || u.name === picked ? ring : undefined });
+    if (isEmoji(u.icon)) draw.icon(u.icon, p.x - s * 0.28, p.y - s * 0.32, s * 0.56);
+    else draw.text(u.icon, p.x, p.y - s * 0.04, { size: s * 0.4, colour: c.ink, align: 'center', valign: 'middle', outline: '', font: 'rounded' });
+    draw.alpha = a;
+    const lvText = u.state === 'locked' ? '🔒' : `${u.level}/${u.levels}`;
+    const pw = Math.max(30, s * 0.62);
+    draw.panel(p.x - pw / 2, y + s - 9, pw, 18, { fill: u.state === 'max' ? c.primary : c.bg, round: 9, border: ring, borderW: 1.5 });
+    draw.text(lvText, p.x, y + s, { size: 11, colour: u.state === 'max' ? c.onPrimary : c.ink, align: 'center', valign: 'middle', outline: '', font: 'rounded' });
+    draw.text(u.name, p.x, y + s + 18, { size: Math.min(12, Math.max(9, s * 0.18)), colour: u.state === 'locked' ? c.dim : c.ink, align: 'center', valign: 'middle', outline: '', font: 'rounded' });
+  }
 }
 
 /** The top live piece at a place (one that shows, not cut away by its scroll box), or null. */
@@ -348,5 +510,9 @@ export function newUiNode(kind: UiNode['kind'], space: NonNullable<UiNode['space
   if (kind === 'use') return { ...base, w: 64, h: 16 };
   if (kind === 'button') return { ...base, ...(space === 'screen' ? { pin: 'br' as const, x: 40, y: 40 } : {}), w: 72, h: 72, fill: '#3d5a80', round: 36, text: '🔘', size: 28, colour: '#ffffff', does: { job: 'action', name: '' } };
   if (kind === 'stick') return { ...base, ...(space === 'screen' ? { pin: 'bl' as const, x: 30, y: 30 } : {}), w: 120, h: 120, fill: '#ffffff', colour: '#ffffff', stick: { name: 'left', mode: 'fixed', show: 'always', up: 'screen', dead: 0.15, back: true } };
+  if (kind === 'tabs') return { ...base, ...(space === 'screen' ? { pin: 'bc' as const, x: 0, y: 0 } : {}), w: 430, h: 86, fill: '$bg', varName: 'page', big: 2,
+    tabs: [{ name: 'Shop', icon: '🛒', page: 'shop' }, { name: 'Upgrades', icon: '⬆️', page: 'upgrades', badge: 'game.anyUpgradeReady' }, { name: 'Play', icon: '⚔️', page: 'play' }, { name: 'Base', icon: '🏰', page: 'base' }, { name: 'Cards', icon: '🃏', page: 'cards' }],
+    sideways: { pin: 'ml', x: 0, y: 0, w: 92, h: 430 } };
+  if (kind === 'tree') return { ...base, w: 400, h: 420, varName: 'picked', pad: 10 };
   return { ...base, w: 40, h: 40, image: '⭐' };
 }
