@@ -2,7 +2,7 @@
 // ------------------------------------------------------------
 // 🧍 Character Builder characters, LIVE.
 //
-// Two ways in:
+// Two ways in (and 🧍 the builder itself opened over PocketForge to make her: builderLink.ts):
 //   📥 an export from the Character Builder (.json, or .zip with your own
 //      pictures) — the same file its Library › EXPORT makes;
 //   📚 the characters saved in the Character Builder ON THIS DEVICE — it's
@@ -49,6 +49,11 @@ export function fillCcbsSection(box: HTMLElement, obj: ObjectDef | null, done: (
   };
   mount(box,
     h('div', { class: 'grid-list' },
+      // (the builder itself, over PocketForge: save her there, ✕, and she's in the list below -- builderLink.ts)
+      h('button', {
+        class: 'pick', 'data-role': 'open-builder',
+        onclick: async () => { const m = await import('./builderLink'); m.openBuilder(() => { if (box.isConnected) fillCcbsSection(box, obj, done); }); },
+      }, h('b', null, '🧍 Open the Character Builder'), h('span', { class: 'hint tiny' }, 'Opens over PocketForge: make her, save her in its Library (or EXPORT), then ✕')),
       h('button', { class: 'pick', onclick: () => fresh(false) }, h('b', null, '＋ New female'), h('span', { class: 'hint tiny' }, 'CCBS Lite: the builder’s base body — pick her hair, eyes, outfit and belly here')),
       h('button', { class: 'pick', onclick: () => fresh(true) }, h('b', null, '＋ New male'), h('span', { class: 'hint tiny' }, 'CCBS Lite: the male base body — hair, facial hair, eyes and outfit here')),
       h('button', {

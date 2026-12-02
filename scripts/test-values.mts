@@ -7,7 +7,8 @@
 //  • in the game (runtime.ts's own Game, a stand-in page): a plain Character Builder body's belly and bust read
 //    ({Char1.belly}, {Char1.bust}), grown by the blocks, set by code;
 //  • the 🎮 New game dialog's size (editor/gameSize.ts): this phone's own screen, or a custom one, turned the
-//    way the game is held.
+//    way the game is held;
+//  • the 🧍 Character Builder opened over PocketForge (editor/builderLink.ts): which address it opens.
 // ------------------------------------------------------------
 import assert from 'node:assert/strict';
 import type { ModelLook, ObjectDef, Project } from '../src/types.ts';
@@ -143,6 +144,19 @@ await test('a custom size, turned the way it’s held; no screen known: the cust
   assert.deepEqual(basicsSize('upright', 'device', std, null), { width: 400, height: 800 });
   assert.equal(deviceScreen({ width: 0, height: 0 }), null);
   assert.equal(deviceScreen(undefined), null);
+});
+
+// ---------------- the Character Builder over PocketForge ----------------
+await test('the builder opens next door on the same website (its saved characters readable), else its own site', async () => {
+  const { builderAddress, BUILDER_SITE } = await import('../src/editor/builderLink.ts');
+  assert.equal(builderAddress('https://capflyingfun.github.io/PocketForge/'), 'https://capflyingfun.github.io/Custom-Character-Builder-System/?pf=1');
+  assert.equal(builderAddress('https://capflyingfun.github.io/PocketForge/index.html#x'), 'https://capflyingfun.github.io/Custom-Character-Builder-System/?pf=1');
+  // (a local copy laid out as the website is)
+  assert.equal(builderAddress('http://127.0.0.1:8777/PocketForge/index.html'), 'http://127.0.0.1:8777/Custom-Character-Builder-System/?pf=1');
+  // (a downloaded copy, or another server: the builder's own site)
+  assert.equal(builderAddress('file:///Users/j/PocketForge.html'), `${BUILDER_SITE}?pf=1`);
+  assert.equal(builderAddress('http://localhost:5173/'), `${BUILDER_SITE}?pf=1`);
+  assert.equal(builderAddress(''), `${BUILDER_SITE}?pf=1`);
 });
 
 if (failures.length) { console.log(failures.join('\n')); console.log(`\n🔤 values: ${failures.length} failed, ${passed} passed`); process.exit(1); }

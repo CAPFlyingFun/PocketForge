@@ -1206,3 +1206,14 @@ button.off-tag { cursor: pointer; min-height: 24px; }
 .facing-btn.auto { border: 2px dashed var(--accent); color: var(--accent); }
 .facing-auto { align-self: flex-start; }
 .facing-auto.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* 🧍 the Character Builder opened over PocketForge (editor/builderLink.ts) */
+.builder-layer { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; background: #111318; }
+.builder-bar { display: flex; align-items: center; gap: 8px; padding: calc(6px + var(--st, 0px)) calc(8px + var(--sr, 0px)) 6px calc(10px + var(--sl, 0px)); background: #1d1f26; border-bottom: 1px solid var(--line); }
+.builder-title { font-weight: 700; white-space: nowrap; }
+.builder-note { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.builder-close { flex: none; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: 20px; }
+.builder-body { position: relative; flex: 1; min-height: 0; }
+.builder-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #111318; }
+.builder-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+

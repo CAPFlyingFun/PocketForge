@@ -980,6 +980,7 @@ export function startEditor(root: HTMLElement) {
       { label: '⚡ Quick Create (a game from a few questions)…', action: () => { void import('../create/quickCreate').then((m) => m.openQuickCreate({ open: (p) => { if (!homeStatus().available && !confirm(`Make “${p.name}” in place of this game? ${keepNote()}`)) return; void autoSnapshot('before a new project'); void newGame(p).then((ok) => { if (ok) toast(`${p.name}: tap ▶ Play`, 1800); }); } })); } },
       { label: '📂 Open project (.zip)…', action: openProject },
       { label: '🧍 Live 3D models (any .glb, CCBS bodies)…', action: async () => { const m = await import('./liveModelPanel'); m.openModelPicker(null); } },
+      { label: '🧍 Character Builder (opens over PocketForge)…', action: async () => { const m = await import('./builderLink'); m.openBuilder(); } },
       { label: '🧊 Import 3D model (.glb) → sprites…', action: importModel },
       { label: '🧍 Import sprite sheet (.zip, e.g. from CCBS)…', action: importSprite },
       { label: '💾 Save project (.zip)', action: async () => {
