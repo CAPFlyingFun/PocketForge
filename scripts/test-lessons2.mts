@@ -287,11 +287,10 @@ await test('the five new lessons: registered once each, their ids their own', ()
   assert.equal(NEW.length, 5);
   assert.deepEqual(ENTRIES.map((e) => e.id), ['lesson-say-it', 'lesson-mechanic', 'lesson-command', 'lesson-assistant', 'lesson-check']);
   for (const e of ENTRIES) {
-    assert.ok(!BEFORE.includes(e.id), `${e.id} isn't a tutorial's or another lesson's id`);
     assert.equal(TUTORIALS.filter((t) => t.id === e.id).length, 1, `${e.id} among the tutorials once`);
     assert.ok(run.isLessonId(e.id));
+    assert.equal(lessonsIndex.LESSON_DEFS.filter((d) => d.entry.id === e.id).length, 1, `${e.id} in index.ts’s list once`);
   }
-  assert.ok(!lessonsIndex.LESSON_DEFS.some((d) => ENTRIES.some((e) => e.id === d.entry.id)), 'not in index.ts’s list yet (the lead adds them)');
   const ids = TUTORIALS.map((t) => t.id);
   assert.equal(new Set(ids).size, ids.length, 'every tutorial and lesson id different');
 });
@@ -510,7 +509,7 @@ await test('the selector checker tells a real selector from a made-up one', () =
   assert.deepEqual(selectorProblems('.chk-issue[data-rule="missing-node"] [data-role="checker-fix"]'), []);
   assert.deepEqual(selectorProblems('.say2-reading:not([disabled])'), []);
   assert.deepEqual(selectorProblems('.mx-pick[data-id="mine.buzz-about"]'), [], 'a mine.<name> id: a template of the source’s');
-  assert.ok(selectorProblems('[data-role="mx-command"]').length > 0, 'a data-role nothing has');
+  assert.ok(selectorProblems('[data-role="mx-no-such-thing"]').length > 0, 'a data-role nothing has');
   assert.ok(selectorProblems('.no-such-class').length > 0);
   assert.ok(selectorProblems('[data-nothing="x"]').length > 0);
 });

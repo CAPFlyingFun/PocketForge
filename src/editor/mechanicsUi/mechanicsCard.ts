@@ -28,6 +28,7 @@ import { isOpen, setOpen } from '../folds';
 import { roomsOf } from '../../rooms';
 import { keptDef, keptVersions, mechanicUses, taggedAt, updateFor } from '../../mechanics/uses';
 import { labelOf, paramsOf, sameValue, takeValue, valuesOf, valueWords } from '../../mechanics/values';
+import { openCommandEditor, phrasesOf } from './commandEditor';
 
 // ============================================================
 // 🏷️ What each kind of value is (shared by the three screens)
@@ -301,6 +302,8 @@ function useItem(obj: ObjectDef, v: UseView, hooks: MechanicsUiHooks): HTMLEleme
       !v.missing && v.how === 'copied' && v.values.length > 0 && h('button', { class: 'btn small', type: 'button', 'data-role': 'mx-change-values', onclick: () => openChangeValues(obj, v, hooks) }, '✏️ Change its values'),
       v.how === 'copied' && h('button', { class: 'btn small', type: 'button', 'data-role': 'mx-forget', onclick: () => void run(CARD_OPS.keepEvents(obj, v.use)) }, '🔓 Forget it was a mechanic'),
       v.how === 'linked' && !v.missing && h('button', { class: 'btn small', type: 'button', 'data-role': 'mx-turn-into-events', onclick: () => void run(CARD_OPS.keepEvents(obj, v.use), `Its events are put in ${obj.name}’s own (in a group named after it), and the mechanic is taken off: then you can read and change anything in them.`) }, '⇄ Turn into events'),
+      // 💬 its own Say it command (made, or changed): the command editor
+      !v.missing && v.def && h('button', { class: 'btn small', type: 'button', 'data-role': 'mx-command', onclick: () => { openCommandEditor(v.def!, hooks); } }, phrasesOf(v.def).length ? '💬 Its Say it command' : '💬 Make it a Say it command'),
       h('button', { class: 'btn small danger', type: 'button', 'data-role': 'mx-take-off', 'aria-label': `Take off ${v.title}`, onclick: () => void run(CARD_OPS.takeOff(obj, v.use)) }, '🗑 Take off')));
   }
   return h('div', { class: 'mx-item' + (open ? '' : ' folded') + (v.off ? ' off' : '') + (v.missing ? ' missing' : ''), 'data-use': v.use.id, 'data-mechanic': v.use.mechanic },

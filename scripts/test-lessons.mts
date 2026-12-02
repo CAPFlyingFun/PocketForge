@@ -280,7 +280,7 @@ const settle = () => new Promise((r) => setTimeout(r, 5));
 // 1. WELL FORMED
 // ============================================================
 await test('there are the eight lessons, each registered with the engine once', () => {
-  assert.equal(LESSONS.length, 8);
+  assert.equal(LESSONS.length, 13);
   assert.deepEqual(LESSONS.map((l) => l.id), LESSON_DEFS.map((d) => d.entry.id));
   for (const l of LESSONS) assert.equal(TUTORIALS.filter((t) => t.id === l.id).length, 1, `${l.id} among the tutorials once`);
   const ids = TUTORIALS.map((t) => t.id);
@@ -325,7 +325,7 @@ for (const d of LESSON_DEFS) {
     for (const f of [l.feature, ...(l.also ?? [])].filter(Boolean) as string[]) assert.ok(FEATURES.some((x) => x.id === f), `finder entry ${f}`);
     assert.ok(l.feature, 'it teaches a Feature Finder entry');
     for (const e of l.events ?? []) assert.ok(EVENT_MAP[e], `event ${e}`);
-    assert.ok(['events', 'behaviours', 'points', 'copies'].includes(l.topic), `topic ${l.topic}`);
+    assert.ok(['events', 'behaviours', 'points', 'copies', 'building'].includes(l.topic), `topic ${l.topic}`);
     assert.ok(lessonsFor(l.feature!).includes(l), 'lessonsFor finds it');
     for (const e of l.events ?? []) assert.ok(lessonsForEvent(e).includes(l), `lessonsForEvent(${e}) finds it`);
     assert.ok(lessonsAbout({ about: l.topic }).includes(l), 'lessonsAbout its topic finds it');
@@ -348,7 +348,7 @@ await test('lessonsFor / lessonsAbout: the Feature Finder and the events’ 🎓
 const filesIn = (dir: string): string[] => readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? filesIn(p) : [p]; });
 const LESSON_DIR = join(ROOT, 'src/tutorial/lessons');
 /** The lessons' own step files: they're what's checked, never evidence for themselves. */
-const STEP_FILES = new Set(['events.ts', 'draggable.ts', 'gridSnap.ts', 'turret.ts', 'copies.ts', 'tidy.ts', 'finger.ts', 'timer.ts'].map((f) => join(LESSON_DIR, f)));
+const STEP_FILES = new Set(['events.ts', 'draggable.ts', 'gridSnap.ts', 'turret.ts', 'copies.ts', 'tidy.ts', 'finger.ts', 'timer.ts', 'sayIt.ts', 'mechanic.ts', 'command.ts', 'assistant.ts', 'check.ts'].map((f) => join(LESSON_DIR, f)));
 
 /** The string and template literals of some code (comments and regular expressions skipped): a template's parts
  *  split at its ${…}. */

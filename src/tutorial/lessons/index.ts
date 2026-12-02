@@ -28,6 +28,11 @@ import { COPIES_LESSON } from './copies';
 import { TIDY_LESSON } from './tidy';
 import { FINGER_LESSON } from './finger';
 import { TIMER_LESSON } from './timer';
+import { SAY_IT_LESSON } from './sayIt';
+import { MECHANIC_LESSON } from './mechanic';
+import { COMMAND_LESSON } from './command';
+import { ASSISTANT_LESSON } from './assistant';
+import { CHECK_LESSON } from './check';
 
 export type { LessonDef, LessonEntry } from './kit';
 export { startLesson, inLesson, leaveLessonFirst, beforeLesson, giveBack, isLessonId, readAside } from './run';
@@ -36,6 +41,7 @@ export { openLessons, lessonsSection, lessonsAbout, type LessonsFor } from './sc
 /** Every lesson, as data: its listing and its tutorial (the test reads them; the order is the list's). */
 export const LESSON_DEFS: LessonDef[] = [
   EVENTS_LESSON, DRAGGABLE_LESSON, GRID_LESSON, TURRET_LESSON, COPIES_LESSON, TIDY_LESSON, FINGER_LESSON, TIMER_LESSON,
+  SAY_IT_LESSON, MECHANIC_LESSON, COMMAND_LESSON, ASSISTANT_LESSON, CHECK_LESSON,
 ];
 
 /** ⏱ The two-minute lessons, as they're listed (the Home screen, Help › 🎓, the Feature Finder). */
