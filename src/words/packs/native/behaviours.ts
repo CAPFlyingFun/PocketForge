@@ -1,7 +1,693 @@
 // words/packs/native/behaviours.ts
 // ------------------------------------------------------------
-// 📘 Native words: (to be written).
+// 📘 NATIVE WORDS for the behaviours (behaviours/index.ts): "make it draggable", "make it a platformer with a 200
+// pixel jump", "give it 10 health". A behaviour said is put on a node (behaviour.ensure) with the settings the words
+// give: the entry's own (a choice: "drive like a TANK") and its slots' (a number: "a {jump} pixel jump").
+//
+// The node it goes on isn't a slot: a behaviour has no box for it. The phrases say "it" where the node goes ("make
+// [it] draggable"); a node named there ("make the rock draggable") is the node it's put on, and none is the node the
+// sentence is said about (Say it's).
+// A number setting is kept between its smallest and biggest; the tests use values inside them.
 // ------------------------------------------------------------
-import type { PackPart } from '../../types';
+import type { Settings } from '../../../behaviours/types';
+import type { PackPart, Role, Slot, WordEntry } from '../../types';
 
-export const BEHAVIOURS: PackPart = { entries: [] };
+/** A test: the sentence, and the settings it sets (the entry's own fixed settings are added to them). */
+type T = [say: string, settings?: Settings];
+
+const s = (role: Role, more: Partial<Slot> = {}): Slot => ({ role, ...more });
+
+/** An entry for behaviour `id`: native/behaviour/<id>/<n>. */
+function bh(id: string, n: number, e: { phrases: string[]; slots?: Record<string, Slot>; settings?: Settings; says: string; tests: T[] }): WordEntry {
+  return {
+    id: `native/behaviour/${id}/${n}`,
+    target: e.settings ? { kind: 'behaviour', id, settings: e.settings } : { kind: 'behaviour', id },
+    phrases: e.phrases,
+    ...(e.slots ? { slots: e.slots } : {}),
+    says: e.says,
+    tests: e.tests.map(([say, set]) => {
+      const all = { ...(e.settings ?? {}), ...(set ?? {}) };
+      return { say, make: { kind: 'behaviour' as const, id, ...(Object.keys(all).length ? { args: all } : {}) } };
+    }),
+  };
+}
+
+/** "it" or "this", where the node goes (may be left out). */
+const IT = '[(it|this)]';
+/** "top down", however it's written. */
+const TOP_DOWN = '(top down|top - down|topdown)';
+
+export const BEHAVIOURS: PackPart = {
+  entries: [
+    // ---------------- 👆 Touch & placing ----------------
+    bh('draggable', 1, {
+      phrases: [`make ${IT} draggable`, 'let (me|the player) drag (it|this) [around]', '(it|this) can be dragged', 'drag (it|this) with [the] finger'],
+      says: 'make it draggable',
+      tests: [['make it draggable'], ['make the rock draggable'], ['let the player drag it around']],
+    }),
+    bh('draggable', 2, {
+      phrases: [`make ${IT} draggable after (holding [it]|a hold) [for {hold}]`, '(hold|press and hold) (it|this) [for {hold}] to drag [it]'],
+      slots: { hold: s('seconds', { default: 0.4 }) },
+      settings: { start: 'hold' },
+      says: 'make it draggable after holding it for {hold} seconds',
+      tests: [['make it draggable after holding it for 1 second', { hold: 1 }], ['make the rock draggable after a hold']],
+    }),
+    bh('draggable', 3, {
+      phrases: [`make ${IT} draggable (across|sideways|left and right) only`, 'drag (it|this) (across|sideways|left and right) only', 'only drag (it|this) (across|sideways|left and right)'],
+      settings: { axis: 'x' },
+      says: 'make it draggable across only',
+      tests: [['make it draggable sideways only']],
+    }),
+    bh('draggable', 4, {
+      phrases: [`make ${IT} draggable up and down only`, 'drag (it|this) up and down only', 'only drag (it|this) up and down'],
+      settings: { axis: 'y' },
+      says: 'make it draggable up and down only',
+      tests: [['make it draggable up and down only']],
+    }),
+    bh('gridSnap', 1, {
+      phrases: [`snap ${IT} to [the] grid`, `(keep|put) ${IT} on [the] grid`, `make ${IT} snap to [the] grid`, '[add] grid snapping'],
+      says: 'snap it to the grid',
+      tests: [['snap it to the grid'], ['make the coin snap to the grid']],
+    }),
+    bh('gridSnap', 2, {
+      phrases: [`snap ${IT} to a {size} [(px|pixel)] grid`, `snap ${IT} to [the] grid (of|every) {size} [(px|pixels)]`, `make ${IT} snap to a {size} [(px|pixel)] grid`],
+      slots: { size: s('number') },
+      says: 'snap it to a {size} px grid',
+      tests: [['snap it to a 40 pixel grid', { size: 40 }]],
+    }),
+    bh('gridSnap', 3, {
+      phrases: [`snap ${IT} to [the] grid [with] one per (cell|square)`, `make ${IT} snap to [the] grid [with] one per (cell|square)`],
+      settings: { one: true },
+      says: 'snap it to the grid one per cell',
+      tests: [['snap it to the grid one per cell']],
+    }),
+    bh('gridSnap', 4, {
+      phrases: ['drag (it|this) cell by cell', `snap ${IT} (cell by cell|to the grid) while (dragging|dragged|it is dragged|it's dragged)`],
+      settings: { drag: true },
+      says: 'snap it to the grid cell by cell while it is dragged',
+      tests: [['drag it cell by cell']],
+    }),
+
+    // ---------------- 🏃 Moving ----------------
+    bh('platformer', 1, {
+      phrases: [`make ${IT} a platformer [character]`, `make ${IT} (run and jump|a running and jumping character)`, 'give [it] platformer (controls|movement)', 'add platformer (controls|movement)'],
+      says: 'make it a platformer character',
+      tests: [['make it a platformer'], ['make the player a platformer character']],
+    }),
+    bh('platformer', 2, {
+      phrases: [`make ${IT} a platformer [character] with a {jump} [(px|pixel)] jump`, `make ${IT} a platformer [character] that jumps {jump} [(px|pixels)] [high]`],
+      slots: { jump: s('number') },
+      says: 'make it a platformer character with a {jump} px jump',
+      tests: [['make it a platformer with a 200 pixel jump', { jump: 200 }]],
+    }),
+    bh('platformer', 3, {
+      phrases: [`make ${IT} a platformer [character] with [a] double jump`, 'give [it] a double jump', 'add a double jump'],
+      settings: { air: 1 },
+      says: 'give it a double jump',
+      tests: [['give it a double jump'], ['make it a platformer with a double jump']],
+    }),
+    bh('platformer', 4, {
+      phrases: [`make ${IT} a platformer (enemy|helper)`, `make ${IT} a platformer [character] (that the player doesn't control|not controlled by the player)`],
+      settings: { player: false },
+      says: 'make it a platformer enemy',
+      tests: [['make the rock a platformer enemy']],
+    }),
+    bh('platformer', 5, {
+      phrases: [`make ${IT} a platformer [character] (that runs at|running at|with a run speed of) {speed}`],
+      slots: { speed: s('number') },
+      says: 'make it a platformer character that runs at {speed}',
+      tests: [['make it a platformer that runs at 6', { speed: 6 }]],
+    }),
+    bh('platform', 1, {
+      phrases: [`make ${IT} a [solid] platform`, `make ${IT} something to stand on`, 'let (characters|platformers|players) stand on (it|this)'],
+      says: 'make it a platform',
+      tests: [['make it a platform'], ['make the rock a solid platform']],
+    }),
+    bh('platform', 2, {
+      phrases: [`make ${IT} a (jump through|jump - through|one way) platform`],
+      settings: { kind: 'through' },
+      says: 'make it a jump through platform',
+      tests: [['make it a jump through platform'], ['make it a one way platform']],
+    }),
+    bh('platform', 3, {
+      phrases: [`make ${IT} a (moving|sliding) platform [that goes] (across|left and right|side to side) [by {dist}]`],
+      slots: { dist: s('number', { default: 160 }) },
+      settings: { moves: 'x' },
+      says: 'make it a moving platform that goes across by {dist}',
+      tests: [['make it a moving platform that goes left and right'], ['make it a moving platform that goes side to side by 200', { dist: 200 }]],
+    }),
+    bh('platform', 4, {
+      phrases: [`make ${IT} a (moving|lift) platform [that goes] up and down [by {dist}]`, `make ${IT} a lift`],
+      slots: { dist: s('number', { default: 160 }) },
+      settings: { moves: 'y' },
+      says: 'make it a moving platform that goes up and down by {dist}',
+      tests: [['make it a moving platform that goes up and down by 100', { dist: 100 }], ['make it a lift']],
+    }),
+    bh('platform', 5, {
+      phrases: [`make ${IT} a [moving] platform (that follows|along) [the] path {path}`],
+      slots: { path: s('path') },
+      settings: { moves: 'path' },
+      says: 'make it a platform that follows the path {path}',
+      tests: [['make it a platform that follows the path Track', { path: 'Track' }]],
+    }),
+    bh('topDown', 1, {
+      phrases: [`give [it] ${TOP_DOWN} (movement|controls)`, `add ${TOP_DOWN} (movement|controls)`, `make ${IT} (walk|move) (with|by) the (joystick|arrow keys|keys)`, `make ${IT} a ${TOP_DOWN} (character|player)`, 'let the player (walk|move) (it|this) around'],
+      says: 'give it top down movement',
+      tests: [['make it move with the joystick'], ['give it top down movement']],
+    }),
+    bh('topDown', 2, {
+      phrases: [`make ${IT} (walk|move) (in|only) (4|four) (ways|directions)`, `give [it] ${TOP_DOWN} movement in (4|four) (ways|directions)`],
+      settings: { ways: '4' },
+      says: 'make it walk in four directions',
+      tests: [['make it walk in four directions']],
+    }),
+    bh('topDown', 3, {
+      phrases: [`make ${IT} (walk|move) (in|only) (8|eight) (ways|directions)`, `give [it] ${TOP_DOWN} movement in (8|eight) (ways|directions)`],
+      settings: { ways: '8' },
+      says: 'make it walk in eight directions',
+      tests: [['make it move in 8 directions']],
+    }),
+    bh('topDown', 4, {
+      phrases: [`make ${IT} (walk|move) with the joystick at [(a|the)] speed [of] {speed}`, `give [it] ${TOP_DOWN} movement (at|with) [(a|the)] [top] speed [of] {speed}`],
+      slots: { speed: s('number') },
+      says: 'give it top down movement at speed {speed}',
+      tests: [['make it move with the joystick at speed 6', { speed: 6 }]],
+    }),
+    bh('vehicle', 1, {
+      phrases: [`make ${IT} a (vehicle|car)`, `make ${IT} drive like a car`, 'give [it] (car|vehicle) steering', 'add (car|vehicle) steering', 'let the player drive (it|this)'],
+      says: 'make it drive like a car',
+      tests: [['make it a car'], ['make the player drive like a car']],
+    }),
+    bh('vehicle', 2, {
+      phrases: [`make ${IT} a tank`, `make ${IT} drive like a tank`, 'give [it] tank (steering|controls)', 'add tank (steering|controls)'],
+      settings: { mode: 'tank' },
+      says: 'make it drive like a tank',
+      tests: [['make it drive like a tank']],
+    }),
+    bh('vehicle', 3, {
+      phrases: [`make ${IT} a car with {grip} (%|percent) grip`],
+      slots: { grip: s('number') },
+      says: 'make it a car with {grip}% grip',
+      tests: [['make it a car with 30% grip', { grip: 30 }]],
+    }),
+    bh('vehicle', 4, {
+      phrases: [`make ${IT} a car that drifts [a lot]`, `make ${IT} drift like a car on ice`],
+      settings: { grip: 25 },
+      says: 'make it a car that drifts',
+      tests: [['make it a car that drifts']],
+    }),
+    bh('joint', 1, {
+      phrases: [`hang ${IT} from [the] {to} [(by|on) a rope]`, `(tie|join|attach) ${IT} to [the] {to} (with|by) a rope`],
+      slots: { to: s('node') },
+      says: 'hang it from the {to} by a rope',
+      tests: [['hang it from the player', { to: 'Player' }], ['tie it to the rock with a rope', { to: 'Rock' }]],
+    }),
+    bh('joint', 2, {
+      phrases: [`(pin|join) ${IT} to [the] {to} (with|by) a pin`, `make ${IT} swing (from|round|around) [the] {to}`],
+      slots: { to: s('node') },
+      settings: { kind: 'pin' },
+      says: 'pin it to the {to}',
+      tests: [['make it swing from the player', { to: 'Player' }]],
+    }),
+    bh('joint', 3, {
+      phrases: [`(join|attach) ${IT} to [the] {to} (with|by|on) a spring`, `make ${IT} wobble on [the] {to} [like a bobblehead]`],
+      slots: { to: s('node') },
+      settings: { kind: 'spring' },
+      says: 'join it to the {to} by a spring',
+      tests: [['attach it to the player with a spring', { to: 'Player' }]],
+    }),
+    bh('joint', 4, {
+      phrases: [`make ${IT} a trailer (of|for|behind) [the] {to}`, `tow ${IT} behind [the] {to}`],
+      slots: { to: s('node') },
+      settings: { turn: 'toward' },
+      says: 'tow it behind the {to}',
+      tests: [['tow it behind the player', { to: 'Player' }]],
+    }),
+    bh('joint', 5, {
+      phrases: [`tie ${IT} to [the] {to} like a balloon`, `make ${IT} float (from|on) [the] {to} like a balloon`],
+      slots: { to: s('node') },
+      settings: { gravity: -0.2 },
+      says: 'tie it to the {to} like a balloon',
+      tests: [['tie it to the player like a balloon', { to: 'Player' }]],
+    }),
+
+    // ---------------- 🧠 Thinking (AI) ----------------
+    bh('wander', 1, {
+      phrases: [`make ${IT} wander [(about|around)] [by itself]`, `make ${IT} (roam|walk about|walk around) [by itself]`, '(let|have) (it|this) wander [(about|around)]'],
+      says: 'make it wander',
+      tests: [['make it wander'], ['make the rock walk around by itself']],
+    }),
+    bh('wander', 2, {
+      phrases: [`make ${IT} wander (anywhere|all over the room|around the room)`],
+      settings: { area: 'room' },
+      says: 'make it wander anywhere in the room',
+      tests: [['make it wander anywhere']],
+    }),
+    bh('wander', 3, {
+      phrases: [`make ${IT} wander [up to] {radius} [(px|pixels)] from home`, `make ${IT} wander near home within {radius} [(px|pixels)]`],
+      slots: { radius: s('number') },
+      settings: { area: 'home' },
+      says: 'make it wander up to {radius} px from home',
+      tests: [['make it wander up to 300 pixels from home', { radius: 300 }]],
+    }),
+    bh('wander', 4, {
+      phrases: [`make ${IT} wander at [(a|the)] speed [of] {speed}`],
+      slots: { speed: s('number') },
+      says: 'make it wander at speed {speed}',
+      tests: [['make it wander at speed 2', { speed: 2 }]],
+    }),
+    bh('wander', 5, {
+      phrases: [`make ${IT} wander slowly`],
+      settings: { speed: 0.8 },
+      says: 'make it wander slowly',
+      tests: [['make it wander slowly']],
+    }),
+    bh('wander', 6, {
+      phrases: [`make ${IT} wander (quickly|fast)`],
+      settings: { speed: 3 },
+      says: 'make it wander quickly',
+      tests: [['make it wander quickly']],
+    }),
+    bh('flock', 1, {
+      phrases: [`make ${IT} flock [with its own kind]`, `make ${IT} move in a (flock|swarm|school|group|herd)`, 'make them flock [together]'],
+      says: 'make it flock',
+      tests: [['make it flock'], ['make them flock together']],
+    }),
+    bh('flock', 2, {
+      phrases: [`make ${IT} flock with [the] {others}`],
+      slots: { others: s('node') },
+      says: 'make it flock with the {others}',
+      tests: [['make it flock with the rocks', { others: 'Rock' }]],
+    }),
+    bh('flock', 3, {
+      phrases: [`make ${IT} flock (after|behind|following|toward|towards) the player`, 'make [the] flock follow the player'],
+      settings: { follow: 'player' },
+      says: 'make it flock after the player',
+      tests: [['make the flock follow the player']],
+    }),
+    bh('flock', 4, {
+      phrases: [`make ${IT} flock (after|behind|following) [the] {leader}`, 'make [the] flock follow [the] {leader}'],
+      slots: { leader: s('node') },
+      settings: { follow: 'node' },
+      says: 'make it flock after the {leader}',
+      tests: [['make it flock behind the rock', { leader: 'Rock' }]],
+    }),
+    bh('pathfinding', 1, {
+      phrases: [`make ${IT} find [(a|its)] way to [the] {target}`, `make ${IT} go (round|around) [the] walls to [the] {target}`, `make ${IT} (pathfind|path find) to [the] {target}`],
+      slots: { target: s('node') },
+      says: 'make it find its way to the {target}',
+      tests: [['make it find its way to the coin', { target: 'Coin' }]],
+    }),
+    bh('pathfinding', 2, {
+      phrases: [`make ${IT} find [(a|its)] way to the player`, `make ${IT} (follow|go after) the player [round walls]`],
+      says: 'make it find its way to the player',
+      tests: [['make it find its way to the player']],
+    }),
+    bh('pathfinding', 3, {
+      phrases: ['(tap|click) to move (it|this)', `make ${IT} go (where|to where) (I tap|the screen is tapped|you tap)`, `make ${IT} walk to where I tap`],
+      settings: { to: 'tap' },
+      says: 'make it go where the screen is tapped',
+      tests: [['make it go where I tap'], ['tap to move it']],
+    }),
+    bh('pathfinding', 4, {
+      phrases: [`make ${IT} go where [the] message {message} sends it`],
+      slots: { message: s('text') },
+      settings: { to: 'message' },
+      says: 'make it go where the message {message} sends it',
+      tests: [['make it go where the message go sends it', { message: 'go' }]],
+    }),
+    bh('pathfinding', 5, {
+      phrases: [`make ${IT} find [(a|its)] way to [the] {target} along the grid`],
+      slots: { target: s('node') },
+      settings: { ways: 'grid' },
+      says: 'make it find its way to the {target} along the grid',
+      tests: [['make it find its way to the coin along the grid', { target: 'Coin' }]],
+    }),
+    bh('followAttack', 1, {
+      phrases: [`make ${IT} (chase|hunt|attack) the player`, `make ${IT} (follow and attack|chase and attack) the player`, `make ${IT} an enemy that (chases|attacks) the player`],
+      says: 'make it chase and attack the player',
+      tests: [['make it chase the player'], ['make the rock an enemy that chases the player']],
+    }),
+    bh('followAttack', 2, {
+      phrases: [`make ${IT} (chase|hunt|attack) [the] {target}`, `make ${IT} (follow and attack|chase and attack) [the] {target}`],
+      slots: { target: s('node') },
+      says: 'make it chase and attack the {target}',
+      tests: [['make it attack the rock', { target: 'Rock' }]],
+    }),
+    bh('followAttack', 3, {
+      phrases: [`make ${IT} (chase|attack) [the] {target} (doing|dealing|for) {damage} damage`],
+      slots: { target: s('node'), damage: s('number') },
+      says: 'make it attack the {target} for {damage} damage',
+      tests: [['make it attack the player for 2 damage', { target: 'Player', damage: 2 }]],
+    }),
+    bh('followAttack', 4, {
+      phrases: [`make ${IT} chase the player (from|within) {sight} [(px|pixels)] [away]`],
+      slots: { sight: s('number') },
+      says: 'make it chase the player from {sight} px away',
+      tests: [['make it chase the player from 400 pixels away', { sight: 400 }]],
+    }),
+
+    // ---------------- ❤️ Health & fighting ----------------
+    bh('health', 1, {
+      phrases: [`give ${IT} health`, `give ${IT} hit points`, `make ${IT} able to (get hurt|be hurt)`],
+      says: 'give it health',
+      tests: [['give it health'], ['give the rock health']],
+    }),
+    bh('health', 2, {
+      phrases: [`give ${IT} {most} (health|hit points|hp)`, `make ${IT} (die|break) after {most} hits`],
+      slots: { most: s('number') },
+      says: 'give it {most} health',
+      tests: [['give it 10 health', { most: 10 }], ['make the rock break after 3 hits', { most: 3 }]],
+    }),
+    bh('health', 3, {
+      phrases: [`make ${IT} (get hurt|take damage|lose health) when (hit|shot) by [the] {shots}`, 'make [the] {shots} hurt (it|this)'],
+      slots: { shots: s('node') },
+      says: 'make it get hurt when hit by {shots}',
+      tests: [['make it take damage when hit by bullets', { shots: 'Bullet' }]],
+    }),
+    bh('health', 4, {
+      phrases: [`make ${IT} (get hurt|take damage|lose health) (when it touches|by touching|from touching) [the] {touch}`],
+      slots: { touch: s('node') },
+      says: 'make it get hurt by touching {touch}',
+      tests: [['make it get hurt by touching the rocks', { touch: 'Rock' }]],
+    }),
+    bh('health', 5, {
+      phrases: [`make ${IT} (come back|respawn) when it dies`, `make ${IT} (come back|respawn) when its health runs out`],
+      settings: { end: 'respawn' },
+      says: 'make it come back when it dies',
+      tests: [['make it respawn when it dies']],
+    }),
+    bh('health', 6, {
+      phrases: [`make ${IT} lose the game when (it dies|its health runs out)`, `make ${IT} end the game at zero health`],
+      settings: { end: 'over' },
+      says: 'make it lose the game when its health runs out',
+      tests: [['make it lose the game when its health runs out']],
+    }),
+    bh('health', 7, {
+      phrases: ['always show [its] health bar', 'show [its] health bar all the time'],
+      settings: { bar: 'always' },
+      says: 'always show its health bar',
+      tests: [['always show its health bar']],
+    }),
+    bh('autoShooter', 1, {
+      phrases: [`make ${IT} (shoot|fire) {shot} (by itself|automatically|on its own)`, `make ${IT} an auto shooter (that shoots|shooting|firing) {shot}`, `make ${IT} keep (shooting|firing) {shot}`],
+      slots: { shot: s('node') },
+      says: 'make it shoot {shot} by itself',
+      tests: [['make it shoot bullets by itself', { shot: 'Bullet' }]],
+    }),
+    bh('autoShooter', 2, {
+      phrases: [`make ${IT} (shoot|fire) {shot} at [the] [nearest] {target}`, `make ${IT} (shoot|fire) {shot} at [the] [nearest] {target} (by itself|automatically)`],
+      slots: { shot: s('node'), target: s('node') },
+      says: 'make it shoot {shot} at the nearest {target}',
+      tests: [['make it shoot bullets at the nearest rock', { shot: 'Bullet', target: 'Rock' }]],
+    }),
+    bh('autoShooter', 3, {
+      phrases: [`make ${IT} (shoot|fire) {shot} (straight ahead|forward|where it faces) (by itself|automatically)`, `make ${IT} keep (shooting|firing) {shot} (straight ahead|forward)`],
+      slots: { shot: s('node') },
+      settings: { aim: 'ahead' },
+      says: 'make it shoot {shot} straight ahead by itself',
+      tests: [['make it fire bullets straight ahead automatically', { shot: 'Bullet' }]],
+    }),
+    bh('autoShooter', 4, {
+      phrases: [`make ${IT} (shoot|fire) {shot} every {every}`],
+      slots: { shot: s('node'), every: s('seconds') },
+      says: 'make it shoot {shot} every {every} seconds',
+      tests: [['make it fire bullets every 2 seconds', { shot: 'Bullet', every: 2 }]],
+    }),
+    bh('autoShooter', 5, {
+      phrases: [`make ${IT} (shoot|fire) {shot} at the finger`],
+      slots: { shot: s('node') },
+      settings: { aim: 'finger' },
+      says: 'make it shoot {shot} at the finger',
+      tests: [['make it shoot bullets at the finger', { shot: 'Bullet' }]],
+    }),
+
+    // ---------------- ✨ Looks & effects ----------------
+    bh('bobSway', 1, {
+      phrases: [`make ${IT} (bob|float|hover|sway) [up and down]`, `make ${IT} (bob|float) and sway`, 'give [it] bob and sway', 'add bob and sway'],
+      says: 'make it bob and sway',
+      tests: [['make it float up and down'], ['make the coin bob']],
+    }),
+    bh('bobSway', 2, {
+      phrases: [`make ${IT} (bob|float) [up and down] by {bob} [(px|pixels)]`],
+      slots: { bob: s('number') },
+      says: 'make it bob up and down by {bob} px',
+      tests: [['make it bob by 10 pixels', { bob: 10 }]],
+    }),
+    bh('bobSway', 3, {
+      phrases: [`make ${IT} sway [side to side] by {rock} [degrees]`],
+      slots: { rock: s('degrees') },
+      says: 'make it sway side to side by {rock} degrees',
+      tests: [['make it sway by 15 degrees', { rock: 15 }]],
+    }),
+    bh('bobSway', 4, {
+      phrases: [`make ${IT} (bob|float) slowly`],
+      settings: { seconds: 4 },
+      says: 'make it float slowly',
+      tests: [['make it float slowly']],
+    }),
+    bh('bobSway', 5, {
+      phrases: [`make ${IT} (bob|float) (quickly|fast)`],
+      settings: { seconds: 1 },
+      says: 'make it bob quickly',
+      tests: [['make it bob quickly']],
+    }),
+    bh('pulse', 1, {
+      phrases: [`make ${IT} pulse`, `make ${IT} (grow and shrink|throb|breathe)`],
+      says: 'make it pulse',
+      tests: [['make it pulse'], ['make the coin grow and shrink']],
+    }),
+    bh('pulse', 2, {
+      phrases: [`make ${IT} pulse by {grow} (%|percent)`],
+      slots: { grow: s('number') },
+      says: 'make it pulse by {grow}%',
+      tests: [['make it pulse by 20%', { grow: 20 }]],
+    }),
+    bh('pulse', 3, {
+      phrases: [`make ${IT} (beat|pulse) like a (heart|heartbeat)`],
+      settings: { style: 'heart' },
+      says: 'make it beat like a heart',
+      tests: [['make it beat like a heart']],
+    }),
+    bh('pulse', 4, {
+      phrases: [`make ${IT} pop (now and then|every so often|to get attention)`],
+      settings: { style: 'pop' },
+      says: 'make it pop every so often',
+      tests: [['make it pop every so often']],
+    }),
+    bh('flashFade', 1, {
+      phrases: [`make ${IT} fade in and out`, `make ${IT} fade in when (it is|it's) made and fade out when (it is|it's) destroyed`, 'give [it] flash and fade', 'add flash and fade'],
+      says: 'make it fade in and out',
+      tests: [['make it fade in and out']],
+    }),
+    bh('flashFade', 2, {
+      phrases: [`make ${IT} fade in (over|in) {fadeIn}`],
+      slots: { fadeIn: s('seconds') },
+      says: 'make it fade in over {fadeIn} seconds',
+      tests: [['make it fade in over 1 second', { fadeIn: 1 }]],
+    }),
+    bh('flashFade', 3, {
+      phrases: [`make ${IT} fade out (over|in) {fadeOut} when (it is|it's) destroyed`, `make ${IT} fade out (over|in) {fadeOut} as it goes`],
+      slots: { fadeOut: s('seconds') },
+      says: 'make it fade out over {fadeOut} seconds when it is destroyed',
+      tests: [["make it fade out over 2 seconds when it's destroyed", { fadeOut: 2 }]],
+    }),
+    bh('flashFade', 4, {
+      phrases: [`make ${IT} (blink|flash) when (it is|it's) hurt`, `make ${IT} blink when it gets [the] message {message}`],
+      slots: { message: s('text', { default: 'hurt' }) },
+      says: 'make it blink when it gets the message {message}',
+      tests: [["make it blink when it's hurt"], ['make it blink when it gets the message hit', { message: 'hit' }]],
+    }),
+    bh('flashFade', 5, {
+      phrases: [`make ${IT} flash {colour} when (it is|it's) (hurt|hit)`],
+      slots: { colour: s('color') },
+      settings: { how: 'flash' },
+      says: 'make it flash {colour} when it is hurt',
+      tests: [["make it flash red when it's hurt", { colour: '#ff0000' }]],
+    }),
+    bh('shake', 1, {
+      phrases: [`make ${IT} shake when (it is|it's) (hurt|hit)`, `make ${IT} shake when hit`],
+      says: 'make it shake when it is hurt',
+      tests: [["make it shake when it's hit"]],
+    }),
+    bh('shake', 2, {
+      phrases: [`make ${IT} shake when it gets [the] message {message}`],
+      slots: { message: s('text') },
+      says: 'make it shake when it gets the message {message}',
+      tests: [['make it shake when it gets the message boom', { message: 'boom' }]],
+    }),
+    bh('shake', 3, {
+      phrases: [`make ${IT} and the (camera|screen) shake when (it is|it's) (hurt|hit)`, `make ${IT} shake [the] (camera|screen) too when (it is|it's) (hurt|hit)`],
+      settings: { camera: 6 },
+      says: 'make it and the camera shake when it is hurt',
+      tests: [["make it and the camera shake when it's hit"]],
+    }),
+    bh('shake', 4, {
+      phrases: [`make ${IT} wobble when (it is|it's) (hurt|hit)`],
+      settings: { how: 'turn' },
+      says: 'make it wobble when it is hurt',
+      tests: [["make it wobble when it's hurt"]],
+    }),
+    bh('tween', 1, {
+      phrases: [`make ${IT} pop in [when (it is|it's) made]`, `make ${IT} grow in from nothing`],
+      settings: { size: 0 },
+      says: 'make it pop in',
+      tests: [['make it pop in']],
+    }),
+    bh('tween', 2, {
+      phrases: [`make ${IT} bounce in [when (it is|it's) made]`],
+      settings: { size: 0, ease: 'bounce' },
+      says: 'make it bounce in',
+      tests: [['make it bounce in']],
+    }),
+    bh('tween', 3, {
+      phrases: [`make ${IT} slide in from (below|the bottom)`],
+      settings: { y: 200 },
+      says: 'make it slide in from below',
+      tests: [['make it slide in from below']],
+    }),
+    bh('tween', 4, {
+      phrases: [`make ${IT} slide in from (above|the top)`],
+      settings: { y: -200 },
+      says: 'make it slide in from above',
+      tests: [['make it slide in from the top']],
+    }),
+    bh('tween', 5, {
+      phrases: [`make ${IT} slide in from the left`],
+      settings: { x: -200 },
+      says: 'make it slide in from the left',
+      tests: [['make it slide in from the left']],
+    }),
+    bh('tween', 6, {
+      phrases: [`make ${IT} slide in from the right`],
+      settings: { x: 200 },
+      says: 'make it slide in from the right',
+      tests: [['make it slide in from the right']],
+    }),
+    bh('tween', 7, {
+      phrases: [`make ${IT} spin in [when (it is|it's) made]`],
+      settings: { turn: 360, size: 0 },
+      says: 'make it spin in',
+      tests: [['make it spin in']],
+    }),
+
+    // ---------------- 🎒 Items ----------------
+    bh('collectible', 1, {
+      phrases: [`make ${IT} (collectible|a collectible|a pickup)`, `make ${IT} something (to collect|you can collect|the player collects)`, 'let the player collect (it|this)'],
+      says: 'make it a collectible',
+      tests: [['make it collectible'], ['make the coin a pickup']],
+    }),
+    bh('collectible', 2, {
+      phrases: [`make ${IT} (a collectible|collectible|a pickup) (worth|that gives|giving) {amount} points`],
+      slots: { amount: s('number') },
+      settings: { gives: 'score' },
+      says: 'make it a collectible worth {amount} points',
+      tests: [['make it a collectible worth 10 points', { amount: 10 }]],
+    }),
+    bh('collectible', 3, {
+      phrases: [`make ${IT} (a collectible|collectible|a pickup) (worth|that gives|giving) {amount} {name}`],
+      slots: { amount: s('number'), name: s('text') },
+      settings: { gives: 'var' },
+      says: 'make it a collectible worth {amount} {name}',
+      tests: [['make the coin a pickup that gives 5 gold', { amount: 5, name: 'gold' }]],
+    }),
+    bh('collectible', 4, {
+      phrases: [`make ${IT} (a collectible|collectible|a pickup) that heals {amount} [health]`],
+      slots: { amount: s('number') },
+      settings: { gives: 'health' },
+      says: 'make it a pickup that heals {amount}',
+      tests: [['make it a pickup that heals 20', { amount: 20 }]],
+    }),
+    bh('collectible', 5, {
+      phrases: [`make ${IT} (a collectible|collectible|a pickup) that gives {amount} [extra] lives`, `make ${IT} (an extra life|a one up)`],
+      slots: { amount: s('number', { default: 1 }) },
+      settings: { gives: 'lives' },
+      says: 'make it a pickup that gives {amount} lives',
+      tests: [['make it a pickup that gives 2 extra lives', { amount: 2 }], ['make it an extra life']],
+    }),
+    bh('collectible', 6, {
+      phrases: [`make ${IT} (a collectible|collectible|an item) that goes in [the] bag`, `make ${IT} something to put in [the] bag`],
+      settings: { gives: 'bag' },
+      says: 'make it an item that goes in the bag',
+      tests: [['make it an item that goes in the bag']],
+    }),
+    bh('collectible', 7, {
+      phrases: [`make ${IT} (a collectible|collectible) with a magnet`, `make ${IT} drift to the player when (near|close)`],
+      settings: { magnet: 150 },
+      says: 'make it a collectible with a magnet',
+      tests: [['make it a collectible with a magnet']],
+    }),
+    bh('collectible', 8, {
+      phrases: [`make ${IT} (a collectible|collectible|a pickup) that comes back after {respawn}`],
+      slots: { respawn: s('seconds') },
+      says: 'make it a collectible that comes back after {respawn} seconds',
+      tests: [['make it a pickup that comes back after 10 seconds', { respawn: 10 }]],
+    }),
+    bh('inventory', 1, {
+      phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
+      says: 'give it a bag',
+      tests: [['give it a bag'], ['give the player an inventory']],
+    }),
+    bh('inventory', 2, {
+      phrases: [`give ${IT} (an inventory|a bag|a backpack) (that holds|of|with room for) {cap} [(items|things)]`],
+      slots: { cap: s('number') },
+      says: 'give it a bag that holds {cap} items',
+      tests: [['give it a bag that holds 5 items', { cap: 5 }]],
+    }),
+    bh('inventory', 3, {
+      phrases: [`give ${IT} (an inventory|a bag|a backpack) called {list}`],
+      slots: { list: s('var') },
+      says: 'give it a bag called {list}',
+      tests: [['give it a bag called inventory', { list: 'inventory' }]],
+    }),
+    bh('inventory', 4, {
+      phrases: [`give ${IT} (an inventory|a bag) that picks up [the] {picks}`, `make ${IT} pick up [the] {picks} (into|in) its bag`],
+      slots: { picks: s('node') },
+      says: 'give it a bag that picks up the {picks}',
+      tests: [['make it pick up the coins into its bag', { picks: 'Coin' }]],
+    }),
+    bh('loot', 1, {
+      phrases: [`make ${IT} drop loot`, `make ${IT} drop (something|stuff|treasure) when (it is|it's) destroyed`, 'give [it] loot', 'add loot'],
+      says: 'make it drop loot',
+      tests: [['make it drop loot'], ['make the rock drop treasure when it is destroyed']],
+    }),
+    bh('loot', 2, {
+      phrases: [`make ${IT} drop loot from [the] [table] {table} [table]`],
+      slots: { table: s('table') },
+      settings: { from: 'table' },
+      says: 'make it drop loot from the table {table}',
+      tests: [['make it drop loot from the Loot table', { table: 'Loot' }]],
+    }),
+    bh('loot', 3, {
+      phrases: [`make ${IT} a [treasure] chest`, `make ${IT} drop loot when (it is|it's) tapped`],
+      settings: { when: 'tapped' },
+      says: 'make it a chest that drops loot when tapped',
+      tests: [['make it a chest']],
+    }),
+    bh('loot', 4, {
+      phrases: [`make ${IT} drop loot when (touched|it is touched|it's touched|the player touches it)`],
+      settings: { when: 'touched' },
+      says: 'make it drop loot when it is touched',
+      tests: [['make it drop loot when the player touches it']],
+    }),
+    bh('loot', 5, {
+      phrases: [`make ${IT} a (chest|locked chest) that needs [a] {needs} [to open]`],
+      slots: { needs: s('text') },
+      settings: { when: 'tapped' },
+      says: 'make it a chest that needs a {needs}',
+      tests: [['make it a chest that needs a Key', { needs: 'Key' }]],
+    }),
+    bh('loot', 6, {
+      phrases: [`make ${IT} drop {count} (things|items|pieces of loot)`],
+      slots: { count: s('number') },
+      says: 'make it drop {count} things',
+      tests: [['make it drop 3 things', { count: 3 }]],
+    }),
+    bh('loot', 7, {
+      phrases: [`make ${IT} drop loot when (it dies|its health runs out)`],
+      settings: { when: 'died' },
+      says: 'make it drop loot when its health runs out',
+      tests: [['make it drop loot when it dies']],
+    }),
+  ],
+};
