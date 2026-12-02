@@ -70,6 +70,7 @@ export function openHome() {
     h('span', { class: 'home-logo', 'aria-hidden': 'true' }, '⚒️'),
     h('h1', { class: 'home-title' }, 'Home'),
     h('span', { class: 'spacer' }),
+    h('button', { class: 'home-btn', 'aria-label': 'My Library', 'data-role': 'home-library', title: '📚 My Library: mechanics, Say it commands, workflows and packs kept on this device', onclick: () => homeHooks.openLibrary() }, '📚', h('span', { class: 'home-btn-label' }, ' Library')),
     h('button', { class: 'home-btn', 'aria-label': 'Snapshots', title: '📸 Snapshots: earlier versions kept on this device', onclick: () => homeHooks.openSnapshots() }, '📸', h('span', { class: 'home-btn-label' }, ' Snapshots')),
     back,
   );

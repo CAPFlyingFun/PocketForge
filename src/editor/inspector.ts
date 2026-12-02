@@ -41,6 +41,7 @@ import { editorHooks } from '../tutorial/hooks';
 import { behavioursCard } from './behavioursCard';
 import { behaviourEvents, renameNodeInBehaviours } from '../behaviours';
 import { renameNodeInMechanics } from '../mechanics/rename';
+import { mechanicEvents } from '../mechanics/uses';
 import { clipCount, copyClip, pasteCopies, readClip } from './clipboard';
 import { blockHelp } from '../blockHelp';
 import { openBlockPicker } from './blockPicker';
@@ -1567,10 +1568,14 @@ function openPalette(obj: ObjectDef, ev: EventDef, at = ev.actions.length, check
 function renderCodeTab(body: HTMLElement, obj: ObjectDef) {
   mount(body,
     h('p', { class: 'hint' }, `This is the real JavaScript behind ${obj.name}'s blocks. Use "Turn into code" to edit an event as code.`),
-    obj.events.length === 0 && !behaviourEvents(obj).length && h('p', { class: 'hint' }, 'No events yet.'),
+    obj.events.length === 0 && !behaviourEvents(obj).length && !mechanicEvents(obj, state.project).length && h('p', { class: 'hint' }, 'No events yet.'),
     // 🧲 the events its behaviours make, read-only (to change them: ⇄ Turn into events, in its 🧲 Behaviours card)
     behaviourEvents(obj).map((ev) => h('div', { class: 'event' },
       h('div', { class: 'event-head' }, h('span', { class: 'event-title' }, `🧲 ${ev.group} › ${eventTitle(ev)}`)),
+      h('pre', { class: 'code' }, eventToCode(ev)))),
+    // 🧩 the events its LINKED mechanics make as the game starts, read-only (⇄ Turn into events in its 🧩 Mechanics card)
+    mechanicEvents(obj, state.project).map((ev) => h('div', { class: 'event' },
+      h('div', { class: 'event-head' }, h('span', { class: 'event-title' }, `🧩 ${ev.group} › ${eventTitle(ev)}`)),
       h('pre', { class: 'code' }, eventToCode(ev)))),
     obj.events.map((ev) => {
       const code = eventToCode(ev) || '// (no blocks yet)';

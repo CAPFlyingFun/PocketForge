@@ -1,0 +1,62 @@
+// editor/libraryLink.ts
+// ------------------------------------------------------------
+// 📚 MY LIBRARY in the editor: where it opens (File › 📚 My Library…, the Game tab, Home), and what ⊕ Use does with a
+// thing kept there -- a mechanic put on the node picked (copied, through the operations layer: Review changes when
+// it's big, one undo step), a workflow started with the 🧭 Forge Assistant, a vocabulary pack or a command switched on
+// for 💬 Say it. The library itself is library/ (kept on this device; exported and imported as files).
+// ------------------------------------------------------------
+import { isCommand, openLibrary, usesOfItem, type ForgeLibrary, type LibraryItem } from '../library';
+import { openLibraryScreen } from '../library/libraryScreen';
+import type { MechanicDef } from '../mechanics/types';
+import { homeStore } from '../home/homeLink';
+import { runOps } from './opsRun';
+import { selectedObject, state } from './state';
+
+/** What else wants to know when the library changes (Say it's commands, the pickers). */
+const listeners: (() => void)[] = [];
+export function onLibraryChange(fn: () => void) { listeners.push(fn); }
+const tell = () => listeners.forEach((fn) => { try { fn(); } catch { /* one listener's trouble isn't the rest's */ } });
+
+/** Ways the library's things are put to work that live elsewhere (the assistant, Say it's packs): set by the editor. */
+export const libraryUses: {
+  workflow?: (item: LibraryItem) => void;
+  words?: (item: LibraryItem) => void;
+} = {};
+
+let lib: Promise<ForgeLibrary> | null = null;
+/** 📚 The library (opened the first time it's asked; the same one after). */
+export function library(): Promise<ForgeLibrary> {
+  if (!lib) {
+    lib = openLibrary();
+    lib.then((l) => l.onChange?.(tell)).catch(() => { /* the screen says so */ });
+  }
+  return lib;
+}
+
+/** 📚 Open My Library. */
+export function openMyLibrary() {
+  openLibraryScreen({
+    library: library(),
+    canUse: (item) => {
+      // (a command works by itself in 💬 Say it while it's kept: saying its phrase is how it's used)
+      if (item.kind === 'mechanic' && isCommand(item)) return `Say “${(item.data as MechanicDef).command?.phrases[0] ?? item.name}” in 💬 Say it: it works while it’s here.`;
+      if (item.kind === 'mechanic') return selectedObject() ? null : 'Pick a node first: ⊕ Use puts it on that node.';
+      if (item.kind === 'workflow') return libraryUses.workflow ? null : 'The Forge Assistant runs workflows.';
+      if (item.kind === 'words') return libraryUses.words ? null : 'Say it reads vocabulary packs.';
+      return 'A Forge Pack’s parts are each in their own tab.';
+    },
+    use: async (item) => {
+      if (item.kind === 'mechanic') {
+        const obj = selectedObject();
+        if (!obj) return false;
+        const res = await runOps([{ op: 'mechanic.use', node: { id: obj.id }, mechanic: item.data as MechanicDef }], { by: '📚 My Library', selectMade: false });
+        return !!res;
+      }
+      if (item.kind === 'workflow') { libraryUses.workflow?.(item); return true; }
+      if (item.kind === 'words') { libraryUses.words?.(item); return true; }
+      return false;
+    },
+    whereUsed: (item) => usesOfItem(item, homeStore(), state.project),
+    changed: tell,
+  });
+}
