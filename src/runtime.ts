@@ -3082,7 +3082,7 @@ export class Game {
       const v = Number(rule.value);
       if (rule.kind === 'score' && Number.isFinite(v)) bits.push(`🏆 ${Math.floor(this.roomScore)} / ${v}`);
       else if (rule.kind === 'clear') { const names = this.ruleNames(rule); if (names) bits.push(`${look(names)} ${this.all(names).length} left`); }
-      else if (rule.kind === 'reach' && String(rule.what ?? '').trim()) { const to = look(String(rule.what)); bits.push(to === '🏁' ? 'Reach 🏁' : `🏁 reach ${to}`); }
+      else if (rule.kind === 'reach' && String(rule.what ?? '').trim()) { const to = look(String(rule.what)); bits.push(to === '🏁' ? 'Reach 🏁' : `🏁 ${to}`); }
       else if (rule.kind === 'time' && Number.isFinite(v)) bits.push(`⏱ ${mmss(v - this.roomTime)}`);
       else if (rule.kind === 'var' && rule.name && Number.isFinite(v)) bits.push(`${rule.name} ${Math.floor(Number(this.vars[rule.name]) || 0)} / ${v}`);
     }
