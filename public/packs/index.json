@@ -1,0 +1,31 @@
+{
+  "format": "pocketforge-packs",
+  "version": 1,
+  "updated": "2026-12-01",
+  "packs": [
+    {
+      "id": "pf.starter-mechanics",
+      "name": "Starter mechanics",
+      "icon": "🧰",
+      "version": 1,
+      "what": "Fourteen pieces most games need, made of ordinary blocks you can change: heal over time, damage on touch, collect for points, a timed spawner, patrol, chase, blink when hit, respawn, a countdown, a key and its door, a shield, and winning at a score.",
+      "by": "PocketForge",
+      "file": "pf.starter-mechanics.json",
+      "bytes": 31753,
+      "hash": "of9.1tdkcni1yrwfkf",
+      "needs": []
+    },
+    {
+      "id": "pf.more-words",
+      "name": "More words",
+      "icon": "🗣️",
+      "version": 1,
+      "what": "A few dozen more ways to say things to 💬 Say it — gamer talk like “despawn”, “grab a one up”, “run it back” and “when it spawns”. Needs nothing else.",
+      "by": "PocketForge",
+      "file": "pf.more-words.json",
+      "bytes": 29936,
+      "hash": "n20.1ddoht50lfafhb",
+      "needs": []
+    }
+  ]
+}
