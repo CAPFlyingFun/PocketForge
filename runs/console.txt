@@ -1,0 +1,20 @@
+12-02 04:26:50.509  1677  2280 W A       : 	at org.chromium.net.impl.CronetUrlRequest.onError(:com.google.android.gms.dynamite_cronetdynamite@231818047@23.18.18 (190800-0):5)
+12-02 04:26:50.552  1677  3053 E A       : 	at org.chromium.net.impl.ab.run(PG:1)
+12-02 04:26:50.552  1677  3053 E A       : Caused by: org.chromium.net.impl.ce: Exception in CronetUrlRequest: net::ERR_NAME_NOT_RESOLVED, ErrorCode=1, InternalErrorCode=-105, Retryable=false
+12-02 04:26:50.552  1677  3053 E A       : 	at org.chromium.net.impl.CronetUrlRequest.onError(PG:4)
+12-02 04:26:52.038  3186  3403 W chromium: [WARNING:dns_config_service_android.cc(115)] Failed to read DnsConfig.
+12-02 04:26:52.112  3186  3411 E chromium: [ERROR:simple_file_enumerator.cc(21)] opendir /data/user/0/com.pocketforge.check.racer/cache/WebView/Default/HTTP Cache/Code Cache/js: No such file or directory (2)
+12-02 04:26:52.112  3186  3411 E chromium: [ERROR:simple_index_file.cc(614)] Could not reconstruct index from disk
+12-02 04:26:52.112  3186  3403 E chromium: [ERROR:simple_file_enumerator.cc(21)] opendir /data/user/0/com.pocketforge.check.racer/cache/WebView/Default/HTTP Cache/Code Cache/wasm: No such file or directory (2)
+12-02 04:26:52.112  3186  3403 E chromium: [ERROR:simple_index_file.cc(614)] Could not reconstruct index from disk
+12-02 04:26:52.362   518   548 I ActivityManager: Start proc 3446:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0ai9000 for  {com.pocketforge.check.racer/org.chromium.content.app.SandboxedProcessService0:0}
+12-02 04:26:52.655  3446  3446 I cr_WebViewApkApp: Launched version=113.0.5672.136 minSdkVersion=29 isBundle=false processName=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+12-02 04:26:53.428   518   780 W JobServiceContext: Sending onNetworkChanged for a job that isn't started. JobStatus{ce30522 #u0a134/110 com.google.android.webview/org.chromium.android_webview.nonembedded.AwComponentUpdateService u=0 s=10134 NET READY}
+12-02 04:26:53.428  2980  2980 W JobService: onNetworkChanged() not implemented in org.chromium.android_webview.services.AwVariationsSeedFetcher. Must override in a subclass.
+12-02 04:26:53.507   518   548 I ActivityManager: Start proc 3528:com.google.android.webview:webview_apk/u0a134 for service {com.google.android.webview/org.chromium.android_webview.nonembedded.AwComponentUpdateService}
+12-02 04:26:54.023  3528  3601 W cr_AWNetworkFetcherTask: 	at org.chromium.android_webview.nonembedded.NetworkFetcherTask.download(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:48)
+12-02 04:26:54.251  3446  3469 I chromium: [INFO:audio_latency.cc(179)] audioHardwareBufferSize = 4360
+12-02 04:26:56.914   518   817 I MediaFocusControl: requestAudioFocus() from uid/pid 10192/3186 AA=USAGE_MEDIA/CONTENT_TYPE_UNKNOWN clientId=android.media.AudioManager@e08f255org.chromium.content.browser.AudioFocusDelegate@663446a callingPack=com.pocketforge.check.racer req=3 flags=0x0 sdk=34
+12-02 04:27:25.414  4337  4840 I cr_CronetUrlRequestContext: destroyNativeStreamLocked org.chromium.net.impl.CronetBidirectionalStream@9efdac3
+12-02 04:27:25.746  3186  3186 D AudioManager: dispatching onAudioFocusChange(-3) to android.media.AudioManager@e08f255org.chromium.content.browser.AudioFocusDelegate@663446a
+12-02 04:27:26.361  3186  3186 D AudioManager: dispatching onAudioFocusChange(1) to android.media.AudioManager@e08f255org.chromium.content.browser.AudioFocusDelegate@663446a
