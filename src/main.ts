@@ -8,6 +8,7 @@ import './style.css';
 // 🤖 Forge AI's keys: loaded FIRST, before anything can be played, so what a key is sent with (fetch, and the
 // built-ins it's read with) is taken as the page started -- a game played later can't stand in for them (ai/keys.ts)
 import { whenPlayed, whenPlaying } from './ai/keys';
+import { installKeyboardDone } from './keyboardDone';
 import { playWatch } from './tutorial/hooks';
 import type { Project } from './types';
 import { Game } from './runtime';
@@ -52,6 +53,8 @@ if (window.__POCKETFORGE_PLAY__) {
   applyCosmetics();
   startCelebrations();
   startEditor(app);
+  // ⌨️ a ✓ Done over a phone's keyboard, and sheets kept above it (keyboardDone.ts)
+  installKeyboardDone();
 
   // Offline support: only works when hosted (https), not when opened as a local file.
   if ('serviceWorker' in navigator && location.protocol.startsWith('http') && import.meta.env.PROD) {

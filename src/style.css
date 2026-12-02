@@ -997,3 +997,7 @@ button.off-tag { cursor: pointer; min-height: 24px; }
 .game-check { margin: 0 0 10px; }
 .evv-var-hint { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 2px 8px; }
 .evv-var-hint[hidden] { display: none; }
+
+/* ⌨️ ✓ Done over a phone's keyboard (keyboardDone.ts): placed just above the keyboard by script */
+.kb-done { position: fixed; z-index: 10000; right: 8px; height: 40px; padding: 0 16px; border-radius: 20px; border: 1px solid var(--line); background: var(--accent, #3b82f6); color: #fff; font-size: 16px; font-weight: 600; box-shadow: 0 4px 16px rgba(0,0,0,0.45); touch-action: manipulation; }
+.kb-done[hidden] { display: none; }

@@ -205,6 +205,8 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
           barBtn('🧲', 'Behaviours', () => hooks.openPanel('Behaviours')),
           barBtn('📍', 'Points', () => hooks.openPanel('Pivot & points')),
           barBtn('🔗', 'Joints', () => hooks.openPanel('Joint')),
+          // 🎯 its collision mask (box, ellipse, precise) a tap away, as its look is
+          barBtn('🎯', 'Collision', () => hooks.openPanel('Collision mask'), 'bar-collision'),
           barBtn('📊', 'Stats', () => hooks.openPanel('Variables')),
           barBtn('⚡', 'Events', () => hooks.openEvents(), 'bar-events'),
           barBtn('🎥', 'Camera', () => hooks.openCamera()),

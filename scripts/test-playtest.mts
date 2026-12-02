@@ -280,7 +280,8 @@ test('a reach rule whose mover isn’t 🎮 Playable (it moves by the joystick b
 test('the templates: a car’s steering, a runner’s jump, a platformer whose snails fall into a pit for good', async () => {
   const T = await import('../src/samples/templates.ts');
   const car = PT.playtestNow(T.racer(), { page, seconds: 2, strategies: [] });
-  assert.match(car.rooms[0].controls, /↑ drives it, ← and → turn it/);
+  // (🛡 Tank drive, pointed: push the stick the way to go, whichever way the car faces -- Joshua's, 2026-12-01)
+  assert.match(car.rooms[0].controls, /→ ← ↑ ↓ \(and WASD\) move it/);
   const run = PT.playtestNow(T.runner(), { page, seconds: 2, strategies: ['seek'] });
   assert.match(run.rooms[0].controls, /Space makes it jump/);
   assert.equal(run.rooms[0].runs[0].outcome, 'skipped');
@@ -290,6 +291,28 @@ test('the templates: a car’s steering, a runner’s jump, a platformer whose s
   const snail = has(plat, 'falls-out');
   assert.equal(snail.length, 1, rulesOf(plat));
   assert.match(snail[0].text, /🐌 Snail/);
+});
+
+test('the racer: driven by 🛡 Tank drive (pointed), the grass slowing it after the drive, and its laps counted to 3 of 3, not 4', async () => {
+  const T = await import('../src/samples/templates.ts');
+  const p = T.racer();
+  const car = p.objects.find((o) => o.name === 'Car')!;
+  const step = car.events.find((e) => e.type === 'step')!.actions;
+  assert.deepEqual(step[0], { ...step[0], block: 'tankDrive', args: { stick: 'left', speed: 5, turn: 6, mode: 'auto' } });
+  const grass = step.findIndex((a) => a.block === 'code' && /Road/.test(String(a.args.code)));
+  assert.ok(grass > 0, 'the grass after the drive (which sets the speed afresh each frame)');
+  assert.equal(step.filter((a) => a.block === 'steerJoystick').length, 0);
+  // the checkpoint code, run as the game runs it: round the track three times (0 the start line, then 1, 2, 3)
+  const code = String(car.events.find((e) => e.type === 'collision')!.actions[0].args.code);
+  const run = new Function('self', 'other', 'game', code) as (s: unknown, o: unknown, g: unknown) => void;
+  const self = { vars: { next: 0, lap: 1, started: false } as Record<string, unknown> };
+  const wins: string[] = [], said: string[] = [], laps: number[] = [];
+  const game = { time: 30, win: (t: string) => wins.push(t), message: (t: string) => said.push(t) };
+  for (const n of [0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1]) { run(self, { vars: { n } }, game); laps.push(Number(self.vars.lap)); }
+  assert.equal(Math.max(...laps), 3, `never past 3 of 3 (${laps.join(' ')})`);
+  assert.deepEqual(said, ['Lap 2 of 3', 'Lap 3 of 3']);
+  assert.equal(wins.length, 1);
+  assert.match(wins[0], /3 laps in 30 s/);
 });
 
 // ------------------------------------------------------------

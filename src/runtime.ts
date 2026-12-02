@@ -5032,7 +5032,8 @@ export class Game {
     y += 40 * k;
     const t = Math.round(e?.seconds ?? 0);
     const info = [
-      `${this.project.settings.scoreLabel || 'Score'}: ${Math.floor(this.score)}`,
+      // (no "Score: 0" on a game that doesn't show a score: a racer's)
+      this.project.settings.showScore === false && !this.score ? '' : `${this.project.settings.scoreLabel || 'Score'}: ${Math.floor(this.score)}`,
       e ? `⏱ ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : '',
       stars && e && e.best > e.stars ? `best ${'⭐'.repeat(e.best)}` : '',
       this.project.settings.bestScore ? `🏆 Best: ${this.best}` : '',

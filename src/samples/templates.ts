@@ -84,7 +84,7 @@ export function platformer(): Project {
 }
 
 // ============================================================
-// 🏎 TOP-DOWN RACER: 🚗 steer (left stick / arrows), 3 laps through the checkpoints, off the road is slow, the
+// 🏎 TOP-DOWN RACER: 🛡 drive (point the left stick / arrows the way to go), 3 laps through the checkpoints, off the road is slow, the
 // 🚙 rival follows the racing line (a path).
 // ============================================================
 export function racer(): Project {
@@ -113,12 +113,16 @@ export function racer(): Project {
     node('car', 'Car', '🏎️', 40, [
       ev('create', [b('setVar', { name: 'next', of: '', value: 0 }), b('setVar', { name: 'lap', of: '', value: 1 })]),
       ev('step', [
-        b('steerJoystick', { turn: 3.5, power: 0.16, friction: 0.03, max: 5, reverse: 'yes', stick: 'left' }),
+        // 🛡 point the stick the way to go (up the screen is up): it turns that way and drives -- whichever way the
+        // car is facing. (🚗 Steer's left / right turn it from its own nose, which only feels right with a camera
+        // that turns with it.) Joshua's, 2026-12-01: speed 5, turning 6° a frame, auto.
+        b('tankDrive', { stick: 'left', speed: 5, turn: 6, mode: 'auto' }),
         b('trail', { mark: '', gap: 16, seconds: 2, size: 0 }),
-        code("// off the road: the grass slows it down\nif (game.tileAt(self.cx, self.cy) !== 'Road') self.speed *= 0.95;\n"),
+        // (after the drive, which sets its speed afresh each frame: before it, the grass slowed nothing)
+        code("// off the road: the grass slows it down\nif (game.tileAt(self.cx, self.cy) !== 'Road') self.speed *= 0.6;\n"),
       ]),
       // (the checkpoints in order: past the last, a lap)
-      ev('collision', [code("if (other.vars.n !== self.vars.next) return;\nself.vars.next = (self.vars.next + 1) % 4;\nif (self.vars.next === 1 && other.vars.n === 0 && self.vars.started) {\n  self.vars.lap += 1;\n  if (self.vars.lap > 3) game.win(`🏁 3 laps in ${Math.round(game.time)} s!`);\n  else game.message(`Lap ${self.vars.lap} of 3`, 1.2);\n}\nself.vars.started = true;\n")], 'Checkpoint'),
+      ev('collision', [code("if (other.vars.n !== self.vars.next) return;\nself.vars.next = (self.vars.next + 1) % 4;\nif (self.vars.next === 1 && other.vars.n === 0 && self.vars.started) {\n  // (the third lap finished: won, the lap counter left at 3 of 3)\n  if (self.vars.lap >= 3) game.win(`🏁 3 laps in ${Math.round(game.time)} s!`);\n  else { self.vars.lap += 1; game.message(`Lap ${self.vars.lap} of 3`, 1.2); }\n}\nself.vars.started = true;\n")], 'Checkpoint'),
     ], { playable: true, solidTiles: true, layer: 3, vars: [{ name: 'next', value: 0 }, { name: 'lap', value: 1 }] }, 180),
     node('rival', 'Rival', '🚙', 40, [
       ev('create', [b('followPath', { path: 'Racing line', speed: 3.6, mode: 'loop' })]),

@@ -127,7 +127,10 @@ export function openChip(action: Action, p: BlockParam, set: (v: string) => void
 
   // ✏️ type it: every helper ends with a box (code welcome, suggestions as you type)
   const typeIt = (placeholder: string) => {
-    const box = withAutocomplete(h('input', { value: cur, placeholder, spellcheck: false, autocapitalize: 'off', autocorrect: 'off', class: 'mono' }) as HTMLInputElement);
+    // (Return, or the ✓ Done over a phone's keyboard, uses what's typed: keyboardDone.ts)
+    const box = withAutocomplete(h('input', { value: cur, placeholder, spellcheck: false, autocapitalize: 'off', autocorrect: 'off', class: 'mono', enterkeyhint: 'done', 'data-done': 'enter' }) as HTMLInputElement);
+    // (after the autocomplete's own: an Enter that picked a suggestion has been taken already)
+    box.addEventListener('keydown', (e: KeyboardEvent) => { if (e.key === 'Enter' && !e.defaultPrevented) { e.preventDefault(); box.blur(); use(box.value); } });
     body.append(h('div', { class: 'chip-type' },
       h('label', { class: 'chip-type-label' }, '✏️ Type it', box),
       h('button', { class: 'btn primary', type: 'button', onclick: () => use(box.value) }, 'Use')));
@@ -152,8 +155,8 @@ export function openChip(action: Action, p: BlockParam, set: (v: string) => void
       choice('The finger / mouse', 'Where it touches the screen (or the mouse)', cur === 'game.pointer', () => use('game.pointer')),
       choice('A point (x, y)', 'A fixed spot in the room', /^\(\{ x:/.test(cur), () => {
         const m = /^\(\{ x: (.+), y: (.+) \}\)$/.exec(cur);
-        const x = h('input', { type: 'text', inputmode: 'decimal', value: m ? m[1] : '100' }) as HTMLInputElement;
-        const y = h('input', { type: 'text', inputmode: 'decimal', value: m ? m[2] : '100' }) as HTMLInputElement;
+        const x = h('input', { type: 'text', inputmode: 'decimal', value: m ? m[1] : '100' , enterkeyhint: 'done' }) as HTMLInputElement;
+        const y = h('input', { type: 'text', inputmode: 'decimal', value: m ? m[2] : '100' , enterkeyhint: 'done' }) as HTMLInputElement;
         body.replaceChildren(h('p', { class: 'chip-hint' }, 'A point in the room: x left to right, y top to bottom.'),
           h('div', { class: 'row2' }, h('label', { class: 'field' }, h('span', null, 'x'), x), h('label', { class: 'field' }, h('span', null, 'y'), y)),
           h('button', { class: 'btn primary', type: 'button', onclick: () => use(`({ x: ${x.value.trim() || 0}, y: ${y.value.trim() || 0} })`) }, 'Use it'));
@@ -257,8 +260,8 @@ function quickNumbers(p: BlockParam, cur: string): number[] {
 /** 🎲 Between two numbers. */
 function randomIn(cur: string, use: (v: string) => void) {
   const m = /(i?random)\(\s*([^,]+)\s*,\s*([^)]+)\)/.exec(cur);
-  const min = h('input', { type: 'number', inputmode: 'decimal', value: m ? m[2] : 1 }) as HTMLInputElement;
-  const max = h('input', { type: 'number', inputmode: 'decimal', value: m ? m[3] : 6 }) as HTMLInputElement;
+  const min = h('input', { type: 'number', inputmode: 'decimal', value: m ? m[2] : 1 , enterkeyhint: 'done' }) as HTMLInputElement;
+  const max = h('input', { type: 'number', inputmode: 'decimal', value: m ? m[3] : 6 , enterkeyhint: 'done' }) as HTMLInputElement;
   const whole = h('input', { type: 'checkbox', checked: !m || m[1] === 'irandom' }) as HTMLInputElement;
   const close = sheet('🎲 Random', h('div', null,
     h('div', { class: 'row2' }, h('label', { class: 'field' }, h('span', null, 'From'), min), h('label', { class: 'field' }, h('span', null, 'To'), max)),
