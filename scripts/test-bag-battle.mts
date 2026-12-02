@@ -368,7 +368,7 @@ test('📱 held sideways: the bag on the left, the lane on its right -- and back
   game.viewW = game.width = 932; game.viewH = game.height = 430;
   step(1);
   assert.equal(game.upright, false);
-  assert.equal(bag.x, 60);
+  assert.equal(bag.x, 40, 'sideways: the bag on the left, 40 in from the notch (none here)');
   assert.ok(base.x > bag.x + bag.w);
   assert.equal(game.vars.laneY, Math.round(430 * 0.47));
   assert.ok(Math.abs(u.cy - game.vars.laneY) < 20, 'the unit is on the lane');

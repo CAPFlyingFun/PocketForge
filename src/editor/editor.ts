@@ -12,7 +12,8 @@
 import { earn } from '../progress';
 import { usesOf } from '../whereUsed';
 import { helloAcademy, openAcademy } from '../tutorial/academyScreen';
-import { resumeOnLoad } from '../tutorial/engine';
+import { resumeOnLoad, runningTutorial } from '../tutorial/engine';
+import { autoHide, keepFullHeight } from '../autoHide';
 import { editorHooks, playWatch } from '../tutorial/hooks';
 import type { TileDef } from '../types';
 import type { ObjectDef, Project } from '../types';
@@ -1032,11 +1033,8 @@ export function startEditor(root: HTMLElement) {
         if (kind === 'error') { errors.textContent = '⚠️ ' + msg; errors.classList.add('show'); }
       },
     });
-    const stop = () => { game.stop(); overlay.remove(); studio?.setLog((msg) => toast(msg, 4000)); if (playWatch.game === game) playWatch.game = null; editorHooks.stop = () => {}; };
-    const overlay = h('div', { class: 'play-overlay' },
-      canvas,
-      errors,
-      h('div', { class: 'play-bar' },
+    const stop = () => { unhide(); unfit(); game.stop(); overlay.remove(); studio?.setLog((msg) => toast(msg, 4000)); if (playWatch.game === game) playWatch.game = null; editorHooks.stop = () => {}; };
+    const bar = h('div', { class: 'play-bar' },
         h('button', { class: 'icon-btn big', onclick: () => game.restart(), 'aria-label': 'Restart' }, '↻'),
         // 🐞 debug: the numbers and boxes; ⏸ pause / ⏭ one frame while it's on
         (() => {
@@ -1050,9 +1048,13 @@ export function startEditor(root: HTMLElement) {
         })(),
         (() => { const b = h('button', { class: 'icon-btn big', 'aria-label': 'Mute', onclick: () => { game.sound.muted = !game.sound.muted; b.textContent = game.sound.muted ? '🔇' : '🔊'; } }, game.sound.muted ? '🔇' : '🔊'); return b; })(),
         h('button', { class: 'icon-btn big', 'data-tut': 'stop', onclick: stop, 'aria-label': 'Stop' }, '■'),
-      ),
     );
+    const overlay = h('div', { class: 'play-overlay' }, canvas, errors, bar);
     document.body.appendChild(overlay);
+    // 🙈 the buttons fade a few seconds in (and after each use) -- back with three fingers, U, or the dot (autoHide.ts)
+    const unhide = autoHide(bar, { keep: () => game.debug || game.paused || !!runningTutorial() });  // (🎓 a lesson's “tap ■”: they stay)
+    // 📱 an iPhone Home Screen app reporting its screen a status bar short: the game the whole screen anyway
+    const unfit = keepFullHeight(overlay);
     (window as any).pfGame = game; // handy for poking at the running game from a debugger
     // 🎓 the Academy watches the game being played (a tutorial's step: "fly the ship", "score a point")
     playWatch.game = game; playWatch.plays++;

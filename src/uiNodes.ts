@@ -145,8 +145,8 @@ export function layoutUi(draw: DrawApi, nodes: UiNode[], base: UiBase, e: UiEval
   const out: LivePiece[] = [];
   for (const lp of live) {
     const n = lp.node;
-    const w = Math.max(1, Number(n.bind?.w ? e.val(n.bind.w, n.w, lp.scope) : n.w) || n.w);
-    const h = Math.max(1, Number(n.bind?.h ? e.val(n.bind.h, n.h, lp.scope) : n.h) || n.h);
+    let w = Math.max(1, Number(n.bind?.w ? e.val(n.bind.w, n.w, lp.scope) : n.w) || n.w);
+    let h = Math.max(1, Number(n.bind?.h ? e.val(n.bind.h, n.h, lp.scope) : n.h) || n.h);
     let shown = e.shown?.(lp.src) ?? !n.hidden;
     if (!e.editor && shown && n.showIf?.trim()) shown = !!e.val(n.showIf, true, lp.scope);
     let x = n.x, y = n.y, clip: LivePiece['clip'] = null, shift = 0;
@@ -169,6 +169,11 @@ export function layoutUi(draw: DrawApi, nodes: UiNode[], base: UiBase, e: UiEval
         slot.set(parent.id, s);
       }
       x += pb.x; y += pb.y;
+      // 📏 stretched to its parent's right / bottom (a parent that lays nothing out)
+      if (n.stretch && lay === 'none') {
+        if (n.stretch.right !== undefined) w = Math.max(1, pb.x + pb.w - n.stretch.right - x);
+        if (n.stretch.bottom !== undefined) h = Math.max(1, pb.y + pb.h - n.stretch.bottom - y);
+      }
       // 📜 in a scroll box: moved by how far it's scrolled, and cut to it
       shift = parent.shift;
       if (pn.kind === 'scroll') {
@@ -181,6 +186,12 @@ export function layoutUi(draw: DrawApi, nodes: UiNode[], base: UiBase, e: UiEval
     } else if (base.kind === 'screen') {
       const a = draw.anchor(n.pin ?? 'tl', n.x, n.y, w, h);
       x = base.ox + a.x; y = base.oy + a.y;
+      // 📏 stretched to the screen's right / bottom, clear of a phone's notch and home bar
+      if (n.stretch) {
+        const sc = draw.screen;
+        if (n.stretch.right !== undefined) w = Math.max(1, base.ox + sc.w - sc.safe.r - n.stretch.right - x);
+        if (n.stretch.bottom !== undefined) h = Math.max(1, base.oy + sc.h - sc.safe.b - n.stretch.bottom - y);
+      }
     } else if (base.kind === 'follow') {
       x = base.x + base.w / 2 - w / 2 + n.x; y = base.y - h - 4 + n.y;
     }
@@ -206,10 +217,12 @@ function centreLaidOut(out: LivePiece[]) {
     if (!kids.length) continue;
     if (lay === 'row') {
       const lo = Math.min(...kids.map((k) => k.box.x)), hi = Math.max(...kids.map((k) => k.box.x + k.box.w));
+      if (hi - lo > p.box.w) continue; // (wider than its box: left as laid, from its own left)
       const dx = p.box.x + (p.box.w - (hi - lo)) / 2 - lo;
       if (Math.abs(dx) > 0.5) for (const k of kids) move(k, dx, 0);
     } else {
       const lo = Math.min(...kids.map((k) => k.box.y)), hi = Math.max(...kids.map((k) => k.box.y + k.box.h));
+      if (hi - lo > p.box.h) continue;
       const dy = p.box.y + (p.box.h - (hi - lo)) / 2 - lo;
       if (Math.abs(dy) > 0.5) for (const k of kids) move(k, 0, dy);
     }
@@ -345,6 +358,19 @@ export function drawUi(draw: DrawApi, nodes: UiNode[], base: UiBase, e: UiEval):
     } catch { /* a setting's code that fails draws nothing, and the game goes on */ }
     if (lp.clip) draw.unclip();
   }
+  // 📜 a scroll box with more in it than shows: a thin bar down its right edge, where it's scrolled to
+  if (!e.editor) for (const lp of live) {
+    if (lp.node.kind !== 'scroll' || !lp.box.shown) continue;
+    const b = lp.box, most = scrollRange(live, lp);
+    if (most < 2 || b.h < 40) continue;
+    const off = Math.max(0, Math.min(most, e.scroll?.get(`${e.key}:${lp.id}`) ?? 0));
+    const track = b.h - 12, thumb = Math.max(28, track * b.h / (b.h + most));
+    draw.alpha = a0 * 0.5;
+    if (lp.clip) draw.clipTo(lp.clip.x, lp.clip.y, lp.clip.w, lp.clip.h);
+    draw.panel(b.x + b.w - 6, b.y + 6 + (track - thumb) * (off / most), 4, thumb, { fill: T.colours.dim, round: 2, border: undefined, borderW: 0 });
+    if (lp.clip) draw.unclip();
+  }
+  draw.alpha = a0;
   // the open dropdown's choices: over everything
   if (dropdown) {
     const { box: b, node: n, scope } = dropdown;

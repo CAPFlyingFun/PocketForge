@@ -29,6 +29,16 @@ const rebuild = () => changed('all');
 function num(n: UiNode, key: keyof UiNode, step = 1) {
   return h('input', { type: 'number', inputmode: 'decimal', step, value: Number((n as any)[key] ?? 0), onchange: (e: Event) => { (n as any)[key] = Number((e.target as HTMLInputElement).value) || 0; redraw(); } });
 }
+/** 📏 One side of a piece's stretch: blank (its own size) or a gap from that edge. */
+function stretchNum(t: Partial<UiNode>, side: 'right' | 'bottom') {
+  return h('input', { type: 'number', inputmode: 'decimal', value: t.stretch?.[side] ?? '', placeholder: 'blank: off', onchange: (e: Event) => {
+    const raw = (e.target as HTMLInputElement).value.trim();
+    const st = { ...(t.stretch ?? {}) };
+    if (raw === '') delete st[side]; else st[side] = Number(raw) || 0;
+    if (st.right === undefined && st.bottom === undefined) delete t.stretch; else t.stretch = st;
+    redraw();
+  } });
+}
 function txt(get: () => string | undefined, set: (v: string) => void, placeholder = '') {
   return h('input', { value: get() ?? '', placeholder, spellcheck: false, autocapitalize: 'off', oninput: (e: Event) => { set((e.target as HTMLInputElement).value); redraw(); } });
 }
@@ -179,6 +189,11 @@ function pieceSettings(n: UiNode, list: UiNode[], owner: string): HTMLElement {
     h('p', { class: 'hint tiny' }, n.parent ? 'x / y: from its parent’s top left.' : space === 'screen' ? 'x / y: how far in from the corner it’s pinned to.' : space === 'follow' ? 'x / y: moved from just over the middle of the node (0, 0: centred over its head).' : 'x / y: its place in the room.'),
     h('div', { class: 'row2' }, field('x', num(t, 'x')), field('y', num(t, 'y'))),
     h('div', { class: 'row2' }, field('Width', num(t, 'w')), field('Height', num(t, 'h'))),
+    // 📏 its width / height follow the screen (or its parent): blank keeps the number above
+    h('div', { class: 'row2' },
+      field('📏 Reach right (gap)', stretchNum(t, 'right')),
+      field('📏 Reach bottom (gap)', stretchNum(t, 'bottom'))),
+    h('p', { class: 'hint tiny' }, n.parent ? '📏 Blank: its own size. A number: it stretches to that far in from its parent’s right / bottom (a parent that lays nothing out).' : '📏 Blank: its own size. A number: it stretches to that far in from the screen’s right / bottom, clear of a phone’s notch and home bar — so a page fits any phone.'),
     field('Inside (parent)', choose(() => n.parent ?? '', (v) => {
       // (it stays where it is on the screen: its x / y become from its new parent's top left)
       if (v) n.parent = v; else delete n.parent;

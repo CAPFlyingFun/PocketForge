@@ -259,6 +259,13 @@ export interface ObjectDef {
    * becomes where the carried one stands.
    */
   persistent?: boolean;
+  /**
+   * 🧭 Faces where it goes, every frame, from how it really moved (read with its look's Art faces): 'mirror' flips it
+   * left / right and keeps it upright (side views, lanes); 'turn' points it where it goes (top-down, paths);
+   * 'upright' points it there but mirrors it rather than go upside down. Left out: nothing turns it by itself
+   * (a car the player steers keeps its own angle).
+   */
+  faceMove?: 'mirror' | 'turn' | 'upright';
   /** 🎮 Playable: the player can control a copy of it (one at a time: game.controlled; switch with Take control). */
   playable?: boolean;
   /** 🎮 A playable copy the player isn't controlling: 'events' (the default) runs its events with no player input
@@ -610,6 +617,12 @@ export interface UiNode {
   y: number;
   w: number;
   h: number;
+  /**
+   * 📏 Stretched to the screen (or, inside a piece that lays nothing out, to that piece): its right edge `right` in
+   * from the right and its bottom `bottom` up from the bottom, so its width / height follow a phone's own size and
+   * notch. Measured from its left / top, wherever it's pinned.
+   */
+  stretch?: { right?: number; bottom?: number };
   parent?: string;
   /** Drawn over the ones on a lower layer (and, on a layer, later ones over earlier ones). */
   layer?: number;
@@ -698,7 +711,7 @@ export interface UiNode {
   drop?: number;
 }
 /** 📱 A piece's place for the other way of holding the phone (each left out: its own). */
-export type UiPlace = Partial<Pick<UiNode, 'pin' | 'x' | 'y' | 'w' | 'h' | 'layout' | 'cols' | 'hidden' | 'size' | 'gap' | 'pad' | 'cellW' | 'cellH'>>;
+export type UiPlace = Partial<Pick<UiNode, 'pin' | 'x' | 'y' | 'w' | 'h' | 'stretch' | 'align' | 'layout' | 'cols' | 'hidden' | 'size' | 'gap' | 'pad' | 'cellW' | 'cellH'>>;
 
 /**
  * 🕹 A joystick placed as a piece of UI. Its box is where it is (FIXED: the stick in the middle of it) or where a

@@ -234,6 +234,18 @@ textarea.code { resize: vertical; border-radius: 0; }
   display: none; font-family: ui-monospace, Menlo, monospace;
 }
 .play-errors.show { display: block; }
+/* 🙈 buttons over a game that fade away a few seconds in (autoHide.ts): back with three fingers, U, or the dot */
+.auto-hide { transition: opacity 0.35s ease; }
+.auto-hide.faded { opacity: 0; pointer-events: none; }
+.auto-hide-dot {
+  position: fixed; top: calc(4px + var(--st)); right: calc(4px + var(--sr)); z-index: 41;
+  width: 36px; height: 36px; padding: 0; border: 0; background: none; touch-action: manipulation;
+}
+.auto-hide-dot::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px;
+  border-radius: 50%; background: rgba(255, 255, 255, 0.22); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+.auto-hide-dot[hidden] { display: none; }
 
 /* ---------- 📱 held upright: one screen at a time, tabs at the bottom; the inspector a sheet over the room ---------- */
 .portrait-tabs { display: none; }

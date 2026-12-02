@@ -23,6 +23,7 @@ import type { Action, EventDef, ObjectDef, Project, UiNode } from '../types';
 import type { BehaviourUse, Settings } from '../behaviours/types';
 import { uid } from '../sample';
 import { roomsOf } from '../rooms';
+import { emojiArtFacing } from '../emojiFacing';
 
 const CELL = 52;
 const BAG = { cols: 6, rows: 4, cells: 'LXXXXL/LXXXXL/LXXXXL/LLLLLL' };
@@ -31,8 +32,11 @@ const TRAY = { cols: 3, rows: 1 };
 const code = (text: string): Action => ({ block: 'code', args: { code: text.replace(/^\n+/, '').replace(/\n*$/, '\n') } });
 const ev = (type: string, actions: Action[], param?: string): EventDef => ({ type, actions, ...(param !== undefined ? { param } : {}) });
 const use = (id: string, settings: Settings = {}): BehaviourUse => ({ id, settings });
-const emojiNode = (name: string, emoji: string, size: number, extra: Partial<ObjectDef> = {}, color = '#ffffff'): ObjectDef =>
-  ({ id: uid(), name, sprite: { shape: 'emoji', emoji, color, w: size, h: size }, events: [], ...extra });
+// (its Art faces as the emoji is drawn: 🐜 left, 🐞 up-left, 🕷️ up -- emojiFacing.ts)
+const emojiNode = (name: string, emoji: string, size: number, extra: Partial<ObjectDef> = {}, color = '#ffffff'): ObjectDef => {
+  const facing = emojiArtFacing(emoji);
+  return { id: uid(), name, sprite: { shape: 'emoji', emoji, color, w: size, h: size, ...(facing !== undefined ? { facing } : {}) }, events: [], ...extra };
+};
 
 /** The battle's own UI: each piece's place upright, and its 📱 sideways place. */
 function battleUi(): UiNode[] {
@@ -92,12 +96,14 @@ const LAYOUT = `// 📱 The battle laid out for the way the phone is held: uprig
 // sideways, the bag on the left and the lane on the right. (Again whenever the phone turns.)
 {
   const W = game.width, H = game.height, up = game.upright;
+  // (clear of a phone's notch and home bar, as the buttons pinned to the screen are)
+  const safe = game.safe, top = up ? 80 + safe.t : 0, bottom = H - safe.b;
   const bag = game.all('Bag')[0], tray = game.all('Tray')[0], base = game.all('Base')[0], trash = game.all('Trash')[0];
   const lay = self.vars._lay ?? {};
-  const laneY = up ? Math.round(80 + (H - 394 - 80) * 0.5) : Math.round(H * 0.47);
+  const laneY = up ? Math.round(top + (bottom - 396 - top) * 0.5) : Math.round(H * 0.47);
   if (bag) {
-    bag.x = up ? Math.round((W - bag.w) / 2) : 60;
-    bag.y = up ? H - 394 : 58;
+    bag.x = up ? Math.round((W - bag.w) / 2) : Math.round(safe.l + 40);
+    bag.y = up ? Math.round(bottom - 396) : 58;
   }
   if (tray && bag) { tray.x = bag.x; tray.y = bag.y + bag.h + 10; }
   if (trash && bag && tray) { trash.x = bag.x + bag.w - trash.w; trash.y = tray.y; }
@@ -105,7 +111,7 @@ const LAYOUT = `// 📱 The battle laid out for the way the phone is held: uprig
   // (what's on the lane moves with it)
   if (lay.laneY !== undefined && lay.laneY !== laneY) for (const u of game.laneFighters) u.y += laneY - lay.laneY;
   if (lay.left !== undefined && base) for (const u of game.laneFighters) if (u.vars.side !== 'right') u.x += base.x - lay.left;
-  self.vars._lay = { up, W, H, laneY, left: base ? base.x : 0 };
+  self.vars._lay = { up, W, H, laneY, left: base ? base.x : 0, sb: safe.b, sl: safe.l, st: safe.t };
   game.vars.laneY = laneY;
 }`;
 
@@ -166,7 +172,9 @@ export function addBagBattle(p: Project, opts: { room?: string; results?: string
   troop('Ladybug', '🐞', 75, 'Ladybug Soldier');
   troop('Beetle', '🪲', 140, 'Beetle Soldier');
   // ---- the lane: the player's soldiers, the foes, the base ----
-  const fighter = (name: string, emoji: string, size: number, s: Settings) => addNode(emojiNode(name, emoji, size, { layer: 3, behaviours: [use('laneFighter', s)] }));
+  // (🧭 each faces the way it walks, upright: an ant seen from the side mirrored, a ladybug or spider seen from above turned)
+  const fighter = (name: string, emoji: string, size: number, s: Settings, faceMove: ObjectDef['faceMove'] = 'upright') =>
+    addNode(emojiNode(name, emoji, size, { layer: 3, faceMove, behaviours: [use('laneFighter', s)] }));
   fighter('Ant Soldier', '🐜', 34, { side: 'left', range: 26, rate: 0.8, speed: 1.4 });
   fighter('Ladybug Soldier', '🐞', 36, { side: 'left', range: 28, rate: 0.9, speed: 1.2 });
   fighter('Beetle Soldier', '🪲', 40, { side: 'left', range: 30, rate: 1.1, speed: 0.9 });
@@ -185,14 +193,17 @@ game.vars.bagHp = 0;
 game.vars.card = null;`), code(LAYOUT), code(`// 🔲 The starter pieces: two weapons, each beside a troop
 for (const [name, col, row] of [['Acorn', 1, 0], ['Ant', 2, 0], ['Acorn', 3, 1], ['Ant', 4, 1]]) game.spawnOnGrid(name, 'Bag', col, row);`)]),
       ev('step', [code(`// 📱 The phone turned (or the screen changed size): laid out again
-if (!self.vars._lay || self.vars._lay.up !== game.upright || self.vars._lay.W !== game.width || self.vars._lay.H !== game.height) {
+const was = self.vars._lay, safe = game.safe;
+if (!was || was.up !== game.upright || was.W !== game.width || was.H !== game.height || was.sb !== safe.b || was.sl !== safe.l || was.st !== safe.t) {
 ${LAYOUT.split('\n').map((l) => '  ' + l).join('\n')}
 }`)]),
       ev('drawUnder', [code(`// 🛤 The lane: a soft strip across the room at the base's height
 {
-  const y = game.vars.laneY || 250;
-  draw.rect(0, y - 64, game.width, 128, 'rgba(94,232,200,0.06)');
-  draw.line(0, y + 40, game.width, y + 40, 'rgba(94,232,200,0.18)', 2);
+  // (sideways it starts at the base, right of the bag)
+  const y = game.vars.laneY || 250, base = game.all('Base')[0];
+  const x0 = game.upright || !base ? 0 : base.x - 16;
+  draw.rect(x0, y - 64, game.width - x0, 128, 'rgba(94,232,200,0.06)');
+  draw.line(x0, y + 40, game.width, y + 40, 'rgba(94,232,200,0.18)', 2);
 }`)]),
     ] });
 

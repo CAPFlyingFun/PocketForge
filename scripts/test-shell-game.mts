@@ -10,12 +10,17 @@
 //     Start over; when the player comes back the camp has built up.
 //  3. HELD SIDEWAYS: the game's own size turns with the phone; the tab bar becomes a rail; a page lays out in a row.
 //  4. THE BLOCKS: every 🏆 Progress block's code (at its defaults, and each choice) runs in the game's wrapper.
+//  5. A PHONE'S OWN SIZE (v2.3.1): a hub page is a 📜 scroll box stretched to just over the tab bar; dragged it
+//     scrolls (a tap on what's in it still picks), flicked it glides on, it never stays scrolled past its end;
+//     🧭 Faces where it goes; an emoji's Art faces; game.safe; a Home Screen app a status bar short.
 // ------------------------------------------------------------
 import assert from 'node:assert/strict';
 import { BLOCKS, eventToCode } from '../src/blocks.ts';
 import { gameShell } from '../src/samples/gameShell.ts';
 import { antBag2 } from '../src/samples/antBag2.ts';
 import { treeSpots } from '../src/uiNodes.ts';
+import { emojiArtFacing, followEmojiFacing } from '../src/emojiFacing.ts';
+import { fullScreenHeight } from '../src/autoHide.ts';
 import type { Project } from '../src/types.ts';
 
 let passed = 0;
@@ -281,6 +286,139 @@ await test('every 🏆 Progress block’s code runs in the game’s wrapper (its
     }
   }
   assert.deepEqual(errors, []);
+});
+
+// ------------------------------------------------------------
+// 5. A PHONE'S OWN SIZE
+// ------------------------------------------------------------
+await test('📜 a page reaches to just over the tab bar, whatever the screen’s height, and scrolls what doesn’t fit', () => {
+  store.clear();
+  const { game, settle, piece, step } = play(fresh('Shell S'));
+  game.gotoRoom('Hub'); settle();
+  game.vars.page = 'upgrades'; step(2);
+  const tabs = piece('Tabs').box;
+  let pg = piece('UpPage').box;
+  assert.equal(pg.y, 56);
+  assert.equal(pg.y + pg.h, tabs.y - 6, 'down to 6 over the tab bar');
+  // (a phone shorter than the game's own 932: the page is shorter, and the rest scrolls)
+  game.viewH = game.height = 780; step(2);
+  pg = piece('UpPage').box;
+  assert.equal(pg.y + pg.h, 780 - 92);
+  const buyAt = () => piece('UpInfo').box;
+  const before = buyAt().y;
+  // a drag up on the tree: the page scrolls, and nothing is picked
+  const start = { x: 215, y: 400, sx: 215, sy: 400 };
+  assert.equal(game.uiDown(start), true);
+  game.uiMove({ x: 215, y: 100, sx: 215, sy: 100 });
+  game.uiUp({ x: 215, y: 100, sx: 215, sy: 100 });
+  step(2);
+  assert.equal(game.vars.picked ?? '', '', 'a drag is not a tap');
+  const moved = before - buyAt().y;
+  assert.ok(moved > 100, `scrolled up (${moved})`);
+  const info = buyAt();
+  assert.ok(info.y + info.h <= pg.y + pg.h + 0.5, 'the one picked, bought from, is all in view at the end');
+  // (taller again -- the phone turned back: never left scrolled past its end)
+  game.viewH = game.height = 932; step(3);
+  assert.equal(buyAt().y, before, 'back where it was: nothing to scroll');
+});
+
+await test('📜 flicked, a scroll box glides on and slows; a touch stops it', () => {
+  store.clear();
+  const { game, settle, piece, step } = play(fresh('Shell F'));
+  game.gotoRoom('Hub'); settle();
+  game.vars.page = 'base';
+  for (let i = 0; i < 40; i++) game.giveGear('Blaster');
+  step(2);
+  const now = performance.now.bind(performance);
+  let t = 1000;
+  (performance as any).now = () => t;
+  try {
+    const top0 = piece('GearPanel').box.y;
+    assert.equal(game.uiDown({ x: 215, y: 600, sx: 215, sy: 600 }), true);
+    for (let i = 1; i <= 4; i++) { t += 16; game.uiMove({ x: 215, y: 600 - i * 30, sx: 215, sy: 600 - i * 30 }); }
+    game.uiUp({ x: 215, y: 480, sx: 215, sy: 480 });
+    step(1);
+    const a = top0 - piece('GearPanel').box.y;
+    step(20);
+    const b = top0 - piece('GearPanel').box.y;
+    assert.ok(b > a + 20, `it went on after the finger let go (${a} → ${b})`);
+    step(400);
+    const c = top0 - piece('GearPanel').box.y;
+    step(30);
+    assert.equal(top0 - piece('GearPanel').box.y, c, 'and stopped');
+  } finally { (performance as any).now = now; }
+});
+
+await test('🧭 Faces where it goes: off by itself; mirror, turn and upright, read with Art faces; still, it keeps its way', () => {
+  const p = antBag2(); p.settings.silentSound = false;
+  // (off unless asked: a new node turns nothing by itself)
+  assert.ok(gameShell('x').objects.every((o) => o.faceMove === undefined));
+  const fighters = p.objects.filter((o) => (o.behaviours ?? []).some((b) => b.id === 'laneFighter'));
+  assert.ok(fighters.length >= 5 && fighters.every((o) => o.faceMove === 'upright'), 'the lane fighters face where they walk');
+  const { game, step, settle } = play(p);
+  game.gotoRoom('Battle'); settle();
+  const ant = game.spawn('Ant Soldier', 120, 300), spider = game.spawn('Spider', 300, 300);
+  // (the ant drawn facing left walks right: turned to 0 and mirrored upright; the spider, seen from above, turned left)
+  ant.x += 2; spider.x -= 2;
+  ant.faceWhereMoving('upright'); spider.faceWhereMoving('upright');
+  assert.equal(ant.angle, 0); assert.equal(ant.flipY, true);
+  assert.equal(spider.angle, 180); assert.equal(spider.flipY, false);
+  // mirror: flipped by which way it moves against its art; still, as it was
+  const bug = game.spawn('Ant Soldier', 200, 300);
+  bug.xprevious = bug.x; bug.x -= 3; bug.faceWhereMoving('mirror');
+  assert.equal(bug.flipX, false, 'art faces left, going left: as drawn');
+  bug.xprevious = bug.x; bug.x += 3; bug.faceWhereMoving('mirror');
+  assert.equal(bug.flipX, true, 'going right: mirrored');
+  bug.xprevious = bug.x; bug.faceWhereMoving('mirror');
+  assert.equal(bug.flipX, true, 'standing still: it keeps the way it faced');
+  // turn: points where it goes
+  bug.xprevious = bug.x; bug.yprevious = bug.y; bug.y -= 4; bug.faceWhereMoving('turn');
+  assert.equal(Math.round(bug.angle), 90);
+  void step;
+});
+
+await test('🧭 an emoji’s Art faces: animals drawn facing left, bugs seen from above up; followed when the emoji changes, unless set by hand', () => {
+  assert.equal(emojiArtFacing('🐜'), 180);
+  assert.equal(emojiArtFacing('🐞'), 90);
+  assert.equal(emojiArtFacing('🕷️'), 90);
+  assert.equal(emojiArtFacing('🕷'), 90);
+  assert.equal(emojiArtFacing('🚀'), 45);
+  assert.equal(emojiArtFacing('⭐'), undefined);
+  const s: { emoji?: string; facing?: number } = { emoji: '🐜' };
+  followEmojiFacing(s, undefined);
+  assert.equal(s.facing, 180);
+  s.emoji = '⭐'; followEmojiFacing(s, '🐜');
+  assert.equal(s.facing, undefined, 'an emoji facing right: none');
+  s.facing = 270; s.emoji = '🐝'; followEmojiFacing(s, '⭐');
+  assert.equal(s.facing, 270, 'set by hand: it stays');
+});
+
+await test('📱 game.safe: nothing in from the edges with no phone around it', () => {
+  const { game } = play(fresh('Shell N'));
+  assert.deepEqual(game.safe, { l: 0, r: 0, t: 0, b: 0 });
+});
+
+await test('📱 a Home Screen app on an iPhone reporting its screen a status bar short: the full height', () => {
+  const g = globalThis as any;
+  const saved = { navigator: Object.getOwnPropertyDescriptor(g, 'navigator'), screen: g.screen, window: g.window };
+  try {
+    Object.defineProperty(g, 'navigator', { value: { standalone: true }, configurable: true });
+    g.screen = { width: 430, height: 932 };
+    g.window = { innerWidth: 430, innerHeight: 873 };
+    assert.equal(fullScreenHeight(), 932);
+    g.window = { innerWidth: 932, innerHeight: 371 };
+    assert.equal(fullScreenHeight(), 430, 'sideways');
+    g.window = { innerWidth: 430, innerHeight: 932 };
+    assert.equal(fullScreenHeight(), null, 'reported right: left alone');
+    g.window = { innerWidth: 320, innerHeight: 873 };
+    assert.equal(fullScreenHeight(), null, 'not the whole width (split view): left alone');
+    Object.defineProperty(g, 'navigator', { value: { standalone: false }, configurable: true });
+    g.window = { innerWidth: 430, innerHeight: 873 };
+    assert.equal(fullScreenHeight(), null, 'in Safari: left alone');
+  } finally {
+    if (saved.navigator) Object.defineProperty(g, 'navigator', saved.navigator); else delete g.navigator;
+    g.screen = saved.screen; g.window = saved.window;
+  }
 });
 
 for (const f of failures) console.error(f);

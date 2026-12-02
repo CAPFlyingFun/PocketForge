@@ -21,7 +21,7 @@ export function turnedKey(p: Project): 'sideways' | 'upright' | null {
   if (!state.uiTurned) return null;
   return previewUpright(p) ? 'upright' : 'sideways';
 }
-const PLACE_KEYS = new Set(['pin', 'x', 'y', 'w', 'h', 'layout', 'cols', 'hidden', 'size', 'gap', 'pad', 'cellW', 'cellH']);
+const PLACE_KEYS = new Set(['pin', 'x', 'y', 'w', 'h', 'stretch', 'layout', 'cols', 'hidden', 'size', 'gap', 'pad', 'cellW', 'cellH']);
 /**
  * 📱 A piece to move and size: itself -- or, previewed held the other way, a stand-in whose place reads its place for
  * that way (its own where that has none) and writes there.
@@ -32,6 +32,8 @@ export function placeTarget(p: Project, n: UiNode): UiNode {
   return new Proxy(n, {
     get(t, k) { const o = t[key] as UiPlace | undefined; return typeof k === 'string' && PLACE_KEYS.has(k) && o && k in o ? (o as any)[k] : (t as any)[k]; },
     set(t, k, v) { if (typeof k === 'string' && PLACE_KEYS.has(k)) { ((t[key] ??= {}) as any)[k] = v; return true; } (t as any)[k] = v; return true; },
+    // (taken off held the other way: off for that way alone -- the other way keeps its own)
+    deleteProperty(t, k) { if (typeof k === 'string' && PLACE_KEYS.has(k)) { ((t[key] ??= {}) as any)[k] = undefined; return true; } delete (t as any)[k]; return true; },
   });
 }
 /** 🌳 The upgrades as the editor's tree previews them: a few bought, the next ready, the rest locked. */

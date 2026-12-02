@@ -568,6 +568,25 @@ export class GameInstance {
     return this.game.pointDirection(0, 0, dx, dy);
   }
 
+  /**
+   * 🧭 Its picture to the way it really moved this frame (a node's "Faces where it goes"), read with its Art faces:
+   * 'mirror' flips it left / right, 'turn' points it there, 'upright' points it there but mirrors it rather than go
+   * upside down. Still (or put somewhere far off at once), it keeps the way it faced.
+   */
+  faceWhereMoving(how: 'mirror' | 'turn' | 'upright') {
+    const dx = this.x - this.xprevious, dy = this.y - this.yprevious, d = Math.hypot(dx, dy);
+    if (d < 0.05 || d > 400) return;
+    const art = this.facing ?? this.obj.sprite.facing ?? 0;
+    if (how === 'mirror') {
+      if (Math.abs(dx) < 0.05) return; // (straight up or down: as it was)
+      this.flipX = (dx < 0) !== (Math.cos(art * Math.PI / 180) < 0);
+      return;
+    }
+    const way = this.game.pointDirection(0, 0, dx, dy);
+    this.angle = way;
+    if (how === 'upright') this.flipY = Math.cos((way - art) * Math.PI / 180) < -0.01;
+  }
+
   /** Called by the engine at the start of each frame. */
   beginFrame() {
     this.gait = '';
@@ -4051,6 +4070,8 @@ export class Game {
     }
     // 🌇 the end of every frame: after everything moved and touched
     if (this.listensFor('stepEnd')) for (const inst of this.instances) if (inst.alive) this.runType(inst, 'stepEnd');
+    // 🧭 a node that faces where it goes: from how it really moved this frame
+    for (const inst of this.instances) if (inst.alive && inst.obj.faceMove) inst.faceWhereMoving(inst.obj.faceMove);
     // 💀 destroyed this frame: its "When destroyed" (once, as it goes)
     if (this.listensFor('destroyed')) for (const i of this.instances) if (!i.alive && !i.goneRung) { i.goneRung = true; this.runType(i, 'destroyed', undefined, null, true); }
     for (const i of this.instances) if (!i.alive) { this.masks.forget(i.id); if (i.tag && this.tags.get(i.tag) === i && !this.placedIds.has(i.tag)) { this.tags.delete(i.tag); this.nameSet.delete(i.tag); } }
@@ -4106,6 +4127,7 @@ export class Game {
 
   private render() {
     const { ctx, canvas } = this;
+    this.flingUi();
     this.uiHits = [];
     this.stepCamera(this.realDt);
     // Fit the game into the canvas, keeping its shape (letterbox).
@@ -4502,6 +4524,8 @@ export class Game {
   private safeEdges() {
     const now = performance.now();
     if (this.safeAt && now - this.safeAt.t < 1000) return this.safeAt.v;
+    // (no page to measure -- a test, a worker: no notch)
+    if (typeof document === 'undefined' || typeof getComputedStyle === 'undefined' || !this.canvas?.getBoundingClientRect) return { l: 0, r: 0, t: 0, b: 0 };
     // (a custom property keeps env() as text: a hidden box padded by the insets gives them in pixels)
     let probe = document.getElementById('pf-safe-probe');
     if (!probe) {
@@ -4511,10 +4535,13 @@ export class Game {
       document.body.append(probe);
     }
     const cs = getComputedStyle(probe);
-    const px = (n: string) => parseFloat(cs.getPropertyValue(({ '--sl': 'padding-left', '--sr': 'padding-right', '--st': 'padding-top', '--sb': 'padding-bottom' } as Record<string, string>)[n])) || 0;
+    // (window.pfSafeTest = { t: 59, b: 34 }: a phone's notch and home bar played out on a computer, for testing)
+    const test = (window as any).pfSafeTest as Record<string, number> | undefined;
+    const px = (n: string) => test ? Number(test[n.slice(3)]) || 0 : parseFloat(cs.getPropertyValue(({ '--sl': 'padding-left', '--sr': 'padding-right', '--st': 'padding-top', '--sb': 'padding-bottom' } as Record<string, string>)[n])) || 0;
     const r = this.canvas.getBoundingClientRect();
     const k = this.scale || 1;
-    const vw = window.innerWidth, vh = window.innerHeight;
+    // (the screen's edges: an iPhone Home Screen app may report a status bar less than the canvas filling it -- autoHide.ts)
+    const vw = Math.max(window.innerWidth, r.right), vh = Math.max(window.innerHeight, r.bottom);
     // (an inset counts only as far as it reaches past the letterbox's bar, into the game)
     const v = {
       l: Math.max(0, px('--sl') - r.left - this.hudOX) / k,
@@ -4566,6 +4593,12 @@ export class Game {
   /** 📱 Held upright (the screen taller than wide) -- or sideways. */
   get upright() { return this.viewH >= this.viewW; }
   get sideways() { return !this.upright; }
+  /**
+   * 📱 How far in from each edge of the game's view a phone's notch, rounded corners and home bar reach, in game
+   * pixels ({ l, r, t, b }; all 0 on a computer) -- what UI pinned to the screen keeps clear of. Room things laid
+   * out by the screen's size (game.width / height) can keep clear of them too.
+   */
+  get safe() { const v = this.safeEdges(); return { l: v.l, r: v.r, t: v.t, b: v.b }; }
   /** 🗂 The page open (a 🗂 tab bar sets it; pieces with a page show only on theirs). */
   get page(): string { return typeof this.vars.page === 'string' ? this.vars.page : ''; }
   set page(p: string) { this.goPage(p); }
@@ -4948,7 +4981,28 @@ export class Game {
   /** What was drawn last frame (for taps): each list's live pieces, on the screen or in the room, and whose. */
   private uiHits: { live: LivePiece[]; screen: boolean; inst: GameInstance | null; ev: UiEval }[] = [];
   /** A press on a piece: where it began, and a 📜 scroll box it may be scrolling. */
-  private uiPress: { lp: LivePiece; hit: Game['uiHits'][number]; sx: number; sy: number; scroll: LivePiece | null; scroll0: number; scrolling: boolean } | null = null;
+  private uiPress: { lp: LivePiece; hit: Game['uiHits'][number]; sx: number; sy: number; scroll: LivePiece | null; scroll0: number; scrolling: boolean; vy: number; ly: number; lt: number } | null = null;
+  /** 📜 A scroll box let go of while moving: it glides on, slowing (any new touch stops it). */
+  private uiFlung: { key: string; id: string; hitKey: string; v: number } | null = null;
+  /** (each frame, before the UI is drawn again: a flung scroll box's glide, on what was drawn last frame) */
+  private flingUi() {
+    // (a box that now has less in it, or turned the other way: never scrolled past its end)
+    if (this.uiScroll.size && !this.uiPress) for (const hit of this.uiHits) for (const l of hit.live) {
+      if (l.node.kind !== 'scroll') continue;
+      const key = `${hit.ev.key}:${l.id}`, at = this.uiScroll.get(key);
+      if (at !== undefined && at > 0) { const most = scrollRange(hit.live, l); if (at > most) this.uiScroll.set(key, most); }
+    }
+    const f = this.uiFlung;
+    if (!f) return;
+    const hit = this.uiHits.find((h) => h.ev.key === f.hitKey), box = hit?.live.find((l) => l.id === f.id);
+    if (!hit || !box) { this.uiFlung = null; return; }
+    const dt = Math.min(0.05, this.realDt || 1 / 60), most = scrollRange(hit.live, box);
+    let at = (this.uiScroll.get(f.key) ?? 0) + f.v * dt;
+    if (at <= 0 || at >= most) { at = Math.max(0, Math.min(most, at)); f.v = 0; }
+    this.uiScroll.set(f.key, at);
+    f.v *= Math.exp(-3.2 * dt);
+    if (Math.abs(f.v) < 12) this.uiFlung = null;
+  }
   /** UI events to ring in the next step (they run with the game's own events). */
   private uiQueue: { type: string; name: string; inst: GameInstance | null; scope: Record<string, unknown> }[] = [];
   /** 🔁 The item (and its index) of a repeated piece just touched: in its events. */
@@ -5028,7 +5082,8 @@ export class Game {
       if (!taker) continue;
       lp = taker;
       this.uiDownIn.add(lp.src.name);
-      this.uiPress = { lp, hit, sx: x, sy: y, scroll, scroll0: scroll ? this.uiScroll.get(`${hit.ev.key}:${scroll.id}`) ?? 0 : 0, scrolling: false };
+      this.uiFlung = null;
+      this.uiPress = { lp, hit, sx: x, sy: y, scroll, scroll0: scroll ? this.uiScroll.get(`${hit.ev.key}:${scroll.id}`) ?? 0 : 0, scrolling: false, vy: 0, ly: y, lt: performance.now() };
       if (lp.node.kind === 'slider') this.sliderTo(hit, lp, x);
       // 🔘 a button holding an action: held from now (a quick tap still counts)
       if (lp.node.kind === 'button' && lp.node.does?.job === 'action' && lp.node.does.name) this.buttonActsIn.add(lp.node.does.name);
@@ -5048,12 +5103,19 @@ export class Game {
       const now = this.uiScroll.get(key) ?? 0;
       const most = scrollRange(pr.hit.live, pr.scroll, now);
       this.uiScroll.set(key, Math.max(0, Math.min(most, pr.scroll0 - (y - pr.sy))));
+      // (how fast the finger moves: kept for a flick as it lets go)
+      const t = performance.now(), dtMs = t - pr.lt;
+      if (dtMs > 0) { const v = (y - pr.ly) / (dtMs / 1000); pr.vy = dtMs > 120 ? v : pr.vy * 0.5 + v * 0.5; pr.ly = y; pr.lt = t; }
     }
   }
   private uiUp(p: { x: number; y: number; sx: number; sy: number }) {
     const pr = this.uiPress!;
     this.uiPress = null;
-    if (pr.scrolling) return;
+    if (pr.scrolling) {
+      // 📜 let go while moving: it glides on
+      if (pr.scroll && performance.now() - pr.lt < 90 && Math.abs(pr.vy) > 120) this.uiFlung = { key: `${pr.hit.ev.key}:${pr.scroll.id}`, id: pr.scroll.id, hitKey: pr.hit.ev.key, v: -Math.max(-4000, Math.min(4000, pr.vy)) };
+      return;
+    }
     const x = pr.hit.screen ? p.sx : p.x, y = pr.hit.screen ? p.sy : p.y;
     const b = pr.lp.box, on = x >= b.x - 6 && x <= b.x + b.w + 6 && y >= b.y - 6 && y <= b.y + b.h + 6;
     if (!on) return;

@@ -227,7 +227,7 @@ export function featureDemos(): Project {
     emoji('bug', 'Bug', '🐞', 36, [
       ev('create', [b('setSpeed', { h: -1.2, v: 0 })]),
       ev('offscreen', [b('destroySelf', {})]),
-    ], { sprite: { shape: 'emoji', emoji: '🐞', color: '#ffffff', w: 36, h: 36, facing: 135 } } as Partial<ObjectDef>),
+    ], { sprite: { shape: 'emoji', emoji: '🐞', color: '#ffffff', w: 36, h: 36, facing: 90 }, faceMove: 'upright' } as Partial<ObjectDef>), // (🧭 head first, the way it crawls)
     emoji('bugMaker', 'Bug maker', '🐞', 1, [
       ev('create', [b('code', { code: '// (unseen: it only makes bugs)\nself.visible = false;\n' })]),
       ev('timer', [b('capCopies', { n: 8, object: 'Bug' }), b('spawn', { object: 'Bug', x: 'game.width - 10', y: 'random(30, game.height - 70)' })], '1.2'),

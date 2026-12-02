@@ -195,7 +195,7 @@ function titleRoom(): { room: Room; node: ObjectDef } {
 function hubRoom(): { room: Room; node: ObjectDef } {
   const u = pieces();
   // ---- the top bar: who, and the currencies (⚡ energy with its clock) ----
-  const head = side(u.group('Header', undefined, 0, 6, 414, 48, { pin: 'tc', layout: 'row', gap: 6, pad: 0 }), { pin: 'tl', x: 104, y: 6, w: 816 });
+  const head = side(u.group('Header', undefined, 0, 6, 414, 48, { pin: 'tc', layout: 'row', gap: 6, pad: 0 }), { pin: 'tl', x: 100, y: 2, w: 700, stretch: { right: 4 } });
   const av = u.panel('Avatar', head, 0, 0, 44, 44, { fill: '$primary', border: undefined, borderW: 0, round: 12 });
   u.text('AvatarText', av, 0, 0, 44, 44, 'P1', { size: 16, colour: '$onPrimary' });
   const who = u.group('Who', head, 0, 0, 74, 44);
@@ -223,59 +223,69 @@ function hubRoom(): { room: Room; node: ObjectDef } {
       { name: 'Base', icon: '🏰', page: 'base', badge: "game.anyGearReady || game.freeIn('Gear') === 0" },
       { name: 'Cards', icon: '🃏', page: 'cards' },
     ],
-    sideways: { pin: 'ml', x: 0, y: 0, w: 92, h: 430 } });
+    // (sideways: a rail down the left, the screen's height clear of the home bar)
+    sideways: { pin: 'tl', x: 0, y: 0, w: 92, h: 400, stretch: { bottom: 0 } } });
+
+  // ---- 🗂 a page: a 📜 scroll box from under the top bar to just over the tab bar (upright), or right of the tab
+  //      rail (sideways) -- stretched to the phone's own size and notch, so what doesn't fit scrolls ----
+  const page = (name: string, id: string, gap: number) =>
+    side(u.add({ kind: 'scroll', name, pin: 'tc', x: 0, y: 56, w: 426, h: 690, stretch: { bottom: 92 }, layout: 'column', gap, pad: 8, page: id }),
+      { pin: 'tl', x: 100, y: 52, w: 700, h: 340, stretch: { right: 4, bottom: 4 }, layout: 'row', align: 'center' });
 
   // ---- ⚔️ PLAY: the level picker, its rewards and chests, Start ----
   const PICK = 'game.levelPicked', INFO = 'game.levelInfo(game.levelPicked)';
-  const play = side(u.group('PlayPage', undefined, 0, 64, 410, 760, { pin: 'tc', layout: 'column', gap: 12, pad: 0, page: 'play' }), { pin: 'tl', x: 104, y: 60, w: 820, h: 366, layout: 'row' });
-  const card = side(u.panel('PlayCard', play, 0, 0, 410, 346), { w: 400, h: 346 });
-  u.eyebrow('WorldNumber', card, 0, 16, 410, '', { code: "'WORLD ' + (game.levelAt + 1)" });
-  u.text('WorldName', card, 0, 36, 410, 40, '', { size: 30, shadow: true, code: PICK });
-  const art = u.panel('WorldArt', card, 55, 84, 300, 220, { fill: '$panel2', round: 16 });
-  u.pic('WorldIcon', art, 80, 40, 140, '🗺️', { code: `${INFO}?.icon ?? '🗺️'` });
-  const lock = u.panel('WorldLock', art, 0, 0, 300, 220, { fill: '#020510b3', border: undefined, borderW: 0, round: 16, showIf: `game.levelState(${PICK}) === 'locked'` });
-  u.text('WorldLockText', lock, 0, 0, 300, 220, '🔒\nWin the world before', { size: 20, colour: '$dim', wrap: true });
-  u.button('PrevLevel', card, 8, 162, 40, 64, '◀', { size: 20, drop: 0, showIf: 'game.levelAt > 0' });
-  u.button('NextLevel', card, 362, 162, 40, 64, '▶', { size: 20, drop: 0, showIf: 'game.levelAt < game.levels.length - 1' });
-  u.text('WorldState', card, 0, 312, 410, 20, '', { size: 12, colour: '$dim', spaced: 0.18, code: `game.levelState(${PICK}) === 'beaten' ? '✓ BEATEN · BEST WAVE ' + ${INFO}.best : game.levelState(${PICK}) === 'locked' ? 'LOCKED' : 'NEW · ' + (${INFO}?.waves ?? 0) + ' WAVES'` });
+  const play = page('PlayPage', 'play', 12);
+  // (sideways: two columns, each 343 wide -- a phone held sideways has about 700 beside its tab rail)
+  const card = side(u.panel('PlayCard', play, 0, 0, 410, 346), { w: 343, h: 330 });
+  side(u.eyebrow('WorldNumber', card, 0, 16, 410, '', { code: "'WORLD ' + (game.levelAt + 1)" }), { w: 343 });
+  side(u.text('WorldName', card, 0, 36, 410, 40, '', { size: 30, shadow: true, code: PICK }), { w: 343 });
+  const art = side(u.panel('WorldArt', card, 55, 84, 300, 220, { fill: '$panel2', round: 16 }), { x: 21, y: 80, h: 206 });
+  side(u.pic('WorldIcon', art, 80, 40, 140, '🗺️', { code: `${INFO}?.icon ?? '🗺️'` }), { y: 33 });
+  const lock = side(u.panel('WorldLock', art, 0, 0, 300, 220, { fill: '#020510b3', border: undefined, borderW: 0, round: 16, showIf: `game.levelState(${PICK}) === 'locked'` }), { h: 206 });
+  side(u.text('WorldLockText', lock, 0, 0, 300, 220, '🔒\nWin the world before', { size: 20, colour: '$dim', wrap: true }), { h: 206 });
+  side(u.button('PrevLevel', card, 8, 162, 40, 64, '◀', { size: 20, drop: 0, showIf: 'game.levelAt > 0' }), { x: 2, y: 151 });
+  side(u.button('NextLevel', card, 362, 162, 40, 64, '▶', { size: 20, drop: 0, showIf: 'game.levelAt < game.levels.length - 1' }), { x: 301, y: 151 });
+  side(u.text('WorldState', card, 0, 312, 410, 20, '', { size: 12, colour: '$dim', spaced: 0.18, code: `game.levelState(${PICK}) === 'beaten' ? '✓ BEATEN · BEST WAVE ' + ${INFO}.best : game.levelState(${PICK}) === 'locked' ? 'LOCKED' : 'NEW · ' + (${INFO}?.waves ?? 0) + ' WAVES'` }), { y: 296, w: 343 });
   u.button('DailyBtn', card, 12, 12, 48, 48, '📋', { size: 22, drop: 0, badge: { when: 'game.anyGoalReady', kind: 'alert' } });
-  u.button('CampBtn', card, 350, 12, 48, 48, '🏕️', { size: 22, drop: 0, badge: { when: 'game.idle.ready', kind: 'alert' } });
-  const info = side(u.group('PlayInfo', play, 0, 0, 410, 300), { w: 400, h: 362 });
-  u.eyebrow('RewardsTitle', info, 0, 0, 410, 'REWARDS');
-  const rew = u.group('Rewards', info, 0, 24, 410, 44, { layout: 'row', align: 'center', gap: 10, pad: 0, sideways: { w: 400 }, repeat: `game.amounts(${INFO}?.rewards)`, cellW: 100, cellH: 42 });
+  side(u.button('CampBtn', card, 350, 12, 48, 48, '🏕️', { size: 22, drop: 0, badge: { when: 'game.idle.ready', kind: 'alert' } }), { x: 283 });
+  const info = side(u.group('PlayInfo', play, 0, 0, 410, 300), { w: 343, h: 330 });
+  side(u.eyebrow('RewardsTitle', info, 0, 0, 410, 'REWARDS'), { w: 343 });
+  const rew = u.group('Rewards', info, 0, 24, 410, 44, { layout: 'row', align: 'center', gap: 10, pad: 0, sideways: { w: 343 }, repeat: `game.amounts(${INFO}?.rewards)`, cellW: 100, cellH: 42 });
   const rp = u.panel('RewardPill', rew, 0, 0, 100, 42, { fill: '$panel2', border: '$line', borderW: 1, round: 21 });
   u.pic('RewardIcon', rp, 10, 9, 24, '🪙', { code: 'item.icon' });
   u.text('RewardAmount', rp, 38, 0, 56, 42, '', { size: 16, align: 'left', code: "'+' + game.short(item.amount)" });
-  u.eyebrow('ChestsTitle', info, 0, 84, 410, 'MILESTONE CHESTS');
-  const chests = u.group('Chests', info, 0, 108, 410, 72, { layout: 'row', align: 'center', gap: 10, pad: 0, sideways: { w: 400 }, repeat: `${INFO}?.chests ?? []`, cellW: 76, cellH: 70 });
+  side(u.eyebrow('ChestsTitle', info, 0, 84, 410, 'MILESTONE CHESTS'), { w: 343 });
+  const chests = u.group('Chests', info, 0, 108, 410, 72, { layout: 'row', align: 'center', gap: 10, pad: 0, sideways: { w: 343 }, repeat: `${INFO}?.chests ?? []`, cellW: 76, cellH: 70 });
   const cp = u.panel('ChestCell', chests, 0, 0, 76, 70, { fill: '$panel2', border: '$line', borderW: 1, round: 14 });
   u.pic('ChestIcon', cp, 22, 6, 32, '🎁', { code: "item.got ? '✅' : '🎁'" });
   u.text('ChestWave', cp, 0, 42, 76, 22, '', { size: 12, colour: '$dim', code: "'Wave ' + item.wave" });
-  u.button('StartBtn', info, 40, 200, 330, 66, '', { fill: '$primary', colour: '$onPrimary', border: undefined, borderW: 0, size: 24, drop: 6, round: 20, glow: '$primary@0.45',
-    code: `game.levelState(${PICK}) === 'locked' ? '🔒 LOCKED' : 'START   ⚡ ' + (${INFO}?.cost?.amount ?? 0)` });
-  u.text('EnergyHint', info, 0, 276, 410, 20, '', { size: 12, colour: '$dim', code: `energy < (${INFO}?.cost?.amount ?? 0) ? '⚡ Not enough energy: one back in ' + game.refillText('energy') : ''` });
+  side(u.button('StartBtn', info, 40, 200, 330, 66, '', { fill: '$primary', colour: '$onPrimary', border: undefined, borderW: 0, size: 24, drop: 6, round: 20, glow: '$primary@0.45',
+    code: `game.levelState(${PICK}) === 'locked' ? '🔒 LOCKED' : 'START   ⚡ ' + (${INFO}?.cost?.amount ?? 0)` }), { x: 7, y: 196 });
+  side(u.text('EnergyHint', info, 0, 276, 410, 20, '', { size: 12, colour: '$dim', code: `energy < (${INFO}?.cost?.amount ?? 0) ? '⚡ Not enough energy: one back in ' + game.refillText('energy') : ''` }), { y: 272, w: 343 });
 
   // ---- ⬆️ UPGRADES: the tree, and the one picked ----
-  const ups = side(u.group('UpPage', undefined, 0, 64, 410, 760, { pin: 'tc', layout: 'column', gap: 10, pad: 0, page: 'upgrades' }), { pin: 'tl', x: 104, y: 60, w: 820, h: 366, layout: 'row' });
-  const treeP = side(u.panel('TreePanel', ups, 0, 0, 410, 468), { w: 470, h: 362 });
-  u.eyebrow('TreeTitle', treeP, 0, 12, 410, 'UPGRADE TREE', { sideways: { w: 470 } });
-  side(u.add({ kind: 'tree', name: 'Tree', x: 5, y: 32, w: 400, h: 430, varName: 'picked', pad: 8 }, treeP), { w: 460, h: 326 });
-  const upInfo = side(u.panel('UpInfo', ups, 0, 0, 410, 272), { w: 336, h: 362 });
-  const ui2 = side(u.group('UpInfoInner', upInfo, 40, 0, 330, 272), { x: 3, y: 30 });
-  u.text('UpNone', ui2, 0, 0, 330, 272, 'Tap an upgrade in the tree', { size: 16, colour: '$dim', showIf: '!picked' });
+  const ups = page('UpPage', 'upgrades', 10);
+  // (sideways: the tree 380 wide, the one picked 306)
+  const treeP = side(u.panel('TreePanel', ups, 0, 0, 410, 468), { w: 380, h: 330 });
+  u.eyebrow('TreeTitle', treeP, 0, 12, 410, 'UPGRADE TREE', { sideways: { w: 380 } });
+  side(u.add({ kind: 'tree', name: 'Tree', x: 5, y: 32, w: 400, h: 430, varName: 'picked', pad: 8 }, treeP), { w: 370, h: 294 });
+  const upInfo = side(u.panel('UpInfo', ups, 0, 0, 410, 272), { w: 306, h: 330 });
+  const ui2 = side(u.group('UpInfoInner', upInfo, 40, 0, 330, 272), { x: 8, y: 26, w: 290 });
+  side(u.text('UpNone', ui2, 0, 0, 330, 272, 'Tap an upgrade in the tree', { size: 16, colour: '$dim', showIf: '!picked' }), { w: 290 });
   const UP = 'game.upgradeInfo(picked)';
-  const got = u.group('UpPicked', ui2, 0, 0, 330, 272, { showIf: '!!picked' });
+  const got = side(u.group('UpPicked', ui2, 0, 0, 330, 272, { showIf: '!!picked' }), { w: 290 });
   u.pic('UpIcon', got, 0, 18, 60, '⬆️', { code: `${UP}?.icon ?? '⬆️'` });
-  u.text('UpName', got, 72, 16, 258, 30, '', { size: 22, align: 'left', code: 'picked' });
-  u.text('UpLevel', got, 72, 48, 258, 20, '', { size: 13, colour: '$dim', align: 'left', code: `'LEVEL ' + (${UP}?.level ?? 0) + ' / ' + (${UP}?.levels ?? 0)` });
-  u.text('UpAbout', got, 0, 90, 330, 44, '', { size: 14, colour: '$ink', align: 'left', valign: 'top', wrap: true, bold: false, code: `${UP}?.about ?? ''` });
-  u.text('UpGives', got, 0, 140, 330, 22, '', { size: 14, colour: '$primary', align: 'left', code: `'Each level: ' + (${UP}?.gives ?? '')` });
-  u.button('BuyUp', got, 0, 184, 330, 62, '', { fill: '$spend', colour: '$onSpend', border: undefined, borderW: 0, size: 20, drop: 6, round: 18,
-    code: `({ max: '✓ MAXED', locked: '🔒 NEEDS THE ONE ABOVE', short: '🪙 ' + game.short(${UP}?.cost ?? 0) + ' (not enough)', ready: '⬆️ UPGRADE  🪙 ' + game.short(${UP}?.cost ?? 0) })[${UP}?.state] ?? ''` });
+  side(u.text('UpName', got, 72, 16, 258, 30, '', { size: 22, align: 'left', code: 'picked' }), { w: 218 });
+  side(u.text('UpLevel', got, 72, 48, 258, 20, '', { size: 13, colour: '$dim', align: 'left', code: `'LEVEL ' + (${UP}?.level ?? 0) + ' / ' + (${UP}?.levels ?? 0)` }), { w: 218 });
+  side(u.text('UpAbout', got, 0, 90, 330, 44, '', { size: 14, colour: '$ink', align: 'left', valign: 'top', wrap: true, bold: false, code: `${UP}?.about ?? ''` }), { w: 290 });
+  side(u.text('UpGives', got, 0, 140, 330, 22, '', { size: 14, colour: '$primary', align: 'left', code: `'Each level: ' + (${UP}?.gives ?? '')` }), { w: 290 });
+  side(u.button('BuyUp', got, 0, 184, 330, 62, '', { fill: '$spend', colour: '$onSpend', border: undefined, borderW: 0, size: 20, drop: 6, round: 18,
+    code: `({ max: '✓ MAXED', locked: '🔒 NEEDS THE ONE ABOVE', short: '🪙 ' + game.short(${UP}?.cost ?? 0) + ' (not enough)', ready: '⬆️ UPGRADE  🪙 ' + game.short(${UP}?.cost ?? 0) })[${UP}?.state] ?? ''` }), { w: 290, size: 17 });
 
   // ---- 🏰 BASE: the slots, the totals, auto equip, summons; owned gear ----
-  const base = side(u.group('BasePage', undefined, 0, 64, 410, 760, { pin: 'tc', layout: 'column', gap: 10, pad: 0, page: 'base' }), { pin: 'tl', x: 104, y: 60, w: 820, h: 366, layout: 'row' });
-  const slots = side(u.panel('SlotsPanel', base, 0, 0, 410, 290), { w: 400, h: 362 });
+  const base = page('BasePage', 'base', 10);
+  // (sideways: the slots 404 wide, owned gear 282 -- three to a row)
+  const slots = side(u.panel('SlotsPanel', base, 0, 0, 410, 290), { w: 404, h: 290 });
   u.eyebrow('SlotsTitle', slots, 0, 12, 410, 'EQUIPMENT', { sideways: { w: 400 } });
   const sl = u.group('Slots', slots, 13, 34, 384, 120, { layout: 'row', gap: 8, pad: 0, repeat: 'game.slotList', cellW: 90, cellH: 118 });
   const sc = u.panel('SlotCell', sl, 0, 0, 90, 118, { fill: '$panel2', border: '$line', borderW: 1, round: 14 });
@@ -289,22 +299,24 @@ function hubRoom(): { room: Room; node: ObjectDef } {
   u.button('Summon1', slots, 211, 204, 90, 50, '', { fill: '$spend', colour: '$onSpend', border: undefined, borderW: 0, size: 15, code: "game.freeIn('Gear') === 0 ? 'FREE 🎰' : '🎰 💎5'" });
   u.button('Summon10', slots, 307, 204, 90, 50, '×10 💎45', { fill: '$pick', colour: '#ffffff', border: undefined, borderW: 0, size: 14 });
   u.text('FreeIn', slots, 211, 260, 186, 20, '', { size: 11, colour: '$dim', code: "game.freeIn('Gear') > 0 ? 'Free summon in ' + game.timeText(game.freeIn('Gear')) : 'A free summon is ready!'" });
-  const gearP = side(u.panel('GearPanel', base, 0, 0, 410, 450), { w: 410, h: 362 });
-  u.eyebrow('GearTitle', gearP, 0, 12, 410, 'OWNED GEAR');
-  const gs = side(u.add({ kind: 'scroll', name: 'GearList', x: 8, y: 34, w: 394, h: 408, layout: 'grid', gap: 8, pad: 6, repeat: 'game.gear', cellW: 70, cellH: 86 }, gearP), { h: 320 });
-  void gs;
+  // (owned gear grows with the gear -- five to a row upright, three sideways -- and the page scrolls)
+  const GEAR_ROWS = "Math.max(1, Math.ceil(game.gear.length / (game.upright ? 5 : 3)))";
+  const gearP = side(u.panel('GearPanel', base, 0, 0, 410, 148, { bind: { h: `46 + ${GEAR_ROWS} * 94 + 8` } }), { w: 282 });
+  u.eyebrow('GearTitle', gearP, 0, 12, 410, 'OWNED GEAR', { sideways: { w: 282 } });
+  const gs = side(u.group('GearList', gearP, 8, 34, 394, 106, { layout: 'grid', gap: 8, pad: 6, repeat: 'game.gear', cellW: 70, cellH: 86, bind: { h: `${GEAR_ROWS} * 94 + 12` } }), { w: 266 });
   const gc = u.panel('GearCell', gs, 0, 0, 70, 86, { fill: '$panel2', border: undefined, borderW: 0, round: 12, bind: { colour: 'item.colour' } });
   const gi = u.panel('GearInner', gc, 3, 3, 64, 80, { fill: '$panel2', border: undefined, borderW: 0, round: 10 });
   u.pic('GearIcon', gi, 13, 8, 38, '❔', { code: 'item.icon' });
   u.text('GearLevel', gi, 0, 52, 64, 20, '', { size: 12, code: "'Lv ' + item.level" });
   u.text('GearWorn', gi, 44, 2, 18, 18, '✓', { size: 14, colour: '$primary', showIf: 'item.worn' });
-  u.text('GearNone', gearP, 0, 200, 410, 40, 'No gear yet: summon some!', { size: 14, colour: '$dim', showIf: '!game.gear.length' });
+  side(u.text('GearNone', gearP, 0, 60, 410, 60, 'No gear yet: summon some!', { size: 14, colour: '$dim', wrap: true, showIf: '!game.gear.length' }), { w: 282 });
 
   // ---- 🃏 CARDS: the collection, levelled by use ----
-  const cards = side(u.panel('CardsPage', undefined, 0, 64, 410, 760, { pin: 'tc', page: 'cards' }), { pin: 'tl', x: 104, y: 60, w: 820, h: 366 });
-  u.eyebrow('CardsTitle', cards, 0, 14, 410, 'COLLECTION', { sideways: { w: 820 } });
-  u.text('CardsHint', cards, 0, 32, 410, 18, 'Each card levels up with use: foes defeated with it.', { size: 12, colour: '$dim', bold: false, sideways: { w: 820 } });
-  const cs = side(u.add({ kind: 'scroll', name: 'CardList', x: 8, y: 56, w: 394, h: 696, layout: 'grid', gap: 10, pad: 6, repeat: 'game.collection', cellW: 118, cellH: 152 }, cards), { w: 804, h: 302 });
+  // (a panel stretched like a page, its list scrolling inside it)
+  const cards = side(u.panel('CardsPage', undefined, 0, 64, 410, 690, { pin: 'tc', page: 'cards', stretch: { bottom: 92 } }), { pin: 'tl', x: 100, y: 52, w: 700, h: 340, stretch: { right: 4, bottom: 4 } });
+  u.eyebrow('CardsTitle', cards, 0, 14, 410, 'COLLECTION', { stretch: { right: 0 } });
+  u.text('CardsHint', cards, 0, 32, 410, 18, 'Each card levels up with use: foes defeated with it.', { size: 12, colour: '$dim', bold: false, stretch: { right: 0 } });
+  const cs = u.add({ kind: 'scroll', name: 'CardList', x: 8, y: 56, w: 394, h: 620, stretch: { right: 8, bottom: 8 }, layout: 'grid', gap: 10, pad: 6, repeat: 'game.collection', cellW: 118, cellH: 152 }, cards);
   const cc = u.panel('CardCell', cs, 0, 0, 118, 152, { fill: '$panel2', border: undefined, borderW: 0, round: 14, bind: { colour: 'item.colour' } });
   const ci = u.panel('CardInner', cc, 3, 3, 112, 146, { fill: '$panel2', border: undefined, borderW: 0, round: 12 });
   u.pic('CardIcon', ci, 28, 10, 56, '❔', { code: 'item.icon' });
@@ -314,16 +326,19 @@ function hubRoom(): { room: Room; node: ObjectDef } {
   u.add({ kind: 'bar', name: 'CardBar', x: 12, y: 126, w: 88, h: 10, value: 'item.have', max: 'item.need || item.have || 1', bar: { kind: 'pill', colour: '$primary', back: '$bg', trail: false, label: 'none' } }, ci);
 
   // ---- 🛒 SHOP: coins for gems, gems for energy, a chest ----
-  const shop = side(u.group('ShopPage', undefined, 0, 64, 410, 760, { pin: 'tc', page: 'shop' }), { pin: 'tl', x: 104, y: 60, w: 820, h: 366 });
-  u.eyebrow('ShopTitle', shop, 0, 8, 410, 'SHOP', { sideways: { w: 820 } });
-  u.text('ShopHint', shop, 0, 26, 410, 18, 'No real money here: everything is bought with what you earn.', { size: 12, colour: '$dim', bold: false, sideways: { w: 820 } });
-  const offers = side(u.group('Offers', shop, 0, 54, 410, 600, { layout: 'column', gap: 12, pad: 0 }), { w: 820, h: 300, layout: 'grid', cols: 2 });
+  const shop = side(u.add({ kind: 'scroll', name: 'ShopPage', pin: 'tc', x: 0, y: 56, w: 426, h: 690, stretch: { bottom: 92 }, layout: 'none', pad: 8, page: 'shop' }),
+    { pin: 'tl', x: 100, y: 52, w: 700, h: 340, stretch: { right: 4, bottom: 4 } });
+  u.eyebrow('ShopTitle', shop, 0, 16, 426, 'SHOP', { stretch: { right: 0 } });
+  u.text('ShopHint', shop, 0, 34, 426, 18, 'No real money here: everything is bought with what you earn.', { size: 12, colour: '$dim', bold: false, stretch: { right: 0 } });
+  // (upright one under another; sideways two to a row where they fit, else one)
+  const offers = side(u.group('Offers', shop, 8, 62, 410, 300, { layout: 'column', gap: 12, pad: 0 }), { w: 700, h: 300, stretch: { right: 0 }, layout: 'grid', gap: 12 });
+  // (sideways each 340 wide, so two fit beside each other)
   const offer = (name: string, icon: string, title: string, sub: string, price: string, fill = '$spend') => {
-    const o = u.panel(`${name}Offer`, offers, 0, 0, 400, 92, { fill: '$panel' });
+    const o = side(u.panel(`${name}Offer`, offers, 0, 0, 400, 92, { fill: '$panel' }), { w: 340 });
     u.pic(`${name}Icon`, o, 16, 18, 56, icon);
-    u.text(`${name}Title`, o, 84, 16, 180, 28, title, { size: 18, align: 'left' });
-    u.text(`${name}Sub`, o, 84, 46, 180, 30, sub, { size: 12, colour: '$dim', align: 'left', bold: false, wrap: true });
-    u.button(name, o, 272, 20, 114, 52, price, { fill, colour: fill === '$spend' ? '$onSpend' : '#ffffff', border: undefined, borderW: 0, size: 16, drop: 4 });
+    side(u.text(`${name}Title`, o, 84, 16, 180, 28, title, { size: 18, align: 'left' }), { w: 132 });
+    side(u.text(`${name}Sub`, o, 84, 46, 180, 30, sub, { size: 12, colour: '$dim', align: 'left', bold: false, wrap: true }), { w: 132 });
+    side(u.button(name, o, 272, 20, 114, 52, price, { fill, colour: fill === '$spend' ? '$onSpend' : '#ffffff', border: undefined, borderW: 0, size: 16, drop: 4 }), { x: 222, w: 106 });
   };
   offer('BuyGems', '💎', '10 gems', 'For summons and refills.', '🪙 500');
   offer('BuyEnergy', '⚡', 'Fill energy', '+30 energy, right now.', '💎 10', '$pick');

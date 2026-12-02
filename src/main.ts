@@ -11,6 +11,7 @@ import { whenPlayed, whenPlaying } from './ai/keys';
 // 🔑 the Android signing key's holder, loaded as early, for the same reason (export/keyHold.ts)
 import './export/keyHold';
 import { installKeyboardDone } from './keyboardDone';
+import { autoHide, keepFullHeight } from './autoHide';
 import { playWatch } from './tutorial/hooks';
 import type { Project } from './types';
 import { Game } from './runtime';
@@ -48,7 +49,11 @@ if (window.__POCKETFORGE_PLAY__) {
     b.onclick = () => { game.sound.muted = !game.sound.muted; show(); };
     show();
     app.appendChild(b);
+    // 🙈 it fades a few seconds in (and after each use): back with three fingers, U, or the dot (autoHide.ts)
+    autoHide(b);
   }
+  // 📱 an iPhone Home Screen app reporting its screen a status bar short: the game the whole screen anyway
+  keepFullHeight(canvas);
 } else {
   // ---------- Editor ----------
   // 🏅 a bought accent or theme worn, and what's earned celebrated (progress/: optional, never a gate)
