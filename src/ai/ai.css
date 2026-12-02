@@ -1,0 +1,77 @@
+/* ai/ai.css — 🤖 Forge AI: its sheet (each provider's key, model and status; who answers; Forget keys now), the 📝 code
+   an answer writes and the 📚 offer to keep its mechanics. The editor's dark colours (style.css), touch targets 36 px
+   and more, text 13 px and more, boxes 16 px (iOS doesn't zoom in). Upright (430 px) the two providers are one column;
+   sideways (932 × 430) the sheet is wide and they sit side by side, so both show without scrolling far. */
+
+.ai { display: flex; flex-direction: column; gap: 10px; min-width: 0; font-size: 13px; line-height: 1.4; color: var(--text); }
+.ai [hidden] { display: none !important; }
+.ai p { margin: 0; }
+.ai-lead { color: var(--text); }
+.ai-where { padding: 8px 10px; border-radius: 10px; background: #1d2f24; border: 1px solid #3ccf7a55; }
+.ai-small { color: var(--dim); font-size: 13px; }
+.ai-label { color: var(--dim); font-size: 13px; font-weight: 600; }
+
+/* ---------- each provider ---------- */
+.ai-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 8px; align-items: start; }
+.ai-card { min-width: 0; padding: 10px; display: flex; flex-direction: column; gap: 6px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); }
+.ai-card-head { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px; }
+.ai-name { font-size: 15px; }
+.ai-hint { flex: 1; min-width: 0; color: var(--dim); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.ai-dot { width: 12px; height: 12px; flex-shrink: 0; border-radius: 50%; background: transparent; border: 2px solid var(--dim); }
+.ai-dot.on { background: var(--ok); border-color: var(--ok); }
+.ai-row { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.ai-end { justify-content: flex-end; flex-wrap: wrap; }
+.ai-input {
+  flex: 1; min-width: 0; height: 40px; padding: 0 10px; font-size: 16px;
+  border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+}
+.ai-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.ai-status { min-height: 0; color: var(--dim); overflow-wrap: anywhere; }
+.ai-status:empty { display: none; }
+.ai-status.bad { color: var(--danger); }
+
+/* ---------- buttons and chips ---------- */
+.ai-btn {
+  min-height: 40px; padding: 0 12px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text);
+  font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+.ai-card .ai-btn { background: var(--panel); }
+.ai-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.ai-btn.danger { color: var(--danger); }
+.ai-btn:active { filter: brightness(1.25); }
+.ai-btn:disabled { opacity: 0.5; filter: none; }
+.ai-use, .ai-merge { display: flex; flex-direction: column; gap: 6px; }
+.ai-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-chip {
+  min-height: 40px; padding: 0 14px; border-radius: 20px;
+  border: 1px solid var(--line); background: var(--panel-2); color: var(--dim); font-size: 13px; font-weight: 600;
+}
+.ai-chip.on { color: var(--text); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.ai-ready { padding: 8px 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); color: var(--dim); overflow-wrap: anywhere; }
+.ai-ready.ok { color: var(--ok); border-color: #3ccf7a55; }
+
+/* ---------- 📝 the code an answer writes ---------- */
+.ai-warn { padding: 8px 10px; border-radius: 10px; background: #33291b; border: 1px solid #ffb34766; color: #ffcc80; }
+.ai-code-box { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ai-code {
+  margin: 0; padding: 8px 10px; max-height: 40vh; overflow: auto; -webkit-overflow-scrolling: touch;
+  border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line);
+  font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text);
+}
+
+/* ---------- 📚 its mechanics, offered to keep ---------- */
+.ai-keep-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 10px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); }
+.ai-keep-row input { width: 22px; height: 22px; flex-shrink: 0; accent-color: var(--accent); }
+.ai-keep-ico { font-size: 22px; width: 28px; text-align: center; flex-shrink: 0; }
+.ai-keep-text { display: flex; flex-direction: column; min-width: 0; }
+.ai-keep-text b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- sideways on a phone (932 × 430): tighter, the two providers side by side ---------- */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ai { gap: 8px; }
+  .ai-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ai-card { padding: 8px; gap: 4px; }
+  .ai-where, .ai-ready { padding: 6px 8px; }
+}
