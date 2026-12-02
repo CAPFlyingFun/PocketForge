@@ -51,6 +51,9 @@ import { BLOCKS } from '../blocks';
 import { blockHelp } from '../blockHelp';
 import { roomMusicSheet } from './soundsPanel';
 import { is3dViewOpen, toggle3dView } from './scene3dView';
+import { sayBox } from './sayBox';
+import { hereNow, readingOps, sayNow } from './sayHere';
+import { checkHere, runOps } from './opsRun';
 import { roomStage, deletePicked } from './roomStage';
 import { GROUNDS } from '../terrain';
 import { canRedo, canUndo, historyCounts, historyReset, onHistory } from './history';
@@ -620,6 +623,16 @@ export function startEditor(root: HTMLElement) {
       if (t === 'ui') { state.tab = 'object'; changed('all'); return; }
       renderToolbar(); scene.draw(); stage.draw();
     },
+    // 💬 Say it over the room, and 🧭 the Forge Assistant (loaded the first time it's tapped)
+    sayBox: () => sayBox({
+      where: 'room',
+      here: () => hereNow('room'),
+      read: (text, here) => sayNow(text, here),
+      ops: readingOps,
+      check: checkHere,
+      apply: (ops, intro) => runOps(ops, { by: '💬 Say it', intro, selectMade: true }),
+    }),
+    assistant: () => { void import('./assistantLink').then((m) => m.toggleAssistant()); },
     moreTools: (anchor) => menu(anchor, [
       { label: '⛰ Terrain: shape and paint the ground', action: () => { state.tool = 'terrain'; renderToolbar(); scene.draw(); stage.draw(); } },
       { label: '🖼 UI: text, bars, panels, pictures', action: () => { state.tool = 'ui'; state.tab = 'object'; changed('all'); } },

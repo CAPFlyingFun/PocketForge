@@ -331,6 +331,13 @@ export function sayEvent(ev: EventDef, packs: VocabPack[]): string {
   return `${head}: ${does}.`;
 }
 
+/** 🗣 Some blocks as words, without their event ("add 1 to the score, then play the sound pop"). */
+export function sayActions(actions: Action[], packs: VocabPack[]): string {
+  const { steps } = stepsOf(liveActions(actions), 0, packs, true);
+  const parts = steps.map((s) => (s.kind !== 'do' && steps.length > 1 ? `(${stepText(s)})` : stepText(s)));
+  return !parts.length ? 'nothing' : parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')}, then ${parts[parts.length - 1]}`;
+}
+
 // ============================================================
 // Behaviours
 // ============================================================

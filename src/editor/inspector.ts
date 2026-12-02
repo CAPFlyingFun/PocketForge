@@ -5,6 +5,9 @@
 //   </> Code  – the real code behind those blocks (and turn blocks into code)
 //   ⚙️ Game   – game name, size, background
 // ------------------------------------------------------------
+import { sayBox } from './sayBox';
+import { checkHere, runOps } from './opsRun';
+import { hereNow, readingOps, sayNow } from './sayHere';
 import { controlsCard, roomCard } from './roomCard';
 import { openSpritePainter } from './spritePainter';
 import { gameSections, jumpChips } from './cardNav';
@@ -1034,12 +1037,30 @@ function renderEventsView(body: HTMLElement, obj: ObjectDef | null) {
       h('button', { class: 'icon-btn evv-learn', 'aria-label': 'Lessons on events', title: 'Two-minute lessons on events', onclick: () => void import('../tutorial/lessons').then((m) => m.openLessons({ about: 'events', finder: 'event' })) }, '🎓'),
       h('button', { class: 'btn evv-add', onclick: () => openEventPicker(obj) }, '＋ Event'),
       h('button', { class: 'btn play evv-play', onclick: () => editorHooks.play() }, '▶ Play')),
+    eventsSayBox(),
     list,
     h('div', { class: 'add-row' },
       h('button', { class: 'btn add-event', 'data-tut': 'add-event', onclick: () => openEventPicker(obj) }, '＋ Add event'),
       clip?.kind === 'events' && h('button', { class: 'btn paste-btn', title: `Paste what you copied from ${clip.from}`, onclick: () => { addEvents(obj, pasteCopies(clip.items)); changed('inspector'); toast(`Pasted ${clipCount(clip)}`); } }, `📋 Paste ${clipCount(clip)}`)),
   );
   if (evQuery) findInEvents(list, evQuery);
+}
+
+/** 💬 Say it in a node's events ("when tapped add 1 to the score"): one box, kept as the view is drawn again, so what's
+ *  typed stays. */
+let evSay: HTMLElement | null = null;
+function eventsSayBox(): HTMLElement {
+  if (!evSay) {
+    evSay = h('div', { class: 'evv-say' }, sayBox({
+      where: 'events',
+      here: () => hereNow('events'),
+      read: (text, here) => sayNow(text, here),
+      ops: readingOps,
+      check: checkHere,
+      apply: (ops, intro) => runOps(ops, { by: '💬 Say it', intro }),
+    }));
+  }
+  return evSay;
 }
 
 /** 🗂 A group of events: one header that folds them all, renames them, switches them off or on, or ungroups them. */

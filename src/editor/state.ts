@@ -151,6 +151,8 @@ export function setProject(p: Project) {
   state.openBlocks.clear();
   historyReset(p);
   changed('all');
+  // (what isn't part of the editor's own drawing hears of it too: the 🧭 Forge Assistant's conversation is per game)
+  try { window.dispatchEvent(new Event('pocketforge:project')); } catch { /* no window in tests */ }
 }
 
 /** ↶ / ↷ One change back or forward (what's selected stays selected where it still is). */
