@@ -643,6 +643,11 @@ export function startEditor(root: HTMLElement) {
     ]),
   });
   fitStage = () => stage.fit();
+  // 📚 once the editor is up and quiet: My Library opened (its Say it commands, words and workflows go where they're
+  // used), and the GML reader's patterns made, so the first line of code typed into Say it is read at once
+  const idle = (f: () => void) => ('requestIdleCallback' in window ? (window as Window & { requestIdleCallback(cb: () => void): number }).requestIdleCallback(f) : setTimeout(f, 1500));
+  idle(() => { void import('./libraryLink').then((m) => m.library()).catch(() => { /* My Library says why when opened */ }); });
+  idle(() => { void import('../gml').then((m) => m.templateBlocks()); });
   window.addEventListener('keydown', (e) => {
     if (e.key !== '/' || e.ctrlKey || e.metaKey || document.querySelector('.play-overlay')) return;
     const t = e.target as HTMLElement;

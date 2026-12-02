@@ -10,6 +10,9 @@ import { openLibraryScreen } from '../library/libraryScreen';
 import type { MechanicDef } from '../mechanics/types';
 import type { WorkflowDef } from '../workflows/types';
 import { setMoreWorkflows } from '../workflows';
+import type { VocabPack } from '../words/types';
+import type { ForgePack } from '../library/types';
+import { setCommands, setMorePacks } from './sayHere';
 import { homeStore } from '../home/homeLink';
 import { runOps } from './opsRun';
 import { selectedObject, state } from './state';
@@ -35,11 +38,16 @@ export function library(): Promise<ForgeLibrary> {
   return lib;
 }
 
-/** 🧭 The workflows kept in My Library (and its packs) handed to the workflow engine, beside the built-in ones. */
+/** 🧭 What's kept in My Library handed to the parts that use it: its workflows to the workflow engine (beside the
+ *  built-in ones), its custom Say it commands that are on and its vocabulary packs to Say it. A Forge Pack's own
+ *  workflows and words go too. */
 async function syncWorkflows() {
   const l = await library();
-  const kept = (await l.newest('workflow')).map((i) => i.data as WorkflowDef);
-  setMoreWorkflows(kept);
+  const packs = (await l.newest('pack')).map((i) => i.data as ForgePack);
+  setMoreWorkflows([...(await l.newest('workflow')).map((i) => i.data as WorkflowDef), ...packs.flatMap((p) => p.workflows ?? [])]);
+  const mechs = [...(await l.newest('mechanic')).map((i) => i.data as MechanicDef), ...packs.flatMap((p) => p.mechanics ?? [])];
+  setCommands(mechs.filter((m) => m.command && m.command.on !== false && m.command.phrases?.length));
+  setMorePacks([...(await l.newest('words')).map((i) => i.data as VocabPack), ...packs.flatMap((p) => p.words ?? [])]);
 }
 
 /** 📚 Open My Library. */
