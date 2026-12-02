@@ -410,6 +410,15 @@ await test('🧭 Auto: an emoji’s own way on each kind of device; set by hand,
   assert.equal(emojiArtFacing('🚶🏽‍♀️', 'apple'), 180);
   assert.equal(emojiArtFacing('🏃‍➡️', 'google'), 0);
   assert.equal(emojiArtFacing('🦉', 'apple'), undefined, 'a front view: no way');
+  // (people: most face you; the ones seen side-on, in every gender, skin tone and family)
+  assert.equal(emojiArtFacing('🙋‍♀️', 'apple'), undefined, 'a person facing you: no way');
+  assert.deepEqual(['🧎‍♂️', '⛹🏿‍♀️', '🤺', '🤛🏻'].map((e) => emojiArtFacing(e, 'microsoft')), [180, 180, 180, 180]);
+  assert.deepEqual(['🗣️', '🤜', '🚣‍♀️', '👢'].map((e) => emojiArtFacing(e, 'google')), [0, 0, 0, 0]);
+  assert.equal(emojiArtFacing('👩🏽‍🦽', 'apple'), 180, 'a woman in a wheelchair: as 🧑‍🦽');
+  assert.equal(emojiArtFacing('🧎‍♀️‍➡️', 'apple'), 0);
+  assert.deepEqual(['apple', 'google', 'microsoft'].map((f) => emojiArtFacing('🤰🏼', f as any)), [0, 180, 180], 'half turned: Apple’s to the right');
+  assert.equal(emojiArtFacing('🦸‍♀️', 'google'), 60, 'Google’s superhero flies up and right');
+  assert.equal(emojiArtFacing('🦸‍♀️', 'apple'), undefined);
   // a node: a copy's own, then its Art faces (even → set by hand), then its emoji's own
   const node = (sprite: any, own?: number, emoji?: string) => ({ facing: own, emoji, obj: { sprite } });
   assert.equal(artFacingOf(node({ shape: 'emoji', emoji: '🐜' })), 180);

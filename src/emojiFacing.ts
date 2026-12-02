@@ -8,7 +8,7 @@
 //
 // READ BY EYE, 2026-12-02, from each family's own pictures: Apple's and Google's from emoji-datasource-apple /
 // -google 16.0.0 (npm), Microsoft's from microsoft/fluentui-emoji (its 3D pictures, posed as its flat ones). Front
-// view or no way to face (🦉 🐙 🚆 🛸): left out. Degrees as Art faces: 0 →, 90 ↑, 180 ←, 270 ↓, counter-clockwise.
+// view or no way to face (🦉 🐙 🚆 🛸, and most people -- all 386 of the People & Body emoji were looked at): left out. Degrees as Art faces: 0 →, 90 ↑, 180 ←, 270 ↓, counter-clockwise.
 // 🦂 225 on an iPhone was measured on Joshua's own (his 📐), and matches.
 // ============================================================
 
@@ -37,14 +37,19 @@ const TABLE: Record<string, Three> = {
   '🚞': [L, null, null], '🚲': [R, L, L], '🛼': all(R), '⛸': all(R),
   '🚀': all(UR), '✈': all(UR), '🛩': [320, 330, UR], '🛫': [15, 30, 30], '🛬': [340, 345, R],
   // ---- people on the move (and those who face right: ‍➡️, below)
-  ...Object.fromEntries(['🚶', '🏃', '🏇', '🏊', '🚴', '🚵', '🧑‍🦯', '🧑‍🦼', '🧑‍🦽'].map((e) => [e, all(L)])),
-  '🧗': all(U),
+  ...Object.fromEntries(['🚶', '🏃', '🧎', '🏇', '🏊', '🚴', '🚵', '🧑‍🦯', '🧑‍🦼', '🧑‍🦽', '🤺', '⛹', '🤾'].map((e) => [e, all(L)])),
+  '🧗': all(U), '🏄': [200, L, 200], '⛷': all(DL), '🏂': all(DL), '🚣': all(R),
+  // ---- people seen from the side, or half turned (most people face you, and are left out)
+  '🗣': all(R), '🧏': [null, R, R], '🤰': [R, L, L], '🫃': [R, L, L], '🫄': [R, L, L],
+  '🦸': [null, 60, null], '🧜': [R, null, null],
+  // ---- hands that reach, push or punch one way
+  '🫱': all(R), '🫲': all(L), '🫸': all(R), '🫷': all(L), '🤜': all(R), '🤛': all(L), '🖕': all(U),
   // ---- things that point
   '👉': all(R), '👈': all(L), '👆': all(U), '☝': all(U), '👇': all(D),
   '🔫': all(L), '🗡': all(DL), '🏹': all(UR), '🔪': all(DR), '🪓': all(UL), '🔨': all(UL), '🧹': all(DL),
   '💉': all(UR), '🔦': [DL, UL, UL], '📢': [L, R, R], '📣': [R, R, UR], '🎺': [DL, DL, UR], '☄': [UL, DL, DL], '🌠': all(DL),
   '🔭': [UL, 160, 160], '🖊': all(DL), '✏': all(DR), '🖋': all(DL), '🖌': all(DL), '🖍': all(DL), '🔑': all(DL), '🗝': all(DL),
-  '🦶': [U, R, L], '🥾': all(R), '👟': [330, R, 330], '👠': all(R),
+  '🦶': [U, R, L], '🥾': all(R), '👟': [330, R, 330], '👞': [330, R, R], '👠': all(R), '👡': all(R), '👢': all(R), '🥿': all(R),
 };
 
 /** (a skin tone, a gender, the variation selector: the same picture's way for this) */
@@ -69,7 +74,8 @@ export function emojiArtFacing(emoji: string | undefined, family: EmojiFamily = 
   const e = emoji.trim();
   // (one turned to face right -- 🚶‍➡️ 🏃‍➡️ 🧑‍🦽‍➡️ ... -- faces right on every device)
   if (e.includes(RIGHTWARD)) return R;
-  const bare = e.replace(BARE, '');
+  // (👨‍🦯 👩‍🦽 ...: the same picture's way as 🧑‍🦯 🧑‍🦽)
+  const bare = e.replace(BARE, '').replace(/^[👨👩]‍(?=[🦯🦼🦽])/u, '🧑‍');
   const three = TABLE[e] ?? TABLE[bare];
   if (!three) return undefined;
   const v = three[family === 'apple' ? 0 : family === 'google' ? 1 : 2];
