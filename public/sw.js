@@ -57,6 +57,9 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // only handle our own files
+  // 📦 official packs: the list and the packs always come from the network (the pack manager checks their hash,
+  // and keeps what it installs in My Library); never a kept copy, never the 2.5 s fallback
+  if (url.pathname.startsWith(new URL('./packs/', self.registration.scope).pathname)) return;
   if (url.pathname.startsWith(CCBS_PATH)) {
     event.respondWith((async () => {
       const cache = await caches.open(CCBS_CACHE);

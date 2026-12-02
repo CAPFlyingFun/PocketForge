@@ -111,10 +111,18 @@ for (const pack of packs) {
       if (test.make.kind === 'command') continue;
       total++;
       const p = bench();
+      // (a behaviour taken off the Rock has to be on it first: Say it rightly refuses to take off what isn't there)
+      if (e.target.kind === 'op' && e.target.op === 'behaviour.remove') {
+        const rock = p.objects.find((o) => o.name === 'Rock')!;
+        (rock.behaviours ??= []).push({ id: String(e.target.fields?.id) } as never);
+      }
       const t0 = performance.now();
       let why: string | null;
       try {
-        const answer = say(test.say, p, packs as VocabPack[], { here });
+        // (a behaviour or an editor change is said over the room, where Say it leans to editor changes; blocks and events
+        //  in a node's events, where it leans to game logic -- "tie it to the rock with a rope" is either)
+        const where = test.make.kind === 'behaviour' || test.make.kind === 'op' ? { ...here, where: 'room' as const } : here;
+        const answer = say(test.say, p, packs as VocabPack[], { here: where });
         times.push(performance.now() - t0);
         const best = answer.kind === 'readings' ? answer.readings[0] : answer.kind === 'ask' ? answer.options[0]?.reading : undefined;
         if (!best) why = answer.kind === 'none' ? `nothing caught (didn't catch: ${answer.missed.join(' ')})` : 'no reading';

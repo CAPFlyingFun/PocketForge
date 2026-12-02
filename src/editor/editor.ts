@@ -646,7 +646,8 @@ export function startEditor(root: HTMLElement) {
   // 📚 once the editor is up and quiet: My Library opened (its Say it commands, words and workflows go where they're
   // used), and the GML reader's patterns made, so the first line of code typed into Say it is read at once
   const idle = (f: () => void) => ('requestIdleCallback' in window ? (window as Window & { requestIdleCallback(cb: () => void): number }).requestIdleCallback(f) : setTimeout(f, 1500));
-  idle(() => { void import('./libraryLink').then((m) => m.library()).catch(() => { /* My Library says why when opened */ }); });
+  idle(() => { void import('./libraryLink').then((m) => { void m.library(); setTimeout(() => m.autoUpdatePacks(), 4000); }).catch(() => { /* My Library says why when opened */ }); });
+  window.addEventListener('online', () => { void import('./libraryLink').then((m) => m.autoUpdatePacks()); });
   idle(() => { void import('../gml').then((m) => m.templateBlocks()); });
   window.addEventListener('keydown', (e) => {
     if (e.key !== '/' || e.ctrlKey || e.metaKey || document.querySelector('.play-overlay')) return;
@@ -765,6 +766,7 @@ export function startEditor(root: HTMLElement) {
       { label: '🏠 Home — your games, lessons, templates', action: () => openHome() },
       { label: '🎓 Start a tutorial…', action: () => openAcademy() },
       { label: '📸 Snapshots… (go back to an earlier version)', action: () => openSnapshots() },
+      { label: '📦 Packs from PocketForge (starter mechanics, more words; updates)…', action: () => { void import('./libraryLink').then((m) => m.openPacks()); } },
       { label: '🗂 Say it’s words (vocabulary packs)…', action: () => { void import('./sayPacks').then((m) => m.openSayPacks()); } },
       { label: '📚 My Library… (mechanics, Say it commands, workflows, packs)', action: () => { void import('./libraryLink').then((m) => m.openMyLibrary()); } },
       { label: '📄 New project', action: () => { if (confirm(`Start a new empty project? ${keepNote()}`)) { void autoSnapshot('before a new project'); void newBlank(); } } },

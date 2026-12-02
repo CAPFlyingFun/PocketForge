@@ -42,6 +42,7 @@ export const homeHooks = {
   openSnapshots: () => { void import('../editor/snapshots').then((m) => m.openSnapshots()); },
   /** 📚 My Library: mechanics, commands, workflows and packs kept on this device. */
   openLibrary: () => { void import('../editor/libraryLink').then((m) => m.openMyLibrary()); },
+  openPacks: () => { void import('../editor/libraryLink').then((m) => m.openPacks()); },
   /** 📂 A picked .zip (or project.json) read into a project: files.ts openProjectFile, as File › Open project. */
   readZip: async (file: File): Promise<Project> => (await import('../files')).openProjectFile(file),
   /** 💾 A project saved as a .zip download, the models kept only on this device put inside: as File › Save project. */

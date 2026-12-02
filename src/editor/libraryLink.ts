@@ -7,6 +7,8 @@
 // ------------------------------------------------------------
 import { isCommand, openLibrary, usesOfItem, type ForgeLibrary, type LibraryItem } from '../library';
 import { openLibraryScreen } from '../library/libraryScreen';
+import { packManager, type PackManager } from '../packs';
+import { openPacksScreen } from '../packs/packsScreen';
 import type { MechanicDef } from '../mechanics/types';
 import type { WorkflowDef } from '../workflows/types';
 import { setMoreWorkflows } from '../workflows';
@@ -15,6 +17,7 @@ import type { ForgePack } from '../library/types';
 import { setCommands, setMorePacks } from './sayHere';
 import { homeStore } from '../home/homeLink';
 import { runOps } from './opsRun';
+import { toast } from '../ui';
 import { selectedObject, state } from './state';
 
 /** What else wants to know when the library changes (Say it's commands, the pickers). */
@@ -76,4 +79,16 @@ export function openMyLibrary() {
     whereUsed: (item) => usesOfItem(item, homeStore(), state.project),
     changed: tell,
   });
+}
+
+// ============================================================
+// 📦 Official packs (packs/): one manager, its updates kept in My Library
+// ============================================================
+let pm: PackManager | null = null;
+export function packs(): PackManager { return (pm ??= packManager({ library: library() })); }
+/** 📦 The Packs screen (File › 📦 Packs, and Home). */
+export function openPacks() { openPacksScreen({ manager: packs(), changed: tell, openLibrary: openMyLibrary }); }
+/** 📦 Packs already installed brought up to date (once a day, online, when the switch is on; never throws). */
+export function autoUpdatePacks() {
+  void packs().autoUpdate().then((r) => { if (r.updated.some((u) => u.changed)) { toast(r.words, 3500); tell(); } });
 }

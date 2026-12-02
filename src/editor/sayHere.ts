@@ -10,6 +10,7 @@ import type { Here, SayAnswer, SayReading } from '../say/types';
 import type { MechanicDef } from '../mechanics/types';
 import type { VocabPack } from '../words/types';
 import { GML } from '../gml';
+import { SAY } from '../say';
 import { BUILT_IN_PACKS } from '../words';
 import { sayActions } from '../words/readBack';
 import { state } from './state';
@@ -44,9 +45,9 @@ export function hereNow(where: Here['where'], extra: Partial<Here> = {}): Here {
   return { where, node: state.selectedObjectId ?? undefined, room: state.roomId || undefined, ...extra };
 }
 
-/** The parser, once it's there (say/index.ts), put in by the editor as it starts. */
+/** The Say it 2 parser (say/index.ts). */
 type Parser = { say: (text: string, p: typeof state.project, packs: VocabPack[], opts?: { here?: Here; commands?: MechanicDef[]; max?: number }) => SayAnswer; readingOps: (r: SayReading) => Op[] };
-let parser: Parser | null = null;
+let parser: Parser | null = SAY;
 export function useParser(p: Parser) { parser = p; }
 
 /** 🎮 GML (or PocketForge code) typed into Say it: its blocks, for the node picked, in the event open (else Step). */
