@@ -9,8 +9,10 @@ set -euo pipefail
 cd "$(dirname "$0")"
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 [ -n "$SDK" ] || { echo "No Android SDK (ANDROID_HOME)"; exit 1; }
-BT="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
-PLATFORM="$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)"
+# (pinned: a newer preview platform on the build machine would write "DEV" into the app)
+BT="$SDK/build-tools/${BUILD_TOOLS:-34.0.0}"
+PLATFORM="$SDK/platforms/${PLATFORM_NAME:-android-34}"
+[ -d "$BT" ] && [ -d "$PLATFORM" ] || { echo "Install build-tools;34.0.0 and platforms;android-34 (sdkmanager)"; exit 1; }
 JAR="$PLATFORM/android.jar"
 echo "build-tools: $BT"; echo "platform: $PLATFORM"
 

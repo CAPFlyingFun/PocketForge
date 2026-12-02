@@ -94,3 +94,29 @@ jobs:
             players/windows/build/pf-player-windows.exe
             out/Racer.exe
             out/windows
+
+  # The players and what the runs pictured, put on a branch of their own (claude-players) for the work to take into
+  # public/players/: a branch is read with git, which reaches where an artifact's download may not.
+  publish:
+    needs: [android, android-run, windows]
+    if: always() && needs.android.result == 'success' && needs.windows.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: art }
+      - name: Commit them to claude-players
+        run: |
+          mkdir -p site/players site/runs
+          cp "$(find art -name pf-player-android.apk)" "$(find art -name pf-player-windows.exe)" site/players/
+          find art -name '*.png' -exec cp {} site/runs/ \;
+          find art -name '*.txt' -exec cp {} site/runs/ \;
+          cd site
+          echo "Built by ${{ github.workflow }} run ${{ github.run_id }} from ${{ github.sha }} (android-run: ${{ needs.android-run.result }})" > BUILT.txt
+          git init -q -b claude-players
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Game players from ${{ github.sha }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" claude-players

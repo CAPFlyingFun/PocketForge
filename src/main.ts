@@ -8,6 +8,8 @@ import './style.css';
 // 🤖 Forge AI's keys: loaded FIRST, before anything can be played, so what a key is sent with (fetch, and the
 // built-ins it's read with) is taken as the page started -- a game played later can't stand in for them (ai/keys.ts)
 import { whenPlayed, whenPlaying } from './ai/keys';
+// 🔑 the Android signing key's holder, loaded as early, for the same reason (export/keyHold.ts)
+import './export/keyHold';
 import { installKeyboardDone } from './keyboardDone';
 import { playWatch } from './tutorial/hooks';
 import type { Project } from './types';

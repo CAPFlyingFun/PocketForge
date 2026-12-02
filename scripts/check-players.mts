@@ -12,7 +12,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { gameHtml, partsOfPage } from '../src/export/playHtml';
 import { apkFor, versionCodeNow } from '../src/export/apk';
-import { makeSigningKey } from '../src/export/apkSign';
+import { makeSigningKey, signerOf } from '../src/export/apkSign';
 import { exeFor } from '../src/export/exe';
 import { icoFromPngs } from '../src/export/icons';
 
@@ -29,10 +29,10 @@ const player = new Uint8Array(readFileSync(playerPath));
 mkdirSync(dirname(outPath), { recursive: true });
 
 if (kind === 'android') {
-  const key = await makeSigningKey();
+  const signer = await signerOf(await makeSigningKey());
   const apk = await apkFor(player, {
     appId: 'com.pocketforge.check.racer', label: title, versionCode: versionCodeNow(), versionName: '1.0', hold: 'sideways', html,
-  }, key);
+  }, signer);
   writeFileSync(outPath, apk);
   console.log(`made ${outPath}: ${apk.length} bytes (the game ${html.length})`);
 } else if (kind === 'windows') {

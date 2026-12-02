@@ -23,6 +23,9 @@ const FILES = [
   './icon-192.png',
   './icon-512.png',
 ];
+// 🎮 The game players an export is made from (export/exportSheet.ts), kept so Windows and Android exports work
+// offline. Kept as well as they can be: one that won't download doesn't stop the app from installing.
+const PLAYERS = ['./players/pf-player-windows.exe', './players/pf-player-android.apk'];
 
 // How long to wait for the network before falling back to the saved copy.
 const NETWORK_TIMEOUT_MS = 2500;
@@ -30,7 +33,7 @@ const NETWORK_TIMEOUT_MS = 2500;
 // Install: download and save all files right away.
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(FILES)).then(() => self.skipWaiting()),
+    caches.open(CACHE).then((cache) => cache.addAll(FILES).then(() => Promise.all(PLAYERS.map((f) => cache.add(f).catch(() => {}))))).then(() => self.skipWaiting()),
   );
 });
 

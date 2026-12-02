@@ -11,8 +11,12 @@
 
 export type IconSource =
   | { kind: 'emoji'; emoji: string; background: string }
-  | { kind: 'picture'; src: string; background: string }   // a node's picture (a data: URL), shown whole
-  | { kind: 'image'; src: string };                        // an image of their own, filling the square
+  // a node's picture (a data: URL), shown whole -- a sprite sheet's first frame (`crop`)
+  | { kind: 'picture'; src: string; background: string; crop?: { x: number; y: number; w: number; h: number } }
+  // a node that's a coloured box or circle
+  | { kind: 'shape'; color: string; round: boolean; background: string }
+  // an image of their own, filling the square
+  | { kind: 'image'; src: string };
 
 /** Windows' icon sizes (one .ico holds them all; 256 is shown big in Explorer). */
 export const WINDOWS_ICON_SIZES = [16, 24, 32, 48, 64, 128, 256] as const;
@@ -76,13 +80,21 @@ export async function drawIcon(source: IconSource, size: number): Promise<HTMLCa
       ctx.textBaseline = 'middle';
       ctx.font = `${Math.round(size * 0.62)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
       ctx.fillText(source.emoji, size / 2, size * 0.54);
+    } else if (source.kind === 'shape') {
+      ctx.fillStyle = source.color;
+      const d = size * 0.6, o = (size - d) / 2;
+      ctx.beginPath();
+      if (source.round) ctx.arc(size / 2, size / 2, d / 2, 0, Math.PI * 2);
+      else ctx.rect(o, o, d, d);
+      ctx.fill();
     } else {
       const img = await loadImage(source.src);
+      const c0 = source.crop ?? { x: 0, y: 0, w: img.width, h: img.height };
       const room = size * 0.76;
-      const k = Math.min(room / img.width, room / img.height);
+      const k = Math.min(room / c0.w, room / c0.h);
       // (pixel art stays crisp when it's made bigger)
-      ctx.imageSmoothingEnabled = k < 1 || img.width > 64;
-      ctx.drawImage(img, (size - img.width * k) / 2, (size - img.height * k) / 2, img.width * k, img.height * k);
+      ctx.imageSmoothingEnabled = k < 1 || c0.w > 64;
+      ctx.drawImage(img, c0.x, c0.y, c0.w, c0.h, (size - c0.w * k) / 2, (size - c0.h * k) / 2, c0.w * k, c0.h * k);
     }
   }
   ctx.restore();

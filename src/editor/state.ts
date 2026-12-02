@@ -105,6 +105,9 @@ function take() { historyTimer = 0; historyTake(state.project); }
 export function beforeChanges() { if (historyTimer) { clearTimeout(historyTimer); take(); } }
 export function takeChanges() { clearTimeout(historyTimer); take(); }
 
+/** The quick backup written now, not half a second from now (before the page is opened afresh). */
+export function saveNow() { if (saveTimer) { clearTimeout(saveTimer); autosave(); } }
+
 /** Quick backup in the browser. (Your real save is File › Save Project .zip!) */
 let warnedFull = false;
 function autosave() {

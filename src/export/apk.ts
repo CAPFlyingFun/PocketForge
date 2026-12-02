@@ -9,7 +9,7 @@
 // Pure: no DOM -- runs in a browser and in Node (the tests; GitHub checks the result with apksigner and aapt2).
 // ------------------------------------------------------------
 import { manifestFor, type ManifestFor } from './axml';
-import { signApk, type SigningKey } from './apkSign';
+import { signApk, type Signer } from './apkSign';
 import { entryBytes, makeEntry, readZip, writeZip, type ZipEntry } from './zip';
 
 /** The launcher icon's size at each screen density (Android's own: 48 dp). */
@@ -33,7 +33,7 @@ export function iconDensity(name: string): Density | null {
 }
 
 /** The game's app, signed. */
-export async function apkFor(player: Uint8Array, m: ApkFor, key: SigningKey): Promise<Uint8Array> {
+export async function apkFor(player: Uint8Array, m: ApkFor, signer: Signer): Promise<Uint8Array> {
   const entries = readZip(player);
   const out: ZipEntry[] = [];
   let manifest = false, game = false;
@@ -55,7 +55,7 @@ export async function apkFor(player: Uint8Array, m: ApkFor, key: SigningKey): Pr
   }
   if (!manifest) throw new Error("The Android player has no manifest: it's broken.");
   if (!game) out.push(makeEntry(GAME_ASSET, new TextEncoder().encode(m.html)));
-  return signApk(writeZip(out, 4), key);
+  return signApk(writeZip(out, 4), signer);
 }
 
 /** A new app ID for a game: com.pocketforge.<its name>.<4 random letters> (so two "Racer"s are two apps). */

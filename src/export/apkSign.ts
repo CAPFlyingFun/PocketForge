@@ -77,11 +77,11 @@ export interface SigningKey {
 export const CERT_NAME = 'PocketForge Game Maker';
 
 /** A new key and its self-signed certificate, good for 50 years (the Play Store asks 25 and more). */
-export async function makeSigningKey(now = new Date()): Promise<SigningKey> {
-  const pair = await subtle().generateKey(
+export async function makeSigningKey(now = new Date(), s: SubtleCrypto = subtle()): Promise<SigningKey> {
+  const pair = await s.generateKey(
     { ...RSA, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['sign', 'verify'],
   ) as CryptoKeyPair;
-  const spki = new Uint8Array(await subtle().exportKey('spki', pair.publicKey));
+  const spki = new Uint8Array(await s.exportKey('spki', pair.publicKey));
   const serial = globalThis.crypto.getRandomValues(new Uint8Array(8));
   serial[0] = (serial[0] & 0x7f) | 0x01;
   const name = seq(set(seq(oid('2.5.4.3'), utf8(CERT_NAME))), set(seq(oid('2.5.4.10'), utf8('PocketForge'))));
@@ -89,9 +89,9 @@ export async function makeSigningKey(now = new Date()): Promise<SigningKey> {
   until.setUTCFullYear(until.getUTCFullYear() + 50);
   // (version 1: no extensions, as Android's own debug keys once were; Android reads only its public key)
   const tbs = seq(integer(serial), SHA256_RSA, name, seq(time(now), time(until)), name, spki);
-  const sig = new Uint8Array(await subtle().sign(RSA, pair.privateKey, tbs));
+  const sig = new Uint8Array(await s.sign(RSA, pair.privateKey, tbs));
   const cert = seq(tbs, SHA256_RSA, der(0x03, new Uint8Array([0]), sig));
-  const pkcs8 = new Uint8Array(await subtle().exportKey('pkcs8', pair.privateKey));
+  const pkcs8 = new Uint8Array(await s.exportKey('pkcs8', pair.privateKey));
   return { pkcs8, cert, created: now.toISOString() };
 }
 
@@ -153,17 +153,16 @@ export async function contentDigest(zip: ZipLaid): Promise<Uint8Array> {
  * The zip signed: its v2 signing block put in front of its directory, and the end record pointing past it.
  * (The digest is taken of the zip as laid, whose end record already points where the block will start: as v2 asks.)
  */
-export async function signApk(zip: ZipLaid, key: SigningKey): Promise<Uint8Array> {
-  const priv = await subtle().importKey('pkcs8', key.pkcs8, RSA, false, ['sign']);
+export async function signApk(zip: ZipLaid, signer: Signer): Promise<Uint8Array> {
   const digest = await contentDigest(zip);
   const signedData = cat(
     lp(lp(u32(ALGO_RSA_PKCS1_SHA256), lp(digest))), // digests
-    lp(lp(key.cert)),                               // certificates
+    lp(lp(signer.cert)),                            // certificates
     lp(),                                           // additional attributes: none
   );
-  const signature = new Uint8Array(await subtle().sign(RSA, priv, signedData));
-  const signer = cat(lp(signedData), lp(lp(u32(ALGO_RSA_PKCS1_SHA256), lp(signature))), lp(certPublicKey(key.cert)));
-  const value = lp(lp(signer));
+  const signature = await signer.sign(signedData);
+  const one = cat(lp(signedData), lp(lp(u32(ALGO_RSA_PKCS1_SHA256), lp(signature))), lp(certPublicKey(signer.cert)));
+  const value = lp(lp(one));
   const pair = cat(u64(4 + value.length), u32(V2_BLOCK_ID), value);
   const sizeField = pair.length + 8 + 16; // pairs, the second size, the magic
   const block = cat(u64(sizeField), pair, u64(sizeField), new TextEncoder().encode('APK Sig Block 42'));
@@ -173,17 +172,61 @@ export async function signApk(zip: ZipLaid, key: SigningKey): Promise<Uint8Array
   return out;
 }
 
-/** (a key made here, as a backup file holds it) */
-export function keyToFile(key: SigningKey): string {
-  const b64 = (b: Uint8Array) => { let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
-  return JSON.stringify({ format: 'pocketforge-signing-key', version: 1, created: key.created, privateKey: b64(key.pkcs8), certificate: b64(key.cert) }, null, 1);
+/**
+ * Something that signs as a key: its certificate, and a way to sign with it. The key itself needn't be reachable
+ * (keyHold.ts holds one the browser won't hand out); the tests and GitHub's check make one from a SigningKey.
+ */
+export interface Signer {
+  cert: Uint8Array;
+  sign(data: Uint8Array): Promise<Uint8Array>;
 }
-export function keyFromFile(text: string): SigningKey {
-  let j: { format?: string; created?: string; privateKey?: string; certificate?: string };
-  try { j = JSON.parse(text); } catch { throw new Error("That isn't a PocketForge signing key file."); }
-  if (j.format !== 'pocketforge-signing-key' || !j.privateKey || !j.certificate) throw new Error("That isn't a PocketForge signing key file.");
-  const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-  return { pkcs8: unb64(j.privateKey), cert: unb64(j.certificate), created: j.created || '' };
+
+/** A Signer from a key's bytes (the tests; GitHub's check). */
+export async function signerOf(key: SigningKey): Promise<Signer> {
+  const priv = await subtle().importKey('pkcs8', key.pkcs8, RSA, false, ['sign']);
+  return { cert: key.cert, sign: async (data) => new Uint8Array(await subtle().sign(RSA, priv, data)) };
+}
+
+// ------------------------------------------------------------
+// The key file (a backup the person keeps: PocketForge-signing-key.pfkey)
+// ------------------------------------------------------------
+// Bytes, read and written by hand (no JSON, no base64): "PFKEY1" and a line break, then the private key, the
+// certificate and when it was made, each a 4-byte length and its bytes.
+const KEY_MAGIC = [0x50, 0x46, 0x4b, 0x45, 0x59, 0x31, 0x0a]; // "PFKEY1\n"
+
+export function keyFileBytes(key: SigningKey): Uint8Array {
+  const created = new Uint8Array(key.created.length);
+  for (let i = 0; i < key.created.length; i++) created[i] = key.created.charCodeAt(i) & 0x7f;
+  const out = new Uint8Array(KEY_MAGIC.length + 12 + key.pkcs8.length + key.cert.length + created.length);
+  let o = 0;
+  for (const b of KEY_MAGIC) out[o++] = b;
+  for (const part of [key.pkcs8, key.cert, created]) {
+    const n = part.length;
+    out[o++] = n & 0xff; out[o++] = (n >>> 8) & 0xff; out[o++] = (n >>> 16) & 0xff; out[o++] = (n >>> 24) & 0xff;
+    for (let i = 0; i < n; i++) out[o++] = part[i];
+  }
+  return out;
+}
+
+export function keyFromFileBytes(b: Uint8Array): SigningKey {
+  const bad = () => new Error("That isn't a PocketForge signing key file (PocketForge-signing-key.pfkey).");
+  if (b.length < KEY_MAGIC.length + 12) throw bad();
+  for (let i = 0; i < KEY_MAGIC.length; i++) if (b[i] !== KEY_MAGIC[i]) throw bad();
+  let o = KEY_MAGIC.length;
+  const parts: Uint8Array[] = [];
+  for (let k = 0; k < 3; k++) {
+    if (o + 4 > b.length) throw bad();
+    const n = (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
+    o += 4;
+    if (o + n > b.length || n > 1 << 16) throw bad();
+    const part = new Uint8Array(n);
+    for (let i = 0; i < n; i++) part[i] = b[o + i];
+    parts.push(part);
+    o += n;
+  }
+  let created = '';
+  for (let i = 0; i < parts[2].length; i++) created += String.fromCharCode(parts[2][i]);
+  return { pkcs8: parts[0], cert: parts[1], created };
 }
 
 /** That a key file's private half matches its certificate (a key restored from a file is checked before it's used). */

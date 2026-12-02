@@ -25,7 +25,7 @@ import { antFarm } from '../samples/antFarm';
 import { antTrail } from '../samples/antTrail';
 import { tankBattle } from '../samples/tankBattle';
 import { TEMPLATES } from '../samples/templates';
-import { downloadEditorHtml, exportGameHtml, openProjectFile, openSpriteFile, saveProject } from '../files';
+import { buildHtml, download, downloadEditorHtml, openProjectFile, openSpriteFile, saveProject } from '../files';
 import { h, menu, mount, pickFile, sheet, toast } from '../ui';
 import { renderInspector } from './inspector';
 import { setOpen } from './folds';
@@ -38,7 +38,7 @@ import { endPreview, startPreview } from './state';
 import { TILE_SIZE } from '../tiles';
 import { openSpritePainter } from './spritePainter';
 import { SceneView, VIEW_ZOOM } from './sceneView';
-import { changed, editRoom, loadAutosave, onChange, selectedObject, setProject, state, undoRedo } from './state';
+import { changed, editRoom, loadAutosave, onChange, saveNow, selectedObject, setProject, state, undoRedo } from './state';
 // (handy for poking at the editor from a debugger, as pfGame is for the game)
 (window as any).pfEditor = { state, changed: (w?: Parameters<typeof changed>[0]) => changed(w) };
 import { openSearch } from './codeHelp';
@@ -47,7 +47,7 @@ import { openControlKits } from './controlKits';
 import { openRoomsOverview } from './roomsOverview';
 import { autoSnapshot, openSnapshots } from './snapshots';
 import { openHome } from '../home/homeScreen';
-import { currentGameId, homeHooks, homeStatus, keepNote, newBlank, newGame, startHome } from '../home/homeLink';
+import { currentGameId, homeHooks, homeStatus, keepNote, keepNow, newBlank, newGame, startHome } from '../home/homeLink';
 import { LESSONS, startLesson } from '../tutorial/lessons';
 import { BLOCKS } from '../blocks';
 import { blockHelp } from '../blockHelp';
@@ -56,7 +56,7 @@ import { is3dViewOpen, toggle3dView } from './scene3dView';
 import { sayBox } from './sayBox';
 import { hereNow, readingOps, sayNow } from './sayHere';
 import { checkHere, runOps } from './opsRun';
-import { roomStage, deletePicked, duplicatePicked, lockPicked } from './roomStage';
+import { roomStage, deletePicked, duplicatePicked, lockPicked, nodeIcon } from './roomStage';
 import { openNodePopup } from './nodePopup';
 import { sectionOfCard, setNodeSection, showNodeCard, subStrip, type SubTab } from './cardNav';
 import { GROUNDS } from '../terrain';
@@ -828,6 +828,7 @@ export function startEditor(root: HTMLElement) {
   homeHooks.lessons = () => LESSONS.map((l) => ({ id: l.id, icon: l.icon, title: l.title, minutes: l.minutes, about: l.about }));
   homeHooks.openLesson = (id) => { void startLesson(id); };
   void startHome({ fromBackup: !!saved });
+  reopenExport();
 
   // ---------- 📱 the page never left scrolled ----------
   // An iPhone scrolls the whole page to keep a box above its keyboard, and doesn't always scroll it back when the
@@ -917,13 +918,7 @@ export function startEditor(root: HTMLElement) {
         catch (err) { alert('Could not save:\n' + (err as Error).message); }
       } },
       '-',
-      { label: '🎮 Export game (.html)', action: async () => {
-        // (an exported game carries every 3D model it uses, so it plays offline anywhere)
-        const { withModelsInside } = await import('../modelBytes');
-        let project = state.project;
-        try { project = await withModelsInside(state.project, 'all'); } catch (err) { alert('A 3D model could not be put in the game:\n' + (err as Error).message); return; }
-        if (exportGameHtml(project)) { toast('Exported! Open it in Edge/Safari to play 🎮'); earn('game.exported', { id: currentGameId() ?? state.project.name }); } else toast('Export works in the built app (not dev mode).');
-      } },
+      { label: '🎮 Export game… (web page, Windows .exe, Android .apk)', action: () => openExport() },
       { label: '📥 Download PocketForge.html (offline copy)', action: () => { if (downloadEditorHtml()) toast('Saved PocketForge.html — open it from Files anytime'); else toast('Works in the built app (not dev mode).'); } },
       '-',
       { label: '🐜 Load sample: Bug Catcher', action: () => { if (confirm(`Load the Bug Catcher sample? ${keepNote()}`)) void keepAndSet(bugCatcher()); } },
@@ -1227,6 +1222,28 @@ function unshift() {
   if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
   const se = document.scrollingElement as HTMLElement | null;
   if (se && se.scrollTop) se.scrollTop = 0;
+}
+
+/** 🎮 Export game: a web page, a Windows .exe or an Android .apk (export/exportSheet.ts), made here, offline. */
+const REOPEN_EXPORT = 'pocketforge-reopen-export';
+function openExport(on?: 'apk') {
+  void import('../export/exportSheet').then((m) => m.openExportSheet({
+    project: () => state.project,
+    withModels: async (p) => (await import('../modelBytes')).withModelsInside(p, 'all'),
+    html: (p, title) => buildHtml(p, title),
+    download,
+    changed: () => changed('inspector'),
+    // (the game kept, then the page opened afresh and this sheet with it: a key is taken in only before any game plays)
+    reopen: () => { saveNow(); void keepNow('away').finally(() => { try { sessionStorage.setItem(REOPEN_EXPORT, 'apk'); } catch { /* opened without it */ } location.reload(); }); },
+    nodeIcon,
+    exported: () => earn('game.exported', { id: currentGameId() ?? state.project.name }),
+  }, on));
+}
+/** (opened afresh to take a signing key in: the export sheet opened again on Android) */
+function reopenExport() {
+  let again: string | null = null;
+  try { again = sessionStorage.getItem(REOPEN_EXPORT); sessionStorage.removeItem(REOPEN_EXPORT); } catch { /* none */ }
+  if (again === 'apk') setTimeout(() => openExport('apk'), 400);
 }
 
 /** 🧩 New from template: a small working game to change (samples/templates.ts, tankBattle.ts). */

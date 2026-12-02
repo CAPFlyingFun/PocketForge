@@ -18,7 +18,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { unzipSync } from 'fflate';
 import { crc32, entryBytes, makeEntry, readZip, writeZip } from '../src/export/zip';
 import { manifestFor, readAxml, valueOf, validAppId, ORIENTATION } from '../src/export/axml';
-import { certPublicKey, contentDigest, fingerprint, keyFromFile, keyToFile, keyWorks, makeSigningKey, signApk, CERT_NAME } from '../src/export/apkSign';
+import { certPublicKey, contentDigest, fingerprint, keyFileBytes, keyFromFileBytes, keyWorks, makeSigningKey, signApk, signerOf, CERT_NAME } from '../src/export/apkSign';
 import { apkFor, GAME_ASSET, iconDensity, newAppId, versionCodeNow } from '../src/export/apk';
 import { exeFor, exeId, fuseGame, readFused, versionNumbers, withoutGame } from '../src/export/exe';
 import { icoFromPngs } from '../src/export/icons';
@@ -158,16 +158,21 @@ await section('signing', async () => {
   ok(new TextDecoder().decode(key.cert).includes(CERT_NAME), 'the certificate names PocketForge, nothing of the person');
   ok(certPublicKey(key.cert)[0] === 0x30, 'its public key found in it');
   ok(await keyWorks(key), 'the key and its certificate go together');
-  const back = keyFromFile(keyToFile(key));
+  const file = keyFileBytes(key);
+  const back = keyFromFileBytes(file);
   ok(same(back.pkcs8, key.pkcs8) && same(back.cert, key.cert) && back.created === key.created, 'a key file read back');
+  let cut = false;
+  try { keyFromFileBytes(file.subarray(0, file.length - 3)); } catch { cut = true; }
+  ok(cut, 'a key file cut short refused');
   const other = await makeSigningKey();
   ok(!(await keyWorks({ ...key, cert: other.cert })), "a key with another key's certificate refused");
   let threw = false;
-  try { keyFromFile('{"format":"something"}'); } catch { threw = true; }
+  try { keyFromFileBytes(new TextEncoder().encode('{"format":"something"}')); } catch { threw = true; }
   ok(threw, "a file that isn't a key refused");
   ok((await fingerprint(key.cert)).split(':').length === 8, 'a fingerprint to show');
   const z = writeZip([makeEntry('AndroidManifest.xml', new Uint8Array(500).fill(1)), makeEntry('big.bin', new Uint8Array(2_500_000).map((_, i) => (i * 7) & 255), true)]);
-  const signed = await signApk(z, key);
+  const signer = await signerOf(key);
+  const signed = await signApk(z, signer);
   const r = await verifyV2(signed);
   ok(r.ok, 'signed, and the signature checks: ' + (r.why ?? ''));
   ok(r.cert && same(r.cert, key.cert), 'signed with this key');
@@ -180,7 +185,7 @@ await section('signing', async () => {
 await section('the app', async () => {
   const icons = { mdpi: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 48]), xxxhdpi: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 192]) };
   const html = '<!doctype html><title>Racer</title><p>vroom</p>';
-  const apk = await apkFor(player, { appId: 'com.pocketforge.racer.k7f2', label: 'Racer', versionCode: 99, versionName: '1.0', hold: 'sideways', html, icons }, key);
+  const apk = await apkFor(player, { appId: 'com.pocketforge.racer.k7f2', label: 'Racer', versionCode: 99, versionName: '1.0', hold: 'sideways', html, icons }, await signerOf(key));
   const r = await verifyV2(apk);
   ok(r.ok, 'signed: ' + (r.why ?? ''));
   const files = readZip(apk);
