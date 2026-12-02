@@ -23,6 +23,9 @@ import { changed, editRoom, state } from './state';
 import { roomView } from '../views';
 import { viewPick } from './viewPick';
 import { fillCcbsSection } from './ccbsPicker';
+import { bodyControlsPanel } from './bodyControlsPanel';
+import { BODY_CONTROL_LIST, PLAIN_CONTROLS, savedBodyControl } from '../ccbsControls';
+import { codeName } from '../names';
 import { idleFields, outfitNames } from './inspector';
 import { outfitThumbPath } from '@ccbs/sarahlab/sarahLabTool';
 import { assetUrl } from '@ccbs/assets/assets';
@@ -334,14 +337,27 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
       };
       const builder = m.shapes.includes('belly') && m.shapes.includes('belly200');
       if (builder) {
+        const code = codeName(obj.name);
         shapeBox.append(
           h('div', { class: 'hint tiny' }, 'Character Builder body (its file is 100% pregnant):'),
           slider('Belly', look.belly ?? 100, 0, 200, 1, '%', (v) => set({ belly: v })),
           slider('Bust size', look.bust ?? 0, -100, 100, 1, '', (v) => set({ bust: v })),
+          // the builder's own controls its file has shapes for, by its own rules (src/ccbsBody.ts)
+          bodyControlsPanel(PLAIN_CONTROLS.filter((c) => c.key !== 'breastSize'), {
+            get: (c) => look.body?.[c.key] ?? c.fallback,
+            set: (c, v) => {
+              const next = { ...(look.body ?? {}) };
+              if (v === c.fallback) delete next[c.key]; else next[c.key] = v;
+              set({ body: Object.keys(next).length ? next : undefined });
+            },
+            codeName: (c) => `${code}.body.${c.key}`,
+          }),
+          h('p', { class: 'hint tiny' }, 'The builder’s own numbers and rules. The rest of its controls (height, milk, baby weight, firmness…) need a live character: 🧍 Make it a live character above.'),
         );
       }
       const shapes = look.shapes ?? {};
-      const list = m.shapes.filter((n) => !(builder && /^belly\d*$|^breastGrow$|^shape:breastGrowMore$/.test(n)));
+      // (the builder's own shapes are its belly, bust and controls above: only another model's are listed raw)
+      const list = builder ? [] : m.shapes;
       if (list.length) {
         shapeBox.append(h('details', { class: 'shape-list' },
           h('summary', null, `Shape keys (${list.length})`),
@@ -592,6 +608,12 @@ function characterOptions(obj: ObjectDef, tell: (ch: CcbsChange) => void = () =>
     !c.male && h('div', { class: 'section-title small' }, '🤰 Body'),
     !c.male && slider('Belly', c.belly ?? saved?.bump ?? 0, 0, 200, '%', (v) => { set({ belly: v }); tell({ belly: v }); }),
     !c.male && slider('Bust size', c.bust ?? 0, -100, 100, '', (v) => { set({ bust: v }); tell({ bust: v }); }),
+    // every one of the builder's body controls (his: his build and walk), told to her room as its own sliders are
+    bodyControlsPanel(BODY_CONTROL_LIST.filter((k) => k.key !== 'breastSize' && (!c.male || k.group === 'build' || k.group === 'walk')), {
+      get: (k) => c.body?.[k.key] ?? savedBodyControl(c, k.key) ?? k.fallback,
+      set: (k, v) => { c.body = { ...(c.body ?? {}), [k.key]: v }; changed('scene'); tell({ body: { [k.key]: v } }); },
+      codeName: (k) => `${codeName(obj.name)}.body.${k.key}`,
+    }),
     !c.male && h('label', { class: 'field check' },
       h('input', { type: 'checkbox', checked: c.pregnant ?? !!saved?.pregnancy?.pregnant, onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; set({ pregnant: on }); tell({ pregnant: on }); } }),
       h('span', null, 'Pregnant (her babies, kicks and birth in the builder)')),

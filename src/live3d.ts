@@ -31,6 +31,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { bodyWeights } from './ccbsBody';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import type { MadeMoves, ModelLook } from './types';
@@ -990,41 +991,16 @@ function deinterleave(root: THREE.Object3D) {
 // ============================================================
 
 /**
- * The Character Builder body's belly and bust, as its own shape keys' weights (its BELLY slider's rules, as Anthill
- * Airways' crowd copies them: devRoom.ts bellyWeights / bustWeights). Her file's own shape is a 100% belly.
+ * Every shape weight a look asks for: its own shape keys, then the Character Builder body's belly, bust and body
+ * controls by the BUILDER'S OWN RULES (src/ccbsBody.ts, from PocketForge's copy of its code: its belly curve, its bust,
+ * its upper belly, navel and resting tilt, its body shape fields) -- so a number here is what it is in the builder.
+ * (Before v2.3.7 its belly and bust were PocketForge's own copy of the rules: a straight crossfade between the belly
+ * keys, no upper belly, navel or tilt.)
  */
-const BELLY_KEYS: [number, string | null][] = [
-  [2, 'belly200'], [1.5, 'belly150'], [1, null], [0.75, 'belly75'], [0.6, 'belly60'], [0.5, 'belly50'], [0.3, 'belly30'], [0.25, 'belly25'], [0, 'belly'],
-];
-function bellyWeights(size: number): Record<string, number> {
-  const s = Math.min(2, Math.max(0, size));
-  const out: Record<string, number> = {};
-  for (let i = 0; i + 1 < BELLY_KEYS.length; i++) {
-    const [hi, hiName] = BELLY_KEYS[i];
-    const [lo, loName] = BELLY_KEYS[i + 1];
-    if (s > hi || s < lo) continue;
-    const k = (s - lo) / (hi - lo);
-    if (hiName) out[hiName] = k;
-    if (loName) out[loName] = 1 - k;
-    break;
-  }
-  return out;
-}
-function bustWeights(bumpPercent: number, sizePercent = 0): Record<string, number> {
-  const p = Math.min(200, Math.max(0, bumpPercent));
-  const base = p <= 100 ? 1 + (0.3 * p) / 100 : 1.3 + (0.25 * (p - 100)) / 100;
-  const size = Math.min(100, Math.max(-100, sizePercent));
-  const volume = base + ((size >= 0 ? 2.0 : 0.5) - base) * (Math.abs(size) / 100);
-  const units = (Math.cbrt(volume) - 1) / (Math.cbrt(1.55) - 1);
-  return { breastGrow: Math.min(1, units), 'shape:breastGrowMore': Math.max(0, units - 1) };
-}
-
-/** Every shape weight a look asks for (its own sliders, then the belly and bust). */
 export function shapeWeights(look: ModelLook): Record<string, number> {
   const out: Record<string, number> = { ...(look.shapes ?? {}) };
-  if (look.belly != null || look.bust != null) {
-    const belly = look.belly ?? 100;
-    Object.assign(out, bellyWeights(belly / 100), bustWeights(belly, look.bust ?? 0));
+  if (look.belly != null || look.bust != null || (look.body && Object.keys(look.body).length)) {
+    Object.assign(out, bodyWeights(look.belly ?? 100, look.bust ?? 0, look.body));
   }
   return out;
 }

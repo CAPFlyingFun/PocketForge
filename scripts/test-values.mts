@@ -48,7 +48,8 @@ await test('the game’s values, then each node’s: a character’s belly and b
 });
 await test('a text riding on a node: its own values first, with no name before them', () => {
   const v = textValues(p, 'a').map((x) => x.insert);
-  assert.deepEqual(v.slice(0, 3), ['self.belly', 'self.bust', 'mood']);
+  assert.deepEqual(v.slice(0, 3), ['self.belly', 'self.bust', 'self.body.bellyTilt']);
+  assert.ok(v.indexOf('mood') < v.indexOf('score'), 'its own variable before the game’s');
 });
 await test('a body: the builder’s, live or plain; another model or a shape is not', () => {
   assert.ok(hasBody(char));
@@ -144,6 +145,77 @@ await test('a custom size, turned the way it’s held; no screen known: the cust
   assert.deepEqual(basicsSize('upright', 'device', std, null), { width: 400, height: 800 });
   assert.equal(deviceScreen({ width: 0, height: 0 }), null);
   assert.equal(deviceScreen(undefined), null);
+});
+
+// ---------------- her body controls ----------------
+await test('her body controls by the builder’s own rules: defaults change nothing, a width is the builder’s width', async () => {
+  const { bodyWeights, clampControl, bodyControl, PLAIN_CONTROLS } = await import('../src/ccbsBody.ts');
+  const { bodyShapeFieldWeights, breastWeightsForShape } = await import('../ccbs/src/sarahlab/sarahLabTool.ts');
+  const { defaultBodyShape } = await import('../ccbs/src/actor/bodyShape.ts');
+  const plain = bodyWeights(100, 0);
+  for (const k of ['shape:bellyWidth', 'shape:bellyDepth', 'shape:breastDroop', 'shape:breastWidth']) assert.equal(plain[k], 0, k);
+  // (the builder's own numbers, word for word)
+  const w = bodyWeights(150, 30, { bellyWidth: 10, breastDroop: 5 });
+  const theirs = bodyShapeFieldWeights({ ...defaultBodyShape(), bellyWidth: 10, breastDroop: 5, breastSize: 30 }, 150, 'hybrid');
+  for (const k of Object.keys(theirs)) assert.equal(w[k], theirs[k], k);
+  assert.equal(w.breastGrow, breastWeightsForShape(150, true, 30).breastGrow);
+  // (her bust grows with her belly: none at 0 %, all at 200 %; past it its own size, to breastGrowMore)
+  assert.equal(bodyWeights(0, 0).breastGrow, 0);
+  assert.ok(Math.abs(bodyWeights(200, 0).breastGrow - 1) < 1e-9);
+  assert.ok(bodyWeights(200, 100)['shape:breastGrowMore'] > 0);
+  // (held to its range and step; not a number: its default)
+  assert.equal(clampControl(bodyControl('bellyHeight')!, 5), 2);
+  assert.equal(clampControl(bodyControl('bellyHeight')!, 0.123), 0.1);
+  assert.equal(clampControl(bodyControl('bellyWidth')!, 'x'), 0);
+  assert.deepEqual(PLAIN_CONTROLS.map((c) => c.group).filter((g, i, a) => a.indexOf(g) === i), ['belly', 'breasts']);
+});
+await test('in the game: self.body.bellyWidth read and set (held to its range), a node’s set on every copy, shown in a text', () => {
+  const two = project([char, rock]);
+  two.rooms![0].scene.push({ id: 'c3', objectId: 'a', x: 100, y: 30 } as never);
+  const g = play(two);
+  const [a, b] = g.all('Char1');
+  assert.equal(a.body.bellyWidth, 0);
+  a.body.bellyWidth = 10;
+  assert.equal(a.body.bellyWidth, 10);
+  assert.equal(b.body.bellyWidth, 0, 'one copy’s own');
+  a.setBodyControl('bellyWidth', 99);
+  assert.equal(a.body.bellyWidth, 15, 'its most');
+  a.addBodyControl('bellyWidth', -5);
+  assert.equal(a.ownLook.body.bellyWidth, 10, 'what’s drawn');
+  g.uiVal('Char1.body.bellyHeight = 1.5', null, 0);
+  assert.deepEqual([a.body.bellyHeight, b.body.bellyHeight], [1.5, 1.5], 'a node: every copy');
+  assert.equal(g.uiText('{Char1.body.bellyHeight} cm', null), '1.5 cm');
+  // (her bust SIZE is her bust)
+  a.body.breastSize = 40;
+  assert.equal(a.bust, 40);
+  assert.equal(a.body.nope, undefined);
+});
+await test('a live character: her body controls go to her room, over her saved ones; and are laid on her save', async () => {
+  const lite = node('L', 'Her', { shape: 'model', color: '#fff', w: 1, h: 1, model: { ...body(), belly: undefined, bust: undefined, ccbs: { name: 'Sarah', book: { characters: [{ name: 'Sarah', body: { model: 'v2-body', bump: 20, shape: JSON.stringify({ version: 1, shape: { bellyDepth: 5 } }) } }] } } } } as unknown as ObjectDef['sprite']);
+  const p2 = project([lite]);
+  p2.rooms![0].scene = [{ id: 'c1', objectId: 'L', x: 0, y: 0 } as never];
+  const g = play(p2);
+  const her = g.all('Her')[0];
+  assert.equal(her.body.bellyDepth, 5, 'as saved');
+  assert.equal(her.body.height, 0);
+  her.body.height = 12.3;
+  assert.equal(her.body.height, 12.5, 'onto its half-centimetre step');
+  her.addBodyControl('milk', 30);
+  assert.deepEqual(her.ccbsNow.body, { height: 12.5, milk: 30 });
+  const { lookBook } = await import('../src/ccbsLive/ccbsActors.ts');
+  const book = lookBook({ name: 'Sarah', book: (lite.sprite.model as any).ccbs.book, body: { milk: 30 }, bust: 20 }) as any;
+  assert.deepEqual(JSON.parse(book.characters[0].body.shape).shape, { bellyDepth: 5, milk: 30, breastSize: 20 });
+});
+await test('the Set body and Change body blocks', () => {
+  assert.match(real.BLOCK_MAP.ccbsBodySet.toCode({ who: '', control: 'bellyWidth', value: 5 } as any), /setBodyControl\("bellyWidth", 5\)/);
+  assert.match(real.BLOCK_MAP.ccbsBodyAdd.toCode({ who: 'Char1', control: 'height', amount: -2 } as any), /Char1.*addBodyControl\("height", -2\)/);
+  const opts = real.BLOCK_MAP.ccbsBodySet.params.find((x: any) => x.key === 'control').options;
+  assert.ok(opts.length >= 40 && opts.some(([k, l]: string[]) => k === 'milk' && /live only/.test(l)));
+});
+await test('a text is offered her body controls: a plain body’s shape ones, a live character’s every one', () => {
+  const v = textValues(p).map((x) => x.insert);
+  assert.ok(v.includes('Char1.body.bellyWidth') && v.includes('Char1.body.breastDroop'));
+  assert.ok(!v.includes('Char1.body.height'), 'a plain body has no height control');
 });
 
 // ---------------- the Character Builder over PocketForge ----------------

@@ -34,7 +34,9 @@ import { resolve } from 'node:path';
 // the service worker keeps them on the device.
 // ------------------------------------------------------------
 const CCBS_SRC = resolve(import.meta.dirname, 'ccbs/src').split('\\').join('/');
-const CCBS_SITE = 'https://capflyingfun.github.io/Custom-Character-Builder-System/';
+// (PF_CCBS_SITE: a local copy of the website for testing a build, e.g. http://127.0.0.1:8777/Custom-Character-Builder-System/;
+// a normal build reads the builder's own site)
+const CCBS_SITE = process.env.PF_CCBS_SITE || 'https://capflyingfun.github.io/Custom-Character-Builder-System/';
 function ccbs(): Plugin {
   const version = (JSON.parse(readFileSync(resolve(import.meta.dirname, 'ccbs/package.json'), 'utf8')) as { version: string }).version;
   return {

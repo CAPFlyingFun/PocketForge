@@ -18,6 +18,7 @@
 //     fixed boxes. scripts/test-words-a.mts checks each against its phrases, and says it back.
 // ------------------------------------------------------------
 import type { Args } from '../../../ops/types';
+import { BODY_CONTROL_LIST } from '../../../ccbsControls';
 import type { PackPart, Role, Slot, WordEntry } from '../../types';
 
 /** A test: what's said, and the boxes it sets (the entry's own fixed boxes are added to them). */
@@ -1567,4 +1568,56 @@ const GRIDS: WordEntry[] = [
   }),
 ];
 
-export const BLOCKS_A: PackPart = { entries: [...MOVE, ...LOOKS, ...ANIMATE, ...CAMERA, ...SOUND, ...DRAW, ...CHARACTER, ...BUG, ...SHAPES, ...GRIDS] };
+// 🧍 Every one of the Character Builder's body controls, said by its name: "set the belly width to 10", "increase the
+// bust droop by 2", "take 1 cm off her upper legs" (ccbsBodySet / ccbsBodyAdd; its bust SIZE is ccbsBust's).
+// (Joshua, 2026-12-02: "adding sliders and ability to add in code all the different parameters")
+/** Each control's spoken name: [the phrase's words, one plain way of saying it for its test]. */
+const SPOKEN: Record<string, [string, string]> = {
+  bellyTilt: ['(belly|bump) tilt', 'belly tilt'], bellyHeight: ['(belly|bump) height', 'belly height'],
+  bellyWidth: ['(belly|bump) width', 'belly width'], bellyDepth: ['(belly|bump) depth', 'belly depth'],
+  bellyUpper: ['(upper belly [fullness]|belly upper fullness)', 'upper belly'], bellyLower: ['(lower belly [fullness]|belly lower fullness)', 'lower belly'],
+  navel: ['(navel|belly button|bellybutton)', 'navel'], navelAfter: ['navel after birth', 'navel after birth'],
+  babyWeight: ['baby weight', 'baby weight'], bellyFirmness: ['(belly|bump) firmness', 'belly firmness'], bellyBounce: ['(belly|bump) bounce', 'belly bounce'],
+  babyFloat: ['baby float', 'baby float'], babyKicks: ['baby kicks', 'baby kicks'],
+  breastWidth: ['(bust|breast|breasts) width', 'bust width'], breastHeight: ['(bust|breast|breasts) height', 'bust height'],
+  breastDepth: ['(bust|breast|breasts) depth', 'bust depth'], breastSpacing: ['(bust|breast|breasts) spacing', 'breast spacing'],
+  breastPosition: ['(bust|breast|breasts) position', 'bust position'], breastDroop: ['(bust|breast|breasts) droop', 'bust droop'],
+  breastUpper: ['upper (bust|breast|breasts) [fullness]', 'upper bust'], breastLower: ['lower (bust|breast|breasts) [fullness]', 'lower bust'],
+  milk: ['milk [fullness]', 'milk'], milkBalance: ['milk balance', 'milk balance'],
+  breastFirmness: ['(bust|breast|breasts) firmness', 'bust firmness'], breastBounce: ['(bust|breast|breasts) bounce', 'bust bounce'],
+  walkBob: ['walk bob', 'walk bob'], walkSway: ['walk sway', 'walk sway'], walkLean: ['walk lean', 'walk lean'],
+  height: ['(body|her|his) height', 'body height'], upperLeg: ['upper legs', 'upper legs'], lowerLeg: ['lower legs', 'lower legs'],
+  torso: ['torso [length]', 'torso'], neck: ['neck [length]', 'neck length'], upperArm: ['upper arms', 'upper arms'], forearm: ['forearms', 'forearms'],
+  shoulders: ['shoulders [width]', 'shoulders'], waist: ['waist [size]', 'waist'], hips: ['hips [width]', 'hips'],
+  legGap: ['(leg spacing|leg gap)', 'leg spacing'], head: ['head size', 'head size'], hands: ['hand size', 'hand size'], feet: ['(feet|foot) size', 'foot size'],
+};
+const UNIT_WORDS: Record<string, string> = { '%': ' [(%|percent)]', cm: ' [(cm|centimetres|centimeters)]', '°': ' [degrees]', '': '' };
+const BODY_WORDS: WordEntry[] = BODY_CONTROL_LIST.filter((c) => SPOKEN[c.key]).flatMap((c, i) => {
+  const [name, plain] = SPOKEN[c.key], u = UNIT_WORDS[c.unit] ?? '', of = '[of [the] {who}]';
+  const v = c.max >= 10 ? 10 : 1;
+  return [
+    block('ccbsBodySet', i + 1, {
+      args: { control: c.key },
+      phrases: [`set [the] ${name} ${of} [to] {value}${u}`, `make [the] ${name} ${of} {value}${u}`],
+      slots: { who: WHO, value: S('number') },
+      says: `set the ${plain} [of the {who}] to {value}`,
+      tests: [[`set the ${plain} to ${v}`, { value: v }]],
+    }),
+    block('ccbsBodyAdd', i * 2 + 1, {
+      args: { control: c.key },
+      phrases: [`(grow|increase|raise) [the] ${name} ${of} by {amount}${u}`, `add {amount}${u} to [the] ${name} ${of}`],
+      slots: { who: WHO, amount: S('number') },
+      says: `increase the ${plain} [of the {who}] by {amount}`,
+      tests: [[`increase the ${plain} by ${v}`, { amount: v }]],
+    }),
+    block('ccbsBodyAdd', i * 2 + 2, {
+      args: { control: c.key },
+      phrases: [`(shrink|decrease|reduce|lower) [the] ${name} ${of} by {amount}${u}`, `(subtract|take) {amount}${u} (from|off) [the] ${name} ${of}`],
+      slots: { who: WHO, amount: S('number', { map: 'negate' }) },
+      says: `decrease the ${plain} [of the {who}] by {amount}`,
+      tests: [[`decrease the ${plain} by ${v}`, { amount: -v }]],
+    }),
+  ];
+});
+
+export const BLOCKS_A: PackPart = { entries: [...MOVE, ...LOOKS, ...ANIMATE, ...CAMERA, ...SOUND, ...DRAW, ...CHARACTER, ...BODY_WORDS, ...BUG, ...SHAPES, ...GRIDS] };

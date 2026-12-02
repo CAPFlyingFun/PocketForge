@@ -13,6 +13,7 @@
 //   other  – the thing you touched (only in "When touching" events)
 //   random(min, max), dt (seconds since last frame)
 // ------------------------------------------------------------
+import { BODY_CONTROL_LIST, GROUP_NAMES, PLAIN_CONTROL_KEYS } from './ccbsControls';
 import { PARTICLE_CHOICES } from './particles';
 import type { Action, EventDef } from './types';
 import { POINT_BLOCKS } from './pointBlocks';
@@ -117,6 +118,11 @@ const ALARMS: [string, string][] = Array.from({ length: 10 }, (_, i) => [String(
 const HOW: ParamDef = { key: 'how', label: 'Transition', kind: 'choice', default: '', options: [['', 'the room’s own'], ['fade', 'Fade'], ['wipe', 'Wipe'], ['iris', 'Circle (iris)'], ['slide', 'Slide'], ['zoom', 'Zoom'], ['crossfade', 'Crossfade'], ['cut', 'Cut (instant)']] };
 const how = (a: Record<string, string>) => (a.how ? str(a.how) : '');
 const WHO: ParamDef = { key: 'who', label: 'Which character', kind: 'object', default: '', blank: 'self' };
+/** A Character Builder body control: every one of its Body tab's, by group, with its unit and range. */
+const BODY_CONTROL_PARAM: ParamDef = {
+  key: 'control', label: 'Body control', kind: 'choice', default: 'bellyWidth',
+  options: BODY_CONTROL_LIST.map((c) => [c.key, `${GROUP_NAMES[c.group]} · ${c.label} (${c.min} to ${c.max}${c.unit === 'cm' ? ' cm' : c.unit})${PLAIN_CONTROL_KEYS.includes(c.key) ? '' : ' · live only'}`] as [string, string]),
+};
 const onWho = (a: Record<string, string>, call: string) => (a.who ? `for (const o of game.all(${str(a.who)})) o.${call};` : `self.${call};`);
 
 /** 🎯 a smooth (lerp) % as the aim's 4th argument: nothing when off, so older blocks make the code they did. */
@@ -548,6 +554,18 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
     id: 'ccbsBustAdd', category: 'Character', label: '{who}: grow bust by {amount}',
     params: [WHO, { key: 'amount', label: 'Grow by (minus shrinks; size runs -100 to 100)', kind: 'expr', default: 1 }],
     toCode: (a) => onWho(a, `addBust(${ex(a.amount, '1')})`),
+  },
+  {
+    // (Joshua, 2026-12-02: "adding sliders and ability to add in code all the different parameters": every control of
+    // the builder's Body tab, in its own unit -- src/ccbsControls.ts)
+    id: 'ccbsBodySet', category: 'Character', label: '{who}: set body {control} to {value}',
+    params: [WHO, BODY_CONTROL_PARAM, { key: 'value', label: 'To (in its unit)', kind: 'expr', default: 0 }],
+    toCode: (a) => onWho(a, `setBodyControl(${JSON.stringify(String(a.control ?? 'bellyWidth'))}, ${ex(a.value, '0')})`),
+  },
+  {
+    id: 'ccbsBodyAdd', category: 'Character', label: '{who}: change body {control} by {amount}',
+    params: [WHO, BODY_CONTROL_PARAM, { key: 'amount', label: 'By (minus takes away)', kind: 'expr', default: 1 }],
+    toCode: (a) => onWho(a, `addBodyControl(${JSON.stringify(String(a.control ?? 'bellyWidth'))}, ${ex(a.amount, '1')})`),
   },
   {
     id: 'ccbsPregnant', category: 'Character', label: '{who}: pregnant {on}',

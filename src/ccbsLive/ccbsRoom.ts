@@ -225,7 +225,11 @@ export async function openCcbsRoom(options: CcbsRoomOptions): Promise<CcbsRoom> 
     setSlider(field: string, value: number): boolean {
       const input = disposed ? null : sliderOf(field);
       if (!input) return false;
-      input.value = String(Math.max(Number(input.min), Math.min(Number(input.max), Math.round(value))));
+      // (onto the slider's own step: a body control can be a tenth of a centimetre -- whole numbers made BELLY HEIGHT's
+      // 0.5 cm a whole one)
+      const step = Number(input.step) > 0 ? Number(input.step) : 1, min = Number(input.min);
+      const v = Math.max(min, Math.min(Number(input.max), min + Math.round((value - min) / step) * step));
+      input.value = String(Math.round(v * 1000) / 1000);
       input.dispatchEvent(new Event('input'));
       return true;
     },

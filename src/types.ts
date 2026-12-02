@@ -105,6 +105,11 @@ export interface ModelLook {
   /** The Character Builder's body: its belly, 0-200 % (its own BELLY slider), and bust size -100..100. */
   belly?: number;
   bust?: number;
+  /**
+   * The Character Builder body's own controls (its Body tab: bellyWidth, breastDroop…), each in the builder's unit
+   * (src/ccbsBody.ts). Left out: the builder's default. Its bust SIZE is `bust`.
+   */
+  body?: Record<string, number>;
   /** Hide the parts with these material names (e.g. the builder body's bikini). */
   hide?: string[];
   /**
@@ -142,6 +147,8 @@ export interface ModelLook {
     belly?: number;
     bust?: number;
     pregnant?: boolean;
+    /** Her body controls over her saved ones (the builder's keys and units: src/ccbsBody.ts). Left out: as saved. */
+    body?: Record<string, number>;
     /** CCBS LITE: a head over her own — a hairstyle id ('none' bald), hair and eye colours ('#rrggbb'), his facial hair. */
     head?: { hair?: string; hairColour?: string; eyes?: string; beard?: string };
     /** Made in PocketForge (CCBS Lite's ＋ New), not imported from the builder. */

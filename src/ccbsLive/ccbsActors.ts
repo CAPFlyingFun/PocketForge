@@ -23,6 +23,8 @@ import { isMaleModel } from '@ccbs/sarahlab/sarahLabTool';
 /** What a game can change on a live character while it plays (blocks: Set belly, Wear outfit...). */
 export interface CcbsChange {
   belly?: number; bust?: number; pregnant?: boolean; outfit?: string;
+  /** Her body controls (the builder's keys and units, src/ccbsControls.ts): each told to the room's own slider. */
+  body?: Record<string, number>;
   /** CCBS LITE's head: a hairstyle id ('none': bald), a hair colour, an eye colour ('#rrggbb'; '' her own), his facial hair. */
   hair?: string; hairColour?: string; eyes?: string; beard?: string;
   /** 🎨 Her own painted outfit (null: none, back to her outfit). */
@@ -38,10 +40,12 @@ export function lookBook(c: NonNullable<ModelLook['ccbs']>): unknown {
   const ch = book.characters?.find((x) => x.name === c.name);
   if (ch?.body) {
     if (c.belly != null) ch.body.bump = c.belly;
-    if (c.bust != null) {
+    // (her bust size and her body controls laid over her saved shape: the builder's own record of them)
+    const body = { ...(c.body ?? {}), ...(c.bust != null ? { breastSize: c.bust } : {}) };
+    if (Object.keys(body).length) {
       let sh: { version: number; shape: Record<string, number> } = { version: 1, shape: {} };
       try { sh = JSON.parse(ch.body.shape || '{"version":1,"shape":{}}'); } catch { /* a fresh one */ }
-      sh.shape = { ...(sh.shape ?? {}), breastSize: c.bust };
+      sh.shape = { ...(sh.shape ?? {}), ...body };
       ch.body.shape = JSON.stringify(sh);
     }
     if (c.pregnant != null) ch.body.pregnancy = { ...pregnancyOf(ch.body as never), pregnant: c.pregnant };
@@ -65,7 +69,7 @@ export function lookBook(c: NonNullable<ModelLook['ccbs']>): unknown {
 
 /** Which looks can share a room: the same character with the same options. */
 function lookKey(c: NonNullable<ModelLook['ccbs']>): string {
-  return JSON.stringify([c.name, !!c.male, c.outfit ?? '', c.belly ?? null, c.bust ?? null, c.pregnant ?? null, c.head ?? null, c.paint ?? null, JSON.stringify(c.book).length]);
+  return JSON.stringify([c.name, !!c.male, c.outfit ?? '', c.belly ?? null, c.bust ?? null, c.pregnant ?? null, c.head ?? null, c.paint ?? null, c.body ?? null, JSON.stringify(c.book).length]);
 }
 function lookBookPregnant(c: NonNullable<ModelLook['ccbs']>): boolean {
   const book = lookBook(c) as { characters: { name: string; body?: { pregnancy?: { pregnant?: boolean } } }[] };
@@ -317,6 +321,7 @@ export class CcbsActors {
     const now = actor.now;
     if (ch.belly != null) now.belly = ch.belly;
     if (ch.bust != null) now.bust = ch.bust;
+    if (ch.body) now.body = { ...(now.body ?? {}), ...ch.body };
     if (ch.pregnant != null) now.pregnant = ch.pregnant;
     if (ch.outfit != null) { now.outfit = ch.outfit === 'her own' ? '' : ch.outfit; now.paint = undefined; }
     // A head change: her save is given the new head and her card pressed again (as the builder loads a character:
@@ -336,6 +341,8 @@ export class CcbsActors {
     }
     if (ch.belly != null) room.setSlider(SARAH_LAB_FIELD.bump, ch.belly);
     if (ch.bust != null) room.setSlider(`${SARAH_LAB_FIELD.body}breastSize`, ch.bust);
+    // (each body control by the room's own slider, as one moved by hand: the builder does the rest)
+    for (const [key, v] of Object.entries(ch.body ?? {})) room.setSlider(`${SARAH_LAB_FIELD.body}${key}`, v);
     if (ch.pregnant != null && ch.pregnant !== actor.pregnant) { room.press(SARAH_LAB_ACTION.pregnant); actor.pregnant = ch.pregnant; }
     // (her own clothes again: her save card; a built-in outfit: its card)
     if (ch.outfit != null) {

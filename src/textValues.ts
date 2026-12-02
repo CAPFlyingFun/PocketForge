@@ -10,6 +10,7 @@
 // node's stats as available")
 import type { ObjectDef, Project } from './types';
 import { codeName, knownVars } from './names';
+import { BODY_CONTROL_LIST, PLAIN_CONTROLS, type BodyControlSpec } from './ccbsControls';
 
 /** One value a text can show: what goes between the braces, a line on what it is, and whose it is. */
 export interface TextValue { insert: string; desc: string; group: string }
@@ -19,6 +20,12 @@ export function hasBody(o: ObjectDef): boolean {
   const m = o.sprite.shape === 'model' ? o.sprite.model : undefined;
   if (!m) return false;
   return !!m.ccbs || m.belly != null || m.bust != null || /character-builder|ccbs/i.test(`${m.url ?? ''} ${m.name ?? ''}`);
+}
+
+/** A body's controls a text can show: a live character's every one, the builder's body as a plain model the ones its file has shapes for. */
+export function bodyControlsOf(o: ObjectDef): readonly BodyControlSpec[] {
+  const m = o.sprite.model;
+  return (m?.ccbs ? BODY_CONTROL_LIST : PLAIN_CONTROLS).filter((k) => k.key !== 'breastSize');
 }
 
 /**
@@ -38,6 +45,7 @@ export function textValues(p: Project, owner = 'room'): TextValue[] {
     if (hasBody(own)) {
       add('self.belly', 'this one’s belly, 0–200 %', 'This node');
       add('self.bust', 'this one’s bust size, -100 to 100', 'This node');
+      for (const k of bodyControlsOf(own)) add(`self.body.${k.key}`, `this one’s ${k.label.toLowerCase()} (${k.group})`, 'This node');
     }
     for (const v of vars) if (!v.global && v.node === own.name) add(v.name, `this one’s variable${starts(v)}`, 'This node');
   }
@@ -50,6 +58,8 @@ export function textValues(p: Project, owner = 'room'): TextValue[] {
     if (hasBody(o)) {
       add(`${c}.belly`, `${o.name}’s belly, 0–200 %`, o.name);
       add(`${c}.bust`, `${o.name}’s bust size, -100 to 100`, o.name);
+      // (her body controls: a live character's every one, a plain body's the ones its file has shapes for)
+      for (const k of bodyControlsOf(o)) add(`${c}.body.${k.key}`, `${o.name}’s ${k.label.toLowerCase()} (${k.group}, ${k.min} to ${k.max}${k.unit === 'cm' ? ' cm' : k.unit})`, o.name);
     }
     for (const v of vars) if (!v.global && v.node === o.name) add(`${c}.${v.name}`, `${o.name}’s variable${starts(v)}`, o.name);
     add(`${c}.count`, `how many ${o.name} are in the room`, o.name);

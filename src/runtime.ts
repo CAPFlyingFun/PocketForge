@@ -64,6 +64,7 @@ import { Masks } from './collision';
 import { drawOrder, drawPointMarks, faceFront, joinOn, leadsTo, pivotOf, placeFor, placeRider, pointAt as pointOn, rideOn, turnArt, updateAttachments, type AttachAt, type AttachOptions, type Joint, type JoinOptions } from './points';
 import { artFacingOf } from './emojiFacing';
 import { allIds, codeName, idBase } from './names';
+import { BODY_CONTROL_LIST, PLAIN_CONTROL_KEYS, bodyControl, clampControl, controlName, savedBodyControl } from './ccbsControls';
 import { isNothing, lootList, pickLoot, scatterOffsets } from './loot';
 
 /** 🏷️ (what a node is, in code: Rock in [Rock, Pebble] knows its name by this) */
@@ -446,10 +447,11 @@ export class GameInstance {
    * A plain live model's own look for THIS copy (its belly, bust): what's drawn. The builder's body as a plain model
    * has the belly's and bust's shape keys; another model without them just stays as it is. false: not a plain model.
    */
-  private plainShapes(ch: { belly?: number; bust?: number }): boolean {
+  private plainShapes(ch: { belly?: number; bust?: number; body?: Record<string, number> }): boolean {
     const look = this.obj.sprite.model;
     if (!look || look.ccbs || this.obj.sprite.shape !== 'model') return false;
-    this.ownLook = { ...(this.ownLook ?? look), ...ch };
+    const was = this.ownLook ?? look;
+    this.ownLook = { ...was, ...ch, ...(ch.body ? { body: { ...(was.body ?? {}), ...ch.body } } : {}) };
     return true;
   }
   /** This copy's own look, once a block has changed it (a plain model's belly...). */
@@ -480,6 +482,55 @@ export class GameInstance {
     return this.bustNow;
   }
   set bust(v: number) { this.setBust(v); }
+  /**
+   * 🧍 HER BODY CONTROLS, the Character Builder's own (src/ccbsBody.ts: bellyWidth, breastDroop, height, milk… in its
+   * units): `self.body.bellyWidth` reads one, `self.body.bellyWidth = 10` sets it, as the Set body block does. A live
+   * character takes every control; the builder's body as a plain model, the ones that are shapes in its file.
+   * (Joshua, 2026-12-02: "adding sliders and ability to add in code all the different parameters")
+   */
+  get body(): Record<string, number> {
+    if (!this.bodyProxy) {
+      const me = this;
+      this.bodyProxy = new Proxy({}, {
+        get: (_t, k) => (typeof k === 'string' ? me.bodyControl(k) : undefined),
+        set: (_t, k, v) => { if (typeof k === 'string') me.setBodyControl(k, v as number); return true; },
+        has: (_t, k) => typeof k === 'string' && !!bodyControl(k),
+        ownKeys: () => BODY_CONTROL_LIST.map((c) => c.key),
+        getOwnPropertyDescriptor: (_t, k) => (typeof k === 'string' && bodyControl(k) ? { enumerable: true, configurable: true, value: me.bodyControl(k) } : undefined),
+      }) as Record<string, number>;
+    }
+    return this.bodyProxy;
+  }
+  private bodyProxy: Record<string, number> | null = null;
+  /** One body control now ('bellyWidth'), in the builder's unit; one it doesn't know: undefined. */
+  bodyControl(key: string): number | undefined {
+    const c = bodyControl(key);
+    if (!c) return undefined;
+    if (c.key === 'breastSize') return this.bust;
+    const look = this.ownLook ?? this.obj.sprite.model;
+    const lite = this.obj.sprite.model?.ccbs;
+    if (lite) {
+      const now = this.ccbsNow.body?.[key] ?? lite.body?.[key];
+      if (now != null) return now;
+      return savedBodyControl(lite, key) ?? c.fallback;
+    }
+    const v = look?.body?.[key];
+    return v != null && Number.isFinite(v) ? v : c.fallback;
+  }
+  /** Set a body control (held to its range and step); its bust size is `bust`. */
+  setBodyControl(key: string, value: number) {
+    const c = bodyControl(String(key));
+    if (!c) { this.game.warnOnce(`"${key}" isn't one of the Character Builder's body controls`); return; }
+    if (c.key === 'breastSize') { this.setBust(value); return; }
+    const v = clampControl(c, value);
+    if (this.plainShapes({ body: { [c.key]: v } })) {
+      if (!PLAIN_CONTROL_KEYS.includes(c.key)) this.game.warnOnce(`${this.name} is a plain 3D model: its ${controlName(c)} needs a live character (only its belly and bust shapes change)`);
+      return;
+    }
+    this.ccbs({ body: { [c.key]: v } });
+  }
+  /** Change a body control by this much (a minus takes away). */
+  addBodyControl(key: string, amount: number) { this.setBodyControl(key, (this.bodyControl(String(key)) ?? 0) + Number(amount || 0)); }
   /** ...grow (or shrink, with a minus) her bust size by this much (-100..100). */
   addBust(amount: number) { this.setBust(this.bust + Number(amount || 0)); }
   private bustNow: number | null = null;
@@ -496,7 +547,7 @@ export class GameInstance {
   setBeard(style: string) { this.ccbs({ beard: String(style ?? 'none') }); }
   private ccbs(ch: import('./ccbsLive/ccbsActors').CcbsChange) {
     const look = this.obj.sprite.model;
-    if (look?.ccbs) Object.assign(this.ccbsNow, ch);
+    if (look?.ccbs) { const body = ch.body ? { ...(this.ccbsNow.body ?? {}), ...ch.body } : this.ccbsNow.body; Object.assign(this.ccbsNow, ch); if (body) this.ccbsNow.body = body; }
     if (!look?.ccbs) {
       this.game.warnOnce(look && this.obj.sprite.shape === 'model'
         ? `${this.name} is a plain 3D model: only its belly and bust change (make it a live character for outfits, hair, eyes…)`
@@ -1937,6 +1988,8 @@ export class Game {
         if (k === Symbol.toPrimitive || k === 'toString' || k === 'valueOf') return () => name;
         if (typeof k === 'symbol') return undefined;
         if (k === 'count') return game.count(name);
+        // (Ship.body.bellyWidth = 10: every copy's, as Ship.x = 10 is; read, its first copy's)
+        if (k === 'body') return game.nodeBody(name);
         const list = game.all(name);
         const first = list[0];
         const v = first ? (first as any)[k] : game.varOf(name, k);
@@ -1946,6 +1999,18 @@ export class Game {
       set(_t, k, v) { if (typeof k === 'string') for (const i of game.all(name)) (i as any)[k] = v; return true; },
     });
     this.nodeRefs.set(name, r);
+    return r;
+  }
+  /** A node's body controls (Ship.body.x): read from its first copy, set on every copy. */
+  private nodeBodies = new Map<string, Record<string, number>>();
+  nodeBody(name: string): Record<string, number> {
+    let r = this.nodeBodies.get(name);
+    if (r) return r;
+    r = new Proxy({}, {
+      get: (_t, k) => (typeof k === 'string' ? this.all(name)[0]?.bodyControl(k) : undefined),
+      set: (_t, k, v) => { if (typeof k === 'string') for (const i of this.all(name)) i.setBodyControl(k, v as number); return true; },
+    }) as Record<string, number>;
+    this.nodeBodies.set(name, r);
     return r;
   }
   /** An ID that isn't in the game now: reads nothing, sets nothing, and says so once. */
@@ -3511,6 +3576,7 @@ export class Game {
       if (!c || !was) continue;
       if (was.belly != null) c.belly = was.belly;
       if (was.bust != null) c.bust = was.bust;
+      if (was.body) c.body = { ...(c.body ?? {}), ...was.body };
       if (was.pregnant != null) c.pregnant = was.pregnant;
       if (was.outfit != null) c.outfit = was.outfit === '' || was.outfit === 'her own' ? undefined : was.outfit;
       if (was.paint !== undefined) { c.paint = was.paint ?? undefined; if (was.paint) c.outfit = undefined; }
