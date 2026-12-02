@@ -14,6 +14,7 @@ import { sheet, toast } from '../ui';
 import { setOpen } from './folds';
 import { changed, editRoom, selectedObject, state } from './state';
 import { field } from './inspector';
+import { textValues, valueTextBox } from './textValues';
 import { placeTarget, tidyUi, turnedKey, uiListOf, uiSelected } from './uiEdit';
 import { THEMES, THEME_TOKENS } from '../shell/theme';
 
@@ -233,7 +234,9 @@ function pieceSettings(n: UiNode, list: UiNode[], owner: string): HTMLElement {
   // ---- its look ----
   if (n.kind === 'text') sections.push(
     h('div', { class: 'section-title small' }, '🔤 Text'),
-    field('Text ({name}: a variable)', h('textarea', { rows: 2, value: n.text ?? '', spellcheck: false, oninput: (e: Event) => { n.text = (e.target as HTMLTextAreaElement).value; redraw(); } })),
+    // ({score}, a variable, {Char1.belly}: type { or tap ＋ Value for the game's values -- its label says no "name",
+    // which an iPhone took for a contact's name and offered AutoFill)
+    field('Text ({…}: a value)', valueTextBox(n.text ?? '', (v) => { n.text = v; redraw(); }, () => textValues(state.project, owner))),
     h('div', { class: 'row2' }, field('Size', num(n, 'size')), field('Colour', colour(() => n.colour, (v) => { n.colour = v; }))),
     field('Font', choose(() => n.font ?? 'system', (v) => { n.font = v; }, [['system', 'System'], ['rounded', 'Rounded'], ['mono', 'Mono'], ['serif', 'Serif'], ['pixel', 'Pixel']])),
     h('div', { class: 'row2' },

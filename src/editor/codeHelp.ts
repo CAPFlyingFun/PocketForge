@@ -576,7 +576,7 @@ export function filledCall(it: HelpItem): { text: string; first: [number, number
 }
 
 /** Run `fn` again just after the tap now under way ends (its click, which does nothing else), or in 600 ms if none comes. */
-function afterTap(fn: () => void) {
+export function afterTap(fn: () => void) {
   let done = false;
   const go = () => { if (done) return; done = true; window.removeEventListener('click', on, true); setTimeout(fn, 0); };
   // (and that click is swallowed: the list is gone from under the finger, and it would land on whatever is

@@ -543,6 +543,13 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
     toCode: (a) => onWho(a, `setBust(${ex(a.size, '0')})`),
   },
   {
+    // (Joshua, 2026-12-02: "we don't have a bust % add/sub" -- her bust grows with her belly by itself as well; this
+    // is on top of that, as the bust slider is)
+    id: 'ccbsBustAdd', category: 'Character', label: '{who}: grow bust by {amount}',
+    params: [WHO, { key: 'amount', label: 'Grow by (minus shrinks; size runs -100 to 100)', kind: 'expr', default: 1 }],
+    toCode: (a) => onWho(a, `addBust(${ex(a.amount, '1')})`),
+  },
+  {
     id: 'ccbsPregnant', category: 'Character', label: '{who}: pregnant {on}',
     params: [WHO, { key: 'on', label: 'Pregnant', kind: 'choice', default: 'on', options: [['on', 'On'], ['off', 'Off']] }],
     toCode: (a) => onWho(a, `setPregnant(${a.on === 'off' ? 'false' : 'true'})`),

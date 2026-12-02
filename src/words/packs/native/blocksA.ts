@@ -1228,28 +1228,41 @@ const CHARACTER: WordEntry[] = [
     tests: [['wear her own clothes']],
   }),
   block('ccbsBelly', 1, {
-    phrases: ['set [the] belly [size] [of [the] {who}] [to] {percent} [%]', 'make [the] belly [of [the] {who}] {percent} [%]'],
+    // (the belly's size, %, percent: Joshua said "Belly size or belly %" -- 2026-12-02)
+    phrases: ['set [the] (belly|bump|tummy) [(size|%|percent|percentage)] [of [the] {who}] [to] {percent} [%]', 'make [the] (belly|bump|tummy) [(size|%|percent|percentage)] [of [the] {who}] {percent} [%]', 'start [the] (belly|bump|tummy) [(size|%|percent|percentage)] [of [the] {who}] at {percent} [%]'],
     slots: { who: WHO, percent: S('number') },
     says: 'set the belly [of the {who}] to {percent}%',
     tests: [['set the belly to 120%', { percent: 120 }], ['set the belly of Player to 80%', { who: 'Player', percent: 80 }]],
   }),
   block('ccbsBellyAdd', 1, {
-    phrases: ['grow [the] belly [of [the] {who}] by {amount} [%]', 'make [the] belly [of [the] {who}] {amount} [%] bigger'],
+    phrases: ['(grow|increase|raise) [the] (belly|bump|tummy) [(size|%|percent|percentage)] [of [the] {who}] by {amount} [%]', 'make [the] (belly|bump|tummy) [(size|%|percent|percentage)] [of [the] {who}] {amount} [%] bigger', 'add {amount} [%] to [the] (belly|bump|tummy) [(size|%|percent|percentage)] [of [the] {who}]'],
     slots: { who: WHO, amount: S('number') },
     says: 'grow the belly [of the {who}] by {amount}%',
-    tests: [['grow the belly by 5%', { amount: 5 }]],
+    tests: [['grow the belly by 5%', { amount: 5 }], ['add 1 to the belly size', { amount: 1 }], ['increase belly % by 2', { amount: 2 }]],
   }),
   block('ccbsBellyAdd', 2, {
-    phrases: ['shrink [the] belly [of [the] {who}] by {amount} [%]', 'make [the] belly [of [the] {who}] {amount} [%] smaller'],
+    phrases: ['(shrink|decrease|reduce|lower) [the] (belly|bump|tummy) [(size|%|percent|percentage)] [of [the] {who}] by {amount} [%]', 'make [the] (belly|bump|tummy) [(size|%|percent|percentage)] [of [the] {who}] {amount} [%] smaller', '(subtract|take) {amount} [%] (from|off) [the] (belly|bump|tummy) [(size|%|percent|percentage)] [of [the] {who}]'],
     slots: { who: WHO, amount: S('number', { map: 'negate' }) },
     says: 'shrink the belly [of the {who}] by {amount}%',
-    tests: [['shrink the belly by 10%', { amount: -10 }]],
+    tests: [['shrink the belly by 10%', { amount: -10 }], ['take 5 off the belly size', { amount: -5 }]],
   }),
   block('ccbsBust', 1, {
-    phrases: ['set [the] bust [size] [of [the] {who}] [to] {size}', 'make [the] bust [size] [of [the] {who}] {size}'],
+    phrases: ['set [the] (bust|breast|breasts) [(size|%|percent|percentage)] [of [the] {who}] [to] {size} [%]', 'make [the] (bust|breast|breasts) [(size|%|percent|percentage)] [of [the] {who}] {size} [%]'],
     slots: { who: WHO, size: S('number') },
     says: 'set the bust size [of the {who}] to {size}',
-    tests: [['set the bust size to 20', { size: 20 }]],
+    tests: [['set the bust size to 20', { size: 20 }], ['set breast size to 50', { size: 50 }]],
+  }),
+  block('ccbsBustAdd', 1, {
+    phrases: ['(grow|increase|raise) [the] (bust|breast|breasts) [(size|%|percent|percentage)] [of [the] {who}] by {amount} [%]', 'make [the] (bust|breast|breasts) [(size|%|percent|percentage)] [of [the] {who}] {amount} [%] bigger', 'add {amount} [%] to [the] (bust|breast|breasts) [(size|%|percent|percentage)] [of [the] {who}]'],
+    slots: { who: WHO, amount: S('number') },
+    says: 'grow the bust [of the {who}] by {amount}',
+    tests: [['grow the bust by 5', { amount: 5 }], ['add 2 to the breast size', { amount: 2 }]],
+  }),
+  block('ccbsBustAdd', 2, {
+    phrases: ['(shrink|decrease|reduce|lower) [the] (bust|breast|breasts) [(size|%|percent|percentage)] [of [the] {who}] by {amount} [%]', 'make [the] (bust|breast|breasts) [(size|%|percent|percentage)] [of [the] {who}] {amount} [%] smaller', '(subtract|take) {amount} [%] (from|off) [the] (bust|breast|breasts) [(size|%|percent|percentage)] [of [the] {who}]'],
+    slots: { who: WHO, amount: S('number', { map: 'negate' }) },
+    says: 'shrink the bust [of the {who}] by {amount}',
+    tests: [['shrink the bust by 10', { amount: -10 }]],
   }),
   block('ccbsPregnant', 1, {
     args: { on: 'on' },

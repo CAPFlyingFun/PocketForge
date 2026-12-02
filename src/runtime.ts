@@ -437,7 +437,8 @@ export class GameInstance {
   }
   /** ...her bust size, -100..100. */
   setBust(size: number) {
-    const v = Math.max(-100, Math.min(100, Math.round(size)));
+    const v = Math.max(-100, Math.min(100, Math.round(Number(size) || 0)));
+    this.bustNow = v;
     if (this.plainShapes({ bust: v })) return;
     this.ccbs({ bust: v });
   }
@@ -467,6 +468,21 @@ export class GameInstance {
     }
     return this.bellyNow;
   }
+  /** (code can set it too: Char1.belly = 0, self.belly += 1 -- as the Set belly block does) */
+  set belly(v: number) { this.setBelly(v); }
+  /** ...her bust size now, -100..100 (as set on her object, then by blocks): {Char1.bust} in a text. */
+  get bust(): number {
+    if (this.bustNow === null) {
+      const c = this.obj.sprite.model?.ccbs;
+      const saved = (c?.book as { characters?: { name: string; body?: { bust?: number } }[] } | undefined)?.characters?.find((x) => x.name === c?.name)?.body;
+      this.bustNow = c ? (c.bust ?? saved?.bust ?? 0) : (this.obj.sprite.model?.bust ?? 0);
+    }
+    return this.bustNow;
+  }
+  set bust(v: number) { this.setBust(v); }
+  /** ...grow (or shrink, with a minus) her bust size by this much (-100..100). */
+  addBust(amount: number) { this.setBust(this.bust + Number(amount || 0)); }
+  private bustNow: number | null = null;
   private bellyNow: number | null = null;
   bellyChanged = false;
   /** Every change the game has made on her (for 💾 Remember her changes). */

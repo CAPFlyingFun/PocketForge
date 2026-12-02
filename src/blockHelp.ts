@@ -123,6 +123,7 @@ const H: Record<string, BlockHelp> = {
   ccbsBelly: { help: 'Sets a Character Builder character’s belly (%).' },
   ccbsBellyAdd: { help: 'Grows (or shrinks) a Character Builder character’s belly.' },
   ccbsBust: { help: 'Sets a Character Builder character’s bust size.' },
+  ccbsBustAdd: { help: 'Grows (or shrinks) a Character Builder character’s bust size (it grows with her belly too).' },
   ccbsPregnant: { help: 'Turns a Character Builder character’s pregnancy on or off.' },
   ccbsHair: { help: 'Changes a Character Builder character’s hairstyle.' },
   ccbsHairColour: { help: 'Changes a Character Builder character’s hair colour.' },

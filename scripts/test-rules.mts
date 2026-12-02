@@ -147,7 +147,9 @@ test('lost is checked first; all at once; a rule switched off; a room\'s own rul
   d.step(2); d.g.score = 5; d.step(5); assert.equal(d.g.isOver, false, 'the first room\'s own rules (none) over the game\'s');
 });
 
-test('the end screen: Level complete in a middle room -- ▶ Next level, ↺ Play it again; a tap anywhere is the first; not at once', () => {
+// (since v2.3.4 the end screen acts on its buttons (or Enter / Space), not on a tap anywhere: a tap meant for the
+// game -- a joystick held as it ended -- restarted it, found playtesting)
+test('the end screen: Level complete in a middle room -- ▶ Next level, ↺ Play it again; a tap on its first button; not at once', () => {
   const hero = node('Hero', [], { playable: true });
   const rules: WinLoseRules = { win: [{ kind: 'score', value: 1 }], lose: [] };
   const { g, step, later, tap } = game([hero], [[[hero, 100, 100]], [[hero, 200, 200]]], { rules });
@@ -155,9 +157,12 @@ test('the end screen: Level complete in a middle room -- ▶ Next level, ↺ Pla
   assert.equal(g.overText, 'Level complete! 🏆');
   g.drawEnd(canvasStub());
   assert.deepEqual(g.endButtons.map((b: any) => b.act), ['next', 'retry']);
-  tap(1, 1); step(1);
+  const next = g.endButtons[0];
+  tap(next.x + 2, next.y + 2); step(1);
   assert.equal(g.isOver, true, 'a tap in its first half second does nothing');
   later(600); tap(1, 1); step(1);
+  assert.equal(g.isOver, true, 'a tap off its buttons does nothing');
+  later(600); tap(next.x + 2, next.y + 2); step(1);
   assert.equal(g.isOver, false);
   step(120);
   assert.equal(g.room, 'Level 2', 'on to the next level');
@@ -168,7 +173,9 @@ test('the end screen: the last room -- You win, ↺ Play again (and 🚪 This le
   const rules: WinLoseRules = { win: [{ kind: 'score', value: 1 }], lose: [] };
   const { g, step, later, tap } = game([hero], [[[hero, 100, 100]], [[hero, 200, 200]]], { rules });
   step(2); g.score = 1; step(1);
-  later(600); tap(1, 1); step(130);
+  g.drawEnd(canvasStub());
+  const next = g.endButtons[0];
+  later(600); tap(next.x + 2, next.y + 2); step(130);
   assert.equal(g.room, 'Level 2');
   g.score = 10; step(1);
   assert.equal(g.overText, 'You win! 🎉');

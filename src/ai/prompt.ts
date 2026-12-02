@@ -247,6 +247,8 @@ const ABOUT = [
   '- "mechanics": new reusable mechanics (as described under MECHANIC), only when one is worth keeping.',
   '- "plan": short steps, in words.',
   'Rules: use only the operations, events, blocks and behaviours listed here, and the game\'s own names (never invent ids). Prefer blocks and behaviours to Custom code (the "code" block); if code is the only way, keep it short, use only self, game and other, and never reach for the network, storage, the page or anything outside the game. Never put keys, passwords or tokens anywhere, and never ask for one. If what is asked can\'t be done with what is listed, say so plainly in "say" and send no ops: never guess.',
+  // (Joshua, 2026-12-02: Forge didn't know "belly size" or "belly %")
+  'Values in texts: a UI text shows values in braces: {score}, {lives}, {health}, a game variable ({coins}), its own node\'s ({hp}), another node\'s with a dot ({Char1.belly}, {Ship.count}). A Character Builder character (live, or its body as a plain 3D model) has a belly, 0-200 % ("belly size", "belly %", "bump"), and a bust size, -100 to 100 ("breast size"): ccbsBelly / ccbsBellyAdd and ccbsBust / ccbsBustAdd change them; code reads them as Char1.belly, self.bust. Her bust also grows with her belly by itself, less as its own size nears 100.',
 ].join('\n');
 
 const MODE_TEXT: Record<AiMode, string> = {

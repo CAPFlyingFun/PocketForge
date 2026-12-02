@@ -410,6 +410,11 @@ textarea.code { resize: vertical; border-radius: 0; }
 .ac-item.on, .ac-item:active { background: var(--panel-2); }
 .ac-label { font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: #9cd2ff; }
 .ac-desc { font-size: 11px; color: var(--dim); }
+.ac-group { position: sticky; top: 0; padding: 3px 10px; font-size: 11px; font-weight: 600; color: var(--dim); background: #262a33; }
+.value-text-wrap { display: flex; flex-direction: column; gap: 4px; }
+.value-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.value-hints { color: #ffcf6a; }
+.value-hints:empty { display: none; }
 .ac-ex { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: #5ee3a1; margin-top: 2px; }
 .search-box { width: 100%; font-size: 16px; padding: 10px 12px; margin-bottom: 8px; }
 .search-results { display: flex; flex-direction: column; gap: 6px; }
@@ -1154,6 +1159,10 @@ button.off-tag { cursor: pointer; min-height: 24px; }
 /* ---------- 🎮 A new game's basics (editor/gameBasics.ts) ---------- */
 .gb-ico { margin-right: 4px; }
 .gb-sub { font-size: 12px; color: var(--dim); }
+.gb-custom { display: flex; align-items: flex-end; gap: 8px; }
+.gb-custom label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--dim); flex: 1; }
+.gb-num { width: 100%; min-height: 40px; font-size: 16px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); }
+.gb-x { padding-bottom: 10px; color: var(--dim); }
 .gb-cam { display: inline-block; margin-right: 6px; font-size: 12px; }
 
 /* ============================================================
