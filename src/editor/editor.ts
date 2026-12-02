@@ -1175,6 +1175,8 @@ function room3dSheet(room: Room) {
   ));
 }
 
+/** 🧱 The colour a tile's sheet shows when it has none (and gives it when it's left with no look at all). */
+const TILE_COLOUR = '#6b4f3a';
 /** 🧱 A tile's look and whether it's solid (and deleting it, from every room). */
 function tileSheet(t: TileDef, after: () => void) {
   const p = state.project;
@@ -1182,9 +1184,11 @@ function tileSheet(t: TileDef, after: () => void) {
   const save = () => { changed('scene'); after(); };
   const close = sheet(`🧱 ${t.name}`, h('div', null,
     h('label', { class: 'field' }, h('span', null, 'Name (for code: game.tileAt)'), h('input', { value: t.name, onchange: (e: Event) => { t.name = (e.target as HTMLInputElement).value.trim() || t.name; save(); } })),
-    h('label', { class: 'field' }, h('span', null, 'Emoji'), h('input', { value: t.emoji ?? '', placeholder: '(none)', onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); if (v) t.emoji = v; else delete t.emoji; save(); } })),
+    // (its emoji taken off with no colour or picture: it takes the colour shown below -- left with none, the cells
+    // painted were there but not drawn: found playtesting)
+    h('label', { class: 'field' }, h('span', null, 'Emoji'), h('input', { value: t.emoji ?? '', placeholder: '(none)', onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); if (v) t.emoji = v; else { delete t.emoji; if (!t.color && !t.assetId) t.color = TILE_COLOUR; } save(); } })),
     h('div', { class: 'row2' },
-      h('label', { class: 'field' }, h('span', null, 'Colour'), h('input', { type: 'color', value: t.color ?? '#6b4f3a', oninput: (e: Event) => { t.color = (e.target as HTMLInputElement).value; save(); } })),
+      h('label', { class: 'field' }, h('span', null, 'Colour'), h('input', { type: 'color', value: t.color ?? TILE_COLOUR, oninput: (e: Event) => { t.color = (e.target as HTMLInputElement).value; save(); } })),
       h('button', { class: 'btn small', onclick: () => { delete t.color; save(); } }, 'No colour'),
     ),
     h('label', { class: 'field' }, h('span', null, 'Image (fills the cell)'), h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) t.assetId = v; else delete t.assetId; save(); } },
