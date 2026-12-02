@@ -1838,6 +1838,8 @@ export const EVENT_WHEN: Record<string, 'once' | 'every' | 'end' | 'cancel'> = {
   lostControl: 'end', noHealth: 'end', noLives: 'end', won: 'end', lost: 'end',
   touchCancel: 'cancel', dropFailed: 'cancel',
 };
+/** 💰 What a block with a currency is found by too (a search for "money" found no Earn block: found playtesting). */
+export const MONEY_WORDS = 'money coins coin gold cash currency pay earn spend buy price';
 export const WHEN_BADGE = { once: '① once', every: '🔁 every frame', end: '🏁 when it ends', cancel: '✖ when cancelled' } as const;
 /**
  * A tap that rings as the finger lifts (a UI button's, a node's own): a moment to whoever makes a game, so its tag is

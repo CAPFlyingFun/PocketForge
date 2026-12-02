@@ -763,7 +763,7 @@ test('📊 played: ⏸ a tap on the pause button stops the game until the next t
   assert.ok(game.g.time > t, 'and goes on');
   assert.deepEqual(game.errors, []);
 });
-test('📊 played: “Game over — tap to restart” when the lives run out, and a tap starts it again; the countdown at 0:00 is game over too', () => {
+test('📊 played: “Game over” when the lives run out, and its ↺ button starts it again; the countdown at 0:00 is game over too', () => {
   const p = heroGame();
   runFor(hud, p, { show: 'lives', lives: 2, over: 'lives' });
   const game = play(p);
@@ -771,11 +771,15 @@ test('📊 played: “Game over — tap to restart” when the lives run out, an
   game.g.lives = 0;
   game.step(3);
   assert.equal(game.g.result, 'lost');
-  assert.equal(game.g.overText, 'Game over — tap to restart');
+  assert.equal(game.g.overText, 'Game over');
   game.g.ended.at -= 1000;
-  game.tap(400, 200);
+  game.tap(400, 120);
   game.step(2);
-  assert.equal(game.g.isOver, false, 'a tap: started again');
+  assert.equal(game.g.isOver, true, 'a tap off its buttons: still over (it restarted, and a win went unseen)');
+  // (its buttons are placed as it's drawn, and nothing is drawn here: Enter is its first button)
+  (game.g as any).pressedIn.add('Enter');
+  game.step(2);
+  assert.equal(game.g.isOver, false, '↺ Play again: started again');
   assert.equal(game.g.lives, 2);
   assert.deepEqual(game.errors, []);
   const q = heroGame();

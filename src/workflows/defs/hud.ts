@@ -196,10 +196,10 @@ export const hud: WorkflowDef = {
         { value: 'lost', label: 'yes, whenever it’s lost (🏁 Win & lose, a Game over block)', icon: '💀' },
         { value: 'none', label: 'no (the game’s own end screen)', icon: '🚫' },
       ],
-      teach: { feature: 'win-lose', how: 'The HUD’s 💀 When it’s lost › Game over “…” (the end screen says it; a tap anywhere plays again).' },
+      teach: { feature: 'win-lose', how: 'The HUD’s 💀 When it’s lost › Game over “…” (the end screen says it; its ↺ Play again button plays again).' },
     },
     {
-      id: 'overText', ask: 'What does it say?', kind: 'text', default: 'Game over — tap to restart', when: { step: 'over', isNot: 'none' },
+      id: 'overText', ask: 'What does it say?', kind: 'text', default: 'Game over', when: { step: 'over', isNot: 'none' },
       teach: { feature: 'win-lose', how: 'The HUD’s Game over block: its words.' },
     },
   ],

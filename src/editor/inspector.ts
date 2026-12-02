@@ -1683,6 +1683,9 @@ function openPalette(obj: ObjectDef, ev: EventDef, at = ev.actions.length, check
     if (b.id === 'ifDistThen' && !args.to) args.to = `self.find('${firstOther}')`;
     // (an If starts on one of this node's own variables, or the game's -- "If Belly > 200" meant nothing in an ant game:
     // found playtesting; with none, the score)
+    // (a currency box starts on the game's own: "food" was offered in a game whose money is coins -- found playtesting)
+    const cur = state.project.currencies?.[0]?.name;
+    if (cur) for (const p of b.params) if (p.key === 'currency' && p.default === 'food') args.currency = cur;
     if (b.id === 'ifThen') {
       const v = obj.vars?.[0]?.name ?? state.project.globals?.[0]?.name;
       if (v) { args.what = v; args.op = '>='; args.value = '1'; }

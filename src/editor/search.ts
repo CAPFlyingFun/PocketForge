@@ -7,8 +7,8 @@
 // Going somewhere is the editor's job, so the lead fills `searchHooks` in (the editor's own panels).
 // ------------------------------------------------------------
 import { h, toast } from '../ui';
-import { state, editRoom } from './state';
-import { BLOCKS } from '../blocks';
+import { state, editRoom, changed } from './state';
+import { BLOCKS, EVENT_MAP, EVENT_TYPES, MONEY_WORDS } from '../blocks';
 import { BUILT_IN } from './codeHelp';
 import { roomsOf } from '../rooms';
 import type { UiNode } from '../types';
@@ -234,7 +234,17 @@ export function searchItems(q: string): SearchHit[] {
   if (!empty) for (const b of BLOCKS) {
     const title = stripParams(b.label);
     add({ group: 'Blocks', title, detail: b.params.length ? b.params.map((x) => x.label).join(', ') : undefined, where: `Blocks › ${b.category}`, go: () => searchHooks.openBlockHelp?.(b.id) },
-      rate(qw, title, `${b.category} ${b.id}`, b.params.map((x) => x.label).join(' ')) * 0.95);
+      rate(qw, title, `${b.category} ${b.id}${b.params.some((x) => x.key === 'currency') ? ` ${MONEY_WORDS}` : ''}`, b.params.map((x) => x.label).join(' ')) * 0.95);
+  }
+
+  // ⚡ Events: their names and what they're for ("long press", "sell" find ✊ When this is held -- they found nothing:
+  // found playtesting)
+  if (!empty) for (const et of EVENT_TYPES) {
+    const title = `${et.icon} ${stripParams(et.label)}`;
+    const help = EVENT_MAP[et.type]?.help ?? '';
+    add({ group: 'Blocks', title, detail: help || undefined, where: 'Events › ＋ Event',
+      go: () => { state.tab = 'object'; state.eventsView = true; changed('all'); toast(`⚡ ${stripParams(et.label)}: tap ＋ Event and pick it`); } },
+    rate(qw, title, `event when ${et.type} ${spaced(et.type)}`, help) * 0.95);
   }
 
   // Code

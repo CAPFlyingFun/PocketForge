@@ -16,7 +16,7 @@
 // never in the project -- so a project opens the same anywhere.
 // ------------------------------------------------------------
 
-import { BLOCKS, CATEGORY_COLORS, type BlockDef, type Category } from '../blocks';
+import { BLOCKS, CATEGORY_COLORS, MONEY_WORDS, type BlockDef, type Category } from '../blocks';
 import { blockHelp } from '../blockHelp';
 import { h, sheet, toast } from '../ui';
 
@@ -198,7 +198,7 @@ export function openBlockPicker(onPick: (b: BlockDef) => void, info: (id: string
     },
       h('span', { class: 'bp-name' }, shortLabel(b)),
       h('span', { class: 'bp-star' }, k.fav.includes(b.id) ? '★' : ''));
-    const wrap = h('div', { class: 'bp-item', 'data-id': b.id, 'data-find': `${b.label} ${blockHelp(b.id)?.help ?? ''} ${b.category}`.toLowerCase() }, head, detail);
+    const wrap = h('div', { class: 'bp-item', 'data-id': b.id, 'data-find': `${b.label} ${blockHelp(b.id)?.help ?? ''} ${b.category}${b.params.some((x) => x.key === 'currency') ? ` ${MONEY_WORDS}` : ''}`.toLowerCase() }, head, detail);
     return wrap;
   };
   const refreshFavBtn = (wrap: HTMLElement, id: string) => {

@@ -20,6 +20,7 @@ import type { EventRef } from '../../ops/types';
 import type { Issue, IssueWhere } from '../types';
 import { BLOCK_MAP, EVENT_MAP, IF_OPENERS, blockSummary, eventTitle, offMask } from '../../blocks';
 import { BEHAVIOUR_MAP, eventsOf as behaviourEventsOf, settingsOf, usesOf } from '../../behaviours';
+import { parseWaves } from '../../behaviours/waveDirector';
 import { mechanicEvents } from '../../mechanics/uses';
 import { SELF_PROPS } from '../../names';
 
@@ -405,6 +406,10 @@ export class Scan {
     for (const t of all.spawnTables) tableNames(t);
     for (const l of all.loot) lootList(l);
     for (const o of this.nodes) for (const use of usesOf(o)) {
+      // (🌊 the Wave director's foes, and 🏭 a Spawner's node: made as it runs -- "Enemy is never in the game" was said
+      // of a tower defense's every foe, found playtesting)
+      if (use && !use.off && use.id === 'waveDirector') for (const w of parseWaves(String(settingsOf(use).waves ?? ''))) for (const f of w.foes) out.add(f.name);
+      if (use && !use.off && use.id === 'spawner') { const what = String(settingsOf(use).what ?? '').trim(); if (what) out.add(what); }
       if (!use || use.off || use.id !== 'loot') continue;
       const s = settingsOf(use);
       if (s.from === 'table') tableNames(String(s.table ?? '')); else lootList(String(s.list ?? ''));

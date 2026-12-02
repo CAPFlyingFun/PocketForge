@@ -3092,7 +3092,7 @@ export class Game {
   // ============================================================
   /** How it ended, while its end screen shows: won or lost, whether there's a next room, its stars, when. */
   private ended: { how: 'won' | 'lost'; next: boolean; stars: number; best: number; seconds: number; at: number } | null = null;
-  /** (the end screen's buttons, on the screen's own frame: a tap on one does it; a tap anywhere else, the first) */
+  /** (the end screen's buttons, on the screen's own frame: a tap on one does it; Enter / Space, the first) */
   private endButtons: { x: number; y: number; w: number; h: number; act: 'next' | 'retry' | 'restart'; label: string }[] = [];
   /** (when this room started, the game's clock then -- and its score, variables, lives and health: ↺ Try again starts it there) */
   private roomStartAt = 0;
@@ -3854,7 +3854,9 @@ export class Game {
     const taps = this.cellTaps;
     this.cellTaps = [];
     for (const t of taps) if (t.board.alive) { this.cell = { col: t.col, row: t.row, state: t.board.grid!.stateAt(t.col, t.row) }; this.ringOn(t.board, 'cellTapped', null); }
-    // 🏁 Ended (won or lost): its end screen waits for a button -- a tap anywhere else (or Enter / Space) is its first one
+    // 🏁 Ended (won or lost): its end screen waits for a button -- tapped, or Enter / Space for its first. A tap anywhere
+    // else does nothing: it restarted, and in a game of taps the win screen was gone before it was seen (found
+    // playtesting)
     if (this.overText !== null) {
       const tap = this.tapped;
       const key = this.pressedIn.has('Enter') || this.pressedIn.has(' ');
@@ -3863,7 +3865,8 @@ export class Game {
       // (not in its first half second: a tap meant for the game doesn't press a button)
       if ((tap || key) && (!this.ended || performance.now() - this.ended.at > 450)) {
         const b = tap && tap.sx !== undefined && tap.sy !== undefined ? this.endButtons.find((e) => tap.sx! >= e.x && tap.sx! <= e.x + e.w && tap.sy! >= e.y && tap.sy! <= e.y + e.h) : undefined;
-        this.endAct((b ?? this.endActs()[0]).act);
+        if (b) this.endAct(b.act);
+        else if (key) this.endAct(this.endActs()[0].act);
       }
       return;
     }
@@ -4012,10 +4015,22 @@ export class Game {
           case 'swipe':
             if (swiped && (!ev.def.param || ev.def.param === 'any' || ev.def.param === swiped)) this.run(ev, inst, null);
             break;
-          case 'tapSelf':
+          case 'tapSelf': {
+            // ✊ a node that can also be HELD: its tap is a press let go before the shortest hold, unmoved -- rung on
+            // the finger going down, a hold was a tap too (a tower held to sell it was upgraded: found playtesting)
+            const holds = (this.events.get(inst.obj.id) ?? []).filter((e) => e.def.type === 'holdSelf');
+            if (holds.length) {
+              const shortest = Math.min(...holds.map((e) => Math.max(0.05, Number(e.def.param) || 0.5)));
+              for (const q of this.touchNow) {
+                const f = q.finger;
+                if (q.inst === inst && q.type === 'releaseSelf' && f && !f.moved && this.time - f.t0 < shortest && !holds.some((e) => f.fired.has(e))) this.run(ev, inst, null);
+              }
+              break;
+            }
             // (📌 one on the screen: tapped where it is on the screen)
             if (tap && (this.onScreen(inst) ? tap.sx !== undefined && tap.sx >= inst.x && tap.sx <= inst.x + inst.w && tap.sy! >= inst.y && tap.sy! <= inst.y + inst.h : this.masks.inside(inst, tap.x, tap.y))) this.run(ev, inst, null);
             break;
+          }
           case 'collision':
             if (ev.def.param) {
               for (const o of list) if (o !== inst && o.alive && this.isA(o, ev.def.param) && inst.touches(o)) this.run(ev, inst, o);
@@ -5547,7 +5562,7 @@ export class Game {
   }
 
   /** 🏁 The end screen: the game dimmed, a card with its words (⭐ stars, the score, the time) and its buttons. */
-  /** 🏁 What the end screen offers, first what a tap anywhere does: on, this room again (from where it started), or the whole game again. */
+  /** 🏁 What the end screen offers, first what Enter / Space does: on, this room again (from where it started), or the whole game again. */
   endActs(): { act: 'next' | 'retry' | 'restart'; label: string }[] {
     const e = this.ended, won = e?.how === 'won', later = this.roomIndex > 0;
     return won && e?.next ? [{ act: 'next', label: '▶ Next level' }, { act: 'retry', label: '↺ Play it again' }]
@@ -5607,7 +5622,7 @@ export class Game {
     ctx.font = `${Math.round(17 * k)}px system-ui, sans-serif`;
     ctx.fillStyle = '#c9d1e0';
     ctx.fillText(info, cx, y);
-    // its buttons: the first is what a tap anywhere does
+    // its buttons: the first is what Enter / Space does
     const bh = 46 * k, gap = 12 * k, pad = 20 * k;
     const bw = (cw - 2 * pad - gap * (acts.length - 1)) / acts.length;
     const by = y0 + ch - pad - bh;
