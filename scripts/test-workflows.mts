@@ -1,9 +1,9 @@
 // scripts/test-workflows.mts
 // ------------------------------------------------------------
-// 🧭 Tests for the workflow engine and the nine built-in workflows (src/workflows), without a browser:
+// 🧭 Tests for the workflow engine and the twelve built-in workflows (src/workflows), without a browser:
 //   npx tsx scripts/test-workflows.mts
 //
-//  1. CHECKED: checkWorkflow finds nothing wrong with the nine (their teach lines' features read from
+//  1. CHECKED: checkWorkflow finds nothing wrong with the twelve (their teach lines' features read from
 //     tutorial/finder.ts's TEXT), and finds what's wrong with a broken one.
 //  2. EVERY WORKFLOW, EVERY WAY, EVERY GAME: 🎓 Teach me, 🤝 Build with me and ⚡ Build for me, on a blank game, a game
 //     with a playable Hero and a Rock, and a game with an Ant, a Plant and a Nest -- every question answered (by its
@@ -256,8 +256,8 @@ for (const def of BUILT_IN_WORKFLOWS) {
     assert.ok((def.checks ?? []).length >= 2, 'it checks that it worked');
   });
 }
-test('the nine are there, with their ids, and WORKFLOW_API is the whole of WorkflowApi', () => {
-  assert.deepEqual(BUILT_IN_WORKFLOWS.map((d) => d.id), ['pf.player-controls', 'pf.health-damage', 'pf.collectibles', 'pf.enemy-movement', 'pf.camera', 'pf.win-lose', 'pf.resource-collection', 'pf.shooting-combat', 'pf.tower-defense']);
+test('the twelve are there, with their ids, and WORKFLOW_API is the whole of WorkflowApi', () => {
+  assert.deepEqual(BUILT_IN_WORKFLOWS.map((d) => d.id), ['pf.player-controls', 'pf.health-damage', 'pf.collectibles', 'pf.enemy-movement', 'pf.camera', 'pf.win-lose', 'pf.resource-collection', 'pf.shooting-combat', 'pf.tower-defense', 'pf.loot', 'pf.spawner', 'pf.hud']);
   assert.deepEqual(workflows().map((d) => d.id), BUILT_IN_WORKFLOWS.map((d) => d.id));
   for (const k of ['workflows', 'findWorkflows', 'checkWorkflow', 'startRun', 'asking', 'answer', 'skip', 'back', 'markDone', 'remainingOps', 'checkRun'] as const) assert.equal(typeof WORKFLOW_API[k], 'function', k);
   assert.equal(workflowById('pf.camera')?.name, 'Camera');
@@ -295,7 +295,7 @@ test('checkWorkflow finds what’s wrong with a broken workflow', () => {
 // ============================================================
 const MODES: [WorkflowMode, Way][] = [['teach', 'options'], ['with', 'typed'], ['for', 'defaults']];
 /** (a game with no path: tower defense's enemies keep to the straight lane) */
-const AVOID: Record<string, Record<string, unknown[]>> = { 'pf.tower-defense': { lane: ['path'] } };
+const AVOID: Record<string, Record<string, unknown[]>> = { 'pf.tower-defense': { lane: ['path'] }, 'pf.loot': { source: ['table'] }, 'pf.hud': { show: ['var'] } };
 /** The finished games, kept for the play tests below (by workflow, game and mode). */
 const built = new Map<string, Project>();
 for (const def of BUILT_IN_WORKFLOWS) for (const [gname, make] of GAMES) for (const [mode, way] of MODES) {
@@ -349,6 +349,7 @@ function richGame(): Project {
   p.assets.push({ id: 's1', name: 'Boing', mime: 'audio/wav', dataUrl: 'data:audio/wav;base64,' });
   roomsOf(p)[0].paths = [{ id: 'path1', name: 'Path 1', points: [{ x: 20, y: 200 }, { x: 400, y: 60 }, { x: 700, y: 200 }] }];
   p.globals = [{ name: 'coins', value: 0 }, { name: 'base', value: 3 }];
+  p.tables = [{ id: 't1', name: 'Treasure', rows: [{ value: 'Rock', weight: 1 }] }];
   return p;
 }
 for (const def of BUILT_IN_WORKFLOWS) for (const step of def.steps) {
@@ -852,7 +853,7 @@ test('setMoreWorkflows: one from My Library is added; a newer version of a built
   const broken = { ...workflowById('pf.camera')!, id: 'mine.broken', steps: [] as WorkflowDef['steps'], makes: [] as WorkflowDef['makes'] };
   setMoreWorkflows([mine, newer, broken]);
   try {
-    assert.deepEqual(workflows().map((d) => d.id).slice(-2), ['pf.tower-defense', 'mine.cam2']);
+    assert.deepEqual(workflows().map((d) => d.id).slice(-2), ['pf.hud', 'mine.cam2']);
     assert.equal(workflowById('pf.camera')!.name, 'Camera v2');
     assert.equal(workflowById('mine.broken'), null);
   } finally { setMoreWorkflows([]); }

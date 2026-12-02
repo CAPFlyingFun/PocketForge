@@ -299,9 +299,10 @@ for (const def of ALL) {
     assert.ok((def.checks ?? []).length >= 2, 'it checks that it worked');
   });
 }
-test('their ids are new, not one of the nine’s; tower defense is at version 2 (a run kept from version 1 carries on)', () => {
+test('their ids are new, each built in once; tower defense is at version 2 (a run kept from version 1 carries on)', () => {
   assert.deepEqual(NEW.map((d) => d.id), ['pf.loot', 'pf.spawner', 'pf.hud']);
-  for (const d of NEW) assert.ok(!BUILT_IN_WORKFLOWS.some((b) => b.id === d.id), d.id);
+  for (const d of NEW) assert.equal(BUILT_IN_WORKFLOWS.filter((b) => b.id === d.id).length, 1, d.id);
+  assert.equal(new Set(BUILT_IN_WORKFLOWS.map((b) => b.id)).size, BUILT_IN_WORKFLOWS.length, 'no id twice');
   assert.equal(towerDefense.version, 2);
   assert.ok(BUILT_IN_WORKFLOWS.includes(towerDefense), 'the built-in one is the one fixed');
 });

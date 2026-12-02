@@ -1,6 +1,6 @@
 // workflows/index.ts
 // ------------------------------------------------------------
-// 🧭 THE WORKFLOWS: every one there is -- the nine built in (workflows/defs/), and more from My Library and Forge Packs
+// 🧭 THE WORKFLOWS: every one there is -- the twelve built in (workflows/defs/), and more from My Library and Forge Packs
 // once they're handed in (setMoreWorkflows) -- the 🔎 search that finds the ones a request may mean ("make my player
 // move with the arrows" → 🎮 Player controls), and WORKFLOW_API: the whole of workflows/types.ts WorkflowApi, for the
 // assistant (its runs are workflows/engine.ts).
@@ -16,13 +16,16 @@ import { winLose } from './defs/win-lose';
 import { resourceCollection } from './defs/resource-collection';
 import { shootingCombat } from './defs/shooting-combat';
 import { towerDefense } from './defs/tower-defense';
+import { loot } from './defs/loot';
+import { spawner } from './defs/spawner';
+import { hud } from './defs/hud';
 
 export * from './types';
 export { answer, asking, back, checkRun, checkWorkflow, markDone, readyParts, remainingOps, skip, startRun, tidyOps };
 
 /** 🧭 The workflows built in, in the order they're offered. */
 export const BUILT_IN_WORKFLOWS: WorkflowDef[] = [
-  playerControls, healthDamage, collectibles, enemyMovement, camera, winLose, resourceCollection, shootingCombat, towerDefense,
+  playerControls, healthDamage, collectibles, enemyMovement, camera, winLose, resourceCollection, shootingCombat, towerDefense, loot, spawner, hud,
 ];
 
 /** (more, from My Library and Forge Packs) */
