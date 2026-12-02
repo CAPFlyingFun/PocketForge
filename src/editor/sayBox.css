@@ -1,0 +1,22 @@
+/* 💬 Say it 2's box (editor/sayBox.ts) */
+.say2 { display: flex; flex-direction: column; gap: 6px; }
+.say2-row { display: flex; gap: 6px; align-items: center; }
+.say2-input { flex: 1; min-width: 0; min-height: 38px; padding: 7px 10px; border-radius: 19px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: 15px; }
+.say2-input:focus { outline: none; border-color: var(--accent); }
+.say2-go { flex-shrink: 0; width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-size: 16px; }
+.say2-results { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.say2-results:empty { display: none; }
+.say2-reading { display: flex; flex-direction: column; align-items: stretch; gap: 4px; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+.say2-reading:first-child:not(.refused) { border-color: var(--accent); }
+.say2-reading.refused { opacity: 0.7; }
+.say2-tag { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); font-weight: 700; }
+.say2-said { font-weight: 600; line-height: 1.35; }
+.say2-lines { max-height: none; }
+.say2-lines .ops-line { padding: 3px 6px; font-size: 12px; }
+.say2-more { list-style: none; font-size: 12px; color: var(--dim); padding-left: 4px; }
+.say2-missed { font-size: 12px; color: #f0b44c; }
+.say2-problem { font-size: 12px; color: var(--danger); }
+.say2-none, .say2-done { margin: 0; font-size: 13px; color: var(--dim); padding: 2px 4px; }
+.say2-done { color: var(--ok); }
+.say2-question { margin: 0 0 4px; font-weight: 600; }
+.say2-options { display: flex; flex-direction: column; gap: 6px; }

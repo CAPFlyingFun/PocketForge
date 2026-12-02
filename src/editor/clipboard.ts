@@ -33,7 +33,8 @@ export function readClip(): Clip | null {
 
 /** Fresh copies to paste (so two pastes never share their blocks). */
 export function pasteCopies<T>(items: T[]): T[] {
-  return JSON.parse(JSON.stringify(items));
+  // (🧩 a pasted copy is the maker's own: not a mechanic's events any more -- its tag left behind)
+  return JSON.parse(JSON.stringify(items), (k, v) => (k === 'from' && v && typeof v === 'object' && 'use' in v && 'mechanic' in v ? undefined : v));
 }
 
 /** "2 blocks", "1 event": what a paste button says it will add. */

@@ -40,6 +40,8 @@ import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, EVENT_GRO
 import { editorHooks } from '../tutorial/hooks';
 import { behavioursCard } from './behavioursCard';
 import { behaviourEvents, renameNodeInBehaviours } from '../behaviours';
+import { renameNodeInMechanics } from '../mechanics/rename';
+import { mechanicEvents } from '../mechanics/uses';
 import { clipCount, copyClip, pasteCopies, readClip } from './clipboard';
 import { blockHelp } from '../blockHelp';
 import { openBlockPicker } from './blockPicker';
@@ -53,6 +55,8 @@ import { STARTER_SHAPES, toShape } from '../shapes';
 import { gridCells } from '../grids';
 import { h, menu, mount, pickFile, sheet, toast } from '../ui';
 import { changed, editRoom, selectedObject, state } from './state';
+import { nodeView } from '../views';
+import { viewPick } from './viewPick';
 import { allPlaced, roomsOf } from '../rooms';
 import { allIds, codeName, isIdName, nameClashes, renameInCode, retagNode } from '../names';
 
@@ -516,6 +520,13 @@ function renderCopyTab(body: HTMLElement, obj: ObjectDef, copy: Instance) {
       h('input', { type: 'color', value: look.color, 'aria-label': 'This copy’s colour', oninput: (e: Event) => { setOwn(copy, 'color', (e.target as HTMLInputElement).value); typing(); }, onchange: done }),
       () => resetOwn(copy, 'color')),
     s.shape !== 'emoji' && s.shape !== 'rect' && s.shape !== 'circle' && h('p', { class: 'hint tiny' }, `Its picture is every ${obj.name}'s (🔷 Every ${obj.name} › Look).`),
+    // 🎥 a live 3D model: the camera angle it's seen from, over its node's (views.ts)
+    s.shape === 'model' && s.model && (() => {
+      const before = nodeView(state.project, editRoom(), s.model);
+      return ownRow('🎥 Camera angle', own.view !== undefined,
+        viewPick(own.view, { ...before, name: `${obj.name}’s` }, (v) => { setOwn(copy, 'view', v); done(); }, 'copy-view'),
+        () => resetOwn(copy, 'view'));
+    })(),
     ownRow('Size (width × height)', (copy.sx ?? 1) !== 1 || (copy.sy ?? 1) !== 1,
       h('div', { class: 'row2 own-size' },
         h('input', { type: 'number', inputmode: 'numeric', value: w, 'aria-label': 'Width', placeholder: String(s.w), onchange: (e: Event) => size('sx', (e.target as HTMLInputElement).value) }),
@@ -890,6 +901,7 @@ function renameObjectReferences(oldName: string, newName: string) {
   }
   // (🧲 behaviour settings that name it: "Can't be put on: Rock, Tower", "Taken by")
   renameNodeInBehaviours(state.project, oldName, newName);
+  renameNodeInMechanics(state.project, oldName, newName);
 }
 
 /**
@@ -1154,6 +1166,7 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
     { label: '↑ Move up', disabled: ei === 0, action: () => moveEvent(-1) },
     { label: '↓ Move down', disabled: ei === obj.events.length - 1, action: () => moveEvent(1) },
     '-',
+    { label: '🗣 Read it back', action: () => { void import('./readItBack').then((m) => m.readEvent(ev, obj.name)); } },
     { label: '⧉ Duplicate', action: () => { obj.events.splice(ei + 1, 0, pasteCopies([ev])[0]); state.openBlocks.clear(); changed('inspector'); } },
     // (an event copied by itself leaves its group behind: "📋 Copy the group" takes the group)
     { label: '📋 Copy', action: () => { const [c] = pasteCopies([ev]); delete c.group; copyClip({ kind: 'events', items: [c], from: obj.name }); toast('Copied the event: paste it into any node'); changed('inspector'); } },
@@ -1556,10 +1569,14 @@ function openPalette(obj: ObjectDef, ev: EventDef, at = ev.actions.length, check
 function renderCodeTab(body: HTMLElement, obj: ObjectDef) {
   mount(body,
     h('p', { class: 'hint' }, `This is the real JavaScript behind ${obj.name}'s blocks. Use "Turn into code" to edit an event as code.`),
-    obj.events.length === 0 && !behaviourEvents(obj).length && h('p', { class: 'hint' }, 'No events yet.'),
+    obj.events.length === 0 && !behaviourEvents(obj).length && !mechanicEvents(obj, state.project).length && h('p', { class: 'hint' }, 'No events yet.'),
     // 🧲 the events its behaviours make, read-only (to change them: ⇄ Turn into events, in its 🧲 Behaviours card)
     behaviourEvents(obj).map((ev) => h('div', { class: 'event' },
       h('div', { class: 'event-head' }, h('span', { class: 'event-title' }, `🧲 ${ev.group} › ${eventTitle(ev)}`)),
+      h('pre', { class: 'code' }, eventToCode(ev)))),
+    // 🧩 the events its LINKED mechanics make as the game starts, read-only (⇄ Turn into events in its 🧩 Mechanics card)
+    mechanicEvents(obj, state.project).map((ev) => h('div', { class: 'event' },
+      h('div', { class: 'event-head' }, h('span', { class: 'event-title' }, `🧩 ${ev.group} › ${eventTitle(ev)}`)),
       h('pre', { class: 'code' }, eventToCode(ev)))),
     obj.events.map((ev) => {
       const code = eventToCode(ev) || '// (no blocks yet)';
@@ -1795,7 +1812,7 @@ function renderGameTab(body: HTMLElement) {
         h('span', null, '💾 Start again at the last room reached'),
       ),
       h('button', { class: 'btn small', onclick: () => { if (confirm(`Erase what "${p.name}" saved on this device? The next play starts fresh.`)) { try { localStorage.removeItem(saveKey(p.name)); } catch { /* fine */ } toast('Saved game erased'); } } }, '🗑 Erase saved game (this device)'),
-      field('3D view', h('select', {
+      field('🎥 3D models seen from (the game’s; a room or a model may have its own)', h('select', {
         onchange: (e: Event) => {
           // every live model's camera at once, its box reshaped to fit (its longer side kept)
           const v = Number((e.target as HTMLSelectElement).value);

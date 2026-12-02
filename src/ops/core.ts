@@ -9,6 +9,7 @@ import type { Action, EventDef, Instance, ObjectDef, Project, Room, Sprite } fro
 import type { Made, Op, OpLine, OpSize, NodeRef, EventRef, RoomRef, Args, LookPatch, SettingKey } from './types';
 import { BLOCK_MAP, EVENT_MAP } from '../blocks';
 import { renameNodeInBehaviours } from '../behaviours';
+import { renameNodeInMechanics } from '../mechanics/rename';
 import { findRoom, roomsOf } from '../rooms';
 
 // ============================================================
@@ -68,6 +69,7 @@ export function renameReferences(p: Project, from: string, to: string) {
     }
   }
   renameNodeInBehaviours(p, from, to);
+  renameNodeInMechanics(p, from, to);
 }
 
 // ============================================================

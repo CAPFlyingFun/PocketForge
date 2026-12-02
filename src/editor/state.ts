@@ -4,12 +4,13 @@
 // Any part of the editor can read `state` and call `changed()` after
 // editing, which autosaves and redraws whatever needs it.
 // ------------------------------------------------------------
-import type { Project, Room } from '../types';
+import type { Instance, Project, Room } from '../types';
 import { roomsOf } from '../rooms';
 import { bugCatcher } from '../sample';
 import { toast } from '../ui';
 import { historyMove, historyReset, historyTake } from './history';
 import { ensureIds } from '../names';
+import { NEWER_TEXT, upgradeProject } from '../projectFormat';
 
 export type Tool = 'move' | 'place' | 'scale' | 'tiles' | 'path' | 'terrain' | 'ui';
 export type InspectorTab = 'object' | 'code' | 'game';
@@ -59,6 +60,12 @@ export const state = {
   uiTpl: null as string | null,
   /** Which blocks are opened up for editing (by "objectId:eventIndex:actionIndex"). */
   openBlocks: new Set<string>(),
+  /**
+   * 👻 A GHOST PREVIEW (editor/opsRun.ts): the project as changes being looked at would leave it, drawn in the room in
+   * place of the real one -- what's new marked, what would go shown crossed out -- until they're applied or not. The
+   * room can't be edited meanwhile.
+   */
+  ghost: null as null | { project: Project; fresh: Set<string>; gone: Instance[]; changed: Set<string> },
 };
 
 /** The room being edited (the first, if the one chosen is gone). */
@@ -130,8 +137,10 @@ export function pickedIds(): string[] {
   return state.selectedIds.includes(one) ? state.selectedIds : [one];
 }
 
-/** Swap in a different project (New / Open / Sample). */
+/** Swap in a different project (New / Open / Sample). An older one is brought up to date first (projectFormat.ts). */
 export function setProject(p: Project) {
+  const up = upgradeProject(p);
+  if (up.newer) toast(NEWER_TEXT, 5000);
   state.preview = null;
   state.project = p;
   roomsOf(p);

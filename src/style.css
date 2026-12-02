@@ -832,6 +832,14 @@ button.off-tag { cursor: pointer; min-height: 24px; }
 .tray-txt { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; line-height: 1.2; }
 .tray-txt b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
 .tray-txt small { font-size: 11px; color: var(--dim); white-space: nowrap; }
+/* 💬 Say it over the room, and the round 💬 / 🧭 buttons at the bottom right (over the nodes) */
+.stage-say { position: absolute; display: none; left: 62px; right: 8px; top: 52px; max-width: 560px; margin: 0 auto; padding: 8px; border-radius: 14px; background: rgba(22,24,30,0.96); border: 1px solid rgba(255,255,255,0.13); box-shadow: 0 6px 22px rgba(0,0,0,0.5); }
+.stage-say.on { display: block; }
+.stage-say .say2 { padding-right: 34px; }
+.stage-say-x { position: absolute; top: 8px; right: 6px; width: 32px; height: 38px; border: 0; background: none; color: var(--dim); font-size: 16px; }
+.stage-fabs { position: absolute; right: 10px; bottom: 76px; display: flex; flex-direction: column; gap: 8px; }
+.stage-fabs:empty { display: none; }
+.stage-tool.fab { width: 48px; height: 48px; font-size: 21px; }
 .stage-bar { position: absolute; display: none; gap: 2px; padding: 4px; border-radius: 14px; background: rgba(22,24,30,0.95); border: 1px solid rgba(255,255,255,0.13); box-shadow: 0 6px 22px rgba(0,0,0,0.5); max-width: calc(100% - 12px); overflow-x: auto; scrollbar-width: none; }
 .stage-bar::-webkit-scrollbar { display: none; }
 .stage-bar.on { display: flex; }

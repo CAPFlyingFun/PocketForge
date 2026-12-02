@@ -70,6 +70,30 @@ export interface MechanicDef {
   source: string;
   /** When it was saved, ms since 1970. */
   savedAt?: number;
+  /** How a use of it reads on a node's card, {param}s filled ("{amount} every {seconds} s"); left out, its values
+   *  are listed ("Amount 5 · Seconds 2"). mechanics/uses.ts useWords */
+  summary?: string;
+}
+
+/**
+ * What a use put on its node and in the game (MechanicUse.made), so taking it off takes away only what it made: a
+ * variable or a behaviour the node had before stays, with its value. When a use is taken off, what another use still
+ * needs is handed to that use instead of being taken away.
+ */
+export interface MechanicMade {
+  /** The versions of its mechanic it kept in the game (Project.mechanics): let go with the last use of each. */
+  defs?: number[];
+  /** Behaviours it put on the node. */
+  behaviours?: string[];
+  /** Behaviours the node had already whose settings it set: each one's settings before (put back when it's taken off,
+   *  unless they were changed since). */
+  settings?: Record<string, Settings>;
+  /** The node's own variables it made. */
+  vars?: string[];
+  /** 🌐 The game's variables it made. */
+  globals?: string[];
+  /** The lists it started ('vars': the node's variables, 'globals': the game's): taken away again once empty. */
+  lists?: ('vars' | 'globals')[];
 }
 
 /** A mechanic put on a node (ObjectDef.mechanics). */
@@ -86,6 +110,8 @@ export interface MechanicUse {
   params: Record<string, string | number | boolean>;
   /** ⏸ Switched off (a linked use: its events aren't in the game). */
   off?: boolean;
+  /** What it put on its node and in the game (left out: nothing). The changes keep it; nothing else needs to. */
+  made?: MechanicMade;
 }
 
 /** A value in a group of events that could be a parameter ("Save as a mechanic" offers each). */

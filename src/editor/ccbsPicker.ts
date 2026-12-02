@@ -110,7 +110,7 @@ function useCharacter(obj: ObjectDef | null, book: CharacterBook, c: CharacterSa
   const look: ModelLook = {
     name: c.name,
     ccbs: { book: JSON.parse(JSON.stringify(book)), name: c.name, male: c.body?.model === 'male-base', ...(outfit ? { outfit, fresh: true } : {}) },
-    elevation: old?.elevation ?? state.project.settings.view3d ?? 0, yaw: 0, zoom: old?.zoom ?? 1, light: old?.light ?? 1, detail: 'auto',
+    elevation: old?.elevation ?? state.project.settings.view3d ?? 0, inheritView: old ? old.inheritView : true, yaw: 0, zoom: old?.zoom ?? 1, light: old?.light ?? 1, detail: 'auto',
     anims: ['walk', 'stand'], human: true,
     thumb: c.thumb,
   };

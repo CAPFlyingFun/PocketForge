@@ -40,6 +40,8 @@ export const homeHooks = {
   openAcademy: () => { void import('../tutorial/academyScreen').then((m) => m.openAcademy()); },
   /** 📸 Snapshots (a game going back to one comes through the watch). */
   openSnapshots: () => { void import('../editor/snapshots').then((m) => m.openSnapshots()); },
+  /** 📚 My Library: mechanics, commands, workflows and packs kept on this device. */
+  openLibrary: () => { void import('../editor/libraryLink').then((m) => m.openMyLibrary()); },
   /** 📂 A picked .zip (or project.json) read into a project: files.ts openProjectFile, as File › Open project. */
   readZip: async (file: File): Promise<Project> => (await import('../files')).openProjectFile(file),
   /** 💾 A project saved as a .zip download, the models kept only on this device put inside: as File › Save project. */
@@ -57,6 +59,8 @@ export const homeHooks = {
 };
 
 let lib: Library | null = null;
+/** 🏠 The games kept on this device (their store), for 📚 My Library's "where used" -- null until Home has opened it. */
+export function homeStore(): LibraryStore | null { return lib?.store ?? null; }
 /** Why there's no library (unavailable), or the last keep's trouble (a full device). */
 let trouble: LibraryError | null = null;
 let started: Promise<void> | null = null;

@@ -10,7 +10,7 @@ import type { CopyOwn, Instance, ObjectDef, VarDef } from './types';
 
 /** A copy's own settings, by the words people use for them (for "Ship2 has its own colour, hp"). */
 export const OWN_NAMES: Record<Exclude<keyof CopyOwn, 'vars'>, string> = {
-  color: 'colour', emoji: 'emoji', angle: 'turn', flipX: 'mirror', layer: 'layer', hidden: 'hidden',
+  color: 'colour', emoji: 'emoji', angle: 'turn', flipX: 'mirror', layer: 'layer', hidden: 'hidden', view: 'camera angle',
 };
 
 /** What a copy has of its own, in words: its look and size, then its variables' names. */

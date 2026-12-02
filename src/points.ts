@@ -121,6 +121,8 @@ export interface PointNode {
   imageIndex: number;
   /** A live 3D model: the way it last moved (it faces that way while nothing sets its angle). */
   modelDir?: number;
+  /** 🎥 A live 3D model: the camera angle it's seen from now (views.ts: its room's or its own); left out, its node's. */
+  viewElev?: number;
   obj: { sprite: Sprite };
 }
 
@@ -155,7 +157,7 @@ export function artPose(n: PointNode): ArtPose {
     // (a live 3D model: its box never turns; the model turns inside it, the way the game turns it)
     pose.kind = 'yaw'; pose.fx = 1; pose.fy = 1;
     pose.dir = norm(n.angleUsed ? n.angle : n.flipX ? 180 : n.modelDir ?? 0);
-    pose.elev = num(s.model.elevation, 0);
+    pose.elev = num(n.viewElev ?? s.model.elevation, 0);
     return pose;
   }
   const sheet = s.shape === 'sheet' ? s.sheet : undefined;

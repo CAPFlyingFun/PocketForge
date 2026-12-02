@@ -19,7 +19,9 @@ import { modelBytes } from '../modelBytes';
 import { MODEL_PRESETS, download, findByUrl, forgetModel, keepModel, listModels, type KeptModel } from '../modelStore';
 import { uid } from '../sample';
 import { h, mount, pickFile, sheet, toast } from '../ui';
-import { changed, state } from './state';
+import { changed, editRoom, state } from './state';
+import { roomView } from '../views';
+import { viewPick } from './viewPick';
 import { fillCcbsSection } from './ccbsPicker';
 import { idleFields, outfitNames } from './inspector';
 import { outfitThumbPath } from '@ccbs/sarahlab/sarahLabTool';
@@ -36,13 +38,6 @@ function getStudio() {
   if (!studio) { studio = new LiveModels((look) => modelBytes(state.project, look), (msg) => toast(msg, 4000)); setStudio(studio); }
   return studio;
 }
-
-const VIEWS: [string, number][] = [
-  ['Side view', 0],
-  ['Three-quarter (¾)', 30],
-  ['High angle', 55],
-  ['Top-down', 90],
-];
 
 const mb = (bytes: number) => `${(bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)} MB`;
 
@@ -210,7 +205,8 @@ async function place(name: string, blob: Blob, where: Where, url?: string): Prom
 }
 
 function lookFrom(name: string, from: Pick<ModelLook, 'assetId' | 'keptId' | 'url'>): ModelLook {
-  return { name, ...from, elevation: state.project.settings.view3d ?? 0, yaw: 0, zoom: 1, light: 1, detail: 'auto', anims: [] };
+  // (🎥 a new model follows its room's -- or the game's -- camera angle: views.ts)
+  return { name, ...from, elevation: state.project.settings.view3d ?? 0, inheritView: true, yaw: 0, zoom: 1, light: 1, detail: 'auto', anims: [] };
 }
 
 /** Put the look on the object (or a new object), learn what's in the model, take its picture. */
@@ -226,7 +222,7 @@ async function useLook(obj: ObjectDef | null, look: ModelLook) {
   }
   const old = obj.sprite.model;
   // Keep the camera settings when only the model changes (not its turn: that's the model's own).
-  if (old) Object.assign(look, { elevation: old.elevation, zoom: old.zoom, light: old.light, detail: old.detail });
+  if (old) Object.assign(look, { elevation: old.elevation, inheritView: old.inheritView, zoom: old.zoom, light: old.light, detail: old.detail });
   obj.sprite.model = look;
   obj.sprite.shape = 'model';
   state.selectedObjectId = obj.id;
@@ -287,8 +283,7 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
         h('button', { class: 'btn small', onclick: () => openModelPicker(obj) }, '🔄 Change model…'),
       ),
     ),
-    row('Camera', h('select', { onchange: async (e: Event) => { set({ elevation: Number((e.target as HTMLSelectElement).value) }); await fitBox(obj); changed('all'); } },
-      VIEWS.map(([label, v]) => h('option', { value: v, selected: look.elevation === v }, label)))),
+    row('Camera', cameraPick(obj, look, (patch) => set(patch))),
     // (which way is its front, any angle: 0 as made -- a glTF faces you)
     (() => {
       const v = ((((look.yaw ?? 0) + 180) % 360) + 360) % 360 - 180;
@@ -386,8 +381,7 @@ function fillCharacterSettings(slot: HTMLElement, obj: ObjectDef) {
     ),
     characterOptions(obj, preview.tell),
     h('div', { class: 'card' }, h('div', { class: 'section-title' }, '🧍 Idle motion'), idleFields(look, 'object', { ccbs: true })),
-    row('Camera', h('select', { onchange: async (e: Event) => { set({ elevation: Number((e.target as HTMLSelectElement).value) }); await fitBox(obj); changed('all'); } },
-      VIEWS.map(([label, v]) => h('option', { value: v, selected: look.elevation === v }, label)))),
+    row('Camera', cameraPick(obj, look, (patch) => set(patch))),
     (() => {
       const v = look.toCamera ?? 0;
       const out = h('span', { class: 'hint tiny' }, ` ${v}°`);
@@ -650,15 +644,38 @@ export async function fitBox(obj: ObjectDef) {
   if (!look.ccbs) { try { look.thumb = await getStudio().picture(look); } catch { /* fine */ } }
 }
 
-/** Game tab › 3D view: every live model's camera at once. */
+/**
+ * 🎥 Game tab › 3D view: the game's camera angle (views.ts). Every model that FOLLOWS it (its own camera ↺ As the room /
+ * game) is seen from it -- its box fitted again; a model with a camera angle of its own keeps it.
+ */
 export async function setAllViews(elevation: number) {
+  let followed = 0, own = 0;
   for (const o of state.project.objects) {
-    if (o.sprite.shape !== 'model' || !o.sprite.model) continue;
-    o.sprite.model.elevation = elevation;
+    const m = o.sprite.model;
+    if (o.sprite.shape !== 'model' || !m) continue;
+    if (!m.inheritView) { own++; continue; }
+    m.elevation = elevation;
     await fitBox(o);
+    followed++;
   }
   changed('all');
-  toast(elevation >= 89 ? 'Every 3D model is seen from straight above 🔝' : elevation ? 'Every 3D model is seen from above at an angle' : 'Every 3D model is seen from the side');
+  const seen = elevation >= 89 ? 'from straight above 🔝' : elevation ? 'from above at an angle' : 'from the side';
+  toast(`${followed ? `${followed === 1 ? 'The 3D model that follows the game is' : `The ${followed} 3D models that follow the game are`} seen ${seen}` : `The game’s 3D models are seen ${seen}`}${own ? ` · ${own} with a camera of ${own === 1 ? 'its' : 'their'} own kept ${own === 1 ? 'it' : 'theirs'}` : ''}`, 3500);
+}
+
+/**
+ * 🎥 A node's camera: ↺ as its room / the game (it follows: views.ts), or an angle of its own -- its box fitted again
+ * for it. (Its box is fitted at the angle it's seen from in the room being edited.)
+ */
+function cameraPick(obj: ObjectDef, look: ModelLook, set: (patch: Partial<ModelLook>) => void): HTMLSelectElement {
+  const p = state.project, room = editRoom();
+  const before = roomView(p, room);
+  return viewPick(look.inheritView ? undefined : look.elevation, { ...before, name: before.from === 'room' ? 'the room' : 'the game' }, async (v) => {
+    if (v === undefined) set({ inheritView: true, elevation: before.angle });
+    else { set({ elevation: v }); delete look.inheritView; }
+    await fitBox(obj);
+    changed('all');
+  }, 'node-view');
 }
 
 function row(label: string, input: HTMLElement) {

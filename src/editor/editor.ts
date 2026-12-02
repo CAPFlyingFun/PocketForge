@@ -747,6 +747,7 @@ export function startEditor(root: HTMLElement) {
       { label: '🏠 Home — your games, lessons, templates', action: () => openHome() },
       { label: '🎓 Start a tutorial…', action: () => openAcademy() },
       { label: '📸 Snapshots… (go back to an earlier version)', action: () => openSnapshots() },
+      { label: '📚 My Library… (mechanics, Say it commands, workflows, packs)', action: () => { void import('./libraryLink').then((m) => m.openMyLibrary()); } },
       { label: '📄 New project', action: () => { if (confirm(`Start a new empty project? ${keepNote()}`)) { void autoSnapshot('before a new project'); void newBlank(); } } },
       { label: '📂 Open project (.zip)…', action: openProject },
       { label: '🧍 Live 3D models (any .glb, CCBS bodies)…', action: async () => { const m = await import('./liveModelPanel'); m.openModelPicker(null); } },

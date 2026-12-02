@@ -8,6 +8,7 @@ import './style.css';
 import type { Project } from './types';
 import { Game } from './runtime';
 import { startEditor } from './editor/editor';
+import { upgradeProject } from './projectFormat';
 
 declare global {
   interface Window { __POCKETFORGE_PLAY__?: Project }
@@ -23,6 +24,8 @@ if (window.__POCKETFORGE_PLAY__) {
   const canvas = document.createElement('canvas');
   canvas.className = 'play-canvas standalone';
   app.appendChild(canvas);
+  // (📄 an older export's project brought up to date, as the editor does: projectFormat.ts)
+  upgradeProject(window.__POCKETFORGE_PLAY__);
   const game = new Game(window.__POCKETFORGE_PLAY__, canvas);
   game.start();
   // 🔊 / 🔇 (kept on the device); a game with sounds only

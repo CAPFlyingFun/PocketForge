@@ -476,6 +476,14 @@ export function checkOps(p: Project, ops: Op[], opts: OpsOptions = {}): OpsResul
   return run(trial(p), ops, { newId: make, room: opts.room });
 }
 
+/** 👻 The project as a list of changes would leave it (a copy: `p` itself is never changed), and what they'd do. For a
+ *  ghost preview: the editor draws the copy over the room before anything is applied. `project` is null if refused. */
+export function tryOps(p: Project, ops: Op[], opts: OpsOptions = {}): { result: OpsResult; project: Project | null } {
+  const t = trial(p);
+  const result = run(t, ops, { newId: opts.newId ?? uid, room: opts.room });
+  return { result, project: result.ok ? t : null };
+}
+
 /**
  * ✅ Apply a list of changes: ALL OF THEM OR NONE. They're tried first on a copy of the project; only if every one
  * is fine are they done to `p`, with the same ids the try gave (so what the try said is what happened).

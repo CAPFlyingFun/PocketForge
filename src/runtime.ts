@@ -50,7 +50,9 @@ export function startVars(list: VarDef[] | undefined): Record<string, any> {
 }
 import { eventToCode, liveActions, secondsRange } from './blocks';
 import { behaviourEvents } from './behaviours';
+import { mechanicEvents } from './mechanics/uses';
 import type { LiveModels, LiveDraw, Cell } from './live3d';
+import { clampView, nodeView } from './views';
 import { modelBytes } from './modelBytes';
 import { Masks } from './collision';
 // 📍 pivots, points, riding on a point, joints (points.ts)
@@ -476,6 +478,10 @@ export class GameInstance {
   get isModel() { return this.obj.sprite.shape === 'model' && !!this.obj.sprite.model; }
   /** Which way a live model faces when its angle was never set: the last way it moved. */
   modelDir = 0;
+  /** 🎥 This copy's own camera angle (a placed copy's, views.ts), or null: its node's. */
+  ownView: number | null = null;
+  /** 🎥 The camera angle it's seen from now: its own, its node's, its room's or the game's (views.ts). Its points ride it. */
+  get viewElev(): number { return this.game.viewAngleOf(this); }
 
   /** The sheet animation that's playing (or null). */
   get currentAnim() {
@@ -1669,6 +1675,24 @@ export class Game {
     return cell && this.live ? { canvas: this.live.canvas, ...cell } : null;
   }, () => this.frameNo);
   private liveItems: LiveDraw[] = [];
+  /** 🎥 A look as it's seen from another angle (a room's or a copy's own: views.ts), made once per look and angle. */
+  private viewLooks = new WeakMap<import('./types').ModelLook, Map<number, import('./types').ModelLook>>();
+  /** 🎥 The camera angle a copy is seen from now: its own, its node's, its room's or the game's (views.ts). */
+  viewAngleOf(inst: GameInstance): number {
+    if (inst.ownView !== null) return inst.ownView;
+    return nodeView(this.project, this.rooms[this.roomIndex], inst.ownLook ?? inst.obj.sprite.model).angle;
+  }
+  /** 🎥 A live model's look as this copy is seen: its own look, from its angle (the same object while that's its own). */
+  private seenFrom(inst: GameInstance): import('./types').ModelLook {
+    const look = inst.ownLook ?? inst.obj.sprite.model!;
+    const angle = this.viewAngleOf(inst);
+    if (angle === look.elevation) return look;
+    let byAngle = this.viewLooks.get(look);
+    if (!byAngle) this.viewLooks.set(look, (byAngle = new Map()));
+    let seen = byAngle.get(angle);
+    if (!seen) byAngle.set(angle, (seen = { ...look, elevation: angle }));
+    return seen;
+  }
 
   constructor(
     private project: Project,
@@ -1693,7 +1717,7 @@ export class Game {
       if (side === 'right') return /game\.joy2|stick\(\s*['"]right/.test(code);
       return /game\.joy\b(?!2)|walkJoystick|stick\(\s*\)|stick\(\s*['"]left/.test(code);
     };
-    const usersOf = (side: 'left' | 'right') => new Set(project.objects.filter((o) => [...o.events, ...behaviourEvents(o)].some((e) => !e.off && liveActions(e.actions).some((a) => usesSide(a, side)))).map((o) => o.id));
+    const usersOf = (side: 'left' | 'right') => new Set(project.objects.filter((o) => [...o.events, ...behaviourEvents(o), ...mechanicEvents(o, project)].some((e) => !e.off && liveActions(e.actions).some((a) => usesSide(a, side)))).map((o) => o.id));
     this.joyObjects = usersOf('left');
     this.joyObjectsR = usersOf('right');
     // (a game with only a right stick still draws it: the left one's flag says "a stick at all")
@@ -1925,7 +1949,7 @@ export class Game {
       } else if (Array.isArray(v)) v.forEach((x) => scan(x));
       else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) scan(x, k);
     };
-    for (const o of this.project.objects) { scan(o.events); scan(behaviourEvents(o)); scan(o.ui); for (const v of o.vars ?? []) used.add(v.name); }
+    for (const o of this.project.objects) { scan(o.events); scan(behaviourEvents(o)); scan(mechanicEvents(o, this.project)); scan(o.ui); for (const v of o.vars ?? []) used.add(v.name); }
     for (const v of this.project.globals ?? []) used.add(v.name);
     this.varNames = [...used];
   }
@@ -3383,6 +3407,7 @@ export class Game {
       if (own.flipX) inst.flipX = true;
       if (own.layer !== undefined) inst.layer = own.layer;
       if (own.hidden) inst.visible = false;
+      if (typeof own.view === 'number' && Number.isFinite(own.view)) inst.ownView = clampView(own.view);
       if (own.vars) {
         // (only its node's variables: one the node has dropped is left out)
         for (const v of obj.vars ?? []) if (v.name in own.vars) inst.vars[v.name] = cloneValue(own.vars[v.name]);
@@ -3444,6 +3469,8 @@ export class Game {
       // is reported with the behaviour's name ("Piece › 🧲 Draggable › dragging #2")
       const mine = [
         ...behaviourEvents(obj).map((def, k) => ({ def, at: `🧲 ${def.group} › ${def.type} #${k + 1}` })),
+        // 🧩 a node's LINKED mechanics: their events made from the game's own pinned definitions (mechanics/uses.ts)
+        ...mechanicEvents(obj, this.project).map((def, k) => ({ def, at: `🧩 ${def.group} › ${def.type} #${k + 1}` })),
         ...obj.events.map((def, i) => ({ def, at: `${def.type}${def.param ? ' ' + def.param : ''} #${i + 1}` })),
       ];
       mine.forEach(({ def, at }) => {
@@ -4095,7 +4122,7 @@ export class Game {
         inst.idleW += ((pace < 0.05 ? 1 : 0) - inst.idleW) * Math.min(1, this.realDt * 3);
         const idle = idleAt(inst.obj.sprite.model!.idle, this.time + inst.id * 1.7, inst.idleW);
         const dir = (inst.angleUsed ? inst.angle : inst.flipX ? 180 : inst.modelDir) + idle.yaw;
-        this.liveItems.push({ id: inst.id, look: inst.ownLook ?? inst.obj.sprite.model!, pxW: inst.w * k, pxH: inst.h * k, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B , bug: this.bugSignals(inst), ...(inst.gait ? { gait: inst.gait } : {}) });
+        this.liveItems.push({ id: inst.id, look: this.seenFrom(inst), pxW: inst.w * k, pxH: inst.h * k, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B , bug: this.bugSignals(inst), ...(inst.gait ? { gait: inst.gait } : {}) });
       }
       // 💬 a story line's live close-up: the character in the game drawn again, close (or its own copy when not here)
       const line = this.storyLine();
@@ -4536,7 +4563,7 @@ export class Game {
   private listened(): Set<string> {
     if (!this.uiListened) {
       this.uiListened = new Set();
-      for (const o of this.project.objects) for (const e of [...o.events, ...behaviourEvents(o)]) if (!e.off && e.type.startsWith('ui') && e.param) this.uiListened.add(e.param);
+      for (const o of this.project.objects) for (const e of [...o.events, ...behaviourEvents(o), ...mechanicEvents(o, this.project)]) if (!e.off && e.type.startsWith('ui') && e.param) this.uiListened.add(e.param);
       // (🎮 a piece that sets off an action takes a touch too)
       for (const a of this.project.settings.actions ?? []) for (const u of a.ui ?? []) this.uiListened.add(u);
     }
