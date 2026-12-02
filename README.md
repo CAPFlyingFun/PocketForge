@@ -147,7 +147,7 @@ A game maker you can use **on your phone** — drag-and-drop blocks *and* real c
   - Templates: **🐚 Game Shell** (title, hub with Play · Upgrades · Base · Cards · Shop, levels, results) and **🐜 Ant Bag Battle 2** (the shell round a bag battle).
 - **⚔️ Lane battles & bags** (🧲 Behaviours): 🎒 bag spawner, ⬆ merge levels, 🏹 lane fighter, 🌊 wave director, 🎲 summon tray, 🗑 trash can, 📊 bag totals and card, 🏰 lane base with abilities — sideways the bag on the left and the battlefield on the right.
 - **🙈 Play buttons out of the way**: ↻ 🐞 🔊 ■ (and an exported game's 🔇) fade a few seconds in and after each use, leaving a faint dot in their corner; back with **three fingers** on the screen, the **U** key, or the dot. They stay while 🐞 debug is on.
-- **🧭 Faces where it goes** (a node's Look): Off (the default: nothing turns it), ↔ Mirror (side views, lanes), 🔄 Turn (top-down, paths), or Turn staying upright — every frame, from how it really moved, read with its **Art faces** (filled in for you when you pick an animal emoji: most face ←, bugs seen from above ↑).
+- **🧭 Faces where it goes** (a node's Look): Off (the default: nothing turns it), ↔ Mirror (side views, lanes), 🔄 Turn (top-down, paths), or Turn staying upright — every frame, from how it really moved, read with its **Art faces**: 8 arrows, any degree, or 📐 **Measure** — tap the picture's back end, then its front end (🧲 snap to the 8 arrows, or the exact degree). Each phone draws emoji its own way, so measure on the phone it'll be played on.
 - **📏 Reach right / bottom** (UI tool): a piece stretches to so far in from the screen's edge, clear of a phone's notch and home bar — a page that fits any phone; a 📜 scroll box that has more in it shows a thin bar and glides on when flicked. `game.safe` says how far the notch and home bar reach.
 - **🐞 Debug** while playing: FPS, every copy's box, the tapped copy's numbers, alarms and variables; ⏸ pause and ⏭ one frame.
 - Starts with a sample, **Bug Catcher** 🐜
@@ -182,7 +182,6 @@ src/
   shell/             🐚 the Game Shell: progress.ts (the Shell: wallet, upgrades, gear, levels, goals…), profile.ts (save slots), theme.ts, blocks.ts
   samples/           templates (gameShell.ts, antBag2.ts, bagBattle.ts…)
   autoHide.ts        🙈 the play buttons that fade (three fingers / U / the dot); an iPhone Home Screen app kept full height
-  emojiFacing.ts     🧭 which way each emoji is drawn facing (Art faces filled in when one is picked)
   behaviours/        🧲 ready-made behaviours: each one file (draggable.ts, gridSnap.ts…) that writes events; index.ts the list
   copies.ts          🔹 what a copy keeps of its own (its look, turn, variables)
   points.ts          📍 pivots, named points, riding on a point, joints (rope, pin, spring); pointBlocks.ts their blocks
@@ -191,6 +190,7 @@ src/
     sceneView.ts     the scene canvas (place / move things)
     roomStage.ts     🎮 the room as the workspace: the tool strip, the node tray, the toolbar by the picked copy
     behavioursCard.ts  the 🧲 Behaviours card and its ＋ Add behaviour picker
+    artFacing.ts     🧭 Art faces: the compass of 8 arrows, any degree, 📐 measured by tapping back and front
     pointsEditor.ts  the 📍 Pivot & points card and editor
     inspector.ts     Object / Code / Game tabs, block editing
     state.ts         shared editor state + autosave

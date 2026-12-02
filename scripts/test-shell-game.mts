@@ -12,14 +12,13 @@
 //  4. THE BLOCKS: every 🏆 Progress block's code (at its defaults, and each choice) runs in the game's wrapper.
 //  5. A PHONE'S OWN SIZE (v2.3.1): a hub page is a 📜 scroll box stretched to just over the tab bar; dragged it
 //     scrolls (a tap on what's in it still picks), flicked it glides on, it never stays scrolled past its end;
-//     🧭 Faces where it goes; an emoji's Art faces; game.safe; a Home Screen app a status bar short.
+//     🧭 Faces where it goes; Art faces measured by two taps; game.safe; a Home Screen app a status bar short.
 // ------------------------------------------------------------
 import assert from 'node:assert/strict';
 import { BLOCKS, eventToCode } from '../src/blocks.ts';
 import { gameShell } from '../src/samples/gameShell.ts';
 import { antBag2 } from '../src/samples/antBag2.ts';
 import { treeSpots } from '../src/uiNodes.ts';
-import { emojiArtFacing, followEmojiFacing } from '../src/emojiFacing.ts';
 import { fullScreenHeight } from '../src/autoHide.ts';
 import type { Project } from '../src/types.ts';
 
@@ -377,20 +376,25 @@ await test('🧭 Faces where it goes: off by itself; mirror, turn and upright, r
   void step;
 });
 
-await test('🧭 an emoji’s Art faces: animals drawn facing left, bugs seen from above up; followed when the emoji changes, unless set by hand', () => {
-  assert.equal(emojiArtFacing('🐜'), 180);
-  assert.equal(emojiArtFacing('🐞'), 90);
-  assert.equal(emojiArtFacing('🕷️'), 90);
-  assert.equal(emojiArtFacing('🕷'), 90);
-  assert.equal(emojiArtFacing('🚀'), 45);
-  assert.equal(emojiArtFacing('⭐'), undefined);
-  const s: { emoji?: string; facing?: number } = { emoji: '🐜' };
-  followEmojiFacing(s, undefined);
-  assert.equal(s.facing, 180);
-  s.emoji = '⭐'; followEmojiFacing(s, '🐜');
-  assert.equal(s.facing, undefined, 'an emoji facing right: none');
-  s.facing = 270; s.emoji = '🐝'; followEmojiFacing(s, '⭐');
-  assert.equal(s.facing, 270, 'set by hand: it stays');
+await test('📐 Art faces measured by two taps: back → front, from East counter-clockwise; snapped to the 8 arrows or exact', async () => {
+  const { angleFromTaps, facingName } = await import('../src/editor/artFacing.ts');
+  const c = { x: 140, y: 140 };
+  assert.equal(angleFromTaps(c, { x: 200, y: 140 }), 0, '→');
+  assert.equal(angleFromTaps(c, { x: 140, y: 80 }), 90, '↑ (the screen’s y grows down)');
+  assert.equal(angleFromTaps(c, { x: 80, y: 140 }), 180, '←');
+  assert.equal(angleFromTaps(c, { x: 140, y: 200 }), 270, '↓');
+  assert.equal(angleFromTaps(c, { x: 100, y: 180 }), 225, '↙ South West');
+  assert.equal(angleFromTaps(c, { x: 180, y: 180 }), 315, '↘ South East');
+  // a picture pointing a little off down-left: exact, or snapped to its nearest arrow
+  const off = { x: 120, y: 190 };
+  assert.equal(angleFromTaps(c, off), 248);
+  assert.equal(angleFromTaps(c, off, true), 270);
+  assert.equal(facingName(225), '↙ Down-left');
+  assert.equal(facingName(248), '248°');
+  // (the examples: as an iPhone draws each, measured on one -- 🐜 ←, 🐞 🪲 🕷️ ↑, 🦂 ↓)
+  const p = antBag2();
+  const facing = (n: string) => p.objects.find((o) => o.name === n)?.sprite.facing ?? 0;
+  assert.deepEqual(['Ant Soldier', 'Ladybug Soldier', 'Beetle Soldier', 'Spider', 'Scorpion'].map(facing), [180, 90, 90, 90, 270]);
 });
 
 await test('📱 game.safe: nothing in from the edges with no phone around it', () => {

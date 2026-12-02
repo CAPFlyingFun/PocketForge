@@ -1178,3 +1178,17 @@ button.off-tag { cursor: pointer; min-height: 24px; }
 .tree-icon { font-size: 24px; line-height: 1; }
 .tree-name { font-size: 10px; line-height: 1.1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree-edit { border-top: 1px solid var(--line); padding-top: 6px; }
+
+/* 🧭 Art faces: a compass of 8 arrows, 📐 Measure in its middle, and any degree (editor/artFacing.ts) */
+.facing-field { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.facing-compass { display: grid; grid-template-columns: repeat(3, 40px); gap: 4px; }
+.facing-btn { width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--line); background: #22252c; color: var(--text); font-size: 18px; padding: 0; touch-action: manipulation; }
+.facing-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.facing-btn.measure { background: var(--panel-2); font-size: 17px; }
+.facing-side { flex: 1; min-width: 120px; display: flex; flex-direction: column; gap: 6px; }
+.facing-deg { display: flex; align-items: center; gap: 4px; }
+.facing-deg input { width: 76px; }
+.facing-measure { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.facing-measure .hint { margin: 0; }
+.facing-canvas { border-radius: 12px; border: 1px solid var(--line); touch-action: none; cursor: crosshair; }
+.facing-say { font-weight: 600; min-height: 1.4em; text-align: center; }

@@ -28,7 +28,7 @@ import { POINT_OWNER } from '../pointBlocks';
 import type { PartName } from '../types';
 import type { IdleMotion, Project, Story } from '../types';
 import type { Action, CollisionMask, EventDef, Instance, ObjectDef, VarDef } from '../types';
-import { followEmojiFacing } from '../emojiFacing';
+import { artFacesField } from './artFacing';
 import { copiesOf, hasOwn, lookOf, ownList, renameOwnVar, resetAllOwn, resetOwn, setOwn, setOwnVar } from '../copies';
 import { drawSprite, saveKey } from '../runtime';
 import { OUTFITS } from '@ccbs/sarahlab/sarahLabTool';
@@ -253,13 +253,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
     s.shape === 'model' && s.model && liveSlot(obj),
     s.shape === 'sheet' && s.sheet && sheetInfo(obj),
     s.shape === 'none' && h('p', { class: 'hint tiny' }, '👻 Nothing is drawn in play: good for a spawner, a score keeper or a game manager. In the room it shows as a dashed box with its name, so you can still find it. (Its minimap setting: not shown.)'),
-    s.shape === 'emoji' && (() => {
-      // (its Art faces follows the emoji, as it's drawn: most animals face left -- emojiFacing.ts; set by hand, it stays)
-      let was = s.emoji;
-      return field('Emoji', h('input', { 'data-tut': 'obj-emoji', value: s.emoji ?? '',
-        oninput: (e: Event) => { s.emoji = (e.target as HTMLInputElement).value; changed('scene'); },
-        onchange: () => { const f = s.facing; followEmojiFacing(s, was); was = s.emoji; if (s.facing !== f) changed('inspector'); } }));
-    })(),
+    s.shape === 'emoji' && field('Emoji', h('input', { 'data-tut': 'obj-emoji', value: s.emoji ?? '', oninput: (e: Event) => { s.emoji = (e.target as HTMLInputElement).value; changed('scene'); } })),
     (s.shape === 'rect' || s.shape === 'circle') && field('Color', h('input', { 'data-tut': 'obj-color', type: 'color', value: s.color, oninput: (e: Event) => { s.color = (e.target as HTMLInputElement).value; changed('scene'); } })),
     s.shape === 'image' && field('Image', h('button', {
       class: 'btn small',
@@ -282,13 +276,9 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
         changed('all');
       } });
     } }, s.shape === 'image' && s.assetId ? '🎨 Edit its picture' : '🎨 Draw its picture'),
-    s.shape !== 'sheet' && s.shape !== 'model' && s.shape !== 'none' && field('Art faces', h('select', {
-      'data-tut': 'obj-facing',
-      onchange: (e: Event) => { s.facing = Number((e.target as HTMLSelectElement).value); changed('scene'); },
-    },
-      [[0, '→ Right (normal)'], [45, '↗ Up-right (like 🚀 ✈️)'], [90, '↑ Up (like 🐞 🕷️, seen from above)'], [135, '↖ Up-left'], [180, '← Left (like 🐜 🐝)'], [270, '↓ Down']].map(([v, label]) =>
-        h('option', { value: v, selected: (s.facing ?? 0) === v }, label)),
-    )),
+    s.shape !== 'sheet' && s.shape !== 'model' && s.shape !== 'none' && h('div', { 'data-tut': 'obj-facing' },
+      // 🧭 which way its picture points: 8 arrows, any degree, or 📐 measured by two taps (artFacing.ts)
+      field('Art faces', artFacesField(s, project, () => changed('all')))),
     // 🧭 turned or mirrored to where it goes, by itself (off: nothing turns it -- a car the player steers)
     field('🧭 Faces where it goes', h('select', {
       'data-tut': 'obj-face-move',

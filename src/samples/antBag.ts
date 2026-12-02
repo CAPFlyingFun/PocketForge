@@ -134,7 +134,7 @@ if (game.vars.spawnLeft > 0) {
     const e = game.spawn('Enemy', game.width - 10, random(60, 200));
     e.vars.hp = boss ? 40 + game.vars.wave * 12 : game.vars.spiderHp + game.vars.wave * game.vars.spiderHpPerWave;
     e.vars.speed = (boss ? 0.5 : random(0.8, 1.2) * game.vars.spiderSpeed) + game.vars.wave * 0.05;
-    if (boss) { e.emoji = '🦂'; e.facing = 180; e.w = e.h = 64; e.vars.boss = true; }
+    if (boss) { e.emoji = '🦂'; e.facing = 270; e.w = e.h = 64; e.vars.boss = true; }
   }
 } else if (game.count('Enemy') === 0) {
   game.vars.waveRest -= dt;

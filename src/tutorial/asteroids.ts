@@ -49,10 +49,10 @@ export const ASTEROIDS: Tutorial = {
         setEmoji('a1-emoji', 'Ship', '🚀'),
         {
           id: 'a1-facing', where: 'inspector', obj: 'Ship',
-          say: '🚀 points up and to the right. Tell PocketForge: set **Art faces** to **↗ Up-right**.',
+          say: '🚀 points up and to the right. Tell PocketForge: tap **↗** in **Art faces**.',
           tip: 'Then, when the ship turns, its nose leads the way.',
           target: '[data-tut="obj-facing"]',
-          hints: ['**Art faces** is under the Emoji box.', 'Choose **↗ Up-right (like 🚀 ✈️)**.'],
+          hints: ['**Art faces** is under the Emoji box: a compass of 8 arrows.', 'Tap the **↗** arrow (up-right, 45°).'],
           check: (c) => c.obj('Ship')?.sprite.facing === 45,
           doIt: (c) => { const o = c.obj('Ship') ?? ensureObject('Ship', '🚀'); o.sprite.facing = 45; changed('all'); return 'I set the Ship’s **Art faces** to ↗ Up-right.'; },
         },
