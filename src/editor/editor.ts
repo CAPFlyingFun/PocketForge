@@ -56,7 +56,9 @@ import { is3dViewOpen, toggle3dView } from './scene3dView';
 import { sayBox } from './sayBox';
 import { hereNow, readingOps, sayNow } from './sayHere';
 import { checkHere, runOps } from './opsRun';
-import { roomStage, deletePicked } from './roomStage';
+import { roomStage, deletePicked, duplicatePicked, lockPicked } from './roomStage';
+import { openNodePopup } from './nodePopup';
+import { sectionOfCard, setNodeSection, showNodeCard, subStrip, type SubTab } from './cardNav';
 import { GROUNDS } from '../terrain';
 import { canRedo, canUndo, historyCounts, historyReset, onHistory } from './history';
 import { newRoomName, roomsOf } from '../rooms';
@@ -161,10 +163,13 @@ export function startEditor(root: HTMLElement) {
   const center = h('main', { class: 'panel center' }, toolbar, sceneWrap, consoleEl);
   // 📱 HELD UPRIGHT (GDevelop's mobile way): one screen at a time, by tabs at the bottom in thumb reach --
   //   🚪 Room (the room, big, with the inspector as a sheet pulled up over it: peek / half / full),
-  //   📦 Objects, 🧩 Events (the selected object's inspector), ⚙️ Game.
+  //   📦 Assets, 🔷 Node (the picked node's settings, in sub-tabs), 🧩 Events (its events, big), ⚙️ Game.
+  // (v2.1, Joshua's mock-ups of 2026-12-01: 🔷 Node in the middle and biggest, the two beside it a step smaller, the
+  // ends smallest, all level with the bar; whichever is open in one blue circle. On 🚪 Room, 🔷 Node pops up the
+  // picked copy's settings (nodePopup.ts), and one of them opens the sheet over the room at its sub-tab.)
   // Held sideways none of this shows: the docks are as they were. Which tab and how far the sheet is up are kept on
   // this device.
-  type PtTab = 'room' | 'objects' | 'events' | 'game';
+  type PtTab = 'room' | 'objects' | 'node' | 'events' | 'game';
   type SheetAt = 'peek' | 'half' | 'full';
   const UPRIGHT = 'pocketforge-upright';
   const kept = (() => { try { return JSON.parse(localStorage.getItem(UPRIGHT) ?? '{}'); } catch { return {}; } })() as { tab?: PtTab; sheet?: SheetAt };
@@ -174,8 +179,65 @@ export function startEditor(root: HTMLElement) {
   void kept.sheet;
   const keepUpright = () => { try { localStorage.setItem(UPRIGHT, JSON.stringify({ tab: ptTab, sheet: sheetAt })); } catch { /* not kept */ } };
   // (🧩 Events, tapped: the picked node's events, big; the other tabs: not)
-  const ptBtn = (t: PtTab, icon: string, label: string) => h('button', { class: 'pt-tab', 'data-pt': t, onclick: () => { const was = state.eventsView; state.eventsView = t === 'events'; showTab(t); if (was !== state.eventsView) changed('inspector'); } }, h('span', { class: 'pt-ico' }, icon), h('span', null, label));
-  const tabs = h('nav', { class: 'portrait-tabs' }, ptBtn('room', '🚪', 'Room'), ptBtn('objects', '🔷', 'Nodes'), ptBtn('events', '🧩', 'Events'), ptBtn('game', '⚙️', 'Game'));
+  const ptBtn = (t: PtTab, icon: string, label: string, size: 'end' | 'mid' | 'mid-big') => h('button', { class: `pt-tab pt-${size}`, type: 'button', 'data-pt': t, 'aria-label': label, onclick: () => tapTab(t) },
+    h('span', { class: 'pt-disc' }, h('span', { class: 'pt-ico' }, icon), h('span', { class: 'pt-lbl' }, label)));
+  const tabs = h('nav', { class: 'portrait-tabs', 'aria-label': 'Tabs' },
+    ptBtn('room', '🚪', 'Room', 'end'), ptBtn('objects', '📦', 'Assets', 'mid'), ptBtn('node', '🔷', 'Node', 'mid-big'), ptBtn('events', '🧩', 'Events', 'mid'), ptBtn('game', '⚙️', 'Game', 'end'));
+  /** A tab tapped: upright, its screen (🔷 Node on 🚪 Room: its pop-up); sideways, the 🎮 Room layout's drawers. */
+  function tapTab(t: PtTab) {
+    closeNodePopup();
+    if (!upright()) { sideTab(t); return; }
+    if (t === 'node') {
+      // (on 🚪 Room: the picked copy's settings pop up over the room -- tapped again, they go)
+      if (ptTab === 'room') { if (popupWas !== 'node') openNodePopup2(); return; }
+      state.eventsView = false;
+      if (state.tab === 'game') state.tab = 'object';
+      showTab('node'); changed('inspector');
+      return;
+    }
+    // (🚪 Room again with the sheet up: the sheet goes down, all the room shows)
+    if (t === 'room' && ptTab === 'room' && sheetAt !== 'peek') { setSheet('peek'); return; }
+    const was = state.eventsView; state.eventsView = t === 'events'; showTab(t); if (was !== state.eventsView) changed('inspector');
+  }
+  /** Which tab is lit: the one open -- 🔷 Node while the picked copy's settings are up over the room (its pop-up or its sheet). */
+  function markTabs() {
+    let on: PtTab = ptTab;
+    // (as the editor starts too, before upright() is made: asked of the screen here)
+    if (!window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches) on = layout.classList.contains('assets-open') ? 'objects' : layout.classList.contains('events-full') ? 'events' : layout.classList.contains('drawer-open') ? (state.tab === 'game' ? 'game' : 'node') : 'room';
+    else if (ptTab === 'room' && (nodePopupClose || (sheetAt !== 'peek' && !inspSheet.classList.contains('none-picked')))) on = 'node';
+    tabs.querySelectorAll<HTMLElement>('.pt-tab').forEach((b) => { const yes = b.dataset.pt === on; b.classList.toggle('active', yes); if (yes) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  }
+  // 🔷 the pop-up (nodePopup.ts): open, and what closes it
+  let nodePopupClose: (() => void) | null = null;
+  let popupWas: PtTab | '' = '';
+  function closeNodePopup() {
+    // (the same tap that closes it mustn't open it again: 🔷 Node tapped with it up just closes it)
+    popupWas = nodePopupClose ? 'node' : '';
+    nodePopupClose?.();
+    setTimeout(() => { popupWas = ''; }, 0);
+  }
+  function openNodePopup2() {
+    const o = selectedObject();
+    if (!o) { toast('Pick a copy in the room, or a node in 📦 Assets', 2200); return; }
+    const inst = editRoom().scene.find((i) => i.id === state.selectedInstanceId && i.objectId === o.id);
+    nodePopupClose = openNodePopup({
+      icon: o.sprite.shape === 'emoji' ? (o.sprite.emoji || '🔷') : '🔷',
+      name: inst?.name ?? o.name,
+      sub: inst ? `🔷 every ${o.name} · tap one to open it` : 'Tap one to open it',
+      above: tabs.getBoundingClientRect().height,
+      open: (card) => openPanel(card),
+      code: () => { state.tab = 'code'; state.eventsView = false; if (state.selectedInstanceId) { showTab('room'); setSheet('half'); } else showTab('node'); changed('inspector'); },
+      copy: inst ? {
+        locked: !!inst.locked,
+        duplicate: () => duplicatePicked(),
+        lock: () => lockPicked(),
+        camera: () => roomCameraSheet(editRoom()),
+        remove: () => { if (confirm(`Delete ${inst.name ?? `this ${o.name}`}?`)) deletePicked(); },
+      } : null,
+      onClose: () => { nodePopupClose = null; markTabs(); },
+    });
+    markTabs();
+  }
   // the sheet's handle: what is selected, and a bar to pull it up or down (a tap: peek → half → full → peek)
   const handleName = h('span', { class: 'sheet-name' });
   const handle = h('div', { class: 'sheet-handle', role: 'button', 'aria-label': 'Pull the inspector up or down' }, h('span', { class: 'sheet-grip' }), handleName);
@@ -186,8 +248,8 @@ export function startEditor(root: HTMLElement) {
   const layout = h('div', { class: 'layout' }, left, center, tabs, inspSheet);
   function showTab(t: PtTab) {
     ptTab = t;
-    for (const k of ['room', 'objects', 'events', 'game'] as PtTab[]) layout.classList.toggle('pt-' + k, k === t);
-    tabs.querySelectorAll<HTMLElement>('.pt-tab').forEach((b) => b.classList.toggle('active', b.dataset.pt === t));
+    for (const k of ['room', 'objects', 'node', 'events', 'game'] as PtTab[]) layout.classList.toggle('pt-' + k, k === t);
+    markTabs();
     // the inspector's own tabs follow: ⚙️ Game shows the game's; the others an object's
     const want = t === 'game' ? 'game' : state.tab === 'game' ? 'object' : state.tab;
     if (want !== state.tab && window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches) { state.tab = want; changed('inspector'); }
@@ -199,6 +261,7 @@ export function startEditor(root: HTMLElement) {
     inspSheet.style.removeProperty('--sheet-px');
     inspSheet.dataset.at = at;
     keepUpright();
+    markTabs();
     requestAnimationFrame(() => fitStage());
   }
   // pull it: follows the finger, and lands on the nearest of peek / half / full
@@ -214,6 +277,8 @@ export function startEditor(root: HTMLElement) {
     const up = (e: PointerEvent) => {
       if (e.pointerId !== id) return;
       id = -1;
+      // (on 🔷 Node the handle is the tab's header, its name: nothing to pull)
+      if (ptTab !== 'room') return;
       if (!moved) return setSheet(sheetAt === 'peek' ? 'half' : sheetAt === 'half' ? 'full' : 'peek');
       const room = Math.max(1, layout.clientHeight - tabs.clientHeight);
       const share = inspSheet.getBoundingClientRect().height / room;
@@ -224,9 +289,17 @@ export function startEditor(root: HTMLElement) {
   }
   setSheet(sheetAt);
   showTab(ptTab);
+  // (turned: the rail sideways, the bar upright -- each lights its own; 📦 Assets' sub-tabs are upright's alone)
+  window.addEventListener('resize', () => { markTabs(); drawTree(); });
   // 🎓 what a tutorial may ask of the editor (tutorial/hooks.ts)
   // (a lesson's "the inspector", or a search's card: all of a node's settings, not its events alone)
-  editorHooks.showTab = (t) => { if (t === 'events' && state.eventsView) { state.eventsView = false; changed('inspector'); } showTab(t); };
+  // (a lesson's or a search's "the inspector" -- showTab('events') with the events not shown big: all of a node's
+  // settings, its events among them -- is 🔷 Node at ☰ All now)
+  editorHooks.showTab = (t) => {
+    if (t === 'events' && !state.eventsView) { setNodeSection('all'); t = 'node'; changed('inspector'); }
+    else if (t === 'events' && state.eventsView) { state.eventsView = false; setNodeSection('all'); t = 'node'; changed('inspector'); }
+    showTab(t);
+  };
   editorHooks.showEvents = () => {
     state.eventsView = true;
     if (state.tab !== 'object') state.tab = 'object';
@@ -263,8 +336,34 @@ export function startEditor(root: HTMLElement) {
     if (picked) { layoutPicked = true; try { localStorage.setItem(DOCKS, l); } catch { /* not kept */ } }
   }
   /** (🎮 Room layout: the panels are drawers -- the nodes from the left, the inspector from the right) */
-  function closeDrawers() { layout.classList.remove('drawer-open', 'assets-open'); fitStage(); }
+  function closeDrawers() { layout.classList.remove('drawer-open', 'assets-open'); fitStage(); markTabs(); }
   const roomLayout = () => dockLayout === 'room' && !upright();
+  /**
+   * Sideways (the 🎮 Room layout): the tabs are a rail down the left, and open its drawers -- 📦 Assets from the left,
+   * 🔷 Node and ⚙️ Game from the right, 🧩 Events over everything; tapped again, a drawer goes.
+   */
+  function sideTab(t: PtTab) {
+    if (!roomLayout()) return;
+    if (state.eventsView && t !== 'events') { state.eventsView = false; changed('inspector'); }
+    if (t === 'room') closeDrawers();
+    else if (t === 'objects') {
+      const open = layout.classList.contains('assets-open');
+      layout.classList.remove('drawer-open'); layout.classList.toggle('assets-open', !open); fitStage();
+    } else if (t === 'node') {
+      if (layout.classList.contains('drawer-open') && state.tab !== 'game') { closeDrawers(); return; }
+      if (!selectedObject()) { toast('Pick a copy in the room, or a node in 📦 Assets', 2200); return; }
+      if (state.tab === 'game') state.tab = 'object';
+      openPanel();
+    } else if (t === 'events') {
+      if (!selectedObject()) { toast('Pick a copy in the room, or a node in 📦 Assets', 2200); return; }
+      editorHooks.showEvents();
+    } else if (t === 'game') {
+      if (layout.classList.contains('drawer-open') && state.tab === 'game') { closeDrawers(); return; }
+      state.tab = 'game'; layout.classList.remove('assets-open'); layout.classList.add('drawer-open'); drawerTitle.textContent = '⚙️ Game';
+      changed('inspector');
+    }
+    markTabs();
+  }
   setDocks(dockLayout, layoutPicked);
 
   mount(root, topbar, layout);
@@ -279,6 +378,13 @@ export function startEditor(root: HTMLElement) {
   let scrollToCard = '';
   // (the search box lives across redraws, so typing in it keeps its place)
   let treeQuery = '';
+  // 📦 Assets' sub-tabs, held upright (the same strip as 🔷 Node's): its kinds a few at a time (kept on this device)
+  const ASSET_SECTIONS: SubTab[] = [
+    { id: 'nodes', icon: '🔷', label: 'Nodes' }, { id: 'rooms', icon: '🚪', label: 'Rooms' }, { id: 'sounds', icon: '🔊', label: 'Sounds' },
+    { id: 'images', icon: '🖼', label: 'Images' }, { id: 'more', icon: '⋯', label: 'More', title: 'Item types, recipes, currencies, random tables, shapes, stories, game variables' },
+  ];
+  const ASSET_KINDS: Record<string, string[]> = { nodes: ['objects'], rooms: ['rooms'], sounds: ['sounds'], images: ['images'], more: ['items', 'recipes', 'currencies', 'tables', 'shapes', 'stories'] };
+  let assetSection = (() => { try { const v = localStorage.getItem('pocketforge-assets-section'); return v && ASSET_KINDS[v] ? v : 'nodes'; } catch { return 'nodes'; } })();
   const treeBox = h('div', { class: 'obj-list' });
   const treeFind = h('input', { class: 'search-box tree-find', type: 'search', placeholder: '🔍 Find an asset or folder…', spellcheck: false, autocapitalize: 'off', autocorrect: 'off',
     oninput: () => { treeQuery = treeFind.value; drawTree(); } }) as HTMLInputElement;
@@ -310,9 +416,12 @@ export function startEditor(root: HTMLElement) {
       { key: 'shapes', title: '🧩 Shapes', items: (p.shapes ?? []).map((sh) => ({ id: sh.id, label: sh.name, icon: '🧩', onTap: () => toGame('🧩 Shapes') })) },
       { key: 'stories', title: '💬 Stories', items: (p.stories ?? []).map((st) => ({ id: st.id, label: st.name, icon: '💬', count: String(st.lines.length), onTap: () => toGame('💬 Stories') })) },
     ];
+    // (upright, a sub-tab's kinds alone -- a search looks through all of them)
+    const one = upright() && !treeQuery;
+    const shown = one ? kinds.filter((k) => ASSET_KINDS[assetSection].includes(k.key)) : kinds;
     treeBox.replaceChildren(
-      assetTree(p, kinds, treeQuery, () => changed('all')),
-      ...(treeQuery ? [] : [h('button', { class: 'obj-item tree-link', onclick: () => toGame('🌍 Game variables') }, h('span', { class: 'obj-icon' }, '🌍'), h('span', { class: 'obj-name' }, `Game variables (${p.globals?.length ?? 0})`))]),
+      assetTree(p, shown, treeQuery, () => changed('all')),
+      ...(treeQuery || (one && assetSection !== 'more') ? [] : [h('button', { class: 'obj-item tree-link', onclick: () => toGame('🌍 Game variables') }, h('span', { class: 'obj-icon' }, '🌍'), h('span', { class: 'obj-name' }, `Game variables (${p.globals?.length ?? 0})`))]),
     );
   }
   // 📂 THE ASSET TREE (GameMaker's asset browser): every kind of asset in folders of your own (assetTree.ts)
@@ -322,8 +431,11 @@ export function startEditor(root: HTMLElement) {
     mount(left,
       h('div', { class: 'panel-head' }, h('span', null, 'Assets'), h('button', { class: 'icon-btn', 'data-tut': 'new-object', onclick: addObject, 'aria-label': 'New node', title: 'New node' }, '＋')),
       h('div', { class: 'tree-search' }, treeFind),
+      subStrip(ASSET_SECTIONS, assetSection, (id) => { assetSection = id; try { localStorage.setItem('pocketforge-assets-section', id); } catch { /* fine */ } drawTree(); }, 'asset-sub'),
       treeBox,
       sel && h('div', { class: 'obj-actions' },
+        // (🔷 held upright: from the node picked in the list to its settings)
+        h('button', { class: 'btn small node-open', type: 'button', onclick: () => { state.eventsView = false; if (state.tab === 'game') state.tab = 'object'; showTab('node'); changed('inspector'); } }, '🔷 Node'),
         h('button', { class: 'btn small', 'data-tut': 'copy-object', onclick: duplicateObject }, '⧉ Copy'),
         h('button', { class: 'btn small', 'data-role': 'node-where-used', title: 'Where this node is used', onclick: () => { void import('./whereUsedLink').then((m) => m.openUsed({ kind: 'node', id: sel.id })); } }, '🔎 Used'),
         h('button', { class: 'btn small danger', onclick: deleteObject }, '🗑 Delete'),
@@ -582,16 +694,18 @@ export function startEditor(root: HTMLElement) {
     const t = [...right.querySelectorAll<HTMLElement>('.card > .section-title')].find((e) => (e.textContent ?? '').includes(has));
     if (!t) return;
     const card = t.parentElement as HTMLElement;
+    // (🔷 in a sub-tab that isn't open: that one opens)
+    showNodeCard(card);
     setOpen(`${scope}:card:${(t.textContent ?? '').trim()}`, true);
     card.classList.remove('folded'); card.style.display = '';
     // (clear of the jump chips stuck over the cards: two or three rows of them in a narrow drawer)
-    const chips = right.querySelector<HTMLElement>('.jump-chips');
+    const chips = right.querySelector<HTMLElement>('.jump-chips, .inspector-body > .sub-strip');
     t.style.scrollMarginTop = `${(chips && chips.offsetParent ? chips.offsetHeight : 0) + 16}px`;
     t.scrollIntoView({ block: 'start', behavior: 'smooth' });
     card.classList.add('card-flash'); setTimeout(() => card.classList.remove('card-flash'), 1400);
   });
   searchHooks.toGameCard = (has) => { try { localStorage.setItem('pocketforge-game-section', 'All'); } catch { /* fine */ } state.tab = 'game'; if (upright()) showTab('game'); changed('inspector'); toCard('game', has); };
-  searchHooks.toNodeCard = (id, has) => { state.selectedObjectId = id; state.tab = 'object'; state.eventsView = false; if (upright()) showTab('events'); changed('all'); if (has) toCard(id, has); };
+  searchHooks.toNodeCard = (id, has) => { state.selectedObjectId = id; state.tab = 'object'; state.eventsView = false; if (!has) setNodeSection('all'); if (upright()) showTab('node'); changed('all'); if (has) toCard(id, has); };
   searchHooks.selectUi = (owner, id) => { state.tool = 'ui'; state.tab = 'object'; state.uiSel = { owner, id }; if (owner !== 'room') state.selectedObjectId = owner; if (upright()) showTab('room'); changed('all'); };
   searchHooks.openRoom = (id) => { state.roomId = id; state.selectedInstanceId = null; changed('all'); };
   searchHooks.openBlockHelp = (id) => { const b = BLOCKS.find((x) => x.id === id); if (b) sheet(`🧩 ${b.label.replace(/\{(\w+)\}/g, '…')}`, h('div', null, h('p', null, blockHelp(id)?.help ?? ''), h('p', { class: 'hint tiny' }, `In the block picker: ${b.category}. Add it to an event with ＋ in an event.`))); };
@@ -602,7 +716,13 @@ export function startEditor(root: HTMLElement) {
     if (opts?.thisCopy === true && o) state.thisCopyOf = o.id;
     if (opts?.thisCopy === false) state.thisCopyOf = null;
     state.tab = 'object';
-    if (upright()) { showTab('room'); setSheet('full'); }
+    state.eventsView = false;
+    // (🎮 Playable is in 🕹 Move's 🎮 Controls card now, as well as in 🧩 Name & look)
+    if (card === 'Playable') card = 'Controls';
+    // (the card's sub-tab open: 🎯 Collision → 🎯 Shape)
+    if (card) setNodeSection(sectionOfCard(card));
+    // (upright: the half sheet over the room, the copy still in sight -- or, with no copy picked, the 🔷 Node tab)
+    if (upright()) { if (state.selectedInstanceId) { showTab('room'); setSheet('half'); } else showTab('node'); }
     else if (roomLayout()) {
       layout.classList.remove('assets-open'); layout.classList.add('drawer-open');
       const inst = editRoom().scene.find((i) => i.id === state.selectedInstanceId);
@@ -611,7 +731,6 @@ export function startEditor(root: HTMLElement) {
     changed('inspector');
     if (!card || !o) return;
     // (a setting that isn't a card of its own: 🎮 Playable, in Name & look)
-    if (card === 'Playable') { requestAnimationFrame(() => right.querySelector('[data-tut="obj-playable"]')?.closest('.field')?.scrollIntoView({ block: 'center', behavior: 'smooth' })); return; }
     const want = card.split('|').find((c) => [...right.querySelectorAll('.card > .section-title')].some((t) => (t.textContent ?? '').includes(c)));
     toCard(state.thisCopyOf === o.id ? `${o.id}:copy` : o.id, want ?? card);
   };
@@ -671,7 +790,7 @@ export function startEditor(root: HTMLElement) {
     // (the drawer's title: the node and the copy it shows now -- another copy picked while it's open)
     if (layout.classList.contains('drawer-open')) {
       const o = selectedObject(), inst = editRoom().scene.find((i) => i.id === state.selectedInstanceId);
-      drawerTitle.textContent = `${o?.name ?? 'Node'}${inst?.name && inst.objectId === o?.id ? ` · ${inst.name}` : ''}`;
+      drawerTitle.textContent = state.tab === 'game' ? '⚙️ Game' : `${o?.name ?? 'Node'}${inst?.name && inst.objectId === o?.id ? ` · ${inst.name}` : ''}`;
     }
     if (what === 'all') scene.refreshImages();
     renderTop();
@@ -695,6 +814,7 @@ export function startEditor(root: HTMLElement) {
       if (what === 'selection' && piece && sheetAt === 'peek') setSheet('half');
       // (on 🚪 Room the sheet is for what's picked in the room: nothing picked, no sheet)
       inspSheet.classList.toggle('none-picked', !piece && !state.selectedInstanceId);
+      markTabs();
     }
     scene.draw();
   });

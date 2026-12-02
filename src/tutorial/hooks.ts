@@ -7,7 +7,7 @@
 import type { Game } from '../runtime';
 import type { Project } from '../types';
 
-export type PtTab = 'room' | 'objects' | 'events' | 'game';
+export type PtTab = 'room' | 'objects' | 'node' | 'events' | 'game';
 export type SheetAt = 'peek' | 'half' | 'full';
 
 export const editorHooks = {

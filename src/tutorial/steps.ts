@@ -27,7 +27,7 @@ export function newObject(id: string, name: string, emoji: string, say?: string)
     say: say ?? `Make a new node: tap **＋** by Assets, then name it **${name}**.`,
     target: (c) => (c.p.objects.some((o) => /^Object\d+$/.test(o.name)) ? '[data-tut="obj-name"]' : '[data-tut="new-object"]'),
     hints: [
-      'The **＋** is at the top of the Assets list (held upright: the 🔷 Nodes tab).',
+      'The **＋** is at the top of the Assets list (held upright: the 📦 Assets tab).',
       `It makes "Object1" and selects it. Then in **Name**, type ${name} and tap away (or Enter).`,
     ],
     check: (c) => !!c.obj(name),

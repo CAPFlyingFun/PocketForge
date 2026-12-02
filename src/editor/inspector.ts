@@ -14,7 +14,7 @@ import { checkHere, runOps } from './opsRun';
 import { hereNow, readingOps, sayNow } from './sayHere';
 import { controlsCard, roomCard } from './roomCard';
 import { openSpritePainter } from './spritePainter';
-import { gameSections, jumpChips } from './cardNav';
+import { gameSections, nodeSections } from './cardNav';
 import { anchorFor, PLACE_PINS, type PlacePin } from '../anchor';
 import { sizeOf } from './sceneView';
 import { PART_NAMES } from '../partMotion';
@@ -88,9 +88,14 @@ export function renderInspector(root: HTMLElement) {
   if (evView) renderEventsView(body, obj ?? null);
   else if (state.tab === 'game') renderGameTab(body);
   else if (state.tool === 'ui' && state.tab === 'object') renderUiPanel(body);
-  else if (!obj) mount(body, h('p', { class: 'hint' }, 'Pick a node on the left, or tap ＋ to make one.'));
-  else if (state.tab === 'code') renderCodeTab(body, obj);
-  else renderObjectTab(body, obj);
+  else if (!obj) mount(body, h('p', { class: 'hint' }, 'Pick a copy in the 🚪 Room or a node in 📦 Assets, or tap ＋ to make one.'));
+  else if (state.tab === 'code') {
+    renderCodeTab(body, obj);
+    // (🔷 the Node tab's sub-tabs over its code too: </> Code marked, a tap on another back to its cards)
+    nodeSections(body, { code: true, toCode: () => {}, toNode: () => { state.tab = 'object'; changed('inspector'); } });
+  } else renderObjectTab(body, obj);
+  // (the sub-tabs have </> Code: the 🔷 Node / </> Code tabs over them aren't needed -- ⚙️ Game's stays)
+  root.classList.toggle('has-node-sub', !!body.querySelector(':scope > .sub-strip[data-role="node-sub"]'));
   // Drawn again after a change (a number typed, a block moved): kept where it was scrolled to, not thrown back to the
   // top -- as long as it's the same tab of the same object. (Again over the next frames: parts that fill in later,
   // like a live model's settings, make it taller.)
@@ -330,6 +335,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
     pointsCard(obj, { changed: () => changed('inspector'), field }),
     jointCard(obj, { changed: () => changed('inspector') }),
     collisionCard(obj),
+    nodeControlsCard(obj),
     behavioursCard(obj, { changed, field }),
     mechanicsCard(obj, mechanicsHooks()),
     h('div', { class: 'section-title events-title' }, 'Events',
@@ -343,14 +349,43 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
     h('div', { class: 'add-row' },
       h('button', { class: 'btn add-event', 'data-tut': 'add-event', onclick: () => openEventPicker(obj) }, '＋ Add event'),
       clip?.kind === 'events' && h('button', { class: 'btn paste-btn', title: `Paste what you copied from ${clip.from}`, onclick: () => { addEvents(obj, pasteCopies(clip.items)); changed('inspector'); toast(`Pasted ${clipCount(clip)}`); } }, `📋 Paste ${clipCount(clip)}`)),
+    // (🔷 held upright, on a sub-tab but ☰ All: its events are 🧩 Events' -- one tap there)
+    h('button', { class: 'btn small node-ev-link', type: 'button', onclick: () => editorHooks.showEvents() }, `🧩 Its events (${obj.events.length}) ›`),
   );
   // ▸ the cards fold (kept on this device): Name & look starts open, and a card in use (variables, a grid)
-  foldCards(body, obj.id, (t) => t.includes('Name & look') || t.includes('ID') || t.includes('Behaviours') || (t.includes('Mechanics') && !!obj.mechanics?.length) || (t.includes('Variables') && !!obj.vars?.length) || (t.includes('Grid') && !!obj.grid) || (t.includes('Pivot & points') && (!!obj.sprite.points?.length || !!obj.sprite.pivot)) || (t.includes('Joint') && !!obj.behaviours?.some((u) => u.id === 'joint')));
-  jumpChips(body, obj.id);
-  // (🔹 / 🔷 stays first, over the jump chips)
+  foldCards(body, obj.id, (t) => t.includes('Name & look') || t.includes('ID') || t.includes('Controls') || t.includes('Behaviours') || (t.includes('Mechanics') && !!obj.mechanics?.length) || (t.includes('Variables') && !!obj.vars?.length) || (t.includes('Grid') && !!obj.grid) || (t.includes('Pivot & points') && (!!obj.sprite.points?.length || !!obj.sprite.pivot)) || (t.includes('Joint') && !!obj.behaviours?.some((u) => u.id === 'joint')));
+  // 🗂 its sub-tabs (🎨 Look · 🕹 Move · 🎯 Shape · 📊 Stats · </> Code · ☰ All): its cards a sub-tab at a time
+  nodeSections(body, { code: false, toCode: () => { state.tab = 'code'; changed('inspector'); }, toNode: () => {} });
+  // (🔹 / 🔷 stays first, over the sub-tabs)
   const sw = body.querySelector(':scope > .copy-switch');
   if (sw) body.prepend(sw);
 }
+
+/**
+ * 🎮 A node's controls (🔷 Node › 🕹 Move): is it the player's, what moves it, and the 🎮 control kits -- the same
+ * 🎮 Playable as in 🧩 Name & look, a second way to it (Joshua, 2026-12-01: "allow a few ways to access the same
+ * information").
+ */
+function nodeControlsCard(obj: ObjectDef): HTMLElement {
+  // (the blocks that move it by the player's sticks and keys, by their short names: "🛡 Tank drive", "🚗 Steer")
+  const moves = [...new Set(obj.events.flatMap((e) => e.actions).filter((a) => CONTROL_BLOCKS.has(a.block))
+    .map((a) => (BLOCK_MAP[a.block]?.label ?? a.block).split(/\s*\{|\s+with the |\s*:/)[0].trim()))];
+  return h('div', { class: 'card' },
+    h('div', { class: 'section-title' }, '🎮 Controls'),
+    h('label', { class: 'field check' },
+      h('input', { type: 'checkbox', checked: !!obj.playable, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) obj.playable = true; else { delete obj.playable; delete obj.uncontrolled; } changed('all'); } }),
+      h('span', null, '🎮 Playable: the player controls it')),
+    h('p', { class: 'hint tiny' }, moves.length ? `Moved by: ${moves.join(', ')} (its 🧩 Events)` : 'Nothing in its events moves it by the player’s sticks or keys yet.'),
+    h('div', { class: 'row-btns' },
+      h('button', { class: 'btn small primary', type: 'button', onclick: () => { void import('./controlKits').then((m) => m.openControlKits()); } }, '🎮 Add controls for…'),
+      h('button', { class: 'btn small', type: 'button', title: 'The game’s actions, keys and on-screen buttons', onclick: () => {
+        try { localStorage.setItem('pocketforge-game-section', '🕹 Controls'); } catch { /* fine */ }
+        state.tab = 'game'; editorHooks.showTab('game'); changed('inspector');
+      } }, '⚙️ Game’s controls')),
+  );
+}
+/** (blocks that move a node by the player's sticks and keys) */
+const CONTROL_BLOCKS = new Set(['joystick', 'joySpeed', 'walkJoystick', 'thrustJoystick', 'faceJoystick', 'steerJoystick', 'tankDrive']);
 
 /** 🎮 Player control: which nodes are playable, and who the player controls as the game starts. */
 function controlCard(): HTMLElement {

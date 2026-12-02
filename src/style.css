@@ -1001,3 +1001,95 @@ button.off-tag { cursor: pointer; min-height: 24px; }
 /* ⌨️ ✓ Done over a phone's keyboard (keyboardDone.ts): placed just above the keyboard by script */
 .kb-done { position: fixed; z-index: 10000; right: 8px; height: 40px; padding: 0 16px; border-radius: 20px; border: 1px solid var(--line); background: var(--accent, #3b82f6); color: #fff; font-size: 16px; font-weight: 600; box-shadow: 0 4px 16px rgba(0,0,0,0.45); touch-action: manipulation; }
 .kb-done[hidden] { display: none; }
+
+/* ============================================================
+   🔷 v2.1 THE TABS AND THEIR SUB-TABS (Joshua's mock-ups of 2026-12-01)
+   ============================================================ */
+/* 🗂 one strip of sub-tabs (🔷 Node, ⚙️ Game, 📦 Assets): an icon over a short name, the open one underlined in blue */
+.sub-strip { position: sticky; top: 0; z-index: 5; display: flex; background: var(--panel); border-bottom: 1px solid var(--line); margin: 0 0 8px; }
+.sub-tab { flex: 1; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--dim); font: inherit; font-size: 11px; font-weight: 600; padding: 4px 2px 2px; cursor: pointer; }
+.sub-tab .sub-ico { font-size: 18px; line-height: 1.1; }
+.sub-tab .sub-lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.sub-tab.active { color: var(--text); border-bottom-color: var(--accent); }
+/* (in the inspector: edge to edge, and stuck at the very top of it -- not 8 px down, where what scrolls under it showed above it) */
+.inspector-body > .sub-strip { top: -8px; margin-left: -8px; margin-right: -8px; }
+.inspector-body > .sub-strip:first-child { margin-top: -8px; }
+.sub-tab[data-sub="code"] .sub-ico { font-size: 14px; font-weight: 800; line-height: 1.5; }
+/* (🔷 a sub-tab's cards alone: each card says its sub-tab, the body which one is open) */
+.node-sub-on[data-nsec-now="look"] > .card:not([data-nsec="look"]),
+.node-sub-on[data-nsec-now="move"] > .card:not([data-nsec="move"]),
+.node-sub-on[data-nsec-now="shape"] > .card:not([data-nsec="shape"]),
+.node-sub-on[data-nsec-now="stats"] > .card:not([data-nsec="stats"]) { display: none; }
+/* (the sub-tabs have </> Code: the 🔷 Node / </> Code tabs over them go -- ⚙️ Game's stays) */
+.right.has-node-sub > .tabs .tab-object, .right.has-node-sub > .tabs .tab-code { display: none; }
+.node-ev-link { display: none; }
+/* 📦 Assets' sub-tabs: held upright only (sideways and on a computer, the whole tree) */
+.sub-strip[data-role="asset-sub"] { display: none; }
+
+@media (orientation: portrait) and (max-width: 900px) {
+  /* the bar: 🔷 Node in the middle and biggest, the two beside it a step smaller, the ends smallest -- all level with
+     it; whichever is open in one blue circle, the rest in none */
+  .portrait-tabs { align-items: center; gap: 0; padding: 3px 4px calc(3px + var(--sb)); }
+  .pt-tab { flex: 1; min-height: 64px; padding: 0; background: none; border-radius: 0; display: flex; align-items: center; justify-content: center; }
+  .pt-tab.active { background: none; }
+  .pt-disc { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: 50%; color: var(--dim); font-size: 10px; font-weight: 600; transition: background 0.15s; }
+  .pt-ico { filter: none; line-height: 1; }
+  .pt-end .pt-disc { width: 48px; height: 48px; } .pt-end .pt-ico { font-size: 19px; }
+  .pt-mid .pt-disc { width: 54px; height: 54px; } .pt-mid .pt-ico { font-size: 21px; }
+  .pt-mid-big .pt-disc { width: 62px; height: 62px; font-size: 11px; } .pt-mid-big .pt-ico { font-size: 27px; }
+  .pt-tab.active .pt-disc { background: var(--accent); color: #fff; font-weight: 700; }
+  /* 🔷 Node: the inspector, the whole screen (as 🧩 Events and ⚙️ Game) */
+  .layout.pt-node > .center { display: none; }
+  /* (its header: the node's name, as on the sheet over the room -- nothing to pull) */
+  .layout.pt-node .sheet-handle { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 14px; flex: none; border-bottom: 1px solid var(--line); }
+  .layout.pt-node .sheet-handle .sheet-grip { display: none; }
+  .layout.pt-node .sheet-handle .sheet-name { padding-top: 0; font-size: 15px; }
+  /* (its sub-tabs: on the four, its events are 🧩 Events' -- a link there; on ☰ All, all of it as before) */
+  .layout:not(.pt-game) .right.has-node-sub > .tabs { display: none; }
+  .node-sub-on:not([data-nsec-now="all"]) > .events-title,
+  .node-sub-on:not([data-nsec-now="all"]) > .ev-list,
+  .node-sub-on:not([data-nsec-now="all"]) > .add-row { display: none; }
+  .node-sub-on:not([data-nsec-now="all"]) > .node-ev-link { display: flex; width: 100%; justify-content: center; margin-top: 4px; }
+  .sub-strip[data-role="asset-sub"] { display: flex; margin: 0 0 6px; }
+}
+/* (📦 Assets' 🔷 Node button: upright alone, a way from the node picked in the list to its settings) */
+.obj-actions .node-open { display: none; }
+@media (orientation: portrait) and (max-width: 900px) { .obj-actions .node-open { display: inline-flex; border-color: var(--accent); color: var(--accent); } }
+
+/* 🔷 the Node pop-up over the room (nodePopup.ts) */
+.np-back { position: fixed; left: 0; right: 0; top: 0; z-index: 60; background: rgba(10,11,14,0.55); display: flex; flex-direction: column; justify-content: flex-end; padding: 0 10px 10px; }
+.np-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 12px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.55); max-height: calc(100% - 20px); overflow: auto; width: min(460px, 100%); align-self: center; }
+.np-head { display: flex; align-items: center; gap: 10px; }
+.np-pic { font-size: 26px; line-height: 1; }
+.np-names { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.np-names b { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-names small { color: var(--dim); font-size: 12px; }
+.np-x { width: 44px; height: 44px; font-size: 18px; }
+.np-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.np-tile { height: 72px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.np-tile:active { border-color: var(--accent); }
+.np-ico { font-size: 24px; line-height: 1; }
+.np-tile[data-np="code"] .np-ico { font-size: 19px; font-weight: 800; }
+.np-quick { display: flex; gap: 8px; }
+.np-quick .btn { flex: 1; min-height: 44px; justify-content: center; font-size: 13px; }
+
+/* 📱 SIDEWAYS (the 🎮 Room layout): the same tabs as a rail down the left, the same sizes and the one blue circle */
+@media (orientation: landscape) {
+  .layout.docks-room { padding-left: 64px; }
+  .layout.docks-room > .portrait-tabs { display: flex; flex-direction: column; justify-content: center; position: absolute; left: 0; top: 0; bottom: 0; width: 64px; z-index: 32; background: #17181c; border-right: 1px solid var(--line); padding: 2px 0 calc(2px + var(--sb)); }
+  /* (the drawer is placed from its grid column, which already starts past the rail) */
+  .layout.docks-room > .left { left: 0; }
+  /* (the rail has 🔷 Node and ⚙️ Game: the drawer's own tabs over the inspector aren't needed) */
+  .layout.docks-room .right > .tabs { display: none; }
+  /* (the room's toolbar is placed from the screen's edge: past the rail too, clear of the ✋ tools) */
+  .layout.docks-room .scene-toolbar { left: 126px; }
+  .layout.docks-room .pt-tab { flex: 0 1 68px; min-height: 0; display: flex; align-items: center; justify-content: center; background: none; border: 0; padding: 0; cursor: pointer; }
+  .layout.docks-room .pt-disc { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: 50%; color: var(--dim); font-size: 9.5px; font-weight: 600; }
+  .layout.docks-room .pt-ico { line-height: 1; }
+  .layout.docks-room .pt-end .pt-disc { width: 44px; height: 44px; } .layout.docks-room .pt-end .pt-ico { font-size: 17px; }
+  .layout.docks-room .pt-mid .pt-disc { width: 50px; height: 50px; } .layout.docks-room .pt-mid .pt-ico { font-size: 19px; }
+  .layout.docks-room .pt-mid-big .pt-disc { width: 56px; height: 56px; font-size: 10px; } .layout.docks-room .pt-mid-big .pt-ico { font-size: 24px; }
+  .layout.docks-room .pt-tab.active .pt-disc { background: var(--accent); color: #fff; font-weight: 700; }
+}
+/* (upright: a toast just over the tabs, not over them) */
+@media (orientation: portrait) and (max-width: 900px) { .toast { bottom: calc(78px + var(--sb)); } }

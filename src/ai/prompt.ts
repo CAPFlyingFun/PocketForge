@@ -223,8 +223,8 @@ export function behavioursReference(): string {
 
 /** The editor's places, when none are given (TEACH names them). */
 const PLACES = [
-  'Upright the editor has tabs at the bottom: 🗺 Room, 🔷 Nodes (Objects), ⚡ Events, 🎮 Game. Sideways they sit side by side.',
-  'Make a node: the ＋ at the top of Assets (upright: the 🔷 Nodes tab). Its look and size: Inspector › 🧩 Name & look.',
+  'Upright the editor has tabs at the bottom: 🚪 Room, 📦 Assets, 🔷 Node (the picked node\'s settings, in sub-tabs: 🎨 Look, 🕹 Move, 🎯 Shape, 📊 Stats, </> Code, ☰ All), 🧩 Events, ⚙️ Game. Sideways (on a phone) the same tabs run down a rail on the left.',
+  'Make a node: the ＋ at the top of Assets (upright: the 📦 Assets tab). Its look and size: Inspector › 🧩 Name & look.',
   'Events: a node\'s ⚡ Events › ＋ Event (grouped like GameMaker\'s Add Event); blocks: ＋ Block in an event (the block picker, by category).',
   'Behaviours: a node\'s 🧲 Behaviours card › ＋ Add behaviour. Variables: the node\'s 🔢 Variables card; the game\'s in the Game tab.',
   'The Game tab: 🎮 Actions (keys, buttons, taps), 🏁 Win & lose, 🔊 Sounds, 🎲 Random tables, ⚙️ settings. Rooms: the Room tab (place copies by dragging from Assets).',

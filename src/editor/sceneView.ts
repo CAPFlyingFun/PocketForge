@@ -790,9 +790,12 @@ export class SceneView {
     const cw = canvas.clientWidth;
     const ch = canvas.clientHeight;
     if (!cw || !ch) return;
+    // (🔷 zoomed in on a picked copy when the room's space changes -- the Node sheet up over it, the phone turned --
+    // the view centres on that copy, not the room's middle: it stays in sight as its settings are changed)
+    let centrePicked = false;
     if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
       // (the phone turned, or the window sized: the view centred again, at the zoom it had)
-      if (canvas.width && (Math.abs(canvas.width / dpr - cw) > 40 || Math.abs(canvas.height / dpr - ch) > 40)) { this.panX = 0; this.panY = 0; }
+      if (canvas.width && (Math.abs(canvas.width / dpr - cw) > 40 || Math.abs(canvas.height / dpr - ch) > 40)) { this.panX = 0; this.panY = 0; centrePicked = true; }
       canvas.width = Math.round(cw * dpr);
       canvas.height = Math.round(ch * dpr);
     }
@@ -818,6 +821,10 @@ export class SceneView {
     this.scale = Math.min((iw - pad * 2) / bw, (ih - pad * 2) / bh) * this.vz;
     // (it moves past the room and what's in it by a third of the view, at any zoom: room to add a point out there)
     const lim = (pan: number, size: number, view: number) => { const spare = Math.max(0, (size * this.scale - view) / 2) + view * 0.35; return Math.max(-spare, Math.min(spare, pan)); };
+    if (centrePicked && this.vz > 1) {
+      const pi = room.scene.find((i) => i.id === state.selectedInstanceId), po = pi && p.objects.find((x) => x.id === pi.objectId);
+      if (pi && po) { const { w, h } = sizeOf(pi, po); this.panX = (bx + bw / 2 - (pi.x + w / 2)) * this.scale; this.panY = (by + bh / 2 - (pi.y + h / 2)) * this.scale; }
+    }
     this.panX = lim(this.panX, bw, iw); this.panY = lim(this.panY, bh, ih);
     this.offX = ins.l + (iw - bw * this.scale) / 2 - bx * this.scale + this.panX;
     this.offY = ins.t + (ih - bh * this.scale) / 2 - by * this.scale + this.panY;
