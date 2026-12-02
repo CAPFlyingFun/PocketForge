@@ -1,0 +1,709 @@
+// scripts/test-create.mts
+// ------------------------------------------------------------
+// ⚡ Tests for guided game creation -- the genres (src/create/genres.ts) and how a game is put together from one
+// (src/create/assemble.ts) -- without a browser:
+//   npx tsx scripts/test-create.mts
+//
+//  1. CHECKED: eight genres and more, among them a platformer, a top-down adventure, a space shooter, a collect-a-thon,
+//     tower defense, an ant colony, a flappy one and a grid puzzle; checkGenre finds nothing wrong with any (a few
+//     questions, each with a default that fits; every {step} theirs; every block, event, behaviour, workflow and
+//     workflow question they name known) -- and finds what's wrong with a broken one.
+//  2. EVERY GENRE, WITH ITS DEFAULTS AND WITH OTHER ANSWERS (every option of every choice, yes and no, the smallest and
+//     the biggest numbers, and a few mixes): made with nothing refused; the project WHOLE (every event, block and
+//     behaviour known and filled, every copy's node there, node names unique, rules filled); it has a GOAL (a way to
+//     win and a way to lose); it PLAYS 600 frames in runtime.ts's own Game with no error logged; and its own goal is
+//     MET -- the player put where the rule wants, what it needs collected (stars, gems, aliens stopped, waves
+//     withstood, food brought home, seconds lasted, pieces merged by the board's own let-go) -- and the game is won.
+//  3. ANSWERS: checked by the questions (a choice not offered, a number out of range, a question it hasn't: said, in
+//     words); a question not asked has no answer; the name given.
+//  4. ALL OR NOTHING: an answer a workflow can't take, a question a workflow would have to guess, a workflow missing,
+//     a change refused -- each stops it with an AssembleError in words, and nothing is made.
+//  5. conditionHolds reads a `when` as the engine does.
+//  6. THE SHEETS, in a stand-in page (a .css import is nothing here): ✨ New project -- a card for each way to start,
+//     🤖 With AI only when it's ready, each card closing the sheet and handing over to its hook; ⚡ Quick Create -- a card
+//     for each genre, its questions with their defaults filled (a question shown only when its answers ask for it),
+//     − ＋ in a number's range, a number that doesn't fit said at once, ✨ Make my game and ⚡ Just make it opening the
+//     game made, what can't be made said in the sheet, ‹ back; every control with a data-role; create.css's targets
+//     44 px and more, its text 13 px and more, the editor's own colours.
+// ------------------------------------------------------------
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { register } from 'node:module';
+import type { Project } from '../src/types.ts';
+import { BLOCK_MAP, EVENT_MAP } from '../src/blocks.ts';
+import { BEHAVIOUR_MAP, usesOf } from '../src/behaviours/index.ts';
+import { roomsOf } from '../src/rooms.ts';
+import { WORKFLOW_API } from '../src/workflows/index.ts';
+import type { WorkflowApi, WorkflowStep } from '../src/workflows/types.ts';
+import { GENRES, genreById, isWorkflowStep, type GenreDef } from '../src/create/genres.ts';
+import { AssembleError, MOST_QUESTIONS, assembleGame, checkAnswers, checkGenre, conditionHolds, genreWorkflow } from '../src/create/assemble.ts';
+
+let passed = 0;
+const failures: string[] = [];
+function test(name: string, fn: () => void) {
+  try { fn(); passed++; } catch (err) { failures.push(`✖ ${name}\n   ${(err as Error).stack?.split('\n').slice(0, 6).join('\n   ') ?? err}`); }
+}
+
+// ------------------------------------------------------------
+// runtime.ts's own Game, its page stubbed (nothing drawn, no sound) -- scripts/test-rules.mts's way
+// ------------------------------------------------------------
+const real = await (async () => {
+  const stub: any = new Proxy(function () {}, {
+    get(_t, k) { if (k === Symbol.toPrimitive) return () => 0; if (k === 'then') return undefined; if (k === Symbol.iterator) return function* () {}; if (k === 'length') return 0; return stub; },
+    apply() { return stub; }, construct() { return stub; }, set() { return true; }, has() { return false; },
+  });
+  const store = new Map<string, string>();
+  const g = globalThis as any;
+  g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, String(v)), removeItem: (k: string) => store.delete(k) };
+  g.window = stub; g.document = stub; g.Image = function () { return stub; };
+  g.matchMedia = () => ({ matches: false }); g.requestAnimationFrame = () => 0; g.cancelAnimationFrame = () => {};
+  const warn = console.warn;
+  console.warn = () => {};
+  try { return { stub, ...(await import('../src/runtime.ts')) }; } finally { console.warn = warn; }
+})();
+/** A game played: its project (a copy), stepped by its own update(); errors it logs kept. */
+function play(p: Project) {
+  const project = structuredClone(p);
+  project.name = `create test ${Math.random()}`;
+  // (the iPhone Silent switch's way round needs a page's <audio>: not here)
+  project.settings.silentSound = false;
+  const errors: string[] = [];
+  const g: any = new real.Game(project, real.stub, { onLog: (msg: string, kind: string) => { if (kind === 'error') errors.push(msg); } });
+  return {
+    g, errors,
+    step: (n = 1) => { for (let i = 0; i < n; i++) { g.dt = 1 / 60; g.realDt = 1 / 60; g.update(); } },
+    all: (name: string): any[] => g.all(name),
+  };
+}
+type Live = ReturnType<typeof play>;
+/** A copy's middle put on another's (as a player would bring it there). */
+function onto(a: any, b: any) { a.x = b.cx - a.w / 2; a.y = b.cy - a.h / 2; a.hspeed = 0; a.vspeed = 0; }
+/** What hurts, kept away from where the player goes (as a player would wait for it to pass): any within 160 px of
+ *  `b` moved to the far side of the room, at its own height. */
+function clearOf(game: Live, names: string, b: any) {
+  for (const h of game.all(names)) if (Math.hypot(h.cx - b.cx, h.cy - b.cy) < 160) h.x = (b.cx < 400 ? 700 : 60) - h.w / 2;
+}
+
+/** The game is whole: every event and block known (their boxes filled), every behaviour known (filled), every copy's
+ *  node there, node names unique, rules readable and filled. */
+function whole(p: Project) {
+  const ids = new Set(p.objects.map((o) => o.id));
+  for (const o of p.objects) {
+    for (const ev of o.events) {
+      assert.ok(EVENT_MAP[ev.type], `${o.name}: an event “${ev.type}” that doesn't exist`);
+      if (ev.param !== undefined) assert.equal(typeof ev.param, 'string', `${o.name}: ${ev.type}'s setting isn't words (${JSON.stringify(ev.param)})`);
+      for (const a of ev.actions) {
+        assert.ok(BLOCK_MAP[a.block], `${o.name}: a block “${a.block}” that doesn't exist`);
+        for (const [k, v] of Object.entries(a.args)) {
+          assert.ok(BLOCK_MAP[a.block].params.some((q) => q.key === k), `${o.name}: ${a.block} has no box ${k}`);
+          assert.ok(!/^\{[A-Za-z_]\w*\}$/.test(String(v)), `${o.name}: ${a.block}.${k} was never filled (${v})`);
+        }
+      }
+    }
+    for (const u of usesOf(o)) {
+      assert.ok(BEHAVIOUR_MAP[u.id], `${o.name}: a behaviour “${u.id}” that doesn't exist`);
+      for (const [k, v] of Object.entries(u.settings ?? {})) assert.ok(!/\{[A-Za-z_]\w*\}/.test(String(v)), `${o.name}: ${u.id}.${k} was never filled (${v})`);
+    }
+    assert.equal(new Set(usesOf(o).map((u) => u.id)).size, usesOf(o).length, `${o.name}: a behaviour twice`);
+    assert.ok(!/\{[A-Za-z_]\w*\}/.test(o.sprite.emoji ?? ''), `${o.name}'s look was never filled`);
+  }
+  for (const r of roomsOf(p)) for (const c of r.scene) assert.ok(ids.has(c.objectId), `${r.name}: a copy of a node that isn't there`);
+  const names = p.objects.map((o) => o.name.toLowerCase());
+  assert.equal(new Set(names).size, names.length, 'two nodes with one name');
+  const rules = [p.rules, ...roomsOf(p).map((r) => r.rules)].filter(Boolean);
+  for (const r of rules) for (const g of [...r!.win, ...r!.lose]) {
+    assert.ok(!/\{[A-Za-z_]\w*\}/.test(JSON.stringify(g)), `a rule never filled: ${JSON.stringify(g)}`);
+    if (g.value !== undefined) assert.equal(typeof g.value, 'number', `a rule's number isn't a number: ${JSON.stringify(g)}`);
+  }
+  assert.ok(!/\{[A-Za-z_]\w*\}/.test(String(p.settings.scoreLabel ?? '')), 'the score’s name was never filled');
+}
+/** It has a goal: the game's rules, with a way to win and a way to lose. */
+function hasGoal(p: Project) {
+  assert.ok(p.rules, 'it has 🏁 rules');
+  assert.ok(p.rules!.win.length >= 1, 'a way to win');
+  assert.ok(p.rules!.lose.length >= 1, 'a way to lose');
+}
+
+// ============================================================
+// Its own goal, met -- as a player would meet it
+// ============================================================
+/** Each genre's goal met in a game just started (`a`: its answers). It ends with the game won (or the step limit). */
+const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = {
+  // 🦘 the hero on the flag -- or on every star in turn
+  platformer: (game, a) => {
+    const hero = game.all('Hero')[0];
+    if (a.goal === 'reach') { clearOf(game, 'Snail', game.all('Flag')[0]); onto(hero, game.all('Flag')[0]); game.step(2); return; }
+    for (const star of game.all('Star')) { clearOf(game, 'Snail', star); onto(hero, star); game.step(2); }
+    game.step(2);
+  },
+  // 🗺 the hero on every gem in turn
+  adventure: (game) => {
+    const hero = game.all('Hero')[0];
+    for (const gem of game.all('Gem')) { clearOf(game, 'Ghost', gem); onto(hero, gem); game.step(2); }
+    game.step(2);
+  },
+  // 🚀 aliens stopped (each hit by a 📨 damage, as a laser does) until the score is the goal; the ship kept in the
+  // middle, away from the edges they come in at
+  shooter: (game, a) => {
+    const ship = game.all('Ship')[0];
+    for (let round = 0; round < 400 && !game.g.isOver; round++) {
+      for (let k = game.all('Alien').length; k < 8; k++) game.g.spawn('Alien', 720, 20 + k * 45);
+      for (const alien of game.all('Alien')) game.g.send('damage', alien);
+      for (let f = 0; f < 32 && !game.g.isOver; f++) { ship.x = 380; ship.y = 180; game.step(1); }
+      if (game.g.score >= Number(a.goal)) break;
+    }
+    game.step(2);
+  },
+  // 🧺 the collector on every one in turn
+  collect: (game, a) => {
+    const who = game.all('Player')[0];
+    for (const it of game.all(String(a.item))) { onto(who, it); game.step(2); }
+    game.step(2);
+  },
+  // 🏰 every one that comes stopped (as the towers would), until the last wave is over
+  tower: (game, a) => {
+    for (let f = 0; f < (Number(a.waves) * 15 + 10) * 60 && !game.g.isOver; f++) {
+      for (const foe of game.all(String(a.foe))) foe.destroy();
+      game.step(1);
+    }
+  },
+  // 🐜 the plants dragged next to the nest (as the player helps), until enough food is home
+  ants: (game, a) => {
+    const nest = game.all('Nest')[0];
+    for (let f = 0; f < (Number(a.seconds) + 5) * 60 && !game.g.isOver; f++) {
+      if (f % 20 === 0) game.all('Plant').forEach((plant, i) => { plant.x = nest.cx + 50 + (i % 2) * 20 - plant.w / 2; plant.y = nest.cy - 30 + (i % 3) * 30 - plant.h / 2; });
+      game.step(1);
+    }
+  },
+  // 🐦 the flyer kept flying (every rock dodged), until it has lasted -- or flown into each coin on the screen
+  flappy: (game, a) => {
+    const flyer = game.all('Flyer')[0];
+    const width = game.g.project.settings.width;
+    for (let f = 0; f < 600 * 60 && !game.g.isOver; f++) {
+      for (const rock of game.all('Rock')) rock.destroy();
+      const coin = a.win === 'score' ? game.all('Coin').find((c) => c.x > 40 && c.x < width - 80) : null;
+      if (coin) onto(flyer, coin); else { flyer.x = 160; flyer.y = 180; flyer.vspeed = 0; }
+      game.step(1);
+    }
+  },
+  // 🧩 two pieces of a kind merged -- one let go on the other's cell, by the board's own let-go (🧲 Grid snapping's) --
+  // the best first, until a piece has grown far enough; waiting for the basket when there's no pair
+  merge: (game) => {
+    for (let k = 0; k < 600 && !game.g.isOver; k++) {
+      const byLevel = new Map<number, any[]>();
+      for (const piece of game.all('Piece')) byLevel.set(piece.vars.level, [...(byLevel.get(piece.vars.level) ?? []), piece]);
+      const pair = [...byLevel.entries()].sort((x, y) => y[0] - x[0]).find(([, list]) => list.length >= 2);
+      if (!pair) { game.step(30); continue; }
+      const [keep, move] = pair[1];
+      move.x = keep.x; move.y = keep.y;
+      move.vars._snap.moving = true;
+      game.g.runType(move, 'releaseSelf');
+      game.step(1);
+    }
+  },
+};
+
+// ============================================================
+// Other answers: every option, yes and no, the smallest and biggest numbers -- and a few mixes
+// ============================================================
+/** Answers to try: the defaults ({}), then each question changed on its own, then the genre's mixes. */
+function variants(genre: GenreDef): [string, Record<string, unknown>][] {
+  const out: [string, Record<string, unknown>][] = [['defaults', {}]];
+  const lift = (q: WorkflowStep): Record<string, unknown> => (q.when ? { [q.when.step]: q.when.is ?? q.when.in?.[0] } : {});
+  for (const q of genre.questions) {
+    if (q.kind === 'choice') for (const o of q.options ?? []) { if (o.value !== q.default) out.push([`${q.id} ${o.value}`, { ...lift(q), [q.id]: o.value }]); }
+    else if (q.kind === 'bool') out.push([`${q.id} ${!q.default}`, { ...lift(q), [q.id]: !q.default }]);
+    else if (q.kind === 'number') for (const n of [q.min, q.max]) { if (n !== undefined && n !== q.default) out.push([`${q.id} ${n}`, { ...lift(q), [q.id]: n }]); }
+  }
+  for (const [i, mix] of (MIXES[genre.id] ?? []).entries()) out.push([`mix ${i + 1}`, mix]);
+  return out;
+}
+/** A few answers given together (the long ones kept short enough to play through). */
+const MIXES: Record<string, Record<string, unknown>[]> = {
+  platformer: [{ hero: '🤖', goal: 'clear', jump: 220, snails: false }, { hero: '🐸', goal: 'reach', snails: true, hearts: 1, jump: 130 }],
+  adventure: [{ hero: '🧙', gems: 1, ghosts: 'chase', hearts: 1 }],
+  shooter: [{ ship: '🛸', fire: 'key', goal: 3, hearts: 1 }, { ship: '🛩️', fire: 'tap', goal: 30, hearts: 20 }],
+  collect: [{ who: '🐝', item: 'Star', count: 12, seconds: 5, move: 'drag' }, { who: '🦔', item: 'Coin', count: 1, move: 'tap' }],
+  tower: [{ foe: 'Zombie', waves: 1, lives: 1, cost: 0 }],
+  ants: [{ ants: 8, take: 'whole', goal: 5, seconds: 600 }, { ants: 1, take: 'piece', goal: 3 }],
+  flappy: [{ flyer: '🐤', win: 'score', coins: 3, speed: 12 }, { flyer: '🦇', win: 'time', seconds: 5, speed: 2 }],
+  merge: [{ theme: 'space', goal: 2, every: '2' }, { theme: 'sweets', goal: 5, every: '5' }],
+};
+/** The answers as made: the defaults, with these given. */
+const withDefaults = (genre: GenreDef, given: Record<string, unknown>) => checkAnswers(genre, given).answers;
+
+// ============================================================
+// 1. CHECKED
+// ============================================================
+test('eight genres or more, each id once, and the eight the roadmap asks for', () => {
+  assert.ok(GENRES.length >= 8, `${GENRES.length} genres`);
+  assert.equal(new Set(GENRES.map((g) => g.id)).size, GENRES.length, 'ids unique');
+  assert.deepEqual(GENRES.map((g) => g.id).slice(0, 8), ['platformer', 'adventure', 'shooter', 'collect', 'tower', 'ants', 'flappy', 'merge']);
+  assert.equal(genreById('ants')?.name, 'Ant colony');
+  assert.equal(genreById('nope'), null);
+  // (the ant and the plant: resource collection; the shooter shoots; tower defense defends)
+  const uses = (id: string, wf: string) => genreById(id)!.assemble.some((s) => isWorkflowStep(s) && s.workflow === wf);
+  assert.ok(uses('ants', 'pf.resource-collection') && uses('shooter', 'pf.shooting-combat') && uses('tower', 'pf.tower-defense'));
+});
+for (const genre of GENRES) {
+  test(`checkGenre: ${genre.id} has nothing wrong (${genre.questions.length} questions, each with a default)`, () => {
+    assert.deepEqual(checkGenre(genre), []);
+    assert.ok(genre.questions.length <= MOST_QUESTIONS);
+    // (its own changes as the engine reads any workflow's: every {step} one of its questions, every block known)
+    const own = genre.assemble.filter((s) => !isWorkflowStep(s));
+    assert.deepEqual(WORKFLOW_API.checkWorkflow(genreWorkflow(genre, own as never)), []);
+  });
+}
+test('checkGenre finds what’s wrong with a broken genre', () => {
+  const broken = {
+    id: 'Not An Id', icon: '💥', name: '', what: 'x', words: 'x', gameName: 'x', goal: '',
+    questions: [
+      { id: 'who', ask: 'Who?', kind: 'node', from: 'nodes', allowNew: true },
+      { id: 'n', ask: 'How many?', kind: 'number', default: 500, min: 1, max: 10, must: true },
+      { id: 'speed', ask: 'Speed {zzz}?', kind: 'number', default: 2 },
+    ],
+    assemble: [
+      { workflow: 'pf.nope', answers: {} },
+      { workflow: 'pf.player-controls', answers: { player: 'Hero', hwo: 'topDown', speed: '{sped}' }, when: { step: 'ghost' } },
+      { title: 'Own', ops: [{ op: 'block.add', node: { name: 'Hero' }, event: { type: 'step' }, block: 'nope' }, { op: 'setting.set', key: 'secret', value: 1 }] },
+    ],
+  } as unknown as GenreDef;
+  const probs = checkGenre(broken).join('\n');
+  for (const want of [
+    /id “Not An Id”/, /needs a name/, /needs a goal/, /Question 1 \(who\): it has no default/, /can’t ask a “node” question/, /nothing is a must/,
+    /default is outside its range/, /\{zzz\} isn’t one of its questions/, /no workflow “pf\.nope”/, /has no question “hwo”/, /\{sped\} isn’t one of its questions/,
+    /“when” names no question \(“ghost”\)/, /no block “nope”/, /“secret” isn’t a setting/,
+  ]) assert.match(probs, want);
+});
+
+// ============================================================
+// 2. EVERY GENRE, WITH ITS DEFAULTS AND WITH OTHER ANSWERS -- whole, with a goal, played, the goal met
+// ============================================================
+let made = 0;
+for (const genre of GENRES) for (const [label, given] of variants(genre)) {
+  test(`${genre.icon} ${genre.id} · ${label}: made, whole, with a goal, played 600 frames, its goal met`, () => {
+    const a = withDefaults(genre, given);
+    const { project, made: lines } = assembleGame(genre, given);
+    made++;
+    assert.equal(project.name, genre.gameName);
+    assert.ok(lines.length >= 2 && lines.every((l) => l.trim().length > 4), 'it says what it made');
+    assert.ok(project.objects.length >= 2, 'nodes');
+    assert.ok(roomsOf(project)[0].scene.length >= 1, 'something placed');
+    assert.ok(project.objects.some((o) => o.playable) || genre.id === 'tower' || genre.id === 'ants' || genre.id === 'merge', 'a node the player controls');
+    whole(project);
+    hasGoal(project);
+    const game = play(project);
+    game.step(600);
+    assert.deepEqual(game.errors, [], 'no error while it plays');
+    const fresh = play(project);
+    fresh.step(2);
+    GOALS[genre.id](fresh, a);
+    assert.deepEqual(fresh.errors, [], 'no error while its goal is met');
+    assert.equal(fresh.g.result, 'won', `won (${fresh.g.isOver ? `it ended ${fresh.g.result}` : 'it went on'}; goal: ${fresh.g.goalText()})`);
+  });
+}
+test('every genre’s every option was made and played', () => assert.ok(made >= GENRES.length * 4, `${made} made`));
+
+// ============================================================
+// Played closer: what the goal runs above don't show
+// ============================================================
+test('🏰 tower defense: the last wave comes in full before it’s won (every one stopped as it comes)', () => {
+  for (const waves of [1, 3]) {
+    const { project } = assembleGame(genreById('tower')!, { waves });
+    const game = play(project);
+    const came = new Set<unknown>();
+    for (let f = 0; f < (waves * 15 + 10) * 60 && !game.g.isOver; f++) { for (const b of game.all('Bug')) { came.add(b); b.destroy(); } game.step(1); }
+    assert.equal(game.g.result, 'won', `${waves} waves: won`);
+    assert.equal(came.size, waves * 5, `${waves} waves: all ${waves * 5} came first (${came.size})`);
+    assert.deepEqual(game.errors, []);
+  }
+});
+test('🧩 merge: let go on another kind, nothing merges (it goes back); on the same kind, the two grow into the next', () => {
+  const { project } = assembleGame(genreById('merge')!);
+  const game = play(project);
+  game.step(2);
+  const [a, b] = game.all('Piece');
+  b.vars.level = 1; b.emoji = '🌿';
+  a.x = b.x; a.y = b.y; a.vars._snap.moving = true;
+  game.g.runType(a, 'releaseSelf');
+  game.step(20);
+  assert.ok(a.alive && b.alive, 'both still there');
+  assert.notEqual(Math.floor(a.cx / 80) * 10 + Math.floor(a.cy / 80), Math.floor(b.cx / 80) * 10 + Math.floor(b.cy / 80), 'it went back to a cell of its own');
+  assert.deepEqual([a.vars.level, b.vars.level, game.g.vars.grown], [0, 1, 0]);
+  const c = game.all('Piece').find((x) => x !== a && x !== b && x.vars.level === 0)!;
+  c.x = a.x; c.y = a.y; c.vars._snap.moving = true;
+  game.g.runType(c, 'releaseSelf');
+  game.step(1);
+  assert.equal(c.alive, false, 'the one let go is merged in');
+  assert.deepEqual([a.vars.level, a.emoji, game.g.vars.grown, game.g.score], [1, '🌿', 1, 1]);
+  assert.deepEqual(game.errors, []);
+});
+test('🧩 merge: a full board is lost (the basket has nowhere to put a new piece)', () => {
+  const { project } = assembleGame(genreById('merge')!, { every: '2' });
+  const game = play(project);
+  game.step(2);
+  // (every free cell filled with a piece of its own kind, none the same as a neighbour's to matter: no merging here)
+  for (let r = 0; r < 6; r++) for (let c = 0; c < 6; c++) {
+    if (r === 0 && c === 0) continue;
+    if (!game.all('Piece').some((o) => Math.floor(o.cx / 80) === c && Math.floor(o.cy / 80) === r)) game.g.spawn('Piece', c * 80 + 8, r * 80 + 8);
+  }
+  for (let f = 0; f < 200 && !game.g.isOver; f++) game.step(1);
+  assert.equal(game.g.result, 'lost');
+  assert.equal(game.g.vars.full, 1);
+  assert.deepEqual(game.errors, []);
+});
+
+// ============================================================
+// 3. ANSWERS
+// ============================================================
+test('answers are checked by the questions: what doesn’t fit is said, in words', () => {
+  const g = genreById('platformer')!;
+  const r = checkAnswers(g, { hero: '🦄', jump: 9000, snails: 'maybe', speed: 3 });
+  const said = r.problems.join('\n');
+  assert.match(said, /Who’s the hero\? Pick a fox, a frog, a robot or a cat\./);
+  assert.match(said, /How high does the hero jump\?.*A number from 130 to 300\./);
+  assert.match(said, /Snails to jump over\? Yes or no\?/);
+  assert.match(said, /“speed” isn’t one of Platformer’s questions/);
+  assert.throws(() => assembleGame(g, { jump: 9000 }), (e: unknown) => e instanceof AssembleError && /A number from 130 to 300/.test(e.message) && e.at === -1);
+});
+test('an answer can be typed as a person would: a label, a number as words, yes / no', () => {
+  const g = genreById('platformer')!;
+  const r = checkAnswers(g, { hero: 'a robot', jump: '200', snails: 'no', goal: 'collect every star' });
+  assert.deepEqual(r.problems, []);
+  assert.deepEqual(r.answers, { hero: '🤖', goal: 'clear', jump: 200, snails: false });
+  const { project } = assembleGame(g, { hero: 'a robot', snails: 'no' });
+  assert.equal(project.objects.find((o) => o.name === 'Hero')!.sprite.emoji, '🤖');
+  assert.equal(project.objects.some((o) => o.name === 'Snail'), false, 'no snails');
+});
+test('a question not asked has no answer, and what it would make isn’t made', () => {
+  const g = genreById('platformer')!;
+  assert.equal('hearts' in checkAnswers(g, { snails: false }).answers, false);
+  const { project } = assembleGame(g, { snails: false, goal: 'clear' });
+  assert.equal(project.objects.some((o) => o.name === 'Flag'), false, 'no flag to reach');
+  assert.deepEqual(project.rules!.win, [{ kind: 'clear', who: 'Star' }]);
+  const f = genreById('flappy')!;
+  assert.deepEqual(checkAnswers(f, { win: 'score' }).answers, { flyer: '🐦', win: 'score', coins: 10, speed: 4 });
+});
+test('the name given is the game’s; the defaults: the genre’s own', () => {
+  const g = genreById('merge')!;
+  assert.equal(assembleGame(g, {}, WORKFLOW_API, { name: '  Fruit Mix  ' }).project.name, 'Fruit Mix');
+  assert.equal(assembleGame(g, {}, WORKFLOW_API, { name: '   ' }).project.name, 'My Merge Puzzle');
+});
+test('the answers reach the game: sizes, numbers, looks, rules', () => {
+  const m = assembleGame(genreById('merge')!, { theme: 'sweets', goal: 3, every: '5' }).project;
+  assert.deepEqual([m.settings.width, m.settings.height], [480, 480]);
+  const piece = m.objects.find((o) => o.name === 'Piece')!;
+  assert.equal(piece.sprite.emoji, '🍬');
+  assert.deepEqual(piece.vars!.find((v) => v.name === 'kinds')!.value, ['🍬', '🍭', '🧁', '🍰', '🎂', '👑']);
+  assert.equal(m.objects.find((o) => o.name === 'Basket')!.events.find((e) => e.type === 'timer')!.param, '5');
+  assert.deepEqual(m.rules!.win, [{ kind: 'var', name: 'grown', value: 3 }]);
+  const c = assembleGame(genreById('collect')!, { item: 'Apple', count: 7, seconds: 33 }).project;
+  assert.equal(c.settings.scoreLabel, 'Apples');
+  assert.equal(roomsOf(c)[0].scene.filter((i) => i.objectId === c.objects.find((o) => o.name === 'Apple')!.id).length, 7);
+  assert.deepEqual(c.rules!.lose, [{ kind: 'time', value: 33 }]);
+  const t = assembleGame(genreById('tower')!, { foe: 'Robot', lives: 4 }).project;
+  assert.equal(t.settings.lives, 4);
+  assert.ok(t.objects.some((o) => o.name === 'Robot' && o.sprite.emoji === '🤖'));
+});
+
+// ============================================================
+// 4. ALL OR NOTHING
+// ============================================================
+/** A genre of one workflow step (and a rule), to break. */
+const tiny = (step: GenreDef['assemble'][number], extra: Partial<GenreDef> = {}): GenreDef => ({
+  id: 'tiny', icon: '🧪', name: 'Tiny', what: 'A test.', words: 'test', gameName: 'Tiny', goal: 'none',
+  questions: [{ id: 'n', ask: 'How many?', kind: 'number', default: 3, min: 1, max: 9 }], assemble: [step], ...extra,
+});
+test('an answer a workflow can’t take is said, never replaced by its default', () => {
+  const g = tiny({ workflow: 'pf.player-controls', answers: { player: 'Hero', how: 'platformer', jump: 5000 } });
+  assert.throws(() => assembleGame(g), (e: unknown) => e instanceof AssembleError && /🎮 Player controls: “5000” isn’t an answer to “How high does Hero jump/.test(e.message) && e.at === 0);
+  const notAnOption = tiny({ workflow: 'pf.enemy-movement', answers: { enemy: 'Ghost', how: 'teleports' } });
+  assert.throws(() => assembleGame(notAnOption), /👾 Enemy movement: “teleports” isn’t an answer to “How does Ghost move\?”/);
+});
+test('a question a workflow would have to guess is said (the genre doesn’t answer it, and it has no default)', () => {
+  const noPlayer = tiny({ workflow: 'pf.player-controls', answers: { how: 'topDown' } });
+  assert.throws(() => assembleGame(noPlayer), (e: unknown) => e instanceof AssembleError && /Player controls asks “Which node is the player\?”, and the genre doesn’t say/.test(e.message));
+  const noClear = tiny({ workflow: 'pf.win-lose', answers: { win: 'clear' } });
+  assert.throws(() => assembleGame(noClear), /Win & lose asks “None left of which node\?”/);
+});
+test('a workflow that isn’t on the device is said', () => {
+  const less: WorkflowApi = { ...WORKFLOW_API, workflows: () => WORKFLOW_API.workflows().filter((d) => d.id !== 'pf.collectibles') };
+  assert.throws(() => assembleGame(genreById('adventure')!, {}, less), (e: unknown) => e instanceof AssembleError && /the workflow “pf\.collectibles”, and it isn’t on this device/.test(e.message) && e.at === 2);
+});
+test('a change refused stops it all: nothing is made (and the words say which)', () => {
+  const g = tiny({ title: 'Something of {n}', ops: [{ op: 'node.ensure', name: 'Box' }, { op: 'copy.ensure', node: { name: 'Nowhere' }, count: 1 }] });
+  let got: unknown = null;
+  try { got = assembleGame(g); } catch (e) {
+    assert.ok(e instanceof AssembleError);
+    assert.match((e as Error).message, /🧪 Something of 3: There’s no node “Nowhere”\./);
+  }
+  assert.equal(got, null, 'nothing made');
+  // (a whole genre with a broken step after good ones: still nothing)
+  const late: GenreDef = { ...genreById('collect')!, assemble: [...genreById('collect')!.assemble, { title: 'Broken', ops: [{ op: 'block.add', node: { name: 'Player' }, event: { type: 'step' }, block: 'nope' }] }] };
+  assert.throws(() => assembleGame(late), /There’s no block “nope”/);
+});
+test('assembling twice makes two games alike (nothing shared, nothing kept between them)', () => {
+  const g = genreById('shooter')!;
+  const a = assembleGame(g).project, b = assembleGame(g).project;
+  const shape = (p: Project) => JSON.stringify({ ...p, objects: p.objects.map((o) => ({ ...o, id: '' })), rooms: roomsOf(p).map((r) => ({ ...r, id: '', scene: r.scene.map((c) => ({ ...c, id: '', objectId: p.objects.find((o) => o.id === c.objectId)?.name })) })) });
+  assert.equal(shape(a), shape(b));
+  a.objects[0].name = 'Changed';
+  assert.notEqual(b.objects[0].name, 'Changed');
+});
+
+// ============================================================
+// 5. A `when`, read as the engine reads one
+// ============================================================
+test('conditionHolds: is, isNot, in, given -- and a condition that tests nothing', () => {
+  const a = { how: 'Platformer', n: 3, s: '', yes: true };
+  assert.equal(conditionHolds(undefined, a), true);
+  assert.equal(conditionHolds({ step: 'how', is: 'platformer' }, a), true, 'any case');
+  assert.equal(conditionHolds({ step: 'n', is: '3' }, a), true, 'numbers and words alike');
+  assert.equal(conditionHolds({ step: 'how', isNot: 'platformer' }, a), false);
+  assert.equal(conditionHolds({ step: 'how', in: ['tap', 'platformer'] }, a), true);
+  assert.equal(conditionHolds({ step: 's', given: false }, a), true);
+  assert.equal(conditionHolds({ step: 'missing', given: true }, a), false);
+  assert.equal(conditionHolds({ step: 'yes' }, a), true);
+  assert.equal(conditionHolds({ step: 's' }, a), false);
+  // (the same as the engine's: a genre part with each `when` is made exactly when conditionHolds says)
+  const g = genreById('flappy')!;
+  for (const win of ['time', 'score']) {
+    const ans = withDefaults(g, { win });
+    for (const q of g.questions) if (q.when) assert.equal(q.id in ans, conditionHolds(q.when, ans), `${q.id} when win is ${win}`);
+  }
+});
+
+// ============================================================
+// 6. THE SHEETS (✨ New project, ⚡ Quick Create), in a stand-in page
+// ============================================================
+// (a .css import is nothing here; the page: just what ui.ts and the two sheets touch)
+register('data:text/javascript,' + encodeURIComponent('export async function load(url, context, next) { if (url.endsWith(\'.css\')) return { format: \'module\', source: \'\', shortCircuit: true }; return next(url, context); }'));
+class FakeNode {}
+class FakeText extends FakeNode { parent: FakeEl | null = null; constructor(public text: string) { super(); } get textContent() { return this.text; } remove() { this.parent?.drop(this); } }
+class FakeEl extends FakeNode {
+  children: (FakeEl | FakeText)[] = [];
+  parent: FakeEl | null = null;
+  attrs = new Map<string, string>();
+  listeners = new Map<string, ((e: unknown) => void)[]>();
+  className = '';
+  style: Record<string, unknown> = { setProperty() {} };
+  classList = { add: (c: string) => { this.className = `${this.className} ${c}`.trim(); }, remove: (c: string) => { this.className = this.className.split(' ').filter((x) => x !== c).join(' '); }, toggle() {}, contains: (c: string) => this.className.split(' ').includes(c) };
+  value = ''; hidden = false; disabled = false; checked = false; type = ''; min: unknown; max: unknown; step: unknown; title = ''; id = '';
+  constructor(public tagName: string) { super(); }
+  get textContent(): string { return this.children.map((c) => c.textContent).join(''); }
+  set textContent(t: string) { this.replaceChildren(new FakeText(String(t))); }
+  setAttribute(k: string, v: string) { this.attrs.set(k, String(v)); }
+  getAttribute(k: string) { return this.attrs.get(k) ?? null; }
+  addEventListener(type: string, fn: (e: unknown) => void) { this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]); }
+  dispatch(type: string) { for (const fn of this.listeners.get(type) ?? []) fn({ type, target: this, currentTarget: this, stopPropagation() {}, preventDefault() {} }); }
+  click() { if (!this.disabled) this.dispatch('click'); }
+  appendChild<T extends FakeEl | FakeText>(c: T): T { c.parent?.drop(c); c.parent = this; this.children.push(c); return c; }
+  replaceChildren(...cs: (FakeEl | FakeText)[]) { for (const c of this.children) c.parent = null; this.children = []; for (const c of cs) this.appendChild(c); }
+  drop(c: FakeEl | FakeText) { this.children = this.children.filter((x) => x !== c); c.parent = null; }
+  remove() { this.parent?.drop(this); }
+  get isConnected(): boolean { let n: FakeEl | null = this; while (n?.parent) n = n.parent; return n === page.documentElement; }
+  matches(sel: string): boolean {
+    return sel.split(/(?=\[)|(?=\.)/).filter(Boolean).every((part) => {
+      if (part.startsWith('.')) return this.className.split(' ').includes(part.slice(1));
+      const m = /^\[([\w-]+)(?:="([^"]*)")?\]$/.exec(part);
+      if (m) return this.attrs.has(m[1]) && (m[2] === undefined || this.attrs.get(m[1]) === m[2]);
+      return this.tagName === part;
+    });
+  }
+  closest(sel: string): FakeEl | null { let n: FakeEl | null = this; while (n) { if (n.matches(sel)) return n; n = n.parent; } return null; }
+  querySelectorAll(sel: string): FakeEl[] { const out: FakeEl[] = []; const walk = (e: FakeEl) => { for (const c of e.children) if (c instanceof FakeEl) { if (c.matches(sel)) out.push(c); walk(c); } }; walk(this); return out; }
+  querySelector(sel: string): FakeEl | null { return this.querySelectorAll(sel)[0] ?? null; }
+  scrollTo() {}
+}
+const page = { documentElement: new FakeEl('html'), body: new FakeEl('body'), createElement: (t: string) => new FakeEl(t), createTextNode: (t: string) => new FakeText(t) };
+page.documentElement.appendChild(page.body);
+(globalThis as any).document = page;
+(globalThis as any).Node = FakeNode;
+const { openNewProject, startWays, START_WAYS } = await import('../src/create/newProject.ts');
+const { openQuickCreate, stepOf, nudge } = await import('../src/create/quickCreate.ts');
+/** What's on the page now (by a selector), and a tap on the first. */
+const $$ = (sel: string) => page.body.querySelectorAll(sel);
+const $ = (sel: string) => { const e = page.body.querySelector(sel); assert.ok(e, `on the page: ${sel}`); return e!; };
+const sheets = () => $$('.sheet-backdrop').length;
+const clear = () => page.body.replaceChildren();
+/** The editor's side, stood in for: what each hook was asked. */
+function stand(aiReady: boolean | (() => boolean) = false) {
+  const asked: string[] = [];
+  const opened: { project: Project; made?: string[] }[] = [];
+  const hooks = {
+    open: (project: Project, made?: string[]) => { opened.push({ project, made }); },
+    assistant: () => asked.push('assistant'), templates: () => asked.push('templates'), academy: () => asked.push('academy'),
+    importZip: () => asked.push('import'), ai: () => asked.push('ai'),
+    aiReady: typeof aiReady === 'function' ? aiReady : () => aiReady,
+  };
+  return { hooks, asked, opened };
+}
+
+test('✨ New project: a card for each way, with a line on what it’s for; 🤖 With AI only when it’s ready', () => {
+  clear();
+  const { hooks } = stand(false);
+  openNewProject(hooks);
+  assert.equal(sheets(), 1);
+  const ids = $$('.np-way').map((e) => e.getAttribute('data-role'));
+  assert.deepEqual(ids, ['new-scratch', 'new-quick', 'new-assistant', 'new-template', 'new-academy', 'new-import']);
+  for (const w of START_WAYS) assert.ok(w.line.length > 20 && /[.:]/.test(w.line), `${w.id} says what it's for`);
+  clear();
+  openNewProject(stand(true).hooks);
+  assert.equal($$('[data-role="new-ai"]').length, 1, 'with AI ready: its card');
+  clear();
+  openNewProject(stand(() => { throw new Error('no AI here'); }).hooks);
+  assert.equal($$('[data-role="new-ai"]').length, 0, 'a check that fails: not ready');
+  assert.deepEqual(startWays(false).map((w) => w.id), ['scratch', 'quick', 'assistant', 'template', 'academy', 'import']);
+  clear();
+});
+test('✨ New project: each card closes the sheet and hands over to the editor’s own way', () => {
+  for (const [role, want] of [['new-assistant', 'assistant'], ['new-template', 'templates'], ['new-academy', 'academy'], ['new-import', 'import'], ['new-ai', 'ai']]) {
+    clear();
+    const s = stand(true);
+    openNewProject(s.hooks);
+    $(`[data-role="${role}"]`).click();
+    assert.deepEqual(s.asked, [want], role);
+    assert.equal(sheets(), 0, `${role}: the sheet closed`);
+  }
+  clear();
+  const s = stand();
+  openNewProject(s.hooks);
+  $('[data-role="new-scratch"]').click();
+  assert.equal(s.opened.length, 1, '🆕 an empty game opened');
+  assert.deepEqual([s.opened[0].project.objects.length, roomsOf(s.opened[0].project)[0].scene.length], [0, 0]);
+  clear();
+  let scratched = 0;
+  openNewProject({ ...stand().hooks, scratch: () => { scratched++; } });
+  $('[data-role="new-scratch"]').click();
+  assert.equal(scratched, 1, 'the editor’s own way, when it has one');
+  clear();
+});
+test('⚡ Quick Create from ✨ New project: the kinds of game, a card each; ‹ back to New project', () => {
+  clear();
+  const s = stand();
+  openNewProject(s.hooks);
+  $('[data-role="new-quick"]').click();
+  assert.equal(sheets(), 1, 'one sheet: Quick Create');
+  const cards = $$('[data-role="qc-genre"]');
+  assert.deepEqual(cards.map((c) => c.getAttribute('data-genre')), GENRES.map((g) => g.id));
+  for (const c of cards) assert.ok(c.textContent.includes('🏁'), 'each card says how it’s won');
+  $('[data-role="qc-back"]').click();
+  assert.equal($$('[data-role="new-project"]').length, 1, 'back on New project');
+  assert.equal(sheets(), 1);
+  clear();
+});
+test('⚡ its questions: defaults filled, chips and − ＋, a question shown only when its answers ask for it, ✨ Make my game', () => {
+  clear();
+  const s = stand();
+  openQuickCreate({ open: s.hooks.open });
+  $('[data-role="qc-genre"][data-genre="platformer"]').click();
+  const shown = () => $('.qc-questions').querySelectorAll('.qc-q').map((q) => q.getAttribute('data-question'));
+  assert.deepEqual(shown(), ['hero', 'goal', 'jump', 'snails', 'hearts']);
+  assert.equal($$('[data-question="hero"].qc-chip.on').length, 1);
+  assert.equal($('[data-question="hero"].qc-chip.on').getAttribute('data-value'), '🦊', 'the default picked');
+  assert.equal($('[data-role="qc-number"][data-question="jump"]').value, '140');
+  // (no snails: no hearts to ask about)
+  $('[data-role="qc-option"][data-question="snails"][data-value="false"]').click();
+  assert.deepEqual(shown(), ['hero', 'goal', 'jump', 'snails']);
+  $('[data-role="qc-option"][data-question="hero"][data-value="🤖"]').click();
+  $('[data-role="qc-option"][data-question="goal"][data-value="clear"]').click();
+  $('[data-role="qc-more"][data-question="jump"]').click();
+  assert.equal($('[data-role="qc-number"][data-question="jump"]').value, '145', 'a step of 5 over 130 to 300');
+  const name = $('[data-role="qc-name"]');
+  name.value = 'Robo Run'; name.dispatch('input');
+  $('[data-role="qc-make"]').click();
+  assert.equal(s.opened.length, 1, 'made and opened');
+  const p = s.opened[0].project;
+  assert.equal(p.name, 'Robo Run');
+  assert.equal(p.objects.find((o) => o.name === 'Hero')!.sprite.emoji, '🤖');
+  assert.equal(usesOf(p.objects.find((o) => o.name === 'Hero')!).find((u) => u.id === 'platformer')!.settings!.jump, 145);
+  assert.equal(p.objects.some((o) => o.name === 'Snail'), false);
+  assert.deepEqual(p.rules!.win, [{ kind: 'clear', who: 'Star' }]);
+  assert.ok(s.opened[0].made!.length >= 3, 'what was made, in words');
+  assert.equal(sheets(), 0, 'the sheet closed');
+  clear();
+});
+test('⚡ Just make it: the usual answers, whatever was picked', () => {
+  clear();
+  const s = stand();
+  openQuickCreate({ open: s.hooks.open }, { start: 'merge' });
+  $('[data-role="qc-option"][data-question="theme"][data-value="space"]').click();
+  $('[data-role="qc-just-make"]').click();
+  const p = s.opened[0].project;
+  assert.equal(p.name, 'My Merge Puzzle');
+  assert.equal(p.objects.find((o) => o.name === 'Piece')!.sprite.emoji, '🌱', 'the default theme');
+  clear();
+});
+test('⚡ a number that doesn’t fit is said at once (and kept as typed); − and ＋ stop at the ends; ‹ back to the cards', () => {
+  clear();
+  const s = stand();
+  openQuickCreate({ open: s.hooks.open });
+  $('[data-role="qc-genre"][data-genre="collect"]').click();
+  const count = $('[data-role="qc-number"][data-question="count"]');
+  count.value = '99'; count.dispatch('change');
+  assert.equal($('[data-role="qc-problem"]').hidden, false);
+  assert.match($('[data-role="qc-problem"]').textContent, /How many are there\? A number from 1 to 12\./);
+  assert.equal($('[data-role="qc-number"][data-question="count"]').value, '99', 'as typed');
+  $('[data-role="qc-make"]').click();
+  assert.equal(s.opened.length, 0, 'not made');
+  assert.equal(sheets(), 1, 'the sheet stays');
+  assert.match($('[data-role="qc-problem"]').textContent, /It can’t be made yet: How many are there\? A number from 1 to 12\./);
+  count.value = '12'; count.dispatch('change');
+  assert.equal($('[data-role="qc-more"][data-question="count"]').disabled, true, 'at its most: ＋ off');
+  assert.equal($('[data-role="qc-problem"]').hidden, true);
+  $('[data-role="qc-back"]').click();
+  assert.equal($$('[data-role="qc-genre"]').length, GENRES.length, 'back to the kinds of game');
+  clear();
+});
+test('⚡ what can’t be made is said in the sheet, in words (nothing opened)', () => {
+  clear();
+  const s = stand();
+  const less: WorkflowApi = { ...WORKFLOW_API, workflows: () => WORKFLOW_API.workflows().filter((d) => d.id !== 'pf.tower-defense') };
+  openQuickCreate({ open: s.hooks.open }, { start: 'tower', api: less });
+  $('[data-role="qc-just-make"]').click();
+  assert.equal(s.opened.length, 0);
+  assert.match($('[data-role="qc-problem"]').textContent, /the workflow “pf\.tower-defense”, and it isn’t on this device/);
+  clear();
+});
+test('⚡ every genre’s every question has its control, each with a data-role; every genre made from its card', () => {
+  for (const genre of GENRES) {
+    clear();
+    const s = stand();
+    openQuickCreate({ open: s.hooks.open }, { start: genre.id });
+    for (const q of genre.questions) {
+      if (!q.when || conditionHolds(q.when, checkAnswers(genre, {}).answers)) {
+        const sel = q.kind === 'number' ? `[data-role="qc-number"][data-question="${q.id}"]` : `[data-role="qc-option"][data-question="${q.id}"]`;
+        assert.ok($$(sel).length >= 1, `${genre.id}: ${q.id} has its control`);
+      }
+    }
+    for (const e of $$('.qc button, .qc input')) assert.ok(e.getAttribute('data-role'), `${genre.id}: a control without a data-role (${e.className})`);
+    $('[data-role="qc-make"]').click();
+    assert.equal(s.opened.length, 1, `${genre.id} made`);
+    assert.equal(s.opened[0].project.name, genre.gameName);
+  }
+  clear();
+  openNewProject(stand(true).hooks);
+  for (const e of $$('.np button')) assert.ok(e.getAttribute('data-role'), 'New project: every control has a data-role');
+  clear();
+});
+test('⚡ − ＋ steps: 1 for a small range, more for a big one, kept in the range', () => {
+  const q = (min: number, max: number, def: number): WorkflowStep => ({ id: 'n', ask: 'n?', kind: 'number', min, max, default: def });
+  assert.deepEqual([stepOf(q(1, 12, 5)), stepOf(q(5, 600, 40)), stepOf(q(20, 1800, 120)), stepOf(q(130, 300, 140)), stepOf(q(1, 99, 10))], [1, 10, 10, 5, 1]);
+  assert.equal(nudge(q(1, 12, 5), 12, 1), 12);
+  assert.equal(nudge(q(1, 12, 5), 1, -1), 1);
+  assert.equal(nudge(q(1, 12, 5), 'oops', 1), 6, 'not a number: from its default');
+});
+test('create.css: every target 44 px or more, text 13 px or more, the editor’s own colours', () => {
+  const css = readFileSync(new URL('../src/create/create.css', import.meta.url), 'utf8');
+  for (const m of css.matchAll(/min-(?:height|width):\s*(\d+)px/g)) assert.ok(Number(m[1]) >= 44, `a target of ${m[1]} px`);
+  for (const m of css.matchAll(/font-size:\s*([\d.]+)px/g)) assert.ok(Number(m[1]) >= 13, `text of ${m[1]} px`);
+  for (const m of css.matchAll(/#[0-9a-f]{3,8}\b/gi)) assert.ok(['#fff', '#1e1f24'].includes(m[0].toLowerCase()), `a colour of its own: ${m[0]}`);
+  for (const v of ['--panel', '--panel-2', '--line', '--text', '--dim', '--accent', '--danger']) assert.ok(css.includes(`var(${v})`), v);
+});
+
+if (failures.length) {
+  console.log(failures.join('\n\n'));
+  console.log(`\n${passed} passed, ${failures.length} failed`);
+  process.exit(1);
+}
+console.log(`⚡ create: all ${passed} tests passed`);
