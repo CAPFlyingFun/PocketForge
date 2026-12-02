@@ -103,7 +103,7 @@ const REFUSED: [Op, RegExp][] = [
   [{ op: 'node.create', name: 'Ship' }, /already/],
   [{ op: 'node.create', name: '  ' }, /needs a name/],
   [{ op: 'node.ensure', name: 'X', look: { w: 0 } }, /width/],
-  [{ op: 'node.ensure', name: 'X', look: { shape: 'model' as never } }, /box, a circle or an emoji/],
+  [{ op: 'node.ensure', name: 'X', look: { shape: 'model' as never } }, /box, a circle, an emoji or none/],
   [{ op: 'node.rename', node: { name: 'Ship' }, to: 'rock' }, /already/],
   [{ op: 'node.rename', node: { name: 'Nope' }, to: 'X' }, /no node “Nope”/],
   [{ op: 'node.copy', from: { name: 'Nope' }, name: 'X' }, /no node/],

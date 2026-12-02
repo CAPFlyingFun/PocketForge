@@ -18,6 +18,7 @@ import { setCommands, setMorePacks } from './sayHere';
 import { homeStore } from '../home/homeLink';
 import { runOps } from './opsRun';
 import { toast } from '../ui';
+import { earn } from '../progress';
 import { selectedObject, state } from './state';
 
 /** What else wants to know when the library changes (Say it's commands, the pickers). */
@@ -85,7 +86,15 @@ export function openMyLibrary() {
 // 📦 Official packs (packs/): one manager, its updates kept in My Library
 // ============================================================
 let pm: PackManager | null = null;
-export function packs(): PackManager { return (pm ??= packManager({ library: library() })); }
+export function packs(): PackManager {
+  if (!pm) {
+    pm = packManager({ library: library() });
+    // 🏅 (a pack installed counts, once a pack: progress/)
+    const install = pm.install.bind(pm);
+    pm.install = (id, opts) => install(id, opts).then((d) => { if (d.ok && d.changed) earn('pack.installed', { id }); return d; });
+  }
+  return pm;
+}
 /** 📦 The Packs screen (File › 📦 Packs, and Home). */
 export function openPacks() { openPacksScreen({ manager: packs(), changed: tell, openLibrary: openMyLibrary }); }
 /** 📦 Packs already installed brought up to date (once a day, online, when the switch is on; never throws). */

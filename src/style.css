@@ -103,7 +103,7 @@ button:disabled { opacity: 0.4; cursor: default; }
   width: 100%; display: flex; align-items: center; gap: 8px; text-align: left;
   background: none; border: 0; border-radius: 6px; padding: 7px 6px;
 }
-.obj-item.active { background: rgba(61, 139, 255, 0.22); }
+.obj-item.active { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .obj-icon { width: 22px; height: 22px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; font-size: 17px; flex-shrink: 0; }
 .obj-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .obj-count { color: var(--dim); font-size: 11px; }
@@ -571,8 +571,8 @@ textarea.code { resize: vertical; border-radius: 0; }
 .tree-search { padding: 4px 6px 0; }
 .tree-find { margin-bottom: 4px; padding: 7px 10px; }
 .tree-path { display: block; font-size: 10.5px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
-.tree-held { outline: 2px solid var(--accent); background: rgba(61,139,255,0.18) !important; }
-.tree-drop { background: rgba(61,139,255,0.28); border-radius: 6px; outline: 2px dashed var(--accent); }
+.tree-held { outline: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent) !important; }
+.tree-drop { background: color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 6px; outline: 2px dashed var(--accent); }
 .tree-ghost { position: fixed; z-index: 90; pointer-events: none; background: #2a2c34; border: 1px solid var(--accent); border-radius: 8px; padding: 5px 10px; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,0.5); }
 .tree .obj-item { touch-action: pan-y; -webkit-touch-callout: none; user-select: none; }
 .tree-toggle { touch-action: pan-y; -webkit-touch-callout: none; user-select: none; }

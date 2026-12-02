@@ -6,6 +6,7 @@
 // A sound is one of the project's assets with an audio type: saved in the
 // project .zip and in an exported game, as images are.
 // ------------------------------------------------------------
+import { earn } from '../progress';
 import type { Asset } from '../types';
 import { SOUND_PRESETS, presetWav } from '../sound';
 import { uid } from '../sample';
@@ -54,6 +55,7 @@ async function importSounds() {
     if (f.size > 8e6 && !confirm(`"${f.name}" is ${(f.size / 1e6).toFixed(1)} MB — big for a phone game (and too big for the quick backup; save the project .zip). Add it anyway?`)) continue;
     const dataUrl = await new Promise<string>((ok, bad) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.onerror = () => bad(fr.error); fr.readAsDataURL(f); });
     const mime = f.type || (/\.mp3$/i.test(f.name) ? 'audio/mpeg' : /\.m4a$/i.test(f.name) ? 'audio/mp4' : /\.ogg$/i.test(f.name) ? 'audio/ogg' : 'audio/wav');
+    earn('asset.imported');
     state.project.assets.push({ id: uid(), name: freeName(f.name.replace(/\.[a-z0-9]{2,4}$/i, '')), mime, dataUrl: dataUrl.replace(/^data:[^;]*;/, `data:${mime};`) });
   }
   if (files.length) { changed('all'); toast(`Added ${files.length} sound${files.length === 1 ? '' : 's'} 🔊`); }

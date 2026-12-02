@@ -10,6 +10,7 @@ import type { AssistantHandle } from '../assistant/assistant';
 import type { Issue } from '../checker/types';
 import { openAssistant } from '../assistant/assistant';
 import { CHECKER } from '../checker';
+import { earn } from '../progress';
 import { aiAsk, aiReady, openForgeAi, type AiHooks } from '../ai/aiPanel';
 import { autoSnapshot } from './snapshots';
 import { library } from './libraryLink';
@@ -61,6 +62,7 @@ function deps(): AssistantDeps {
     select: (id) => { state.selectedObjectId = id; state.selectedInstanceId = null; changed('selection'); },
     nodePicture: (id) => { const o = state.project.objects.find((x) => x.id === id); return o ? nodeIcon(o) : null; },
     upright: isUpright,
+    moment: (name, id) => earn(name, { id }),
     ai: {
       ready: () => aiReady(),
       ask: async (text, mode) => {

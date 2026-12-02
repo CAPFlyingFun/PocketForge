@@ -3,6 +3,7 @@
 // 🚪 All the rooms at a glance: a grid of cards with a little picture of
 // each room, and buttons to open, move, copy, rename or delete one.
 // ------------------------------------------------------------
+import { earn } from '../progress';
 import { h, sheet } from '../ui';
 import { state, changed } from './state';
 import { roomsOf, newRoomName } from '../rooms';
@@ -153,6 +154,7 @@ export function openRoomsOverview(): void {
       style: { background: 'transparent', border: '2px dashed #262a34', borderRadius: '10px', color: '#9aa0ad', minHeight: '120px', fontSize: '15px', cursor: 'pointer' },
       onclick: () => {
         rooms.push({ id: uid(), name: newRoomName(p), scene: [] });
+        earn('room.made');
         changed('all'); render();
       },
     }, '＋ New room'));

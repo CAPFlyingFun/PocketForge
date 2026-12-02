@@ -14,6 +14,10 @@
 //   • What 🏠 Home does (homeScreen.ts): open, start, import, export, rename, duplicate, delete and ↶ undo.
 // What it needs of the rest of PocketForge is in homeHooks, each with a working default (INTEGRATION.md).
 // ------------------------------------------------------------
+import { earn } from '../progress';
+import { heldProviders } from '../ai/keys';
+/** (a key held now: keys.ts is loaded first by main.ts, so this costs nothing) */
+const aiKeysHeld = () => heldProviders().length > 0;
 import type { Project } from '../types';
 import { changed, onChange, setProject, state, withoutPreview, type ChangeKind } from '../editor/state';
 import { historyCounts, historyReset } from '../editor/history';
@@ -43,6 +47,10 @@ export const homeHooks = {
   /** 📚 My Library: mechanics, commands, workflows and packs kept on this device. */
   openLibrary: () => { void import('../editor/libraryLink').then((m) => m.openMyLibrary()); },
   openPacks: () => { void import('../editor/libraryLink').then((m) => m.openPacks()); },
+  /** 🧭 The Forge Assistant opened (a request sent, when given). */
+  openAssistant: (ask?: string) => { void import('../editor/assistantLink').then((m) => { if (ask) m.askAssistant(ask); else m.toggleAssistant(); }); },
+  /** 🤖 Forge AI set up and ready (a key held): its New game card shows only then. */
+  aiReady: (): boolean => { try { return aiKeysHeld(); } catch { return false; } },
   /** 📂 A picked .zip (or project.json) read into a project: files.ts openProjectFile, as File › Open project. */
   readZip: async (file: File): Promise<Project> => (await import('../files')).openProjectFile(file),
   /** 💾 A project saved as a .zip download, the models kept only on this device put inside: as File › Save project. */
@@ -301,7 +309,8 @@ export async function openGame(id: string): Promise<boolean> {
 
 /** A whole project to work on (a template, a sample, a .zip, File › New): a game of its own in Your games. */
 export function newGame(p: Project): Promise<boolean> {
-  return switchTo(async () => { if (lib) await lib.add(p, { open: true }); return p; }, 'new');
+  return switchTo(async () => { if (lib) await lib.add(p, { open: true }); return p; }, 'new')
+    .then((ok) => { if (ok) earn('game.made', { id: `${p.name}·${Date.now()}` }); return ok; });
 }
 
 /** ＋ An empty game, named so it's told apart ("My Game 2"). */

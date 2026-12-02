@@ -15,6 +15,7 @@
 // Held sideways the rows scroll sideways; held upright your games are a grid, two across; on a big screen they wrap.
 // Big targets (44 px and more), clear of the notch and the home bar. Nothing here is ever locked.
 // ------------------------------------------------------------
+import { progressChip } from '../progress/progressScreen';
 import './home.css';
 import type { Project } from '../types';
 import { h, menu, toast } from '../ui';
@@ -70,6 +71,7 @@ export function openHome() {
     h('span', { class: 'home-logo', 'aria-hidden': 'true' }, '⚒️'),
     h('h1', { class: 'home-title' }, 'Home'),
     h('span', { class: 'spacer' }),
+    progressChip(),
     h('button', { class: 'home-btn', 'aria-label': 'Packs', 'data-role': 'home-packs', title: '📦 Packs from PocketForge: starter mechanics, more words, kept up to date', onclick: () => homeHooks.openPacks() }, '📦', h('span', { class: 'home-btn-label' }, ' Packs')),
     h('button', { class: 'home-btn', 'aria-label': 'My Library', 'data-role': 'home-library', title: '📚 My Library: mechanics, Say it commands, workflows and packs kept on this device', onclick: () => homeHooks.openLibrary() }, '📚', h('span', { class: 'home-btn-label' }, ' Library')),
     h('button', { class: 'home-btn', 'aria-label': 'Snapshots', title: '📸 Snapshots: earlier versions kept on this device', onclick: () => homeHooks.openSnapshots() }, '📸', h('span', { class: 'home-btn-label' }, ' Snapshots')),
@@ -163,12 +165,29 @@ function gamesSection(cards: GameCard[]): HTMLElement {
   );
 }
 
-/** ＋ New game: an empty one (a template: the row below). */
+/** ＋ New game: the ways to start (empty, ⚡ Quick Create from a few questions, with the assistant, a template, the
+ *  Academy, a .zip, 🤖 with AI when it's set up). */
 function newCard(): HTMLElement {
-  return h('button', { class: 'home-card home-new', onclick: () => void startNew(() => newBlank()) },
+  return h('button', { class: 'home-card home-new', 'data-role': 'home-new', onclick: () => openNewWays() },
     h('span', { class: 'home-new-plus', 'aria-hidden': 'true' }, '＋'),
     h('b', { class: 'home-name' }, 'New game'),
-    h('span', { class: 'home-when' }, 'empty — or a template below'));
+    h('span', { class: 'home-when' }, 'empty, ⚡ quick, a template…'));
+}
+
+function openNewWays() {
+  void import('../create/newProject').then(({ openNewProject }) => openNewProject({
+    open: (p) => startNew(() => newGame(p), `${p.name}: tap ▶ Play`),
+    scratch: () => void startNew(() => newBlank()),
+    assistant: () => { void startNew(() => newBlank()).then(() => homeHooks.openAssistant()); },
+    templates: () => { document.querySelector<HTMLElement>('[data-row="starters"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
+    academy: () => { closeHome(); homeHooks.openAcademy(); },
+    importZip: () => {
+      if (!homeStatus().available && !confirm(`Open a .zip in place of this game? ${keepNote()}`)) return;
+      void busy(importZip).then((ok) => { if (ok) closeHome(); });
+    },
+    aiReady: () => homeHooks.aiReady(),
+    ai: () => { void startNew(() => newBlank()).then(() => homeHooks.openAssistant('Make me a game')); },
+  }));
 }
 
 /** A new game, from Home: with no library the one open is replaced, so it's asked first (as File › New asks). */

@@ -8,6 +8,7 @@
 // Built for a phone held upright (430 px wide): every button at least 36 px
 // tall, nothing that needs a mouse hovering over it.
 // ------------------------------------------------------------
+import { earn } from '../progress';
 import './behaviours.css';
 import type { ObjectDef } from '../types';
 import { h, sheet, toast } from '../ui';
@@ -228,6 +229,7 @@ function openBehaviourPicker(obj: ObjectDef, hooks: BehavioursCardHooks) {
       class: 'pick bh-pick' + (has ? ' has' : ''), type: 'button', disabled: has, 'data-id': d.id,
       onclick: () => {
         if (!addBehaviour(obj, d.id)) return;
+        earn('behaviour.added', { id: d.id });
         close();
         setOpen(`${obj.id}:bh:${d.id}`, true);
         hooks.changed('inspector');

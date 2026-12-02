@@ -13,6 +13,8 @@ import type { Project } from './types';
 import { Game } from './runtime';
 import { startEditor } from './editor/editor';
 import { upgradeProject } from './projectFormat';
+import { applyCosmetics } from './progress';
+import { startCelebrations } from './progress/celebrate';
 
 declare global {
   interface Window { __POCKETFORGE_PLAY__?: Project }
@@ -46,6 +48,9 @@ if (window.__POCKETFORGE_PLAY__) {
   }
 } else {
   // ---------- Editor ----------
+  // 🏅 a bought accent or theme worn, and what's earned celebrated (progress/: optional, never a gate)
+  applyCosmetics();
+  startCelebrations();
   startEditor(app);
 
   // Offline support: only works when hosted (https), not when opened as a local file.

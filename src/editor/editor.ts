@@ -9,6 +9,7 @@
 //   │         │   console (errors)            │                  │
 //   └─────────┴──────────────────────────────┴──────────────────┘
 // ------------------------------------------------------------
+import { earn } from '../progress';
 import { helloAcademy, openAcademy } from '../tutorial/academyScreen';
 import { resumeOnLoad } from '../tutorial/engine';
 import { editorHooks, playWatch } from '../tutorial/hooks';
@@ -45,7 +46,7 @@ import { openControlKits } from './controlKits';
 import { openRoomsOverview } from './roomsOverview';
 import { autoSnapshot, openSnapshots } from './snapshots';
 import { openHome } from '../home/homeScreen';
-import { homeHooks, keepNote, newBlank, newGame, startHome } from '../home/homeLink';
+import { currentGameId, homeHooks, homeStatus, keepNote, newBlank, newGame, startHome } from '../home/homeLink';
 import { LESSONS, startLesson } from '../tutorial/lessons';
 import { BLOCKS } from '../blocks';
 import { blockHelp } from '../blockHelp';
@@ -96,6 +97,7 @@ export function startEditor(root: HTMLElement) {
   const helpBtn: HTMLButtonElement = h('button', {
     class: 'menu-btn', onclick: () => menu(helpBtn, [
       { label: '🎓 Academy — learn by making games', action: () => openAcademy() },
+      { label: '🏅 Your progress (optional XP, badges, coins)…', action: () => { void import('../progress/progressScreen').then((m) => m.openProgress()); } },
       { label: '🧭 Where is…? (find a feature)', action: () => void import('../tutorial/finder').then((m) => m.openFinder()) },
       { label: '❓ How PocketForge works', action: () => showHelp() },
       { label: '🔄 Check for updates', action: () => void checkForUpdates() },
@@ -630,7 +632,7 @@ export function startEditor(root: HTMLElement) {
       read: (text, here) => sayNow(text, here),
       ops: readingOps,
       check: checkHere,
-      apply: (ops, intro) => runOps(ops, { by: '💬 Say it', intro, selectMade: true }),
+      apply: (ops, intro) => runOps(ops, { by: '💬 Say it', intro, selectMade: true }).then((r) => { if (r) earn('say.done'); return r; }),
       toAssistant: (text) => { void import('./assistantLink').then((m) => m.askAssistant(text)); },
     }),
     assistant: () => { void import('./assistantLink').then((m) => m.toggleAssistant()); },
@@ -773,6 +775,7 @@ export function startEditor(root: HTMLElement) {
       { label: '🗂 Say it’s words (vocabulary packs)…', action: () => { void import('./sayPacks').then((m) => m.openSayPacks()); } },
       { label: '📚 My Library… (mechanics, Say it commands, workflows, packs)', action: () => { void import('./libraryLink').then((m) => m.openMyLibrary()); } },
       { label: '📄 New project', action: () => { if (confirm(`Start a new empty project? ${keepNote()}`)) { void autoSnapshot('before a new project'); void newBlank(); } } },
+      { label: '⚡ Quick Create (a game from a few questions)…', action: () => { void import('../create/quickCreate').then((m) => m.openQuickCreate({ open: (p) => { if (!homeStatus().available && !confirm(`Make “${p.name}” in place of this game? ${keepNote()}`)) return; void autoSnapshot('before a new project'); void newGame(p).then((ok) => { if (ok) toast(`${p.name}: tap ▶ Play`, 1800); }); } })); } },
       { label: '📂 Open project (.zip)…', action: openProject },
       { label: '🧍 Live 3D models (any .glb, CCBS bodies)…', action: async () => { const m = await import('./liveModelPanel'); m.openModelPicker(null); } },
       { label: '🧊 Import 3D model (.glb) → sprites…', action: importModel },
@@ -781,7 +784,7 @@ export function startEditor(root: HTMLElement) {
         // (models kept only on this device go inside the zip, so it opens anywhere; downloadable ones stay links)
         const { withModelsInside } = await import('../modelBytes');
         endPreview();
-        try { saveProject(await withModelsInside(state.project, 'portable')); toast('Saved — check Files › Downloads 💾'); }
+        try { saveProject(await withModelsInside(state.project, 'portable')); toast('Saved — check Files › Downloads 💾'); earn('game.exported', { id: currentGameId() ?? state.project.name }); }
         catch (err) { alert('Could not save:\n' + (err as Error).message); }
       } },
       '-',
@@ -790,7 +793,7 @@ export function startEditor(root: HTMLElement) {
         const { withModelsInside } = await import('../modelBytes');
         let project = state.project;
         try { project = await withModelsInside(state.project, 'all'); } catch (err) { alert('A 3D model could not be put in the game:\n' + (err as Error).message); return; }
-        if (exportGameHtml(project)) toast('Exported! Open it in Edge/Safari to play 🎮'); else toast('Export works in the built app (not dev mode).');
+        if (exportGameHtml(project)) { toast('Exported! Open it in Edge/Safari to play 🎮'); earn('game.exported', { id: currentGameId() ?? state.project.name }); } else toast('Export works in the built app (not dev mode).');
       } },
       { label: '📥 Download PocketForge.html (offline copy)', action: () => { if (downloadEditorHtml()) toast('Saved PocketForge.html — open it from Files anytime'); else toast('Works in the built app (not dev mode).'); } },
       '-',
@@ -918,6 +921,7 @@ export function startEditor(root: HTMLElement) {
     (window as any).pfGame = game; // handy for poking at the running game from a debugger
     // 🎓 the Academy watches the game being played (a tutorial's step: "fly the ship", "score a point")
     playWatch.game = game; playWatch.plays++;
+    earn('game.played');
     editorHooks.stop = stop;
     game.start();
   }

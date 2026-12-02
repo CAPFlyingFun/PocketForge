@@ -5,6 +5,7 @@
 //   </> Code  – the real code behind those blocks (and turn blocks into code)
 //   ⚙️ Game   – game name, size, background
 // ------------------------------------------------------------
+import { earn } from '../progress';
 import { mechanicsCard } from './mechanicsUi/mechanicsCard';
 import { openSaveAsMechanic } from './mechanicsUi/saveSheet';
 import { mechanicsHooks } from './mechanicsHooks';
@@ -254,6 +255,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
         if (!file) return;
         const asset = await imageFileToAsset(file, uid());
         project.assets.push(asset);
+        earn('asset.imported');
         s.assetId = asset.id;
         changed('all');
       },
@@ -1061,7 +1063,7 @@ function eventsSayBox(): HTMLElement {
       read: (text, here) => sayNow(text, here),
       ops: readingOps,
       check: checkHere,
-      apply: (ops, intro) => runOps(ops, { by: '💬 Say it', intro }),
+      apply: (ops, intro) => runOps(ops, { by: '💬 Say it', intro }).then((r) => { if (r) earn('say.done'); return r; }),
       toAssistant: (text) => { void import('./assistantLink').then((m) => m.askAssistant(text)); },
     }));
   }

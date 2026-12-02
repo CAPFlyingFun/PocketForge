@@ -701,6 +701,7 @@ async function finishWorkflow(talk: Talk, u: Under) {
   else if (missing.length) choices.push({ id: 'wf.all', label: '🪄 Make what’s missing' });
   talk.notes.finished = run;
   talk.notes.again = { workflow: def.id };
+  if (!missing.length && !still.ops.length) safe(() => deps.moment?.('workflow.done', def.id), undefined);
   delete talk.notes.wf;
   talk.session.run = undefined;
   forge(talk, [

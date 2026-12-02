@@ -19,6 +19,7 @@
 //   changed, and nothing is ever lost for using it. ◀ BACK revisits a step without redoing anything.
 // - PROGRESS is kept at every step (academy.ts), apart from the project: a closed tab or a reload carries on.
 // ------------------------------------------------------------
+import { earn } from '../progress';
 import { h, mount } from '../ui';
 import { changed, setProject, state } from '../editor/state';
 import type { Project } from '../types';
@@ -505,6 +506,8 @@ class Runner {
       r.finished[this.tut.id] = f;
       r.active = run;
     });
+    // 🏅 (optional XP: progress/ -- counted once a lesson or tutorial, never a gate)
+    earn(this.tut.short ? 'lesson.done' : 'tutorial.done', { id: this.tut.id });
     // (⏱ a two-minute lesson's tiny project isn't kept: 📂 is for the games made in the tutorials, 30 at most)
     if (this.tut.short) return;
     void putProject(`done:${this.tut.id}`, state.project).catch(() => {});

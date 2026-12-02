@@ -6,6 +6,9 @@
 // ------------------------------------------------------------
 import type { IssueWhere } from '../checker/types';
 import { openChecker } from '../checker/checkerSheet';
+import { CHECKER } from '../checker';
+import { earn } from '../progress';
+import { currentGameId } from '../home/homeLink';
 import { setOpen } from './folds';
 import { editorHooks, isUpright } from '../tutorial/hooks';
 import { changed, state } from './state';
@@ -33,6 +36,11 @@ function goTo(w: IssueWhere) {
 
 /** 🩺 Open Check my game. */
 export function openGameCheck() {
+  // 🏅 (a game with something in it and no problem or warning: counted once a game -- progress/)
+  try {
+    const issues = CHECKER.checkProject(state.project);
+    if (state.project.objects.length && !issues.some((i) => i.level !== 'tip')) earn('check.clean', { id: currentGameId() ?? state.project.name });
+  } catch { /* the sheet says what's wrong */ }
   openChecker({
     project: () => state.project,
     goTo,
