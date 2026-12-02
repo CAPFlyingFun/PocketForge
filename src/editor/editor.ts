@@ -768,6 +768,7 @@ export function startEditor(root: HTMLElement) {
       { label: '🎓 Start a tutorial…', action: () => openAcademy() },
       { label: '📸 Snapshots… (go back to an earlier version)', action: () => openSnapshots() },
       { label: '📦 Packs from PocketForge (starter mechanics, more words; updates)…', action: () => { void import('./libraryLink').then((m) => m.openPacks()); } },
+      { label: '🩺 Check my game (problems, with fixes)…', action: () => { void import('./checkerLink').then((m) => m.openGameCheck()); } },
       { label: '🤖 Forge AI (optional, your own key)…', action: () => { void import('../ai/aiPanel').then((m) => m.openForgeAi()); } },
       { label: '🗂 Say it’s words (vocabulary packs)…', action: () => { void import('./sayPacks').then((m) => m.openSayPacks()); } },
       { label: '📚 My Library… (mechanics, Say it commands, workflows, packs)', action: () => { void import('./libraryLink').then((m) => m.openMyLibrary()); } },

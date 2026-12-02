@@ -991,3 +991,4 @@ button.off-tag { cursor: pointer; min-height: 24px; }
 .rules-card .rule-name { width: 7.5em; }
 .rules-card .rule-on input { width: 20px; height: 20px; }
 .rules-card .rule-add { margin: 6px 0 2px; max-width: 100%; }
+.game-check { margin: 0 0 10px; }

@@ -9,6 +9,7 @@ import type { AssistantDeps, FeatureRef } from '../assistant/types';
 import type { AssistantHandle } from '../assistant/assistant';
 import type { Issue } from '../checker/types';
 import { openAssistant } from '../assistant/assistant';
+import { CHECKER } from '../checker';
 import { aiAsk, aiReady, openForgeAi, type AiHooks } from '../ai/aiPanel';
 import { autoSnapshot } from './snapshots';
 import { library } from './libraryLink';
@@ -22,9 +23,8 @@ import { checkHere, runOps } from './opsRun';
 import { hereNow, readingOps, sayNow } from './sayHere';
 import { nodeIcon } from './roomStage';
 
-/** 🩺 The checker, once it's there (checker/), put in by the editor. */
-let checkFn: () => Issue[] = () => [];
-export function useChecker(f: () => Issue[]) { checkFn = f; }
+/** 🩺 The checker (checker/index.ts: never the sheet, so it needs no page). */
+const checkFn = (): Issue[] => CHECKER.checkProject(state.project);
 
 /** What a known thing is shown by: a feature itself, else the feature its kind lives in. */
 function featureFor(kind: string, id: string): string {
@@ -105,3 +105,8 @@ export function askAssistant(text: string) {
 }
 /** Another project opened, or the layout changed. */
 export function refreshAssistant() { handle?.refresh(); }
+/** 🧭 Start a workflow in the assistant, some of its answers given (a 🩺 checker's fix). */
+export function startAssistantWorkflow(id: string, answers?: Record<string, unknown>) {
+  if (!handle) handle = make();
+  void handle.startWorkflow(id, answers);
+}

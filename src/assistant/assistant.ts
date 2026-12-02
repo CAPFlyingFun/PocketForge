@@ -21,7 +21,7 @@ import './assistant.css';
 import { h, menu, toast } from '../ui';
 import type { AssistantDeps, AssistantSize, ChatMessage, Session } from './types';
 import type { WorkflowMode } from '../workflows/types';
-import { EXAMPLES, offerResume, pickMode, respond, type ReadyParts, type Talk } from './brain';
+import { EXAMPLES, offerResume, pickMode, respond, startWorkflow, type ReadyParts, type Talk } from './brain';
 import { MAX_SESSIONS, Sessions, gameKeys, resumeLine, type KeepStorage } from './sessions';
 
 /** What the editor holds of the assistant. */
@@ -40,6 +40,8 @@ export interface AssistantHandle {
   size(): AssistantSize | null;
   /** Send a request as if it was typed (a 🩺 checker's fix, a lesson): opened to see it. Resolves once it's answered. */
   ask(text: string): Promise<void>;
+  /** 🧭 Start a workflow (a 🩺 checker's fix), some of its answers given: opened to see it. */
+  startWorkflow(id: string, answers?: Record<string, unknown>): Promise<void>;
   /** The layout turned, or the project changed (another game opened: its own conversation). */
   refresh(): void;
   /** Told whenever its size changes (null: closed) -- for the editor's own 🧭 button. */
@@ -209,6 +211,7 @@ class Assistant {
       isOpen: () => self.sizeNow !== null,
       size: () => self.sizeNow,
       ask: (text) => self.ask(text),
+      startWorkflow: (id, answers) => self.startWf(id, answers),
       refresh: () => self.refresh(),
       onSize: null,
       session: () => self.current,
@@ -273,6 +276,16 @@ class Assistant {
     if (!t) return Promise.resolve();
     if (this.sizeNow !== 'half' && this.sizeNow !== 'full') this.show('half');
     return this.work(() => respond({ kind: 'text', text: t }, this.talk)).then(() => undefined);
+  }
+
+  startWf(id: string, answers?: Record<string, unknown>): Promise<void> {
+    if (this.sizeNow !== 'half' && this.sizeNow !== 'full') this.show('half');
+    const talk = this.talk;
+    return this.work(async () => {
+      const def = talk.deps.workflows.workflows().find((w) => w.id === id);
+      if (!def) { talk.post({ from: 'forge', text: '✋ That workflow isn’t here.', at: this.now() }); return; }
+      await startWorkflow(talk, def, { answers });
+    });
   }
 
   private sendTyped() {

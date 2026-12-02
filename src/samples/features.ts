@@ -79,7 +79,7 @@ export function featureDemos(): Project {
     ], { gui: true }),
     emoji('again', 'Again', '↩️', 44, [
       ev('roomStart', [b('setHud', { text: '{room}' })]),
-      ev('tapSelf', [b('gotoRoom', { room: '1 🔊 Sounds — tap 🔔 🎵 🔇', how: 'iris' })]),
+      ev('tapSelf', [b('gotoRoom', { room: '1 · 🔊 Sounds: tap 🔔 for a coin, 🎵 for music, 🔇 to stop it', how: 'iris' })]),
     ], { gui: true }),
     // ---- 1 🔊 sounds ----
     emoji('bell', 'Bell', '🔔', 64, [ev('tapSelf', [b('playSound', { sound: 'Coin', volume: 100, pitch: 1, loop: '' }), b('burst', { kind: 'stars', emoji: '', count: '', where: '' })])]),

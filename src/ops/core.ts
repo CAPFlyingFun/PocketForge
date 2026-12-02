@@ -102,12 +102,13 @@ export const VAR_NAME = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 export function badLook(look: LookPatch | undefined): string | null {
   if (!look) return null;
   for (const k of ['w', 'h'] as const) if (look[k] !== undefined && !(Number.isFinite(look[k]) && look[k]! >= 1 && look[k]! <= 4096)) return `Its ${k === 'w' ? 'width' : 'height'} is 1 to 4096 px.`;
-  if (look.shape !== undefined && !['box', 'circle', 'emoji'].includes(look.shape)) return 'Its look is a box, a circle or an emoji here (pictures and models have their own panels).';
+  // ('box' is taken as 'rect', the box the editor draws; 'none' is a node that isn't drawn -- a spawner, a controller)
+  if (look.shape !== undefined && !['rect', 'box', 'circle', 'emoji', 'none'].includes(look.shape)) return 'Its look is a box, a circle, an emoji or none here (pictures and models have their own panels).';
   return null;
 }
 export function setLook(s: Sprite, look: LookPatch | undefined) {
   if (!look) return;
-  for (const [k, v] of Object.entries(look)) if (v !== undefined) (s as unknown as Record<string, unknown>)[k] = v;
+  for (const [k, v] of Object.entries(look)) if (v !== undefined) (s as unknown as Record<string, unknown>)[k] = k === 'shape' && v === 'box' ? 'rect' : v;
 }
 /** A new node: an emoji (a star unless one's given) 40 px. */
 export function newNode(id: string, name: string, look?: LookPatch): ObjectDef {
