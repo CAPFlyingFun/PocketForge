@@ -185,7 +185,15 @@ function pickedOf(entry: WordEntry, fixed: number, valueOf: (box: string) => unk
   return { entry, said, score, fits };
 }
 /** The best: one that fits before one that doesn't; then the more specific; then the first (pack order, entry order). */
-function bestOf(found: Picked[]): Picked | null {
+function bestOf(found: Picked[], packs?: VocabPack[]): Picked | null {
+  // (the first pack that has a fitting entry says it: 📘 Native's plain words before 🌱 Beginner's "give me lots of
+  //  points" for "add 10 to the score" -- another pack's way of saying it is for SAYING, not for reading back)
+  if (packs && packs.length > 1) {
+    for (const pack of packs) {
+      const mine = found.filter((p) => p.fits && p.entry.id.startsWith(`${pack.id}/`));
+      if (mine.length) return bestOf(mine);
+    }
+  }
   let best: Picked | null = null;
   for (const p of found) if (!best || (p.fits && !best.fits) || (p.fits === best.fits && p.score > best.score)) best = p;
   return best;
@@ -206,7 +214,7 @@ export function blockEntryFor(a: Action, packs: VocabPack[]): Picked | null {
     if (!fixed.every(([k, v]) => sameArg(valueOf(k), v))) continue;
     found.push(pickedOf(e, fixed.length, valueOf, boxOf));
   }
-  return bestOf(found);
+  return bestOf(found, packs);
 }
 
 /** 🗣 A block as a sentence: "add 10 to the score", "play the sound pop" (no entry: its summary, "Add 10 to score"). */
@@ -249,7 +257,7 @@ export function eventEntryFor(ev: EventDef, packs: VocabPack[]): Picked | null {
     if (fixed !== undefined && !sameArg(setting, fixed)) continue;
     found.push(pickedOf(e, fixed !== undefined ? 1 : 0, () => setting, () => box));
   }
-  return bestOf(found);
+  return bestOf(found, packs);
 }
 
 /** 🗣 An event's clause: "when this is tapped", "every 2 seconds" (no entry: its title, "when this is tapped"). */
@@ -353,7 +361,7 @@ export function behaviourEntryFor(use: BehaviourUse, packs: VocabPack[]): Picked
     if (!fixed.every(([k, v]) => sameArg(set[k], v))) continue;
     found.push(pickedOf(e, fixed.length, (k) => set[k], boxOf));
   }
-  return bestOf(found);
+  return bestOf(found, packs);
 }
 
 /** 🗣 A behaviour on a node as words: its entry's ("wander slowly near home"), or "🐜 Wander: speed 1 · in the room". */
