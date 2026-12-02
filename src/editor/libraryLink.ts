@@ -8,6 +8,8 @@
 import { isCommand, openLibrary, usesOfItem, type ForgeLibrary, type LibraryItem } from '../library';
 import { openLibraryScreen } from '../library/libraryScreen';
 import type { MechanicDef } from '../mechanics/types';
+import type { WorkflowDef } from '../workflows/types';
+import { setMoreWorkflows } from '../workflows';
 import { homeStore } from '../home/homeLink';
 import { runOps } from './opsRun';
 import { selectedObject, state } from './state';
@@ -28,9 +30,16 @@ let lib: Promise<ForgeLibrary> | null = null;
 export function library(): Promise<ForgeLibrary> {
   if (!lib) {
     lib = openLibrary();
-    lib.then((l) => l.onChange?.(tell)).catch(() => { /* the screen says so */ });
+    lib.then((l) => { l.onChange?.(() => { void syncWorkflows(); tell(); }); void syncWorkflows(); }).catch(() => { /* the screen says so */ });
   }
   return lib;
+}
+
+/** 🧭 The workflows kept in My Library (and its packs) handed to the workflow engine, beside the built-in ones. */
+async function syncWorkflows() {
+  const l = await library();
+  const kept = (await l.newest('workflow')).map((i) => i.data as WorkflowDef);
+  setMoreWorkflows(kept);
 }
 
 /** 📚 Open My Library. */
