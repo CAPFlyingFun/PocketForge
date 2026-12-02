@@ -11,6 +11,9 @@ import type { Issue } from '../checker/types';
 import { openAssistant } from '../assistant/assistant';
 import { CHECKER } from '../checker';
 import { earn } from '../progress';
+import { GENRES } from '../create/genres';
+import { homeStatus, keepNote, newGame } from '../home/homeLink';
+import { toast } from '../ui';
 import { aiAsk, aiReady, openForgeAi, type AiHooks } from '../ai/aiPanel';
 import { autoSnapshot } from './snapshots';
 import { library } from './libraryLink';
@@ -63,6 +66,14 @@ function deps(): AssistantDeps {
     nodePicture: (id) => { const o = state.project.objects.find((x) => x.id === id); return o ? nodeIcon(o) : null; },
     upright: isUpright,
     moment: (name, id) => earn(name, { id }),
+    newGames: {
+      find: (text) => {
+        const words = new Set(text.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2 && !['make', 'build', 'create', 'start', 'game', 'new', 'another', 'with', 'where', 'that', 'the', 'and'].includes(w)));
+        return GENRES.map((g) => ({ g, n: g.words.split(/\s+/).filter((w) => words.has(w)).length + (words.has(g.id) ? 2 : 0) }))
+          .filter((x) => x.n > 0).sort((a, b) => b.n - a.n).map(({ g }) => ({ id: g.id, icon: g.icon, name: g.name }));
+      },
+      open: (id) => { void import('../create/quickCreate').then((m) => m.openQuickCreate({ open: (p) => { if (!homeStatus().available && !confirm(`Make “${p.name}” in place of this game? ${keepNote()}`)) return; void newGame(p).then((ok) => { if (ok) toast(`${p.name}: tap ▶ Play`, 1800); }); } }, { start: id })); },
+    },
     ai: {
       ready: () => aiReady(),
       ask: async (text, mode) => {

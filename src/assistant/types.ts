@@ -54,6 +54,8 @@ export interface AssistantDeps {
   nodePicture(nodeId: string): HTMLElement | null;
   /** The layout: held sideways (a drawer at the side) or upright (a sheet from the bottom). */
   upright(): boolean;
+  /** ⚡ Whole new games of a kind (Quick Create's genres): which fit some words, and one opened at its questions. */
+  newGames?: { find(text: string): { id: string; icon: string; name: string }[]; open(id: string): void };
   /** 🏅 Something done worth counting (progress/: optional XP, never a gate) -- a workflow finished. */
   moment?(name: 'workflow.done', id: string): void;
   /** 🤖 Forge AI (optional, the maker's own key; ai/): offered only when nothing offline understood a request, and

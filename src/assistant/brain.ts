@@ -116,6 +116,7 @@ export type Route = { why: string; nodes?: string[] } & (
   | { kind: 'thanks' }
   | { kind: 'check' }
   | { kind: 'where'; rest: string }
+  | { kind: 'genre'; genres: { id: string; icon: string; name: string }[] }
   | { kind: 'ask-node'; mention: Mention; picked: string[] }
   | { kind: 'workflow'; def: WorkflowDef; mentions: Mention[] }
   | { kind: 'workflows'; defs: WorkflowDef[]; answer: SayAnswer; text: string }
@@ -132,6 +133,8 @@ export type Route = { why: string; nodes?: string[] } & (
 // ============================================================
 
 const now = (talk: Talk) => talk.now?.() ?? Date.now();
+/** A whole new game asked for: "make (me) a (new) … game", "start a new … game". */
+const NEW_GAME = /\b(?:make|build|create|start)\b(?:\s+me)?\s+(?:a|an|another)?\s*(?:new\s+)?[\w\s-]*\bgame\b/;
 const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
 const quote = (s: string) => `“${s}”`;
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -813,6 +816,11 @@ export function route(text: string, talk: Talk, picked: string[] = []): Route {
   if (CHECK.some((re) => re.test(t))) return { kind: 'check', why: `${quote(t)} asks for the game to be checked` };
   const wh = WHERE.exec(t);
   if (wh) return { kind: 'where', rest: (wh[1] ?? '').trim(), why: `${quote(t)} asks where something is, or how` };
+  // 4b. ⚡ a whole new game of a kind ("make me a platformer game", "build a new tower defense game"): Quick Create
+  if (deps.newGames && NEW_GAME.test(t)) {
+    const gs = safe(() => deps.newGames!.find(t), [] as { id: string; icon: string; name: string }[]);
+    if (gs.length) return { kind: 'genre', genres: gs.slice(0, 3), why: `${quote(t)} asks for a new game: ${gs.map((g) => g.name).join(', ')}` };
+  }
 
   // 5. the answer to the question being asked (an option by its words, a number, a node by its name, "it", yes / no)
   if (u?.asking) {
@@ -1121,6 +1129,12 @@ async function handleText(talk: Talk, text: string, picked: string[]): Promise<R
       break;
     }
     case 'unknown': doUnknown(talk, r, text); break;
+    case 'genre':
+      forge(talk, '⚡ A whole new game? Quick Create makes one from a few questions — with a way to win and a way to lose — as a new game beside this one:', { choices: [
+        ...r.genres.map((g) => ({ id: cid('genre', g.id), label: `⚡ ${g.icon} ${g.name}` })),
+        { id: 'none', label: '✕ No — in this game' },
+      ] });
+      break;
     case 'tap': await handleChoice(talk, r.message, r.id, true); break;
     case 'choice': break;
   }
@@ -1207,6 +1221,7 @@ async function handleChoice(talk: Talk, message: ChatMessage, id: string, typed 
     case 'goto': if (nodeById(p, a1)) { talk.session.lastNode = a1; safe(() => { deps.select(a1); }, undefined); talk.save?.(); } return r;
     case 'mode': echo(); await changeMode(talk, a1 as WorkflowMode, ''); return r;
     case 'undo': echo(); forge(talk, safe(() => deps.undo(), false) ? '↶ Undone.' : 'Nothing to undo.'); return r;
+    case 'genre': echo(); safe(() => deps.newGames?.open(a1), undefined); return r;
     case 'ai':
       echo();
       if (a1 === 'setup') { safe(() => deps.ai?.open(), undefined); forge(talk, '🤖 Forge AI is optional: add your own OpenAI or Claude key (kept in memory only, never saved or shared), then ask again.'); return r; }
