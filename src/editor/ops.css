@@ -22,3 +22,5 @@
 .ghost-btns { display: flex; gap: 6px; }
 .ghost-btns .btn { min-height: 38px; }
 .ops-ghost { margin-right: auto; }
+/* 🗣 Read it back */
+.readback-text { font-size: 18px; line-height: 1.45; margin: 4px 2px 10px; font-weight: 600; }

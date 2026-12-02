@@ -1166,6 +1166,7 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
     { label: '↑ Move up', disabled: ei === 0, action: () => moveEvent(-1) },
     { label: '↓ Move down', disabled: ei === obj.events.length - 1, action: () => moveEvent(1) },
     '-',
+    { label: '🗣 Read it back', action: () => { void import('./readItBack').then((m) => m.readEvent(ev, obj.name)); } },
     { label: '⧉ Duplicate', action: () => { obj.events.splice(ei + 1, 0, pasteCopies([ev])[0]); state.openBlocks.clear(); changed('inspector'); } },
     // (an event copied by itself leaves its group behind: "📋 Copy the group" takes the group)
     { label: '📋 Copy', action: () => { const [c] = pasteCopies([ev]); delete c.group; copyClip({ kind: 'events', items: [c], from: obj.name }); toast('Copied the event: paste it into any node'); changed('inspector'); } },
