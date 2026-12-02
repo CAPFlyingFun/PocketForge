@@ -447,7 +447,7 @@ export class GameInstance {
    * A plain live model's own look for THIS copy (its belly, bust): what's drawn. The builder's body as a plain model
    * has the belly's and bust's shape keys; another model without them just stays as it is. false: not a plain model.
    */
-  private plainShapes(ch: { belly?: number; bust?: number; body?: Record<string, number> }): boolean {
+  private plainShapes(ch: { belly?: number; bust?: number; body?: Record<string, number>; pregnant?: boolean }): boolean {
     const look = this.obj.sprite.model;
     if (!look || look.ccbs || this.obj.sprite.shape !== 'model') return false;
     const was = this.ownLook ?? look;
@@ -457,7 +457,16 @@ export class GameInstance {
   /** This copy's own look, once a block has changed it (a plain model's belly...). */
   ownLook: import('./types').ModelLook | null = null;
   /** ...pregnant or not. */
-  setPregnant(on: boolean) { this.ccbs({ pregnant: !!on }); }
+  setPregnant(on: boolean) {
+    // (the builder's body as a plain model: its 🫀 live body is told -- no kicks while she isn't)
+    if (this.plainShapes({ pregnant: !!on })) return;
+    this.ccbs({ pregnant: !!on });
+  }
+  /**
+   * 🫀 How many of her baby's kicks show on her belly now (0-3): a live character's, or a plain body's with Live body
+   * on (`self.kicks > 0`). Kept up by the game each frame.
+   */
+  kicks = 0;
   /** ...wear a Character Builder outfit by its name ('her own': her saved clothes again). */
   wearOutfit(name: string) { this.ccbs({ outfit: String(name ?? '') }); }
   /** ...her belly now, 0-200 % (as set on her object, then by blocks). */
@@ -2000,6 +2009,11 @@ export class Game {
     });
     this.nodeRefs.set(name, r);
     return r;
+  }
+  /** 🫀 Each copy with a live body: how many of her baby's kicks show now (self.kicks). */
+  private readKicks() {
+    if (!this.live) return;
+    for (const inst of this.instances) if (inst.isModel && (inst.ownLook ?? inst.obj.sprite.model)?.liveBody) inst.kicks = this.live.liveBodyState(inst.id).kicks;
   }
   /** A node's body controls (Ship.body.x): read from its first copy, set on every copy. */
   private nodeBodies = new Map<string, Record<string, number>>();
@@ -4427,6 +4441,7 @@ export class Game {
       try { cells = this.live.frame(this.liveItems, this.dt); } catch (err) { this.log(`3D drawing failed: ${(err as Error).message}`, 'error'); this.live = null; }
     }
     this.lastCells = cells;
+    this.readKicks();
     this.frameNo++;
     this.livePortraits.clear();
     for (const item of this.liveItems) if (item.id <= PORTRAIT_ID) { const c = cells?.get(item.id); if (c) this.livePortraits.set(item.look.name, c); }
@@ -4650,6 +4665,7 @@ export class Game {
       }
       try { cells = this.live.frame(this.liveItems, this.dt); } catch (err) { this.log(`3D drawing failed: ${(err as Error).message}`, 'error'); this.live = null; }
       this.lastCells = cells;
+      this.readKicks();
     }
     const items: Item3D[] = [];
     for (const inst of this.instances) {

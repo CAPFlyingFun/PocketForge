@@ -14,7 +14,7 @@
 // An exported game always carries the models it uses inside it.
 // ------------------------------------------------------------
 import type { LitePaint, LitePiece, ModelLook, ObjectDef } from '../types';
-import { LiveModels, DETAIL_LEVELS } from '../live3d';
+import { LiveModels, DETAIL_LEVELS, LIVE_BODY_MOST } from '../live3d';
 import { modelBytes } from '../modelBytes';
 import { MODEL_PRESETS, download, findByUrl, forgetModel, keepModel, listModels, type KeptModel } from '../modelStore';
 import { uid } from '../sample';
@@ -353,6 +353,7 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
             codeName: (c) => `${code}.body.${c.key}`,
           }),
           h('p', { class: 'hint tiny' }, 'The builder’s own numbers and rules. The rest of its controls (height, milk, baby weight, firmness…) need a live character: 🧍 Make it a live character above.'),
+          liveBodyCard(look, set),
         );
       }
       const shapes = look.shapes ?? {};
@@ -412,6 +413,35 @@ function fillCharacterSettings(slot: HTMLElement, obj: ObjectDef) {
     row('Light', h('input', { type: 'range', min: 0.3, max: 2, step: 0.05, value: look.light, oninput: (e: Event) => set({ light: Number((e.target as HTMLInputElement).value) }) })),
     h('p', { class: 'hint tiny' }, 'She walks when she moves and stands when she stops (or "Play animation" walk / stand). Each copy of her in a game runs her whole room, like Galaxy Defenders’ heroine: best for main characters.'),
   );
+}
+
+/**
+ * 🫀 LIVE BODY (the builder's body as a plain model): her insides run hidden, so her baby's kicks show on her belly
+ * (ccbsLive/liveBody.ts). Its line says how it's going, read from the preview's own (the Look tab's live picture runs
+ * one as the game will).
+ */
+function liveBodyCard(look: ModelLook, set: (patch: Partial<ModelLook>, picture?: boolean) => void): HTMLElement {
+  const line = h('span', { class: 'hint tiny', 'data-role': 'live-body-state' }, '');
+  const say = () => {
+    if (!look.liveBody) { line.textContent = 'Off: a still body, the lightest.'; return; }
+    const st = getStudio().liveBodyState(PLAIN_PREVIEW_ID);
+    line.textContent = st.state === 'ready' ? `Running · kicks showing now: ${st.kicks}` : st.state === 'opening' ? 'Opening her insides… (the builder’s room, hidden: a few seconds)'
+      : st.state === 'busy' ? `Waiting: ${LIVE_BODY_MOST} live bodies are running already` : st.state === 'off' ? 'Starts in the preview above and in the game' : `⚠️ ${st.state}`;
+  };
+  const tick = () => { if (!line.isConnected) return; say(); setTimeout(tick, 600); };
+  setTimeout(tick, 0);
+  const box = h('div', { class: 'card live-body', 'data-role': 'live-body' },
+    h('label', { class: 'check' },
+      h('input', { type: 'checkbox', checked: !!look.liveBody, 'data-role': 'live-body-on', onchange: (e: Event) => { set({ liveBody: (e.target as HTMLInputElement).checked || undefined }, false); say(); preg.hidden = !look.liveBody; } }),
+      h('b', null, ' 🫀 Live body: her baby’s kicks show on her belly')),
+    h('p', { class: 'hint tiny' }, 'Runs the Character Builder’s own room for her insides (her baby, womb and springs), hidden and never drawn — as Galaxy Defenders does. Kicks follow her week, which comes from her belly: they show from about 40%. Heavier than a still body: at most ' + LIVE_BODY_MOST + ' at once, so keep it for your main character. In code: self.kicks is how many show now (0–3).'),
+    line);
+  const preg = h('label', { class: 'check' },
+    h('input', { type: 'checkbox', checked: look.pregnant !== false, onchange: (e: Event) => set({ pregnant: (e.target as HTMLInputElement).checked ? undefined : false }, false) }),
+    ' Pregnant (no kicks while she isn’t; the Pregnant block changes it in the game)');
+  preg.hidden = !look.liveBody;
+  box.append(preg);
+  return box;
 }
 
 /** A plain model, live: its own camera, idle motion and animation, turned 45° a tap (its still picture until it's in). */

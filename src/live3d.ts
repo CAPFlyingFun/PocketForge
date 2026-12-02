@@ -32,6 +32,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { bodyWeights } from './ccbsBody';
+import type { LiveBody } from './ccbsLive/liveBody';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import type { MadeMoves, ModelLook } from './types';
@@ -178,7 +179,21 @@ interface Live {
   parts: PartLevels[];
   /** Which shapes they have (its belly, bust, shape keys): baked again when they change. */
   shapeKey: string;
+  /** 🫀 Its baby's kicks on its skin (its look's Live body on): the numbers its skin's shader reads (attachKicks). */
+  kick?: KickUniforms;
 }
+
+/** A live body's kicks as one copy's skin shader reads them, and its mesh's units to her rest frame (metres) and back. */
+interface KickUniforms {
+  at: { value: THREE.Vector4[] };
+  dir: { value: THREE.Vector4[] };
+  rest: { value: THREE.Matrix4 };
+  units: { value: THREE.Matrix3 };
+}
+/** 🫀 At most this many live bodies run at once (each is the builder's room, hidden): a main character's, GAME TUNING. */
+export const LIVE_BODY_MOST = 2;
+/** A copy's live body: opening, running, or why it couldn't open. */
+interface BodySlot { body: LiveBody | null; failed: string; seen: number; stepped: number }
 
 /** Model files are given to us as bytes by the game (from the project, the device, or the web). */
 export type GetBytes = (look: ModelLook) => Promise<ArrayBuffer>;
@@ -320,6 +335,9 @@ export class LiveModels {
       if (live && live.key !== key) { this.drop(live); live = undefined; }
       if (!live) live = this.make(item.id, key, src, item.look);
       live.seen = this.frameNo;
+      // 🫀 its live body: her insides run hidden, her baby's kicks shown on its skin
+      if (item.look.liveBody && src.shapeNames.includes('belly200')) this.liveBodyFor(item, live, dt);
+      else if (live.kick) for (const v of live.kick.at.value) v.w = 0;
       // (its shapes changed -- a block grew its belly: baked again, and worn from this frame)
       const weights = shapeWeights(item.look), sk = JSON.stringify(weights);
       if (sk !== live.shapeKey) { live.parts = shapeLevels(src, weights); live.shapeKey = sk; live.level = -1; }
@@ -329,6 +347,8 @@ export class LiveModels {
     }
     // Let go of instances that are gone.
     for (const live of [...this.lives.values()]) if (live.seen < this.frameNo - 30) this.drop(live);
+    // (a live body nobody has drawn for a while: its room let go)
+    for (const [id, slot] of [...this.bodies]) if (slot.seen < this.frameNo - 30) { slot.body?.dispose(); this.bodies.delete(id); }
 
     let shrink = 1;
     let spots: { x: number; y: number }[] = [];
@@ -389,6 +409,8 @@ export class LiveModels {
 
   dispose() {
     this.ccbs?.dispose();
+    for (const slot of this.bodies.values()) slot.body?.dispose();
+    this.bodies.clear();
     for (const live of [...this.lives.values()]) this.drop(live);
     for (const src of this.ready.values()) {
       for (const p of src.parts) for (const g of p.levels) g?.dispose();
@@ -598,6 +620,67 @@ export class LiveModels {
     };
     this.lives.set(id, live);
     return live;
+  }
+
+  // ============================================================
+  // 🫀 Live bodies (ccbsLive/liveBody.ts): the builder's room for her insides, hidden, one a copy, LIVE_BODY_MOST at once
+  // ============================================================
+  private bodies = new Map<number, BodySlot>();
+  private liveBodyFor(item: LiveDraw, live: Live, dt: number) {
+    let slot = this.bodies.get(item.id);
+    if (!slot) {
+      if (this.bodies.size >= LIVE_BODY_MOST) return;
+      const made: BodySlot = { body: null, failed: '', seen: this.frameNo, stepped: -1 };
+      slot = made;
+      this.bodies.set(item.id, made);
+      void import('./ccbsLive/liveBody').then((m) => m.openLiveBody({ renderer: this.renderer, belly: item.look.belly ?? 100, pregnant: item.look.pregnant !== false, body: item.look.body }))
+        .then((b) => { if (this.bodies.get(item.id) === made) made.body = b; else b.dispose(); })
+        .catch((err: unknown) => { made.failed = (err as Error)?.message ?? String(err); });
+    }
+    slot.seen = this.frameNo;
+    const b = slot.body;
+    if (!b || slot.stepped === this.frameNo) return;
+    slot.stepped = this.frameNo;
+    b.setBelly(item.look.belly ?? 100);
+    b.setPregnant(item.look.pregnant !== false);
+    b.step(item.playing ? dt : 0);
+    if (!live.kick) this.attachKicks(live);
+    const k = live.kick!;
+    for (let i = 0; i < b.kickAt.length; i++) { k.at.value[i].copy(b.kickAt[i]); k.dir.value[i].copy(b.kickDir[i]); }
+  }
+  /** Her skin's shader shows her baby's kicks (the builder's own smooth bump round each: softBody.ts), on her own copy. */
+  private attachKicks(live: Live) {
+    const rest = new THREE.Matrix4();
+    const kick: KickUniforms = {
+      at: { value: Array.from({ length: KICK_COUNT }, () => new THREE.Vector4()) },
+      dir: { value: Array.from({ length: KICK_COUNT }, () => new THREE.Vector4(0, 0, 1, 0.03)) },
+      rest: { value: rest }, units: { value: new THREE.Matrix3() },
+    };
+    live.kick = kick;
+    // HER MESH'S UNITS TO HER REST FRAME (metres, her soles on the floor, facing +z): the builder's `restOfMesh`, as GDM
+    // works it out -- her skin's bind, carried by her first bone, in her mesh's place. Read on the model as loaded (its
+    // bones at their bind, never posed), not on this copy, whose bones may be walking. (The body file keeps her points
+    // in a squeezed space of its own, her feet at -0.89 and her head at 1: her skeleton is what puts her in metres.)
+    const src = this.ready.get(live.key);
+    let skin: THREE.SkinnedMesh | null = null;
+    src?.root.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh && !skin) skin = m; });
+    if (!src || !skin) return;
+    const sk = skin as THREE.SkinnedMesh;
+    src.root.updateMatrixWorld(true);
+    const held = new THREE.Matrix4().copy(sk.bindMatrixInverse).multiply(sk.skeleton.bones[0].matrixWorld).multiply(sk.skeleton.boneInverses[0]).multiply(sk.bindMatrix);
+    rest.copy(src.root.matrixWorld).invert().multiply(sk.matrixWorld).multiply(held);
+    kick.units.value.setFromMatrix4(rest).invert();
+    for (const mesh of live.meshes) {
+      const one = (mat: THREE.Material) => patchKicks(mat.clone(), kick);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(one) : one(mesh.material);
+    }
+  }
+  /** 🫀 A copy's live body: 'off', 'opening', 'busy' (two are running already), 'ready', or why it couldn't open; and its kicks now. */
+  liveBodyState(id: number): { state: string; kicks: number } {
+    const slot = this.bodies.get(id);
+    if (!slot) return { state: this.bodies.size >= LIVE_BODY_MOST ? 'busy' : 'off', kicks: 0 };
+    if (slot.failed) return { state: `failed: ${slot.failed}`, kicks: 0 };
+    return slot.body ? { state: 'ready', kicks: slot.body.kicking() } : { state: 'opening', kicks: 0 };
   }
 
   private drop(live: Live) {
@@ -989,6 +1072,40 @@ function deinterleave(root: THREE.Object3D) {
 // ============================================================
 // Shapes (morph targets), baked once per look
 // ============================================================
+
+/** How many kicks a live body shows at once (the builder's KICKS). */
+const KICK_COUNT = 3;
+/**
+ * 🫀 A material that shows a live body's kicks: after its shapes and before its bones, each point moved out by the
+ * builder's own smooth bump round each kick (softBody.ts), worked in her rest frame (metres) and turned back to her
+ * mesh's units. (GDM's skinBreath.ts, the kicks' part.)
+ */
+function patchKicks(material: THREE.Material, kick: KickUniforms): THREE.Material {
+  const before = material.onBeforeCompile, key = material.customProgramCacheKey;
+  material.onBeforeCompile = function (shader, renderer) {
+    before.call(this, shader, renderer);
+    shader.uniforms.pfKickAt = kick.at;
+    shader.uniforms.pfKickDir = kick.dir;
+    shader.uniforms.pfKickRest = kick.rest;
+    shader.uniforms.pfKickUnits = kick.units;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nuniform vec4 pfKickAt[${KICK_COUNT}];\nuniform vec4 pfKickDir[${KICK_COUNT}];\nuniform mat4 pfKickRest;\nuniform mat3 pfKickUnits;`)
+      .replace('#include <morphtarget_vertex>', `#include <morphtarget_vertex>
+{
+  vec3 pfRestPoint = (pfKickRest * vec4(transformed, 1.0)).xyz;
+  vec3 pfMove = vec3(0.0);
+  for (int k = 0; k < ${KICK_COUNT}; k++) {
+    if (pfKickAt[k].w <= 0.0) continue;
+    vec3 kd = pfRestPoint - pfKickAt[k].xyz;
+    pfMove += pfKickDir[k].xyz * (pfKickAt[k].w * exp(-dot(kd, kd) / (pfKickDir[k].w * pfKickDir[k].w)));
+  }
+  transformed += pfKickUnits * pfMove;
+}`);
+  };
+  material.customProgramCacheKey = function () { return `${key.call(this)}|pf-kick`; };
+  material.needsUpdate = true;
+  return material;
+}
 
 /**
  * Every shape weight a look asks for: its own shape keys, then the Character Builder body's belly, bust and body

@@ -110,6 +110,12 @@ export interface ModelLook {
    * (src/ccbsBody.ts). Left out: the builder's default. Its bust SIZE is `bust`.
    */
   body?: Record<string, number>;
+  /**
+   * 🫀 LIVE BODY (the builder's body as a plain model): her insides run hidden -- the builder's own room, bare, never
+   * drawn -- so her baby's kicks show on her belly (src/ccbsLive/liveBody.ts). Pregnant unless `pregnant` is false.
+   */
+  liveBody?: boolean;
+  pregnant?: boolean;
   /** Hide the parts with these material names (e.g. the builder body's bikini). */
   hide?: string[];
   /**
