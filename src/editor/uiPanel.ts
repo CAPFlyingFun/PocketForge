@@ -200,7 +200,13 @@ function pieceSettings(n: UiNode, list: UiNode[], owner: string): HTMLElement {
   if (turned) sections.push(h('p', { class: 'hint tiny turned-note' }, `📱 Held ${turned}: its place, size and layout here are its own for that way (the other way keeps its own). `,
     (n as any)[turned] ? h('button', { class: 'btn small', onclick: () => { delete (n as any)[turned]; rebuild(); } }, '↺ Same as the other way') : null));
   if (space === 'screen' && !n.parent) sections.push(field('📌 Pinned to', h('div', { class: 'pin-grid' }, ANCHORS.map(([a, label]) => h('button', {
-    class: 'pin-btn' + ((t.pin ?? 'tl') === a ? ' active' : ''), title: label, onclick: () => { t.pin = a; rebuild(); },
+    class: 'pin-btn' + ((t.pin ?? 'tl') === a ? ' active' : ''), title: label, onclick: () => {
+      // (pinned to a middle, x / y are how far from it: the 12 px a corner had left it off centre -- found playtesting)
+      const was = t.pin ?? 'tl';
+      if (a[1] === 'c' && was[1] !== 'c') t.x = 0;
+      if (a[0] === 'm' && was[0] !== 'm') t.y = 0;
+      t.pin = a; rebuild();
+    },
   }, label.split(' ')[0])))));
   sections.push(
     h('p', { class: 'hint tiny' }, n.parent ? 'x / y: from its parent’s top left.' : space === 'screen' ? 'x / y: how far in from the corner it’s pinned to.' : space === 'follow' ? 'x / y: moved from just over the middle of the node (0, 0: centred over its head).' : 'x / y: its place in the room.'),

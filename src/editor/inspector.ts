@@ -104,9 +104,27 @@ export function renderInspector(root: HTMLElement) {
   const view = `${evView ? 'events' : state.tab}:${obj?.id ?? ''}`;
   const was = root.querySelector<HTMLElement>('.inspector-body');
   const keep = was && lastView === view ? was.scrollTop : 0;
+  // 📌 the event last touched stays where it was on the screen: a block folding shut above it (a picker's choice, an
+  // event's WHEN changed) moved everything under it 75 to 400 px, and the next tap landed in another event (found
+  // playtesting). Kept by its place among the events, and where it was from the top of the list.
+  const anchor = was && lastView === view && touched && was.contains(touched.el)
+    ? { at: [...was.querySelectorAll('.event')].indexOf(touched.el), off: touched.el.getBoundingClientRect().top - was.getBoundingClientRect().top }
+    : null;
+  if (!root.dataset.touchKept) {
+    root.dataset.touchKept = '1';
+    root.addEventListener('pointerdown', (e) => { const el = (e.target as HTMLElement | null)?.closest<HTMLElement>('.event'); touched = el ? { el } : null; }, true);
+  }
   lastView = view;
   if (evView) mount(root, body); else mount(root, tabs, body);
-  if (keep) {
+  const again = anchor && anchor.at >= 0 ? body.querySelectorAll<HTMLElement>('.event')[anchor.at] : undefined;
+  if (again) {
+    const put = () => { body.scrollTop += again.getBoundingClientRect().top - body.getBoundingClientRect().top - anchor!.off; };
+    put();
+    touched = { el: again };
+    let tries = 0;
+    const settle = () => { if (body.isConnected && tries++ < 6) { put(); requestAnimationFrame(settle); } };
+    requestAnimationFrame(settle);
+  } else if (keep) {
     body.scrollTop = keep;
     let tries = 0;
     const again = () => { if (body.isConnected && body.scrollTop < keep && tries++ < 20) { body.scrollTop = keep; requestAnimationFrame(again); } };
@@ -114,6 +132,8 @@ export function renderInspector(root: HTMLElement) {
   }
 }
 let lastView = '';
+/** (the event the finger last went down in: kept in its place on the screen when the list is drawn again) */
+let touched: { el: HTMLElement } | null = null;
 
 function tabBtn(tab: typeof state.tab, label: string) {
   return h('button', { class: `tab tab-${tab}` + (state.tab === tab ? ' active' : ''), onclick: () => { state.tab = tab; changed('inspector'); } }, label);
