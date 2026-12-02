@@ -1,0 +1,103 @@
+// export/icons.ts
+// ------------------------------------------------------------
+// 🏎 A GAME'S APP ICON: one picture drawn at every size an app needs -- Android's five launcher sizes, Windows' seven
+// (in one .ico) -- from one of three sources:
+//   🔷 a node's picture, on the game's background colour;
+//   😀 an emoji, on the game's background colour;
+//   🖼 an image of the person's own, filling the square.
+// Drawn on a canvas as a rounded square (as the export sheet's preview shows it).
+// `icoFromPngs` is pure (tests); the drawing needs a browser.
+// ------------------------------------------------------------
+
+export type IconSource =
+  | { kind: 'emoji'; emoji: string; background: string }
+  | { kind: 'picture'; src: string; background: string }   // a node's picture (a data: URL), shown whole
+  | { kind: 'image'; src: string };                        // an image of their own, filling the square
+
+/** Windows' icon sizes (one .ico holds them all; 256 is shown big in Explorer). */
+export const WINDOWS_ICON_SIZES = [16, 24, 32, 48, 64, 128, 256] as const;
+
+/** An .ico of PNG pictures (Windows Vista and later read PNG inside an .ico). */
+export function icoFromPngs(pngs: { size: number; png: Uint8Array }[]): Uint8Array {
+  const head = 6 + pngs.length * 16;
+  const total = head + pngs.reduce((s, p) => s + p.png.length, 0);
+  const out = new Uint8Array(total);
+  const v = new DataView(out.buffer);
+  v.setUint16(0, 0, true); v.setUint16(2, 1, true); v.setUint16(4, pngs.length, true);
+  let at = head;
+  pngs.forEach((p, i) => {
+    const o = 6 + i * 16;
+    out[o] = p.size >= 256 ? 0 : p.size;
+    out[o + 1] = p.size >= 256 ? 0 : p.size;
+    v.setUint16(o + 4, 1, true);   // planes
+    v.setUint16(o + 6, 32, true);  // bits a pixel
+    v.setUint32(o + 8, p.png.length, true);
+    v.setUint32(o + 12, at, true);
+    out.set(p.png, at);
+    at += p.png.length;
+  });
+  return out;
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((ok, fail) => {
+    const img = new Image();
+    img.onload = () => ok(img);
+    img.onerror = () => fail(new Error("That picture couldn't be read."));
+    img.src = src;
+  });
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, s: number) {
+  const r = s * 0.22;
+  ctx.beginPath();
+  ctx.moveTo(r, 0); ctx.arcTo(s, 0, s, s, r); ctx.arcTo(s, s, 0, s, r); ctx.arcTo(0, s, 0, 0, r); ctx.arcTo(0, 0, s, 0, r);
+  ctx.closePath();
+}
+
+/** The icon at one size, as a canvas. */
+export async function drawIcon(source: IconSource, size: number): Promise<HTMLCanvasElement> {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.imageSmoothingQuality = 'high';
+  roundRect(ctx, size);
+  ctx.save();
+  ctx.clip();
+  if (source.kind === 'image') {
+    const img = await loadImage(source.src);
+    const k = Math.max(size / img.width, size / img.height);
+    ctx.drawImage(img, (size - img.width * k) / 2, (size - img.height * k) / 2, img.width * k, img.height * k);
+  } else {
+    ctx.fillStyle = source.background || '#2d3a2e';
+    ctx.fillRect(0, 0, size, size);
+    if (source.kind === 'emoji') {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `${Math.round(size * 0.62)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+      ctx.fillText(source.emoji, size / 2, size * 0.54);
+    } else {
+      const img = await loadImage(source.src);
+      const room = size * 0.76;
+      const k = Math.min(room / img.width, room / img.height);
+      // (pixel art stays crisp when it's made bigger)
+      ctx.imageSmoothingEnabled = k < 1 || img.width > 64;
+      ctx.drawImage(img, (size - img.width * k) / 2, (size - img.height * k) / 2, img.width * k, img.height * k);
+    }
+  }
+  ctx.restore();
+  return c;
+}
+
+export async function canvasPng(c: HTMLCanvasElement): Promise<Uint8Array> {
+  const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/png'));
+  if (!blob) throw new Error("The icon couldn't be drawn.");
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+/** The icon as PNGs at each of these sizes. */
+export async function iconPngs(source: IconSource, sizes: readonly number[]): Promise<Map<number, Uint8Array>> {
+  const out = new Map<number, Uint8Array>();
+  for (const s of sizes) out.set(s, await canvasPng(await drawIcon(source, s)));
+  return out;
+}

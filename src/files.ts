@@ -10,8 +10,9 @@
 // ------------------------------------------------------------
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import type { Asset, Project } from './types';
+import { gameHtml, type PageParts } from './export/playHtml';
 
-const safeName = (s: string) => s.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'game';
+export const safeName = (s: string) => s.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'game';
 
 /** Trigger a download of some bytes/text. */
 export function download(filename: string, data: Uint8Array | string, mime: string) {
@@ -124,29 +125,19 @@ export async function imageFileToAsset(file: File, id: string): Promise<Asset> {
 // To export a game, we copy that code + your project into a new html
 // file. When it opens, it sees the embedded project and goes straight
 // to "play mode" instead of the editor.
-/** Rebuild a standalone html file from the running editor. Pass a project to make a play-only game. */
-function buildHtml(project: Project | null, title: string): string | null {
+/** PocketForge's own code and styles, read off the running editor (null in dev mode: npm run dev -- use the build). */
+export function pageParts(): PageParts | null {
   const script = document.querySelector<HTMLScriptElement>('script[type="module"]');
   const code = script && !script.src ? script.textContent : null;
-  if (!code) return null; // happens in dev mode (npm run dev) — use the built version
+  if (!code) return null;
   const styles = Array.from(document.querySelectorAll('style')).map((s) => s.textContent).join('\n');
-  // Written in pieces so a closing script tag never appears literally inside our own code
-  // (that would end PocketForge's own inline script early!).
-  const endScript = ['<', '/script>'].join('');
-  // "<" in your project is escaped for the same reason.
-  const embed = project ? `<script>window.__POCKETFORGE_PLAY__ = ${JSON.stringify(project).replace(/</g, '\\u003c')};${endScript}\n` : '';
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-<meta name="apple-mobile-web-app-capable" content="yes" />
-<title>${title.replace(/</g, '')}</title>
-<style>${styles}</style>
-${embed}<script type="module">${code}${endScript}
-</head>
-<body><div id="app"></div></body>
-</html>`;
+  return { code, styles };
+}
+
+/** Rebuild a standalone html file from the running editor. Pass a project to make a play-only game. */
+export function buildHtml(project: Project | null, title: string): string | null {
+  const parts = pageParts();
+  return parts ? gameHtml(parts, project, title) : null;
 }
 
 /** Export Game: one .html file anyone can play, offline. */

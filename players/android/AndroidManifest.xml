@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PocketForge's Android player: one screen, a browser view playing the game packed inside the app
+  (assets/game/index.html). PocketForge's 🎮 Export game › Android takes this app as it's built here and, on the
+  phone, puts the game in, gives it its name, icon, app ID, version and which way to hold it, and signs it
+  (src/export/apk.ts). So:
+    - the app ID is the "package" below (rewritten for each game), and the activity's name is written out whole,
+      so it still finds its class in com.pocketforge.player whatever the app ID becomes;
+    - the name is a plain string here (not @string/...), so it's in the manifest's own strings and can be rewritten;
+    - which way to hold it is screenOrientation, an attribute here PocketForge sets (unspecified: either way).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.pocketforge.player"
+    android:versionCode="1"
+    android:versionName="1.0">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <application
+        android:label="PocketForge Game"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="true"
+        android:hardwareAccelerated="true"
+        android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        <activity
+            android:name="com.pocketforge.player.MainActivity"
+            android:label="PocketForge Game"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="unspecified"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
