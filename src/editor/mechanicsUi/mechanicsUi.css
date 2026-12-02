@@ -1,0 +1,132 @@
+/* mechanicsUi.css — 🧩 mechanics in the editor: a node's Mechanics card (mechanicsCard.ts), Save as mechanic
+   (saveSheet.ts) and the 💬 Say it command editor (commandEditor.ts). Phone first: 430 × 932 upright and 932 × 430
+   sideways; every control 36 px tall or more, text 13 px and up; the sheets (ui.ts) keep to the safe areas. */
+
+/* ---- words ---- */
+.mx-note { color: var(--dim); font-size: 13px; line-height: 1.4; margin: 6px 2px; }
+.mx-dim { color: var(--dim); font-size: 13px; }
+.mx-warn { color: #ffcf6b; }
+.mx-problem { color: var(--danger); font-size: 13px; font-weight: 600; margin: 6px 2px; overflow-wrap: anywhere; }
+.mx-problem[hidden] { display: none; }
+
+/* ---- the card: one use on the node (the Behaviours card's look) ---- */
+.mx-card .btn.small { min-height: 36px; font-size: 13px; }
+.mx-item { border: 1px solid var(--line); border-radius: var(--radius); margin: 8px 0; background: rgba(255, 255, 255, 0.025); }
+.mx-item.missing { border-style: dashed; }
+.mx-head { display: flex; align-items: center; gap: 2px; padding: 2px 4px 2px 2px; min-height: 44px; }
+.mx-head .mx-chev { min-width: 36px; height: 36px; flex-shrink: 0; }
+.mx-item.folded > .mx-head .fold-chev { transform: rotate(0deg); }
+.mx-name {
+  flex: 1; min-width: 0; min-height: 36px; padding: 6px 4px; background: none; border: 0; color: inherit; cursor: pointer;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; text-align: left; font-weight: 700; font-size: 13px;
+}
+.mx-sum { font-weight: 400; font-size: 13px; color: var(--dim); }
+.mx-tag { flex-shrink: 0; font-size: 13px; padding: 2px 8px; border-radius: 12px; border: 1px solid var(--line); color: var(--dim); white-space: nowrap; }
+.mx-tag.linked { border-color: var(--accent); color: #9ec5ff; }
+.mx-item.off > .mx-head .mx-name { text-decoration: line-through; color: var(--dim); }
+.mx-item.off > .mx-body { opacity: 0.6; }
+.mx-body { padding: 0 8px 8px; }
+.mx-what { margin-top: 0; }
+
+/* its version: 📌 pinned, ⬆ update */
+.mx-version { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 8px; }
+.mx-pin { font-size: 13px; color: var(--dim); }
+.mx-lib-newer:empty { display: none; }
+.mx-update { color: var(--ok); border-color: var(--ok); }
+
+/* its values: the node's own, or the mechanic's (grey) */
+.mx-values { display: flex; flex-direction: column; gap: 2px; }
+.mx-field { display: flex; align-items: center; gap: 8px; margin: 4px 0; min-height: 36px; }
+.mx-label { width: 104px; flex-shrink: 0; color: var(--dim); font-size: 13px; overflow-wrap: anywhere; }
+.mx-field-box { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
+.mx-field-box > input:not([type=checkbox]), .mx-field-box > select, .mx-box {
+  flex: 1; min-width: 0; min-height: 36px; padding: 6px 8px; font-size: 16px;
+  background: #1b1c21; border: 1px solid var(--line); border-radius: 6px;
+}
+.mx-field-box > input[type=color], input[type=color].mx-box { padding: 2px; }
+.mx-inherited { color: var(--dim); font-style: italic; }
+.mx-value.own .mx-label { color: var(--text); font-weight: 600; }
+.mx-reset { min-width: 36px; min-height: 36px; flex-shrink: 0; font-size: 16px; color: var(--accent); }
+.mx-from { flex-shrink: 0; font-size: 13px; color: var(--dim); padding: 0 4px; }
+.mx-check { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; font-size: 13px; cursor: pointer; }
+.mx-check input[type=checkbox] { width: 22px; height: 22px; margin: 0 2px; flex-shrink: 0; }
+
+/* copied: where its events are */
+.mx-where { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mx-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.mx-tools .btn { flex: 1 1 auto; }
+.mx-add { width: 100%; margin-top: 2px; color: var(--accent); }
+
+/* ---- sheets ---- */
+.mx-sheet { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.mx-sheet .section-title { margin-top: 12px; font-size: 13px; }
+.mx-sheet .btn { min-height: 40px; font-size: 13px; }
+.mx-sheet .btn.small { min-height: 36px; }
+.mx-buttons { display: flex; gap: 8px; justify-content: flex-end; padding: 8px 0 2px; position: sticky; bottom: 0; background: var(--panel); flex-wrap: wrap; }
+.mx-go { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+.mx-sheet .chip, .mx-card .chip { min-height: 36px; padding: 6px 12px; font-size: 13px; border-radius: 18px; }
+.mx-sheet .chip.on { border-color: var(--accent); color: #9ec5ff; background: rgba(61, 139, 255, 0.12); }
+
+/* ＋ Use a mechanic: copied or linked, and the picker */
+.mx-how-pick, .mx-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-height: 56px; width: 100%; margin: 4px 0; font-size: 13px; }
+.mx-how-pick b, .mx-pick b { font-size: 15px; }
+.mx-how-pick span, .mx-pick span { color: var(--dim); font-size: 13px; line-height: 1.35; text-align: left; }
+.mx-find { width: 100%; min-height: 40px; padding: 8px; font-size: 16px; background: #1b1c21; border: 1px solid var(--line); border-radius: 6px; }
+
+/* ---- 🧩 Save as mechanic ---- */
+.mx-found-list { display: flex; flex-direction: column; gap: 6px; }
+.mx-found { display: flex; gap: 6px; align-items: flex-start; padding: 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
+.mx-found.on { border-color: rgba(61, 139, 255, 0.6); }
+.mx-tick { display: flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; cursor: pointer; }
+.mx-tick input { width: 22px; height: 22px; margin: 0; }
+.mx-found-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.mx-found-top { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.mx-found-label { flex: 1; min-width: 120px; min-height: 36px; padding: 6px 8px; font-size: 16px; background: #1b1c21; border: 1px solid var(--line); border-radius: 6px; }
+.mx-kind { flex-shrink: 0; }
+.mx-at { overflow-wrap: anywhere; }
+.mx-icons { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 4px; }
+.mx-icon { min-width: 40px; font-size: 18px; }
+.mx-icon-box { max-width: 120px; }
+.mx-how-pick-row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ---- 💬 the command editor ---- */
+.cmd-head { margin: 0 2px; font-size: 15px; font-weight: 700; }
+.cmd-phrases { display: flex; flex-direction: column; gap: 4px; }
+.cmd-phrase-row { display: flex; gap: 4px; align-items: center; }
+.cmd-phrase-box, .cmd-test-box { flex: 1; min-width: 0; min-height: 40px; padding: 8px; font-size: 16px; background: #1b1c21; border: 1px solid var(--line); border-radius: 6px; }
+.cmd-phrase-del { min-width: 36px; min-height: 36px; flex-shrink: 0; }
+.cmd-phrase-note { margin: 2px 4px 6px; font-size: 13px; overflow-wrap: anywhere; }
+.cmd-phrase-note.ok { color: var(--ok); }
+.cmd-phrase-note.bad { color: var(--danger); }
+.cmd-add-phrase { align-self: flex-start; color: var(--accent); }
+.cmd-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.cmd-slot b { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.cmd-slot.missing { border-style: dashed; border-color: var(--danger); }
+.cmd-slot.unsaid { opacity: 0.75; }
+.cmd-blocks { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.cmd-blocks li { padding: 6px 8px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); font-size: 13px; overflow-wrap: anywhere; }
+.cmd-ops { width: 100%; min-height: 120px; padding: 8px; font-size: 14px; background: #1b1c21; border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
+.cmd-ops-lines { margin-top: 6px; }
+.cmd-test { display: flex; gap: 6px; align-items: center; }
+.cmd-test-title { margin: 6px 2px; font-size: 13px; font-weight: 700; }
+.cmd-test-title.ok { color: var(--ok); }
+.cmd-test-title.bad { color: #ffcf6b; }
+.cmd-readings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.cmd-readings li { padding: 6px 8px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); font-size: 13px; overflow-wrap: anywhere; }
+.cmd-readings li.mine { border-color: var(--ok); }
+.cmd-used-list { margin: 4px 0; padding-left: 18px; font-size: 13px; line-height: 1.5; }
+
+/* the on / off switch: a real checkbox over a drawn one (its whole box takes the tap) */
+.mx-switch { position: relative; display: inline-flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; font-size: 13px; }
+.mx-switch input { position: absolute; left: 0; top: 0; width: 52px; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.mx-knob { position: relative; flex-shrink: 0; width: 44px; height: 26px; border-radius: 13px; background: #4a4d58; transition: background 0.15s; }
+.mx-knob::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.mx-switch input:checked + .mx-knob { background: var(--ok); }
+.mx-switch input:checked + .mx-knob::after { transform: translateX(18px); }
+.mx-switch input:focus-visible + .mx-knob { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* held sideways (932 × 430): the labels narrower, so the boxes keep their room */
+@media (max-height: 500px) {
+  .mx-label { width: 88px; }
+  .cmd-ops { min-height: 90px; }
+}
