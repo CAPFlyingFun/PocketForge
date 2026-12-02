@@ -231,10 +231,20 @@ export function searchItems(q: string): SearchHit[] {
     for (const o of p.objects) {
       const em = o.sprite?.shape === 'emoji' ? o.sprite.emoji ?? '' : '';
       add({ group: 'Nodes & UI', title: `${em ? em + ' ' : ''}${o.name}`, detail: 'Node', where: 'Node', go: () => searchHooks.toNodeCard?.(o.id) }, rate(qw, o.name, 'node object', ''));
+      // 📦 its own variables ("range" -- found by its name, and opened on the node's 📦 Variables card)
+      for (const v of o.vars ?? []) {
+        add({ group: 'Nodes & UI', title: `📦 ${v.name}`, detail: `${o.name}’s variable · starts at ${Array.isArray(v.value) ? 'a list' : String(v.value)}`, where: `Node › ${o.name} › 📦 Variables`,
+          go: () => searchHooks.toNodeCard?.(o.id, 'Variables') }, rate(qw, v.name, 'variable var', o.name));
+      }
       for (const u of flatUi(o.ui)) {
         add({ group: 'Nodes & UI', title: u.name, detail: `${uiKind[u.kind] ?? u.kind} on ${o.name}`, where: `Node › ${o.name} › UI`,
           go: () => { searchHooks.toNodeCard?.(o.id); searchHooks.selectUi?.(o.id, u.id); } }, rate(qw, u.name, `${u.kind} ${uiKind[u.kind] ?? ''} ui`, o.name));
       }
+    }
+    // 🌐 the game's variables
+    for (const v of p.globals ?? []) {
+      add({ group: 'Nodes & UI', title: `🌐 ${v.name}`, detail: `game variable · starts at ${Array.isArray(v.value) ? 'a list' : String(v.value)}`, where: 'Game › 🌐 Global variables',
+        go: () => searchHooks.toGameCard?.('Global variables') }, rate(qw, v.name, 'variable global var game', ''));
     }
     for (const r of roomsOf(p)) for (const u of flatUi(r.ui)) {
       add({ group: 'Nodes & UI', title: u.name, detail: `${uiKind[u.kind] ?? u.kind} in ${r.name}`, where: `Room › ${r.name} › UI`,

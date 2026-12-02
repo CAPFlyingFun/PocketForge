@@ -544,18 +544,18 @@ export function startEditor(root: HTMLElement) {
     mount(toolbar,
       roomPicker(),
       ...viewControls(),
-      h('button', { class: 'tool tool-pick' + (state.tool === 'move' ? ' active' : ''), onclick: () => { state.tool = 'move'; renderToolbar(); } }, '✋ Move'),
+      h('button', { class: 'tool tool-pick' + (state.tool === 'move' ? ' active' : ''), onclick: () => { state.viewPan = false; state.tool = 'move'; renderToolbar(); } }, '✋ Move'),
       h('button', {
         class: 'tool tool-pick' + (state.tool === 'place' ? ' active' : ''),
         'data-tut': 'tool-place',
         disabled: !obj,
-        onclick: () => { state.tool = 'place'; renderToolbar(); },
+        onclick: () => { state.viewPan = false; state.tool = 'place'; renderToolbar(); },
       }, `➕ Place ${obj ? obj.name : ''}`),
-      h('button', { class: 'tool tool-pick' + (state.tool === 'scale' ? ' active' : ''), onclick: () => { state.tool = 'scale'; renderToolbar(); scene.draw(); } }, '⤢ Scale'),
-      h('button', { class: 'tool tool-pick' + (state.tool === 'tiles' ? ' active' : ''), title: 'Paint tiles (floors, walls)', onclick: () => { state.tool = 'tiles'; renderToolbar(); scene.draw(); } }, '🧱 Tiles'),
-      h('button', { class: 'tool tool-pick' + (state.tool === 'path' ? ' active' : ''), title: 'Draw paths to follow', onclick: () => { state.tool = 'path'; renderToolbar(); scene.draw(); } }, '🛤 Path'),
-      h('button', { class: 'tool tool-pick' + (state.tool === 'terrain' ? ' active' : ''), title: 'Shape and paint the ground', onclick: () => { state.tool = 'terrain'; renderToolbar(); scene.draw(); } }, '⛰ Terrain'),
-      h('button', { class: 'tool tool-pick' + (state.tool === 'ui' ? ' active' : ''), title: 'Design the UI: text, bars, panels, pictures', onclick: () => { state.tool = 'ui'; state.tab = 'object'; changed('all'); } }, '🖼 UI'),
+      h('button', { class: 'tool tool-pick' + (state.tool === 'scale' ? ' active' : ''), onclick: () => { state.viewPan = false; state.tool = 'scale'; renderToolbar(); scene.draw(); } }, '⤢ Scale'),
+      h('button', { class: 'tool tool-pick' + (state.tool === 'tiles' ? ' active' : ''), title: 'Paint tiles (floors, walls)', onclick: () => { state.viewPan = false; state.tool = 'tiles'; renderToolbar(); scene.draw(); } }, '🧱 Tiles'),
+      h('button', { class: 'tool tool-pick' + (state.tool === 'path' ? ' active' : ''), title: 'Draw paths to follow', onclick: () => { state.viewPan = false; state.tool = 'path'; renderToolbar(); scene.draw(); } }, '🛤 Path'),
+      h('button', { class: 'tool tool-pick' + (state.tool === 'terrain' ? ' active' : ''), title: 'Shape and paint the ground', onclick: () => { state.viewPan = false; state.tool = 'terrain'; renderToolbar(); scene.draw(); } }, '⛰ Terrain'),
+      h('button', { class: 'tool tool-pick' + (state.tool === 'ui' ? ' active' : ''), title: 'Design the UI: text, bars, panels, pictures', onclick: () => { state.viewPan = false; state.tool = 'ui'; state.tab = 'object'; changed('all'); } }, '🖼 UI'),
       h('button', { class: 'tool tool-pick' + (is3dViewOpen() ? ' active' : ''), title: 'Look round the room in 3D', onclick: () => toggle3dView(sceneWrap, scene.pictures, renderToolbar) }, '🎬 3D'),
       ...scaleControls(),
       ...(state.tool === 'tiles' ? tileControls() : []),
@@ -623,6 +623,8 @@ export function startEditor(root: HTMLElement) {
     openCamera: () => roomCameraSheet(editRoom()),
     addNode: () => addObject(),
     setTool: (t) => {
+      // (a tool picked is a tool to use: 🤚 moving the view stops, or nothing it does would happen)
+      state.viewPan = false;
       state.tool = t;
       if (t === 'ui') { state.tab = 'object'; changed('all'); return; }
       renderToolbar(); scene.draw(); stage.draw();

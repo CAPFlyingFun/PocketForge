@@ -1026,10 +1026,24 @@ function renderEventsView(body: HTMLElement, obj: ObjectDef | null) {
     h('div', { class: 'ev-labels' }, h('span', null, 'WHEN · IF'), h('span', null, h('span', null, 'DO'), h('span', { class: 'ev-labels-tip' }, 'Tap a coloured word to change it'))),
     n ? (() => { bigEvents = true; try { return eventsOf(obj); } finally { bigEvents = false; } })() : h('p', { class: 'hint' }, 'No events yet. An event says WHEN its blocks run: tap ＋ Event.'),
     h('p', { class: 'hint ev-none', hidden: true }, 'Nothing here with those words.'));
+  // 📦 a word found that's a variable's name: where it starts, a tap away ("range" -- the events use it, the 📦
+  // Variables card sets it)
+  const varHint = h('div', { class: 'evv-var-hint', 'data-role': 'events-find-var', hidden: true });
+  const showVarHint = () => {
+    const q = evQuery.trim().toLowerCase();
+    const own = q.length >= 2 ? (obj.vars ?? []).filter((v) => v.name.toLowerCase().includes(q)) : [];
+    const game = q.length >= 2 ? (state.project.globals ?? []).filter((v) => v.name.toLowerCase().includes(q)) : [];
+    varHint.hidden = !own.length && !game.length;
+    const said = (v: VarDef) => (Array.isArray(v.value) ? 'a list' : String(v.value));
+    mount(varHint,
+      ...own.slice(0, 3).map((v) => h('button', { class: 'btn small', type: 'button', onclick: () => { void import('./search').then((m) => m.searchHooks.toNodeCard?.(obj.id, 'Variables')); } }, `📦 ${v.name}: ${obj.name}’s variable, starts at ${said(v)} · ✏️ Change it`)),
+      ...game.slice(0, 3).map((v) => h('button', { class: 'btn small', type: 'button', onclick: () => { void import('./search').then((m) => m.searchHooks.toGameCard?.('Global variables')); } }, `🌐 ${v.name}: a game variable, starts at ${said(v)} · ✏️ Change it`)));
+  };
   const find = h('input', {
     class: 'evv-find', type: 'search', placeholder: '🔍 Find', 'aria-label': 'Find in these events', value: evQuery,
-    oninput: (e: Event) => { evQuery = (e.target as HTMLInputElement).value; findInEvents(list, evQuery); },
+    oninput: (e: Event) => { evQuery = (e.target as HTMLInputElement).value; findInEvents(list, evQuery); showVarHint(); },
   });
+  showVarHint();
   const clip = readClip();
   mount(body,
     h('div', { class: 'evv-head' },
@@ -1044,6 +1058,7 @@ function renderEventsView(body: HTMLElement, obj: ObjectDef | null) {
       h('button', { class: 'icon-btn evv-learn', 'aria-label': 'Lessons on events', title: 'Two-minute lessons on events', onclick: () => void import('../tutorial/lessons').then((m) => m.openLessons({ about: 'events', finder: 'event' })) }, '🎓'),
       h('button', { class: 'btn evv-add', onclick: () => openEventPicker(obj) }, '＋ Event'),
       h('button', { class: 'btn play evv-play', onclick: () => editorHooks.play() }, '▶ Play')),
+    varHint,
     eventsSayBox(),
     list,
     h('div', { class: 'add-row' },

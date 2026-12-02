@@ -725,6 +725,8 @@ export class SceneView {
         toast(`🛤 ${name} · drag a point · tap the line to add · hold to remove`, 2600);
         changed('all');
       } else if (tap && state.tool !== 'path' && !state.viewPan) { state.selectedInstanceId = null; if (state.tool === 'ui') state.uiSel = null; changed('selection'); }
+      // (a tap while 🤚 moves the view changes nothing: said, so it's not a mystery why a point won't move)
+      else if (tap && state.viewPan) toast('🤚 Only moving the view · tap 🤚 to edit again', 2600);
       return;
     }
     this.endPress();
