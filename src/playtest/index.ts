@@ -823,7 +823,8 @@ function lookAt(cx: Cx, index: number, reachable: Set<number>): RoomLook {
         fix: c.fix,
       });
       if (c.node) out.absent.set(c.node.name, id);
-    } else if (c.atOnce) {
+    } else if (c.atOnce && (!rules?.winAll || checks.every((x) => x.c.atOnce))) {
+      // (with 🏁 "all of them at once", one rule true from the start wins nothing by itself)
       find(cx, { rule: 'wins-at-once', key: `${room.id}:${win.indexOf(r)}`, by: 'look', level: 'warning', where: { room: room.id, rules: room.rules ? room.id : 'game' },
         text: `${room.name} is won by ${said} -- as soon as it starts: ${c.atOnce}.` });
     }
