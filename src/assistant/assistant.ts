@@ -21,7 +21,7 @@ import './assistant.css';
 import { h, menu, toast } from '../ui';
 import type { AssistantDeps, AssistantSize, ChatMessage, Session } from './types';
 import type { WorkflowMode } from '../workflows/types';
-import { EXAMPLES, offerResume, pickMode, respond, type Talk } from './brain';
+import { EXAMPLES, offerResume, pickMode, respond, type ReadyParts, type Talk } from './brain';
 import { MAX_SESSIONS, Sessions, gameKeys, resumeLine, type KeepStorage } from './sessions';
 
 /** What the editor holds of the assistant. */
@@ -61,6 +61,9 @@ export interface AssistantOptions {
   storage?: KeepStorage | null;
   onSize?: (size: AssistantSize | null) => void;
   now?: () => number;
+  /** 🎓 The workflow engine's `readyParts` (workflows/index.ts): each ready part alone, for "🪄 Do this part for me"
+   *  and the words of each part (left out: looked for on deps and deps.workflows, else asked of remainingOps). */
+  readyParts?: ReadyParts;
 }
 
 /** "carry on?" is offered again after a gap this long (ms) with a workflow under way. GAME TUNING. */
@@ -77,7 +80,7 @@ let open: Assistant | null = null;
  */
 export function openAssistant(deps: AssistantDeps, opts: AssistantOptions = {}): AssistantHandle {
   if (!open) open = new Assistant(deps, opts);
-  else open.useDeps(deps);
+  else open.useDeps(deps, opts.readyParts);
   if (opts.onSize) open.handle.onSize = opts.onSize;
   if (opts.show !== false) open.show(opts.show || undefined);
   return open.handle;
@@ -99,6 +102,7 @@ class Assistant {
   readonly handle: AssistantHandle;
   private readonly sessions: Sessions;
   private readonly now: () => number;
+  private readyParts: ReadyParts | undefined;
   private current: Session;
   private talk: Talk;
   private sizeNow: AssistantSize | null = null;
@@ -127,6 +131,7 @@ class Assistant {
   constructor(deps: AssistantDeps, opts: AssistantOptions) {
     this.deps = deps;
     this.now = opts.now ?? (() => Date.now());
+    this.readyParts = opts.readyParts;
     this.sessions = new Sessions(opts.storage, this.now);
     const last = this.sessions.lastSize();
     this.lastOpen = last === 'full' ? 'full' : 'half';
@@ -239,12 +244,14 @@ class Assistant {
       beforeShow: () => this.minimise(),
       type: (text) => this.typeIn(text),
       now: this.now,
+      readyParts: this.readyParts,
     };
   }
 
-  useDeps(deps: AssistantDeps) {
+  useDeps(deps: AssistantDeps, readyParts?: ReadyParts) {
     this.deps = deps;
     this.talk.deps = deps;
+    if (readyParts) { this.readyParts = readyParts; this.talk.readyParts = readyParts; }
     this.refresh();
   }
 

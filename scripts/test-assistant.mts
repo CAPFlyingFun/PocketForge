@@ -38,7 +38,9 @@ import type { Asking, StepOption, WorkflowApi, WorkflowDef, WorkflowMake, Workfl
 import type { Here, SayAnswer, SayReading } from '../src/say/types.ts';
 import type { Issue } from '../src/checker/types.ts';
 import { followup, nameWords, readContext, variants } from '../src/assistant/context.ts';
-import { BY, numberIn, offerResume, pickMode, respond, route, yesNo, type Route, type Talk } from '../src/assistant/brain.ts';
+import { BY, numberIn, offerResume, pickMode, respond, route, yesNo, type ReadyParts, type Route, type Talk } from '../src/assistant/brain.ts';
+import { WORKFLOW_API, readyParts } from '../src/workflows/index.ts';
+import { blankProject } from '../src/sample.ts';
 import { MAX_MESSAGES, MAX_SESSIONS, STORE_KEY, Sessions, gameKeys, memoryStorage, redact, resumeLine, type KeepStorage } from '../src/assistant/sessions.ts';
 
 // (assistant.ts brings its .css in, as Vite does: an empty module here)
@@ -288,10 +290,10 @@ const findFeatures = (q: string) => { const ws = q.toLowerCase().split(/\s+/).fi
 // ============================================================
 interface Calls { runOps: { ops: Op[]; by: string; intro?: string; review?: string }[]; shown: string[]; selected: string[]; undos: number; beforeShow: number; typed: string[] }
 
-function standIns(p: Project, opts: { selected?: string; refuse?: () => boolean; upright?: () => boolean; gate?: () => Promise<void> } = {}) {
+function standIns(p: Project, opts: { selected?: string; refuse?: () => boolean; upright?: () => boolean; gate?: () => Promise<void>; workflows?: WorkflowApi } = {}) {
   const calls: Calls = { runOps: [], shown: [], selected: [], undos: 0, beforeShow: 0, typed: [] };
   const history: string[] = [];
-  const wf = engine(DEFS);
+  const wf = opts.workflows ?? engine(DEFS);
   const deps: AssistantDeps = {
     project: () => p,
     here: () => ({ where: 'room', node: opts.selected, room: 'r1' }),
@@ -327,13 +329,13 @@ function standIns(p: Project, opts: { selected?: string; refuse?: () => boolean;
 let tick = 1_800_000_000_000;
 const clock = () => (tick += 1000);
 
-function bench(p = game(), opts: { selected?: string; refuse?: () => boolean; storage?: KeepStorage } = {}) {
+function bench(p = game(), opts: { selected?: string; refuse?: () => boolean; storage?: KeepStorage; workflows?: WorkflowApi; readyParts?: ReadyParts } = {}) {
   const { deps, calls, wf } = standIns(p, opts);
   const storage = opts.storage ?? memoryStorage();
   const sessions = new Sessions(storage, clock);
   const session = sessions.current(gameKeys(p));
   const talk: Talk = {
-    deps, session, notes: sessions.notes(session), now: clock,
+    deps, session, notes: sessions.notes(session), now: clock, readyParts: opts.readyParts,
     post: (m) => sessions.add(session, m),
     save: () => sessions.save(session),
     beforeShow: () => { calls.beforeShow++; },
@@ -943,6 +945,112 @@ await test('a refused or cancelled change: nothing changed, said so; ⚡ can bui
   refuse = false;
   await b.tap('⚡ Build it now');
   assert.match(b.lastForge().text, /✅ ❤️ Health & damage: done!/);
+});
+
+// ============================================================
+// 5b. THE REAL WORKFLOWS (workflows/index.ts): 🪙 Collectibles on an empty game, each way of building
+// ============================================================
+const real = (refuse?: () => boolean) => bench(blankProject(), { workflows: WORKFLOW_API, readyParts, refuse });
+const placed = (p: Project, name: string) => { const o = byName(p, name); return o ? (p.rooms ?? []).flatMap((r) => r.scene).filter((c) => c.objectId === o.id).length : 0; };
+
+await test('the real engine, 🤝 Build with me: 🪙 Collectibles part by part as it\'s answered, in the order they\'re ready', async () => {
+  const b = real();
+  assert.equal(route('coins to collect', b.talk).kind, 'workflow');
+  await b.say('coins to collect');
+  assert.equal(b.session.run?.workflow, 'pf.collectibles');
+  assert.match(b.lastForge().text, /What’s collected\?\n…or type a name for a new one\./);
+  assert.deepEqual(b.labels(), ['＋ Coin (new)', '⏭ Skip (Coin (new))', '✕ Stop']);
+  await b.tap('＋ Coin (new)');
+  assert.deepEqual(b.calls.runOps.map((c) => c.intro), ['Coin: what’s collected']);
+  assert.ok(byName(b.p, 'Coin'), 'made');
+  assert.match(b.lastForge().text, /Who picks up a Coin\?/);
+  await b.say('the player');
+  await b.say('3');
+  await b.say('ding');
+  await b.say('four');
+  await b.say('skip');
+  assert.equal(b.calls.runOps.length, 4, 'one runOps a part, as each is ready');
+  const intros = b.calls.runOps.map((c) => c.intro ?? '');
+  assert.equal(intros[0], 'Coin: what’s collected');
+  assert.equal(intros[1], 'Picked up: a ding (no sound file needed)', 'the engine’s own words');
+  assert.equal(intros[2], '4 Coins round the room');
+  assert.match(intros[3], /^A Coin picked up by the player .* is worth 3$/);
+  assert.ok(b.calls.runOps.every((c) => c.by === BY && c.review === undefined));
+  assert.equal(placed(b.p, 'Coin'), 4);
+  const use = byName(b.p, 'Coin')!.behaviours!.find((x) => x.id === 'collectible')!;
+  assert.equal(use.settings!.amount, 3);
+  assert.equal(use.settings!.sound ?? 'ding', 'ding', '(a default isn’t kept)');
+  const end = b.lastForge().text;
+  assert.match(end, /^✅ 🪙 Collectibles: done!\n✓ Coin is in the game\n✓ Coins are placed in the room\n✓ A Coin can be picked up\n▶ Play to try it\.$/);
+  assert.equal(b.session.run, undefined);
+});
+
+await test('the real engine, ⚡ Build for me: nothing it must ask, so all of it at once (Review changes)', async () => {
+  const b = real();
+  await b.say('coins to collect for me');
+  assert.equal(b.calls.runOps.length, 1);
+  assert.equal(b.calls.runOps[0].review, 'always');
+  assert.deepEqual([...new Set(b.calls.runOps[0].ops.map((o) => o.op))], ['node.ensure', 'copy.ensure', 'behaviour.ensure', 'setting.set']);
+  assert.equal(placed(b.p, 'Coin'), 5, 'its defaults');
+  assert.match(b.lastForge().text, /^✅ 🪙 Collectibles: done!/);
+  assert.equal(b.msgs().filter((m) => /\(\d of \d\)|\?\n/.test(m.text) && m.from === 'forge' && m.choices?.some((c) => c.id.startsWith('wf.opt|'))).length, 0, 'nothing asked');
+});
+
+await test('the real engine, 🎓 Teach me: each part taught as it\'s ready (the engine\'s words), made only on 🪄; I did it ✓; ⏭ Go on, then 🪄 the rest', async () => {
+  const b = real();
+  await b.say('teach me coins to collect');
+  assert.equal(b.session.run?.mode, 'teach');
+  assert.match(b.lastForge().text, /What’s collected\?\n🎓 Pick the node in Assets/);
+  assert.ok(b.labels().includes('▶ Show me'));
+  await b.say('coin');
+  assert.equal(b.calls.runOps.length, 0);
+  assert.match(b.lastForge().text, /^🎓 Coin: what’s collected\nMake the node \(＋ in Assets\)/);
+  const want = readyParts(b.session.run!, WORKFLOW_API.workflows().find((d) => d.id === 'pf.collectibles')!, b.p)[0];
+  await b.tap('🪄 Do this part for me');
+  assert.deepEqual(b.calls.runOps[0].ops, want.ops, 'that part alone, as the engine says it');
+  let taps = 1, did = 0, passed = 0;
+  for (let guard = 0; guard < 30 && b.session.run; guard++) {
+    const labels = b.labels();
+    if (labels.includes('🪄 Do this part for me')) {
+      const card = b.lastForge().text;
+      if (/round the room/.test(card) && !passed) { passed++; await b.tap('⏭ Go on'); continue; }
+      if (/Picked up/.test(card) && !did) {
+        // (the maker does it by hand: the part's own changes, in the editor)
+        const u = readyParts(b.session.run!, WORKFLOW_API.workflows().find((d) => d.id === 'pf.collectibles')!, b.p).find((x) => /Picked up/.test(x.title))!;
+        assert.ok(applyOps(b.p, u.ops).ok);
+        did++;
+        await b.tap('I did it ✓');
+        continue;
+      }
+      taps++;
+      await b.tap('🪄 Do this part for me');
+    } else if (labels.some((l) => l.startsWith('⏭ Skip'))) await b.say('skip');
+    else break;
+  }
+  assert.equal(did, 1);
+  assert.equal(passed, 1);
+  assert.equal(b.calls.runOps.length, taps, 'made only on 🪄');
+  const end = b.lastForge();
+  assert.match(end.text, /nearly — not all of it is there yet\.\n✓ Coin is in the game\n✗ Coins are placed in the room\n✓ A Coin can be picked up/);
+  await b.tap('🪄 Do the rest for me');
+  assert.equal(placed(b.p, 'Coin'), 5);
+  assert.match(b.lastForge().text, /the rest is done\n✓ Coin is in the game\n✓ Coins are placed in the room\n✓ A Coin can be picked up/);
+});
+
+await test('the real engine, 🤝: a part refused or cancelled isn\'t offered again with every answer; 🪄 does the rest at the end', async () => {
+  let n = 0;
+  const b = real(() => n++ === 0);
+  await b.say('coins to collect');
+  await b.tap('＋ Coin (new)');
+  assert.match(b.since(b.msgs().length - 3), /✋ Coin: what’s collected: nothing was changed/);
+  for (const a of ['the player', '3', 'ding', '4', 'skip']) await b.say(a);
+  const attempts = b.calls.runOps.filter((c) => c.ops.some((o) => o.op === 'node.ensure')).length;
+  assert.equal(attempts, 1, 'not again with every answer');
+  assert.deepEqual(b.lastForge().choices?.map((c) => c.label), ['🪄 Do the rest for me']);
+  await b.tap('🪄 Do the rest for me');
+  assert.ok(byName(b.p, 'Coin'));
+  assert.equal(placed(b.p, 'Coin'), 4);
+  assert.match(b.lastForge().text, /✓ A Coin can be picked up/);
 });
 
 // ============================================================

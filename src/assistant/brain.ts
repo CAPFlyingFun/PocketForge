@@ -50,8 +50,13 @@ export const TUNING = {
   mostFeatures: 3,
 };
 
-/** What the brain uses: the editor's hands, without what only draws (assistant.ts uses those). */
-export type BrainDeps = Omit<AssistantDeps, 'nodePicture' | 'upright'>;
+/** 🎓 Each part of a run that's ready and not done, on its own: its title and teach line in words, and its changes
+ *  (workflows/index.ts `readyParts`). Optional: without it a part's changes are asked of remainingOps. */
+export type ReadyParts = (run: WorkflowRun, def: WorkflowDef, p: Project) => { part: number; title: string; teach?: { feature?: string; how: string }; ops: Op[] }[];
+
+/** What the brain uses: the editor's hands, without what only draws (assistant.ts uses those) -- and, if it's
+ *  handed in, `readyParts`. */
+export type BrainDeps = Omit<AssistantDeps, 'nodePicture' | 'upright'> & { readyParts?: ReadyParts };
 
 /** A button under a message. */
 export type Choice = NonNullable<ChatMessage['choices']>[number];
@@ -85,6 +90,8 @@ export interface Talk {
   now?(): number;
   /** Why the last request went the way it did (set by `respond`). */
   why?: string;
+  /** 🎓 Each ready part alone (also looked for on `deps` and on `deps.workflows`). */
+  readyParts?: ReadyParts;
 }
 
 /** Something said: typed, or a button tapped under a message. */
@@ -421,15 +428,38 @@ function under(talk: Talk): Under | null {
 
 const wfNotes = (talk: Talk) => (talk.notes.wf ??= { teach: [], passed: [] });
 
-/** A part's own changes: everything not done yet, asked of a copy of the run with every other part counted done
- *  (none: it isn't ready, or the engine didn't say it alone). */
+/** The engine's `readyParts`, wherever it was handed in. */
+function readyPartsOf(talk: Talk): ReadyParts | undefined {
+  return talk.readyParts ?? talk.deps.readyParts ?? (talk.deps.workflows as { readyParts?: ReadyParts }).readyParts;
+}
+
+/** The parts ready and not done now, each alone (the engine's own words for its title and teach line, if it has
+ *  `readyParts`). */
+function partsReady(talk: Talk, u: Under): { part: number; title?: string; how?: string; ops?: Op[] }[] {
+  const rp = readyPartsOf(talk);
+  const p = talk.deps.project();
+  if (rp) {
+    const got = safe(() => rp(u.run, u.def, p), null);
+    if (got) return got.map((x) => ({ part: x.part, title: x.title || undefined, how: x.teach?.how, ops: x.ops }));
+  }
+  return safe(() => talk.deps.workflows.remainingOps(u.run, u.def, p).parts, [] as number[]).map((part) => ({ part }));
+}
+
+/**
+ * A part's own changes: the engine's `readyParts` -- or, without it, everything not done yet, asked of a copy of the
+ * run with every other part counted done (none: it isn't ready, or the engine didn't say it alone).
+ */
 function partOps(talk: Talk, u: Under, k: number): Op[] {
+  if (readyPartsOf(talk)) return partsReady(talk, u).find((x) => x.part === k)?.ops ?? [];
   const done = u.def.makes.map((_, i) => i).filter((i) => i !== k);
   const r = safe(() => talk.deps.workflows.remainingOps({ ...u.run, answers: { ...u.run.answers }, done }, u.def, talk.deps.project()), { ops: [] as Op[], parts: [] as number[] });
   return r.parts.length === 1 && r.parts[0] === k ? r.ops : [];
 }
 
-const partTitle = (talk: Talk, u: Under, k: number) => fill(u.def.makes[k]?.title, u.run, talk.deps.project()) || `${u.def.name}, part ${k + 1}`;
+function partTitle(talk: Talk, u: Under, k: number): string {
+  const own = readyPartsOf(talk) ? partsReady(talk, u).find((x) => x.part === k)?.title : undefined;
+  return own || fill(u.def.makes[k]?.title, u.run, talk.deps.project()) || `${u.def.name}, part ${k + 1}`;
+}
 
 /** 🧾 Changes made the editor's way: null when refused or cancelled (nothing changed). */
 async function runOps(talk: Talk, ops: Op[], opts: { intro?: string; review?: 'auto' | 'always' | 'never' }): Promise<Extract<OpsResult, { ok: true }> | null> {
@@ -456,15 +486,18 @@ function markDone(talk: Talk, u: Under, parts: number[]) {
 
 /** 🤝 Each part applied as one undo step of its own (the part's title the intro), and said what it changed. */
 async function applyParts(talk: Talk, u: Under, parts: number[], together: Op[]) {
-  const todo = parts.filter((k) => !u.run.done.includes(k));
+  // (a part cancelled in Review changes isn't offered again with every answer after: 🪄 at the end does it)
+  const wn = wfNotes(talk);
+  const todo = parts.filter((k) => !u.run.done.includes(k) && !wn.passed.includes(k));
   if (!todo.length) return;
+  if (todo.length < parts.filter((k) => !u.run.done.includes(k)).length) together = [];
   // (one part: the changes handed over are its own; several: each asked for alone)
   const each = todo.map((k) => ({ k, ops: todo.length === 1 && together.length ? together : partOps(talk, u, k) }));
   // (the engine gave them only together: done as one)
   if (each.every((x) => !x.ops.length) && together.length) {
     const title = todo.map((k) => partTitle(talk, u, k)).join(' · ');
     const res = await runOps(talk, together, { intro: title });
-    if (!res) { forge(talk, `✋ ${title}: nothing was changed.`); return; }
+    if (!res) { for (const k of todo) if (!wn.passed.includes(k)) wn.passed.push(k); forge(talk, `✋ ${title}: nothing was changed. (🪄 I can do it at the end.)`); return; }
     markDone(talk, u, todo);
     afterChange(talk, res);
     forge(talk, `✓ ${title}`, { changes: res.lines });
@@ -474,7 +507,7 @@ async function applyParts(talk: Talk, u: Under, parts: number[], together: Op[])
     const title = partTitle(talk, u, k);
     if (!ops.length) { markDone(talk, u, [k]); continue; }
     const res = await runOps(talk, ops, { intro: title });
-    if (!res) { forge(talk, `✋ ${title}: nothing was changed. (🪄 I can do it at the end.)`); continue; }
+    if (!res) { if (!wn.passed.includes(k)) wn.passed.push(k); forge(talk, `✋ ${title}: nothing was changed. (🪄 I can do it at the end.)`); continue; }
     markDone(talk, u, [k]);
     afterChange(talk, res);
     forge(talk, res.lines.length ? `✓ ${title}` : `✓ ${title} — it was like that already.`, { changes: res.lines });
@@ -559,9 +592,11 @@ async function afterAnswer(talk: Talk, u: Under, res: AnswerResult) {
   talk.save?.();
   if (!res.ok) { forge(talk, `✋ ${res.problem}`); await askNext(talk); return; }
   if (u.run.mode === 'with' && res.parts.length) await applyParts(talk, u, res.parts, res.ops);
-  else if (u.run.mode === 'teach' && res.parts.length) {
+  else if (u.run.mode === 'teach') {
+    // (🎓 the parts ready now -- the engine may say nothing back in 🎓: what's ready is asked of it)
     const wn = wfNotes(talk);
-    for (const k of res.parts) if (!u.run.done.includes(k) && !wn.teach.includes(k)) wn.teach.push(k);
+    const ready = [...new Set([...res.parts, ...partsReady(talk, u).map((x) => x.part)])].sort((a, b) => a - b);
+    for (const k of ready) if (!u.run.done.includes(k) && !wn.teach.includes(k) && !wn.passed.includes(k)) wn.teach.push(k);
   }
   // (⚡ Build for me: nothing yet -- all of it at the end, as one)
   await askNext(talk);
@@ -579,7 +614,7 @@ async function teachNext(talk: Talk): Promise<void> {
   const make = def.makes[k];
   const p = talk.deps.project();
   wn.before = safe(() => talk.deps.workflows.checkRun(run, def, p), []).map((l) => l.ok);
-  const how = fill(make?.teach?.how, run, p);
+  const how = (readyPartsOf(talk) ? partsReady(talk, u).find((x) => x.part === k)?.how : undefined) || fill(make?.teach?.how, run, p);
   const choices: Choice[] = [];
   if (make?.teach?.feature) choices.push({ id: cid('wf.part', 'show', k), label: '▶ Show me' });
   choices.push({ id: cid('wf.part', 'do', k), label: '🪄 Do this part for me' }, { id: cid('wf.part', 'did', k), label: 'I did it ✓' }, { id: cid('wf.part', 'next', k), label: '⏭ Go on' });
@@ -650,7 +685,7 @@ async function finishWorkflow(talk: Talk, u: Under) {
     markDone(talk, u, rem.parts);
     afterChange(talk, res);
     forge(talk, `✓ ${def.icon} ${def.name}: built`, { changes: res.lines });
-  } else if (run.mode === 'with' && left.length) {
+  } else if (run.mode === 'with' && left.some((k) => !wfNotes(talk).passed.includes(k))) {
     await applyParts(talk, u, left, rem.ops);
   } else if (run.mode === 'teach') {
     const wn = wfNotes(talk);
