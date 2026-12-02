@@ -130,7 +130,14 @@ const stickOf = (a: Record<string, unknown>) => `'${a.stick === 'right' ? 'right
 const smoothArg = (v: unknown) => { const n = Number(v); return v === undefined || v === '' || n === 0 ? '' : Number.isFinite(n) ? `, ${n / 100}` : `, (${String(v)}) / 100`; };
 
 /** A text with {name}s in it becomes a `template` that puts each variable's value there ({score}: the score). */
-const textTemplate = (t: unknown) => '`' + String(t ?? '').replace(/[`\\]/g, '\\$&').replace(/\$\{/g, '\\${').replace(/\{(\w+)\}/g, (_, n) => (n === 'score' ? '${Math.floor(game.score)}' : '${typeof ' + n + " === 'undefined' ? '' : " + n + '}')) + '`';
+/**
+ * A text with {name}s put in as it runs: a number rounded to 2 places, a list joined -- as a UI text's are ("Lap
+ * 17.999999999999986s" was drawn: found playtesting) -- and {global.lap}, {Player.hp} worked out too (it was drawn as
+ * written).
+ */
+const textTemplate = (t: unknown) => '`' + String(t ?? '').replace(/[`\\]/g, '\\$&').replace(/\$\{/g, '\\${').replace(/\{([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\}/g, (_, n: string) => (n === 'score' ? '${Math.floor(game.score)}'
+  : n.includes('.') ? '${game.said((() => { try { return ' + n + '; } catch { return \'\'; } })())}'
+    : '${game.said(typeof ' + n + " === 'undefined' ? '' : " + n + ')}')) + '`';
 /** 📌 Where a drawn thing goes: over me, at x/y, or pinned to a corner or edge of the screen (x/y in from it). */
 const WHERE_PARAMS: ParamDef[] = [
   { key: 'where', label: 'Where', kind: 'choice', default: 'over', options: [['over', 'over me (x / y: moved by)'], ['at', 'at x / y'], ['pin', '📌 pinned to the screen (x / y: in from the edge)']] },

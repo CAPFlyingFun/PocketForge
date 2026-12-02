@@ -5031,6 +5031,8 @@ export class Game {
     this.curSelf = self;
     try { const v = fn!(this, self ?? { vars: {} }, scope ?? {}); return v === undefined || (typeof v === 'number' && !isFinite(v)) ? fallback : v; } catch { return fallback; } finally { this.curSelf = was; }
   }
+  /** 💬 A value as a text shows it: a number to 2 places at most, a list joined, nothing as nothing (drawn texts' {name}s). */
+  said(v: unknown): string { return typeof v === 'number' ? String(Math.round(v * 100) / 100) : Array.isArray(v) ? v.join(' ') : String(v ?? ''); }
   /** A UI text's {name}s: an input or item, a copy's variable, the game's, or the score, lives and health. */
   uiText(t: string, self: GameInstance | null, scope?: Record<string, unknown>): string {
     return String(t).replace(/\{([\w$.]+)\}/g, (_, n: string) => {

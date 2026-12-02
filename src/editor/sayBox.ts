@@ -102,6 +102,10 @@ export function sayBox(hooks: SayBoxHooks): HTMLElement {
           results.replaceChildren(h('p', { class: 'say2-done', 'data-role': 'say2-done' }, reading.missed.length
             ? `⚠️ Made: ${reading.said} (didn’t catch: ${reading.missed.join(' ')}; ↶ to undo)` : `✅ ${reading.said}`));
           last = null;
+        } else {
+          // (cancelled: the sentence is kept, selected -- typing replaces it; new words went into its middle and the
+          // next review mixed both sentences: found playtesting)
+          try { input.focus(); input.select(); } catch { /* fine */ }
         }
       },
     },
