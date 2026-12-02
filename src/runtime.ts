@@ -3741,7 +3741,7 @@ export class Game {
       if (this.stopped) return;
       const borrowed = this.opts.live;
       if (borrowed) borrowed.setLog((msg) => this.log(msg, 'error'));
-      this.live = borrowed ?? new m.LiveModels((look) => modelBytes(this.project, look), (msg) => this.log(msg, 'error'));
+      this.live = borrowed ?? new m.LiveModels((look, asset) => modelBytes(this.project, look, asset), (msg) => this.log(msg, 'error'));
       for (const look of looks) this.live.load(look);
       for (const f of this.pendingCcbs.splice(0)) f();
     }).catch((err) => this.log(`3D models need WebGL: ${(err as Error).message}`, 'error'));

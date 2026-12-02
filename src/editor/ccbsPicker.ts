@@ -99,6 +99,22 @@ export function makeLive(obj: ObjectDef, male: boolean) {
   if (old?.idle && obj.sprite.model) obj.sprite.model.idle = old.idle;
 }
 
+/** 🧊 A baked character made LIVE again, from the save she was baked from (editor/bakePanel.ts). */
+export function liveFrom(obj: ObjectDef, bk: NonNullable<ModelLook['baked']>) {
+  const book = sanitizeBook(bk.book as CharacterBook), c = book.characters.find((x) => x.name === bk.name);
+  if (!c) { toast(`${bk.name} isn't in her saved file any more`, 4000); return; }
+  const old = obj.sprite.model;
+  useCharacter(obj, book, c, bk.outfit);
+  // (her camera, turn, zoom, light, idle motion and Live body settings kept, as a bake keeps them)
+  if (old && obj.sprite.model) Object.assign(obj.sprite.model, {
+    elevation: old.elevation, inheritView: old.inheritView, yaw: old.yaw ?? 0, zoom: old.zoom, light: old.light,
+    ...(old.idle ? { idle: old.idle } : {}), ...(old.toCamera ? { toCamera: old.toCamera } : {}),
+    ...(old.liveBody ? { liveBody: true } : {}), ...(old.kickTouch === false ? { kickTouch: false } : {}), ...(old.kickMood ? { kickMood: old.kickMood } : {}),
+  });
+  // (her baked pictures and shape, if no other look wears them: taken out of the project)
+  void import('./bakePanel').then((m) => { m.dropUnused([bk.albedo, bk.surface, bk.shape]); changed('all'); });
+}
+
 /** Put the character on the object (or a new object). */
 function useCharacter(obj: ObjectDef | null, book: CharacterBook, c: CharacterSave, outfit?: string) {
   const p = state.project;

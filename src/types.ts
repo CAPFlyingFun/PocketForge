@@ -70,6 +70,34 @@ export interface SpriteSheet {
  * and play its animations smoothly (sprite sheets are pictures taken ahead).
  * Works for any .glb: Meshy models, the fire ants, the Character Builder's bodies.
  */
+/** 🧊 A Character Builder character baked onto the builder's full body (ModelLook.baked). */
+export interface BakedLook {
+  /** Who she is (her save, as the builder exports it, and her name in it; the built-in outfit she wore, if any). */
+  book: unknown;
+  name: string;
+  outfit?: string;
+  /** Her pictures: project asset ids (WebP) -- her skin's colour, and her shine (G roughness, B metalness). */
+  albedo: string;
+  surface?: string;
+  /**
+   * Her shape as the builder's room had it over the body file's own (ccbsLive/bakedShape.ts: her smoothings, her face's
+   * sliders, her body's fields, written into her points), a project asset; laid under the body's own shape keys.
+   */
+  shape?: string;
+  /** Her hair: the builder's style, its file under the builder's site, colour ('#rrggbb', null: its own copper), length 0-1. */
+  hair?: { style: string; file: string; colour: string | null; length: number; male?: boolean; asset?: string } | null;
+  /** The body file's own modelled pieces she wears (their materials' names: the bikini's...) and those she doesn't. */
+  pieces: string[];
+  notPieces: string[];
+  /** The belly she was baked at (her painted edges are drawn for it). */
+  belly: number;
+  /** When, and what a bake can't carry (her cloth tee or skirt), in words. */
+  bakedAt: string;
+  left?: string;
+  /** Layers shown (each on unless false): her baked skin (clothes and face), her hair, the body file's pieces. */
+  layers?: { skin?: boolean; hair?: boolean; pieces?: boolean };
+}
+
 export interface ModelLook {
   /** The model when it's inside this project ("just this project"). */
   assetId?: string;
@@ -123,6 +151,12 @@ export interface ModelLook {
    */
   kickTouch?: boolean;
   kickMood?: 'auto' | 'relaxed' | 'balanced' | 'busy';
+  /**
+   * 🧊 BAKED from a Character Builder character (src/ccbsLive/bakeLook.ts): the builder's full body wearing a picture
+   * of her finished skin (colour, face, painted clothes) and her shine, with her hair on her bones. The pictures are
+   * project assets; her save is kept to bake her again or make her live again.
+   */
+  baked?: BakedLook;
   /** Hide the parts with these material names (e.g. the builder body's bikini). */
   hide?: string[];
   /**

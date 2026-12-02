@@ -34,11 +34,12 @@ import { styleThumbPath } from '@ccbs/sarahlab/stylePictures';
 import type { CcbsChange } from '../ccbsLive/ccbsActors';
 import { PREVIEW_ID, setStudio } from './studioRef';
 import { anatomyText } from '../bugMotion';
+import { bakeCard, bakedCard } from './bakePanel';
 
 /** One 3D drawer for the editor (pictures and model info). */
 let studio: LiveModels | null = null;
 function getStudio() {
-  if (!studio) { studio = new LiveModels((look) => modelBytes(state.project, look), (msg) => toast(msg, 4000)); setStudio(studio); }
+  if (!studio) { studio = new LiveModels((look, asset) => modelBytes(state.project, look, asset), (msg) => toast(msg, 4000)); setStudio(studio); }
   return studio;
 }
 
@@ -276,7 +277,8 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
   // playtesting)
   const builderBody = MODEL_PRESETS.find((pr) => pr.key.startsWith('ccbs-') && (pr.url === look.url || pr.name === look.name));
   mount(slot,
-    builderBody && h('div', { class: 'card live-hint' },
+    // 🧊 a baked character: her layers, bake again, live again (editor/bakePanel.ts)
+    look.baked ? bakedCard(obj, getStudio, async (bk) => { const m = await import('./ccbsPicker'); m.liveFrom(obj, bk); }) : builderBody && h('div', { class: 'card live-hint' },
       h('b', null, '👗 This is the Character Builder’s body as a plain 3D model'),
       h('p', { class: 'hint tiny' }, 'A plain model has no clothes, hair or face options — just its body shapes. Make it a live character to get CCBS Lite: outfits (and 🎨 your own painted ones), hair, eyes, belly, pregnant… Camera, zoom and idle motion are kept.'),
       h('button', { class: 'btn', onclick: async () => { const m = await import('./ccbsPicker'); m.makeLive(obj, builderBody.key === 'ccbs-male'); } }, `🧍 Make it a live ${builderBody.key === 'ccbs-male' ? 'male' : 'female'} character`),
@@ -402,6 +404,11 @@ function fillCharacterSettings(slot: HTMLElement, obj: ObjectDef) {
       ),
     ),
     characterOptions(obj, preview.tell),
+    // 🧊 baked onto her full body: light enough for many (editor/bakePanel.ts)
+    bakeCard(obj, getStudio, async () => {
+      const c = look.ccbs!, { lookBook } = await import('../ccbsLive/ccbsActors');
+      return { book: lookBook(c), name: c.name, outfit: c.paint ? undefined : c.outfit, belly: c.belly, bust: c.bust };
+    }),
     h('div', { class: 'card' }, h('div', { class: 'section-title' }, '🧍 Idle motion'), idleFields(look, 'object', { ccbs: true })),
     row('Camera', cameraPick(obj, look, (patch) => set(patch))),
     (() => {

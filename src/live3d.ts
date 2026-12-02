@@ -38,6 +38,10 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import type { MadeMoves, ModelLook } from './types';
 import { madeClips } from './madeMoves';
+import { patchHairMaterial, setHairColour } from '@ccbs/sarahlab/hairMaterial';
+import { HAIR_LENGTH_MORPH } from '@ccbs/sarahlab/hairStyles';
+import { layShape, unpackShape, unzipShape, type BakedShape } from './ccbsLive/bakedShape';
+import { builderSiteOf } from './modelBytes';
 import { HumanRig } from './vendor/ccbs/HumanRigView';
 import { measureHuman } from './vendor/ccbs/humanSkeleton';
 import { poseHuman, humanStride } from './vendor/ccbs/humanPose';
@@ -187,6 +191,17 @@ interface Live {
   /** ✋ Her hand to a kick and her look down at it (a person: its rig), and the shapes its belly was measured on. */
   touch?: KickTouch;
   touchShape?: THREE.BufferGeometry;
+  /** 🧊 A baked character on this copy (bakedFor): her body's own pictures (her bare skin), what is worn now, her hair. */
+  baked?: BakedOn;
+}
+
+/** A baked character's state on one copy. */
+interface BakedOn {
+  body: THREE.Mesh | null;
+  own: { map: THREE.Texture | null; rough: THREE.Texture | null; metal: THREE.Texture | null; roughness: number; metalness: number } | null;
+  shown: string;
+  hair: THREE.SkinnedMesh[];
+  hairKey: string;
 }
 
 /** A live body's kicks as one copy's skin shader reads them, and its mesh's units to her rest frame (metres) and back. */
@@ -202,7 +217,8 @@ export const LIVE_BODY_MOST = 2;
 interface BodySlot { body: LiveBody | null; failed: string; seen: number; stepped: number; started: number }
 
 /** Model files are given to us as bytes by the game (from the project, the device, or the web). */
-export type GetBytes = (look: ModelLook) => Promise<ArrayBuffer>;
+export type GetBytes = (look: ModelLook, asset?: string) => Promise<ArrayBuffer>;
+/** (a look's picture of its own, a project asset: `getBytes(look, id)` -- a baked character's skin) */
 
 /** Which file a look uses (two looks of the same file share one load). */
 export function modelKey(look: ModelLook) {
@@ -347,9 +363,13 @@ export class LiveModels {
         if (live.kick) for (const v of live.kick.at.value) v.w = 0;
         live.touch?.step(item.playing ? dt : 0, null, 'relaxed', false, false);   // (her hand lets go)
       }
+      // 🧊 a baked character: her pictures, her hair, the body file's pieces she wears
+      if (item.look.baked || live.baked) this.bakedFor(item, live);
       // (its shapes changed -- a block grew its belly: baked again, and worn from this frame)
-      const weights = shapeWeights(item.look), sk = JSON.stringify(weights);
-      if (sk !== live.shapeKey) { live.parts = shapeLevels(src, weights); live.shapeKey = sk; live.level = -1; }
+      // (a baked character's own shape, as the builder's room had her, laid under them once it is in: bakedShape.ts)
+      const bs = item.look.baked?.shape, baked = bs ? this.shapeNow(item.look, bs) : null;
+      const weights = shapeWeights(item.look), sk = JSON.stringify(weights) + (baked ? `|${bs}` : '');
+      if (sk !== live.shapeKey) { live.parts = shapeLevels(src, weights, baked ? { id: bs!, shape: baked } : null); live.shapeKey = sk; live.level = -1; }
       const [cw, ch] = cellSize(item);
       const k = Math.min(1, CELL_MOST / Math.max(cw, ch, 1));
       todo.push({ item, live, src, w: Math.max(2, Math.round(cw * k)), h: Math.max(2, Math.round(ch * k)) });
@@ -594,6 +614,8 @@ export class LiveModels {
       m.frustumCulled = false;
       m.morphTargetInfluences = undefined; // (its shapes aren't drawn live: see read())
       m.morphTargetDictionary = undefined;
+      // (🧊 a baked character wears pictures of her own: this copy's materials are its own, not the file's shared ones)
+      if (look.baked) m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone();
       meshes.push(m);
       const names = (Array.isArray(m.material) ? m.material : [m.material]).map((x) => x.name);
       if (names.some((n) => hide.has(n))) m.visible = false;
@@ -720,6 +742,157 @@ export class LiveModels {
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(one) : one(mesh.material);
     }
   }
+  // ============================================================
+  // 🧊 Baked characters (ccbsLive/bakeLook.ts): the builder's full body in a picture of her finished skin, her hair on it
+  // ============================================================
+  private pictures = new Map<string, { tex: THREE.Texture | null; failed: boolean }>();
+  private hairs = new Map<string, { root: THREE.Object3D | null; failed: boolean }>();
+  /** A project picture as a texture (glTF's way round), or null while it loads. Drawn no bigger than PICTURE_MOST a side. */
+  private pictureNow(look: ModelLook, id: string, colour: boolean): THREE.Texture | null {
+    let got = this.pictures.get(id);
+    if (!got) {
+      const made: { tex: THREE.Texture | null; failed: boolean } = { tex: null, failed: false };
+      got = made;
+      this.pictures.set(id, made);
+      void this.getBytes(look, id).then(async (bytes) => {
+        const bitmap = await createImageBitmap(new Blob([bytes]));
+        const k = Math.min(1, PICTURE_MOST / Math.max(bitmap.width, bitmap.height));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(bitmap.width * k)); c.height = Math.max(1, Math.round(bitmap.height * k));
+        const g = c.getContext('2d')!;
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(bitmap, 0, 0, c.width, c.height);
+        bitmap.close();
+        const t = new THREE.Texture(c);
+        t.flipY = false;   // (as a glTF file's: its first row is v = 0)
+        t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        t.anisotropy = 4;
+        t.needsUpdate = true;
+        made.tex = t;
+      }).catch((err: unknown) => { made.failed = true; this.log(`a baked picture didn't load: ${(err as Error)?.message ?? err}`); });
+    }
+    return got.tex;
+  }
+  private bakedShapes = new Map<string, { shape: BakedShape | null; failed: boolean }>();
+  /** A baked character's shape (a project asset: bakedShape.ts), read once, or null while it loads. */
+  private shapeNow(look: ModelLook, id: string): BakedShape | null {
+    let got = this.bakedShapes.get(id);
+    if (!got) {
+      const made: { shape: BakedShape | null; failed: boolean } = { shape: null, failed: false };
+      got = made;
+      this.bakedShapes.set(id, made);
+      void this.getBytes(look, id).then(async (bytes) => { made.shape = unpackShape(await unzipShape(bytes)); })
+        .catch((err: unknown) => { made.failed = true; this.log(`her baked shape didn't load: ${(err as Error)?.message ?? err}`); });
+    }
+    return got.shape;
+  }
+  /** A hair file (the builder's, or carried inside an exported game: `asset`), read once, or null while it loads. */
+  private hairNow(look: ModelLook, url: string, asset?: string): THREE.Object3D | null {
+    const key = asset ?? url;
+    let got = this.hairs.get(key);
+    if (!got) {
+      const made: { root: THREE.Object3D | null; failed: boolean } = { root: null, failed: false };
+      got = made;
+      this.hairs.set(key, made);
+      const bytes = asset ? this.getBytes(look, asset) : this.getBytes({ name: 'hair', url, elevation: 0, yaw: 0, zoom: 1, light: 1, detail: 'auto', anims: [] } as ModelLook);
+      void bytes.then(async (bytes) => {
+        const loader = new GLTFLoader();
+        loader.setMeshoptDecoder(MeshoptDecoder);
+        const root = (await loader.parseAsync(bytes, '')).scene as THREE.Object3D;
+        deinterleave(root);
+        shrinkPictures(root);
+        made.root = root;
+      }).catch((err: unknown) => { made.failed = true; this.log(`her hair didn't load: ${(err as Error)?.message ?? err}`); });
+    }
+    return got.root;
+  }
+  /**
+   * 🧊 A BAKED CHARACTER ON THIS COPY, each frame (cheap: it only acts when something changed): her skin's pictures on
+   * the body (or its own, her Skin layer off), the body file's pieces she wears shown and the rest hidden, her hair on
+   * her bones -- bound to the body's own skeleton, as the builder puts it on (recoveredClothes.ts) -- coloured and cut to
+   * length by the builder's own hair material.
+   */
+  private bakedFor(item: LiveDraw, live: Live) {
+    const bk = item.look.baked;
+    const st = (live.baked ??= { body: null, own: null, shown: '', hair: [], hairKey: '' });
+    if (!st.body) {
+      for (const m of live.meshes) {
+        const std = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
+        if ((m as THREE.SkinnedMesh).isSkinnedMesh && std?.map && (!st.body || m.geometry.attributes.position.count > st.body.geometry.attributes.position.count)) st.body = m;
+      }
+    }
+    const layers = bk?.layers ?? {};
+    // her skin
+    const albedo = bk && layers.skin !== false ? this.pictureNow(item.look, bk.albedo, true) : null;
+    const surface = albedo && bk?.surface ? this.pictureNow(item.look, bk.surface, false) : null;
+    const want = albedo ? `${bk!.albedo}|${surface ? bk!.surface : ''}` : 'own';
+    if (st.body && st.shown !== want) {
+      for (const m of Array.isArray(st.body.material) ? st.body.material : [st.body.material]) {
+        const std = m as THREE.MeshStandardMaterial;
+        st.own ??= { map: std.map, rough: std.roughnessMap, metal: std.metalnessMap, roughness: std.roughness, metalness: std.metalness };
+        if (albedo) {
+          const own = st.own.map;
+          if (own) { albedo.wrapS = own.wrapS; albedo.wrapT = own.wrapT; albedo.channel = own.channel; }
+          std.map = albedo;
+          if (surface) { surface.channel = albedo.channel; std.roughnessMap = surface; std.metalnessMap = surface; std.roughness = 1; std.metalness = 1; }
+        } else {
+          std.map = st.own.map; std.roughnessMap = st.own.rough; std.metalnessMap = st.own.metal; std.roughness = st.own.roughness; std.metalness = st.own.metalness;
+        }
+        std.needsUpdate = true;
+      }
+      st.shown = want;
+    }
+    // the body file's pieces: worn ones shown (her Pieces layer), the rest hidden; a part the look hides stays hidden
+    const hide = new Set(item.look.hide ?? []), worn = new Set(bk?.pieces ?? []), notWorn = new Set(bk?.notPieces ?? []);
+    for (const m of live.meshes) {
+      const names = (Array.isArray(m.material) ? m.material : [m.material]).map((x) => x.name);
+      if (names.some((n) => hide.has(n))) { m.visible = false; continue; }
+      if (names.some((n) => notWorn.has(n))) m.visible = false;
+      else if (names.some((n) => worn.has(n))) m.visible = layers.pieces !== false;
+    }
+    // her hair
+    const h = bk?.hair && layers.hair !== false ? bk.hair : null;
+    const url = h ? new URL(h.file, builderSiteOf(item.look)).href : '';
+    const key = h ? `${url}|${h.colour ?? ''}|${h.length}` : '';
+    if (st.hairKey !== key) {
+      for (const old of st.hair) { old.removeFromParent(); for (const m of Array.isArray(old.material) ? old.material : [old.material]) m.dispose(); }
+      st.hair = [];
+      st.hairKey = '';
+      const root = h ? this.hairNow(item.look, url, h.asset) : null;
+      const body = st.body as THREE.SkinnedMesh | null;
+      if (!h) st.hairKey = key;
+      else if (root && body?.isSkinnedMesh && body.parent) {
+        root.traverse((n) => {
+          const src = n as THREE.SkinnedMesh;
+          if (!src.isSkinnedMesh) return;
+          const mat = Array.isArray(src.material) ? src.material.map((x) => x.clone()) : src.material.clone();
+          const hm = new THREE.SkinnedMesh(src.geometry, mat);
+          hm.position.copy(body.position); hm.quaternion.copy(body.quaternion); hm.scale.copy(body.scale);
+          hm.bindMode = body.bindMode;
+          hm.bind(body.skeleton, body.bindMatrix);
+          hm.frustumCulled = false;
+          const at = hm.morphTargetDictionary?.[HAIR_LENGTH_MORPH];
+          if (at !== undefined && hm.morphTargetInfluences) hm.morphTargetInfluences[at] = 1 - Math.max(0, Math.min(1, h.length));
+          for (const x of Array.isArray(mat) ? mat : [mat]) { patchHairMaterial(x); setHairColour(x, h.colour); }
+          body.parent!.add(hm);
+          st.hair.push(hm);
+        });
+        st.hairKey = key;
+      }
+      // (still loading: tried again next frame)
+    }
+  }
+
+  /**
+   * 🧊 BAKE A CHARACTER BUILDER CHARACTER (ccbsLive/bakeLook.ts): the builder's room opened out of sight with this
+   * drawer's graphics, she is dressed, her skin baked into pictures, the room let go. `lightSkin`: the phone's light
+   * skin (less memory; its triangles cover the same texture layout).
+   */
+  async bakeCharacter(o: { book: unknown; name: string; outfit?: string; belly?: number; bust?: number; lightSkin?: boolean; onProgress?: (stage: string) => void }) {
+    const m = await import('./ccbsLive/bakeLook');
+    return m.bakeCharacter({ renderer: this.renderer, book: o.book as never, name: o.name, outfit: o.outfit, belly: o.belly, bust: o.bust, lightSkin: o.lightSkin, onProgress: o.onProgress });
+  }
+
   /** 🫀 A copy's live body: 'off', 'opening', 'busy' (two are running already), 'ready', or why it couldn't open; and its kicks now. */
   liveBodyState(id: number): { state: string; kicks: number; hands: number; looking: boolean } {
     const slot = this.bodies.get(id), live = this.lives.get(id);
@@ -738,6 +911,7 @@ export class LiveModels {
   }
 
   private drop(live: Live) {
+    for (const h of live.baked?.hair ?? []) for (const m of Array.isArray(h.material) ? h.material : [h.material]) m.dispose();
     this.scene.remove(live.pivot);
     live.mixer?.stopAllAction();
     live.rig?.dispose();
@@ -1182,23 +1356,27 @@ export function shapeWeights(look: ModelLook): Record<string, number> {
 /** How many baked sets of shapes a model keeps (GAME TUNING). */
 const SHAPED_KEPT = 6;
 
-function shapeLevels(src: Source, weights: Record<string, number>): PartLevels[] {
+function shapeLevels(src: Source, weights: Record<string, number>, baked: { id: string; shape: BakedShape } | null = null): PartLevels[] {
   const used = Object.entries(weights).filter(([n, w]) => Math.abs(w) > 1e-4 && src.shapeNames.includes(n)).sort();
-  if (!used.length) return src.parts;
-  const key = JSON.stringify(used);
+  if (!used.length && !baked) return src.parts;
+  const key = JSON.stringify(used) + (baked ? `|${baked.id}` : '');
   const have = src.shaped.get(key);
   if (have) return have;
   const made = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
   const parts = src.parts.map((part) => {
     const m = part.morph;
     const list = m ? used.filter(([n]) => m.dict[n] !== undefined) : [];
-    if (!m || !list.length) return part;
+    // (her baked shape goes on the body it was read off: the one with exactly the file's points)
+    const mine = baked && m && m.basePos.count === baked.shape.points ? baked.shape : null;
+    if (!m || (!list.length && !mine)) return part;
     const n = m.basePos.count;
     const pos = new Float32Array(n * 3), nrm = m.baseNrm ? new Float32Array(n * 3) : null;
     for (let v = 0; v < n; v++) {
       pos[v * 3] = m.basePos.getX(v); pos[v * 3 + 1] = m.basePos.getY(v); pos[v * 3 + 2] = m.basePos.getZ(v);
       if (nrm && m.baseNrm) { nrm[v * 3] = m.baseNrm.getX(v); nrm[v * 3 + 1] = m.baseNrm.getY(v); nrm[v * 3 + 2] = m.baseNrm.getZ(v); }
     }
+    // her shape as the room had her, then the shape keys over it (as the room lays its morphs over her shaped points)
+    if (mine) layShape(mine, pos, nrm);
     for (const [name, w] of list) {
       const k = m.dict[name];
       const dp = m.pos[k], dn = m.nrm?.[k];

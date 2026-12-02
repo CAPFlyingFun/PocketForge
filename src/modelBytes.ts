@@ -18,7 +18,13 @@ export function dataUrlToBytes(url: string): ArrayBuffer {
   return out.buffer;
 }
 
-export async function modelBytes(project: Project, look: ModelLook): Promise<ArrayBuffer> {
+export async function modelBytes(project: Project, look: ModelLook, asset?: string): Promise<ArrayBuffer> {
+  // (a picture of the look's own: 🧊 a baked character's skin, a project asset)
+  if (asset) {
+    const a = project.assets.find((x) => x.id === asset);
+    if (!a) throw new Error('a piece of her bake (a picture, her shape or her hair) is missing from the project');
+    return dataUrlToBytes(a.dataUrl);
+  }
   if (look.assetId) {
     const a = project.assets.find((x) => x.id === look.assetId);
     if (a) return dataUrlToBytes(a.dataUrl);
@@ -70,7 +76,31 @@ export async function withModelsInside(project: Project, which: 'all' | 'portabl
     }
     look.assetId = id;
   }
+  // 🧊 a baked character's hair is a file of the builder's (her body's site): carried inside too, so she has her hair
+  // offline
+  if (which === 'all') {
+    const hairs = new Map<string, string>(); // its address -> asset id
+    for (const o of copy.objects) {
+      const h = o.sprite.model?.baked?.hair;
+      if (!h || h.asset) continue;
+      const url = new URL(h.file, builderSiteOf(o.sprite.model!)).href;
+      let id = hairs.get(url);
+      if (!id) {
+        const bytes = await (await download(url, () => {})).arrayBuffer();
+        id = 'hair-' + Math.random().toString(36).slice(2, 10);
+        copy.assets.push({ id, name: `${h.style} hair.glb`, mime: 'model/gltf-binary', dataUrl: bytesToDataUrl(new Uint8Array(bytes)) });
+        hairs.set(url, id);
+      }
+      h.asset = id;
+    }
+  }
   return copy;
+}
+
+/** The Character Builder's site a builder body came from (its file's address up to /models/), for her hair's files. */
+export function builderSiteOf(look: ModelLook): string {
+  const at = look.url?.search(/models\/[^/]+$/) ?? -1;
+  return at > 0 ? look.url!.slice(0, at) : 'https://capflyingfun.github.io/Custom-Character-Builder-System/';
 }
 
 function bytesToDataUrl(bytes: Uint8Array): string {
