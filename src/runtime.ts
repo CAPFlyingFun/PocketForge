@@ -757,6 +757,9 @@ export class GameInstance {
   /** Where it faces (its picture's angle, or the way its picture faces if it hasn't turned). */
   /** 🧭 Which way its picture points: its own, its node's Art faces, or (🧭 Auto) its emoji's own on this device. */
   get artFacing(): number { return artFacingOf(this); }
+  /** 🎯 Where what you see of it begins and ends in the room -- its collision mask's left, right, top and bottom (a
+   *  precise mask: the art itself, not the empty room round it in its box). */
+  get edges(): { left: number; right: number; top: number; bottom: number } { return this.game.masks.edges(this); }
   get facingAngle() { return this.angleUsed ? this.angle : (this.artFacing); }
   /**
    * 🕹 A joystick's push as a move: on the SCREEN (up is up -- "headless", like a drone), or turned to where it
@@ -1171,7 +1174,7 @@ const STORY_CPS = 40;
 const STORY_READ = 1.6;
 
 /** Room drawn round a live model's box, as shares of its height: each side, and under it (GAME TUNING). */
-const LIVE_PAD_X = 0.22, LIVE_PAD_B = 0.12;
+export const LIVE_PAD_X = 0.22, LIVE_PAD_B = 0.12;
 
 /** A variable's value, short, for the 🐞 debug view. */
 function fmtVal(v: unknown): string {
@@ -1720,6 +1723,26 @@ export class Game {
     if (inst.ownView !== null) return inst.ownView;
     return nodeView(this.project, this.rooms[this.roomIndex], inst.ownLook ?? inst.obj.sprite.model).angle;
   }
+  private flashCanvas: HTMLCanvasElement | null = null;
+  /** ⚡ A live model hit: its own shape lit white (not a box over it). */
+  private flashPicture(ctx: CanvasRenderingContext2D, cell: Cell, x: number, y: number, w: number, h: number) {
+    if (!this.live) return;
+    const c = this.flashCanvas ??= document.createElement('canvas');
+    if (c.width !== cell.sw || c.height !== cell.sh) { c.width = cell.sw; c.height = cell.sh; }
+    const g = c.getContext('2d');
+    if (!g) return;
+    g.globalCompositeOperation = 'copy';
+    g.drawImage(this.live.canvas, cell.sx, cell.sy, cell.sw, cell.sh, 0, 0, cell.sw, cell.sh);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, cell.sw, cell.sh);
+    g.globalCompositeOperation = 'source-over';
+    const a = ctx.globalAlpha;
+    ctx.globalAlpha = a * 0.6;
+    ctx.drawImage(c, x, y, w, h);
+    ctx.globalAlpha = a;
+  }
+
   /** 🎥 A live model's look as this copy is seen: its own look, from its angle (the same object while that's its own). */
   private seenFrom(inst: GameInstance): import('./types').ModelLook {
     const look = inst.ownLook ?? inst.obj.sprite.model!;
@@ -4261,8 +4284,12 @@ export class Game {
             ctx.rotate((m.rot * Math.PI) / 180);
             ctx.scale(1, m.sy);
             ctx.drawImage(this.live.canvas, cell.sx, cell.sy, cell.sw, cell.sh, -inst.w / 2 - px, -inst.h + m.dy * inst.h, inst.w + 2 * px, inst.h + pb);
+            if (flashing) this.flashPicture(ctx, cell, -inst.w / 2 - px, -inst.h + m.dy * inst.h, inst.w + 2 * px, inst.h + pb);
             ctx.restore();
-          } else ctx.drawImage(this.live.canvas, cell.sx, cell.sy, cell.sw, cell.sh, inst.x - px, inst.y, inst.w + 2 * px, inst.h + pb);
+          } else {
+            ctx.drawImage(this.live.canvas, cell.sx, cell.sy, cell.sw, cell.sh, inst.x - px, inst.y, inst.w + 2 * px, inst.h + pb);
+            if (flashing) this.flashPicture(ctx, cell, inst.x - px, inst.y, inst.w + 2 * px, inst.h + pb);
+          }
         }
         else {
           // still loading: its picture (a Character Builder character: a soft box and how it's going — her card
@@ -4283,7 +4310,8 @@ export class Game {
             }
           }
         }
-        if (flashing) {
+        // (a hit's flash: the model's own shape lit up -- its box only while it's still a box, loading)
+        if (flashing && !(cell && this.live)) {
           ctx.globalAlpha = 0.5;
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(inst.x, inst.y, inst.w, inst.h);

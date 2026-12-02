@@ -17,7 +17,7 @@
 // against both masks — about 48 × 48 points at most, so it stays fast.
 // ------------------------------------------------------------
 import type { CollisionMask, ObjectDef } from './types';
-import { drawSprite } from './runtime';
+import { drawSprite, LIVE_PAD_B, LIVE_PAD_X } from './runtime';
 import type { GameInstance } from './runtime';
 import { artFacingOf } from './emojiFacing';
 import { pivotOf } from './points';
@@ -29,7 +29,7 @@ const SOLID = 96;
 /** The most points checked across an overlap (per side). */
 const SAMPLES = 48;
 
-interface Bitmap { w: number; h: number; bits: Uint8Array }
+interface Bitmap { w: number; h: number; bits: Uint8Array; /** (its solid part's columns and rows, once worked out) */ ext?: [number, number, number, number] | null }
 
 /** What the game tells the masks about an instance's live 3D model this frame. */
 export type ModelPicture = (inst: GameInstance) => { canvas: CanvasImageSource; sx: number; sy: number; sw: number; sh: number } | null;
@@ -81,9 +81,38 @@ export class Masks {
     }
     const bmp = this.bitmap(inst, m.kind === 'preciseAll');
     if (!bmp) return true; // (nothing to read yet, e.g. a model still loading: its box)
-    const bx = Math.floor((p.x / Math.max(1, inst.w)) * bmp.w), by = Math.floor((p.y / Math.max(1, inst.h)) * bmp.h);
+    const bx = Math.floor(((p.x - r.x) / Math.max(1, r.w)) * bmp.w), by = Math.floor(((p.y - r.y) / Math.max(1, r.h)) * bmp.h);
     if (bx < 0 || by < 0 || bx >= bmp.w || by >= bmp.h) return false;
     return bmp.bits[by * bmp.w + bx] === 1;
+  }
+
+  /** 🎯 Where its mask begins and ends in the room (self.edges): a box's or an oval's box, or a precise mask's solid
+   *  part alone -- the art itself, not the empty room round it in its box. */
+  edges(inst: GameInstance): { left: number; right: number; top: number; bottom: number } {
+    const m = maskOf(inst.obj);
+    let local: { x: number; y: number; w: number; h: number } | null = null;
+    if (m.kind === 'precise' || m.kind === 'preciseAll') {
+      const bmp = this.bitmap(inst, m.kind === 'preciseAll');
+      const e = bmp && this.extent(bmp);
+      if (e) {
+        const r = this.rect(inst);
+        local = { x: r.x + (e[0] / bmp!.w) * r.w, y: r.y + (e[2] / bmp!.h) * r.h, w: ((e[1] - e[0]) / bmp!.w) * r.w, h: ((e[3] - e[2]) / bmp!.h) * r.h };
+      }
+    }
+    const b = this.bounds(inst, local ?? undefined);
+    return { left: b.x0, right: b.x1, top: b.y0, bottom: b.y1 };
+  }
+
+  /** A bitmap's solid columns and rows [x0, x1, y0, y1) -- null when nothing in it is solid. */
+  private extent(bmp: Bitmap): [number, number, number, number] | null {
+    if (bmp.ext !== undefined) return bmp.ext;
+    let x0 = Infinity, x1 = -1, y0 = Infinity, y1 = -1;
+    for (let y = 0; y < bmp.h; y++) {
+      const row = y * bmp.w;
+      for (let x = 0; x < bmp.w; x++) if (bmp.bits[row + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; }
+    }
+    bmp.ext = x1 < 0 ? null : [x0, x1 + 1, y0, y1 + 1];
+    return bmp.ext;
   }
 
   /** Draw the mask over the instance (Game › Show collision masks). */
@@ -113,7 +142,7 @@ export class Masks {
         ctx.imageSmoothingEnabled = false;
         ctx.save();
         ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
-        ctx.drawImage(c, 0, 0, inst.w, inst.h);
+        ctx.drawImage(c, r.x, r.y, r.w, r.h);
         ctx.restore();
       }
     } else if (m.kind === 'ellipse') {
@@ -132,8 +161,13 @@ export class Masks {
   /** The mask's rectangle inside the instance's box (scaled if the instance was resized). */
   private rect(inst: GameInstance) {
     const m = maskOf(inst.obj), s = inst.obj.sprite;
-    // (a precise mask is the art's edges alone: no rectangle of its own)
-    if (m.kind === 'precise' || m.kind === 'preciseAll') return { x: 0, y: 0, w: inst.w, h: inst.h };
+    // (a precise mask is the art's edges alone: no rectangle of its own -- a live 3D model's, the whole picture it's
+    // drawn in, with the room round its box for a stride: read into its box alone, it was squeezed 30% narrower)
+    if (m.kind === 'precise' || m.kind === 'preciseAll') {
+      if (s.shape !== 'model') return { x: 0, y: 0, w: inst.w, h: inst.h };
+      const px = LIVE_PAD_X * inst.h;
+      return { x: -px, y: 0, w: inst.w + 2 * px, h: inst.h * (1 + LIVE_PAD_B) };
+    }
     const kx = inst.w / Math.max(1, s.w), ky = inst.h / Math.max(1, s.h);
     const x = (m.x ?? 0) * kx, y = (m.y ?? 0) * ky;
     return { x, y, w: (m.w ?? s.w - (m.x ?? 0)) * kx, h: (m.h ?? s.h - (m.y ?? 0)) * ky };
@@ -173,8 +207,8 @@ export class Masks {
   }
 
   /** The mask's outer box in the game. */
-  private bounds(inst: GameInstance) {
-    const r = this.rect(inst), t = this.turn(inst);
+  private bounds(inst: GameInstance, part?: { x: number; y: number; w: number; h: number }) {
+    const r = part ?? this.rect(inst), t = this.turn(inst);
     const pv = pivotOf(inst.obj.sprite), ox = pv.x * inst.w, oy = pv.y * inst.h;
     const cx = inst.x + ox, cy = inst.y + oy;
     const a = (-t.angle * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
@@ -192,7 +226,8 @@ export class Masks {
   /** The art's solid pixels: this frame, or all frames together. */
   private bitmap(inst: GameInstance, all: boolean): Bitmap | null {
     const s = inst.obj.sprite;
-    const { w, h } = this.res(inst.w, inst.h);
+    const r = s.shape === 'model' ? this.rect(inst) : null;
+    const { w, h } = r ? this.res(r.w, r.h) : this.res(inst.w, inst.h);
     if (s.shape === 'model') {
       // A live 3D model: read the picture it was drawn as this frame.
       const now = this.frameNo();
@@ -208,7 +243,7 @@ export class Masks {
         // (all frames: every pose it has been drawn in, together)
         const u = this.union.get(ukey);
         if (!u || u.w !== w || u.h !== h) this.union.set(ukey, { w, h, bits: bmp.bits.slice() });
-        else for (let i = 0; i < u.bits.length; i++) u.bits[i] |= bmp.bits[i];
+        else { for (let i = 0; i < u.bits.length; i++) u.bits[i] |= bmp.bits[i]; u.ext = undefined; }
       }
       return all ? this.union.get(ukey) ?? one.bmp : one.bmp;
     }

@@ -171,13 +171,18 @@ export function addBagBattle(p: Project, opts: { room?: string; results?: string
   // ---- the lane: the player's soldiers, the foes, the base ----
   // (🧭 each faces the way it walks, upright, by its emoji's own way on the device -- on an iPhone 🐜 ←, 🐞 🪲 🕷️ ↑
   //  (seen from above), 🦂 ↙, as Joshua measured on his, 2026-12-02; on Android the 🕷️ is ↓, and so on: emojiFacing.ts)
-  const fighter = (name: string, emoji: string, size: number, s: Settings) =>
-    addNode(emojiNode(name, emoji, size, { layer: 3, faceMove: 'upright', behaviours: [use('laneFighter', s)] }));
-  fighter('Ant Soldier', '🐜', 34, { side: 'left', range: 26, rate: 0.8, speed: 1.4 });
-  fighter('Ladybug Soldier', '🐞', 36, { side: 'left', range: 28, rate: 0.9, speed: 1.2 });
-  fighter('Beetle Soldier', '🪲', 40, { side: 'left', range: 30, rate: 1.1, speed: 0.9 });
-  fighter('Spider', '🕷️', 38, { side: 'right', hp: 30, attack: 6, rate: 1, speed: 0.9, range: 26, target: 'Base', coins: 2, currency: 'crumbs', counter: 'Crumbs' });
-  fighter('Scorpion', '🦂', 64, { side: 'right', hp: 380, attack: 22, rate: 1.3, speed: 0.55, range: 30, target: 'Base', coins: 20, currency: 'crumbs', counter: 'Crumbs' });
+  // (close combat: each one's Reach is a few px from its art's edge to its foe's -- a Precise mask, the bug itself,
+  // not its whole box -- so a bite lands with the two touching)
+  const fighter = (name: string, emoji: string, size: number, s: Settings) => {
+    const n = emojiNode(name, emoji, size, { layer: 3, faceMove: 'upright', behaviours: [use('laneFighter', s)] });
+    n.sprite.mask = { kind: 'preciseAll' };
+    return addNode(n);
+  };
+  fighter('Ant Soldier', '🐜', 34, { side: 'left', range: 3, rate: 0.8, speed: 1.4 });
+  fighter('Ladybug Soldier', '🐞', 36, { side: 'left', range: 3, rate: 0.9, speed: 1.2 });
+  fighter('Beetle Soldier', '🪲', 40, { side: 'left', range: 3, rate: 1.1, speed: 0.9 });
+  fighter('Spider', '🕷️', 38, { side: 'right', hp: 30, attack: 6, rate: 1, speed: 0.9, range: 3, target: 'Base', coins: 2, currency: 'crumbs', counter: 'Crumbs' });
+  fighter('Scorpion', '🦂', 64, { side: 'right', hp: 380, attack: 22, rate: 1.3, speed: 0.55, range: 4, target: 'Base', coins: 20, currency: 'crumbs', counter: 'Crumbs' });
   const base = addNode(emojiNode('Base', '🏰', 64, { layer: 2, behaviours: [use('laneBase', { hp: 500, abilities: 'Slow 20, Rocket 30, EMP 45', power: 40 })] }));
   const trash = addNode(emojiNode('Trash', '🗑️', CELL, { layer: 2, behaviours: [use('trashCan', { currency: 'crumbs', counter: 'Crumbs' })] }));
   // ---- 🌊 the Battle Manager: the waves, the layout, the starter pieces ----

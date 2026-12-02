@@ -376,6 +376,28 @@ await test('🧭 Faces where it goes: off by itself; mirror, turn and upright, r
   void step;
 });
 
+await test('🎯 A lane fighter’s Reach is from its edge to its foe’s (their masks): the battle’s bugs fight touching', async () => {
+  const p = antBag2(); p.settings.silentSound = false;
+  const fighters = p.objects.filter((o) => (o.behaviours ?? []).some((b) => b.id === 'laneFighter'));
+  assert.ok(fighters.every((o) => o.sprite.mask?.kind === 'preciseAll'), 'each one’s mask is its art');
+  assert.ok(fighters.every((o) => Number(o.behaviours!.find((b) => b.id === 'laneFighter')!.settings.range) <= 4), 'close combat');
+  const { game, step, settle, errors } = play(p);
+  game.gotoRoom('Battle'); settle();
+  for (const i of [...game.instances]) if (i.vars?._lane) i.destroy();
+  game.vars.phase = 'battle';
+  const ant = game.spawn('Ant Soldier', 100, 300), spider = game.spawn('Spider', 220, 300);
+  const apart = () => spider.edges.left - ant.edges.right;
+  assert.ok(apart() > 50, `${apart()} px apart`);
+  const hp = spider.vars.hp;
+  step(150);
+  assert.ok(apart() <= 4 && apart() >= -3, `they meet: ${apart().toFixed(1)} px apart`);
+  assert.ok(spider.vars.hp < hp, 'and bite');
+  // (its edges are its mask's: a box mask, its box; a precise one with nothing read yet -- no pictures here -- its box)
+  const e = ant.edges;
+  assert.deepEqual([e.left, e.right, e.top, e.bottom].map(Math.round), [ant.x, ant.x + ant.w, ant.y, ant.y + ant.h].map(Math.round));
+  assert.deepEqual(errors, []);
+});
+
 await test('📐 Art faces measured by two taps: back → front, from East counter-clockwise; snapped to the 8 arrows or exact', async () => {
   const { angleFromTaps, facingName } = await import('../src/editor/artFacing.ts');
   const c = { x: 140, y: 140 };

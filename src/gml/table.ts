@@ -122,7 +122,7 @@ export const INSTANCE_MEMBERS = new Set([
   'attachMode', 'attachOff', 'attachSet', 'attachTo', 'attachedTo', 'beginFrame', 'belly', 'bellyChanged', 'bellyNow', 'bite',
   'biteAt', 'bites', 'board', 'burst', 'cancelAlarm', 'carriedBy', 'carryAhead', 'carrying', 'ccbs', 'ccbsNow', 'children',
   'color', 'constructor', 'cooldownLeft', 'cooldowns', 'copyFor', 'currentAnim', 'cx', 'cy', 'deliver', 'destroy', 'detach',
-  'dirIndex', 'direction', 'directionTo', 'distanceTo', 'dragging', 'drop', 'edgeWasBy', 'emoji', 'faceStick', 'facing',
+  'dirIndex', 'direction', 'directionTo', 'distanceTo', 'dragging', 'drop', 'edgeWasBy', 'edges', 'emoji', 'faceStick', 'facing',
   'facingAngle', 'fadeOut', 'feeding', 'find', 'flash', 'flashUntil', 'flipX', 'flipY', 'flock', 'followPath', 'gait', 'game',
   'glideTo', 'glides', 'gliding', 'goneRung', 'gravity', 'grid', 'gridCol', 'gridRow', 'gridShape', 'h', 'heading', 'homeSpot',
   'hspeed', 'id', 'idleW', 'imageIndex', 'imageSpeed', 'isCarrying', 'isControlled', 'isModel', 'isRiding', 'jaws', 'joinTo',
