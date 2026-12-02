@@ -132,7 +132,7 @@ export const INSTANCE_MEMBERS = new Set([
   'pathTo', 'pickTarget', 'pickUp', 'placeAt', 'plainShapes', 'playAnim', 'pointAt', 'ready', 'runSpeed', 'setAlarm', 'setBeard',
   'setBelly', 'setBust', 'setEyeColour', 'setHair', 'setHairColour', 'setPregnant', 'shoot', 'spawnAt', 'speed', 'startRoom',
   'state', 'stateTime', 'steer', 'stepGlides', 'stickFrame', 'stickFront', 'stickMove', 'stickWay', 'stopPath', 'tag',
-  'takeControl', 'tankDrive', 'target', 'tileWasBy', 'timerWaits', 'timers', 'touches', 'trail', 'trailAt', 'turnDirToward',
+  'takeControl', 'tankDrive', 'target', 'team', 'tileWasBy', 'timerWaits', 'timers', 'touches', 'trail', 'trailAt', 'turnDirToward',
   'turnOnGrid', 'turnStep', 'turnToward', 'unjoin', 'vars', 'viewWasBy', 'visible', 'vspeed', 'w', 'walkDir', 'walkJoystick',
   'walkSpeed', 'walkTo', 'walkToward', 'wander', 'wasOnScreen', 'wearOutfit', 'x', 'xprevious', 'y', 'yprevious', 'z',
   'zgravity', 'zspeed', 'toString', 'valueOf', 'hasOwnProperty', '__proto__',

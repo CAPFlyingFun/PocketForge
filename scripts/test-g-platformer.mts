@@ -91,6 +91,7 @@ class Inst {
   facing: number | undefined = undefined;
   /** (🧭 as the runtime's: its own, its node's Art faces, or its emoji's own -- emojiFacing.ts) */
   get artFacing(): number { return artFacingOf(this as any); }
+  get team(): string { const t = (this as any).vars.team ?? (this as any).vars.side; return t === undefined || t === null ? '' : String(t); }
   anim = ''; imageIndex = 0; imageSpeed = 0;
   onGround = false; onWall = false; onCeiling = false;
   dragging = false; attachedTo: Inst | null = null; carriedBy: Inst | null = null;
@@ -156,6 +157,23 @@ class Inst {
 }
 
 class Game {
+
+  /** 🤝 runtime.ts's own rule (Game.canHurt), as the game has it. */
+  friendlyFire = false;
+  canHurt(by: any, who: any): boolean {
+    if (!by || !who) return true;
+    const shot = by.vars?._shot;
+    if (shot && (shot.from === who.id || shot.gun === who.id)) return false;
+    if (by === who) return false;
+    const team = shot?.team ?? by.team;
+    if (!team || team !== who.team) return true;
+    const own = who.vars?._friendly;
+    if (own === 'takes') return true;
+    if (own === 'never') return false;
+    if (shot && typeof shot.ff === 'boolean') return shot.ff;
+    if (typeof by.vars?._friendly === 'boolean') return by.vars._friendly;
+    return this.friendlyFire;
+  }
   width = 2400; height = 1200; time = 0; dt = 1 / 60; is3d = false;
   // (📌 pinned to the screen: as runtime.ts has it -- a node ticked gui; the screen's own frame)
   onScreen(inst: { obj?: { gui?: boolean } }) { return !!inst.obj?.gui; }

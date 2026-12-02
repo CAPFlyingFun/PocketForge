@@ -14,7 +14,10 @@
 import assert from 'node:assert/strict';
 import type { Project } from '../src/types.ts';
 import { blankProject } from '../src/sample.ts';
-import { addBagBattle } from '../src/samples/bagBattle.ts';
+import fs from 'node:fs';
+import { addBagBattle, BASE_GUNS } from '../src/samples/bagBattle.ts';
+import { antBag2 } from '../src/samples/antBag2.ts';
+import { antBag3d, MODEL_CAST } from '../src/samples/antBag3d.ts';
 import { parseWaves } from '../src/behaviours/waveDirector.ts';
 import { parseAbilities } from '../src/behaviours/laneBase.ts';
 import { BEHAVIOUR_MAP, setSetting, usesOf } from '../src/behaviours/index.ts';
@@ -386,6 +389,140 @@ test('hundreds of frames: a whole battle at ×2 speed with the units fighting, n
   }
   assert.deepEqual(errors, []);
   assert.ok(game.vars.wave >= 1);
+});
+
+// ------------------------------------------------------------
+// 3. 🐊 ANT BAG BATTLE 3D: the same battle with 3D creatures (samples/antBag3d.ts)
+// ------------------------------------------------------------
+test('🐊 Ant Bag Battle 3D: every fighter a 3D model beside PocketForge, a Lane fighter with a precise mask; the waves name them; the emoji cast gone', () => {
+  (globalThis as any).document ??= { baseURI: 'https://example.test/PocketForge/' };
+  const p = antBag3d();
+  const byName = (n: string) => p.objects.find((o) => o.name === n);
+  for (const f of MODEL_CAST.fighters) {
+    const o = byName(f.name)!;
+    assert.ok(o, f.name);
+    assert.equal(o.sprite.shape, 'model', `${f.name} is 3D`);
+    assert.equal(o.sprite.mask?.kind, 'preciseAll');
+    const file = o.sprite.model!.url!.split('models/')[1];
+    assert.ok(fs.existsSync(new URL(`../public/models/${file}`, import.meta.url)), `${f.name}: ${file}`);
+    assert.equal(usesOf(o)[0].id, 'laneFighter');
+    // (it faces where it walks by itself: no 🧭 Faces where it goes on a model)
+    assert.equal(o.faceMove, undefined);
+  }
+  // the troop pieces send units that exist; the waves' foes exist and are foes
+  for (const t of MODEL_CAST.troops) {
+    assert.equal(byName(t.piece)!.vars!.find((v) => v.name === 'unit')!.value, t.unit);
+    assert.equal(usesOf(byName(t.unit)!)[0].settings.side, 'left');
+  }
+  for (const w of parseWaves(MODEL_CAST.waves)) for (const f of w.foes) assert.equal(usesOf(byName(f.name)!)[0].settings.side, 'right', f.name);
+  assert.equal(parseWaves(MODEL_CAST.waves).length, 8);
+  assert.deepEqual(p.tables!.find((t) => t.name === 'Bag Pieces')!.rows.map((r) => r.value), ['Acorn', 'Ant', 'Thorn', 'Aphids', 'Pepper', 'Major', 'Queen']);
+  for (const n of ['Ladybug', 'Beetle', 'Ant Soldier', 'Spider', 'Scorpion']) assert.equal(byName(n), undefined, `${n} gone`);
+  // the Dilo's built-in moves, the crocs' four legs, the winged queen's wings folded
+  assert.equal(byName('Dilo')!.sprite.model!.moves, 'dilo');
+  assert.equal(byName('Sarcosuchus')!.sprite.model!.bug!.legs, 4);
+  assert.deepEqual(byName('Queen Ant')!.sprite.model!.bug, { on: true, wings: 0, jaws: 1.2 });
+  // one Battle room, before the results
+  const rooms = p.rooms!.map((r) => r.name);
+  assert.equal(rooms.filter((r) => r === 'Battle').length, 1);
+  assert.ok(rooms.indexOf('Battle') < rooms.indexOf('Results'));
+});
+
+test('🐊 Ant Bag Battle 3D plays: a whole battle at ×2 with every kind of foe, standing on the ground line, no errors', () => {
+  (globalThis as any).document ??= { baseURI: 'https://example.test/PocketForge/' };
+  const p = antBag3d();
+  p.settings.width = 430; p.settings.height = 932; p.settings.silentSound = false;
+  const { game, step, tap, errors } = play(p);
+  game.gotoRoom('Battle', 'cut'); step(90);
+  assert.equal(game.room, 'Battle');
+  // every foe on the lane at once (getting ready: nobody fights yet): each stands with its feet (here its box: no
+  // pictures) on the ground line
+  const foes = MODEL_CAST.fighters.map((f, i) => game.spawn(f.name, 40 + i * 20, 300));
+  step(3);
+  assert.deepEqual(errors, []);
+  for (const f of foes) assert.ok(Math.abs(f.edges.bottom - (game.vars.laneY + 40 + f.vars._depth)) < 0.01, `${f.name} on the ground`);
+  // being set down isn't walking: it hasn't turned to face up or down the screen
+  for (const f of foes) assert.ok(Math.abs(Math.sin(((f.modelDir ?? 0) * Math.PI) / 180)) < 0.5, `${f.name} faces along the lane`);
+  for (const f of foes) f.destroy();
+  tap('Speed'); tap('Battle');
+  for (let i = 0; i < 16; i++) {
+    step(150);
+    if (game.vars.phase === 'pick' && game.vars.offer?.length) tap('Pick', game.vars.offer[0]);
+    if (game.vars.phase === 'prep') tap('Battle');
+  }
+  assert.deepEqual(errors, []);
+  assert.ok(game.vars.wave >= 2, `wave ${game.vars.wave}`);
+});
+
+// ------------------------------------------------------------
+// 4. 🔫 THE BASE'S GUNS: the Weapon worn in the hub rides the base and shoots
+// ------------------------------------------------------------
+test('🔫 the Weapon worn rides the base and shoots the nearest foe in range, its damage by its level and ⚔️ attack; none worn, no gun', () => {
+  (globalThis as any).document ??= { baseURI: 'https://example.test/PocketForge/' };
+  for (const g of BASE_GUNS) {
+    const p = antBag2(); p.settings.width = 430; p.settings.height = 932; p.settings.silentSound = false;
+    // (no pictures here to read a Precise mask from: the spider's box is what's hit)
+    delete p.objects.find((o) => o.name === 'Spider')!.sprite.mask;
+    const { game, step, errors } = play(p);
+    const piece = game.giveGear(g.item, 3);
+    game.equip(piece.id);
+    game.gotoRoom('Battle', 'cut'); step(90);
+    const guns = game.all(`${g.item} Gun`);
+    assert.equal(guns.length, 1, `${g.item}: one gun`);
+    const gun = guns[0], base = game.all('Base')[0];
+    assert.equal(gun.vars.level, 3);
+    assert.ok(gun.cx > base.cx && gun.cy < base.cy, `${g.item}: on the base's right tower`);
+    // its damage: its own, +25% a level (3: ×1.5), × the attack stat (gear's attack in it)
+    const power = game.total('attack') / 100;
+    assert.equal(game.vars.gunDamage, Math.max(1, Math.round(g.damage * 1.5 * power)));
+    // a spider in its range: it fires, its shots hit it
+    game.vars.phase = 'battle';
+    const spider = game.spawn('Spider', base.x + base.w + g.range * 0.6, base.cy - 19);
+    spider.vars.hp = spider.vars.maxHp = 10000;
+    step(60 * 3);
+    assert.ok(spider.vars.hp < 10000, `${g.item}: hit (${10000 - spider.vars.hp})`);
+    assert.equal((10000 - spider.vars.hp) % game.vars.gunDamage, 0, `${g.item}: by its damage a shot`);
+    // out of range: it holds its fire
+    spider.destroy();
+    const far = game.spawn('Spider', base.x + base.w + g.range + 120, base.cy - 19);
+    far.vars.hp = 10000;
+    for (const s of game.all(g.shot)) s.destroy();
+    step(20);
+    assert.equal(game.all(g.shot).length, 0, `${g.item}: out of range`);
+    assert.deepEqual(errors, []);
+  }
+  // nothing worn: no gun (the save above kept the last one worn: taken off)
+  const p = antBag2(); p.settings.silentSound = false;
+  const { game, step } = play(p);
+  game.unequip('Weapon');
+  game.gotoRoom('Battle', 'cut'); step(90);
+  assert.equal(game.all(BASE_GUNS.map((g) => g.item + ' Gun').join(', ')).length, 0);
+  // the 5 Plasma pellets fan out; the Longbow's one shot is slow (GAME TUNING kept in the table)
+  assert.deepEqual(BASE_GUNS.map((g) => [g.item, g.count]), [['Blaster', 1], ['Longbow', 1], ['Plasma Cannon', 5]]);
+});
+
+test('🤝 the base gun never shoots your own troops -- unless the game’s Friendly fire is on (the real runtime’s game.canHurt)', () => {
+  (globalThis as any).document ??= { baseURI: 'https://example.test/PocketForge/' };
+  for (const ff of [false, true]) {
+    const p = antBag2(); p.settings.width = 430; p.settings.height = 932; p.settings.silentSound = false;
+    if (ff) p.settings.friendlyFire = true;
+    delete p.objects.find((o) => o.name === 'Ant Soldier')!.sprite.mask;
+    const { game, step, errors } = play(p);
+    game.equip(game.giveGear('Blaster', 1).id);
+    game.gotoRoom('Battle', 'cut'); step(90);
+    const gun = game.all('Blaster Gun')[0], base = game.all('Base')[0];
+    assert.equal(gun.team, 'left');
+    // one of your own ants in front of it, a spider beyond (the gun aims at the spider; the ant's in the way)
+    game.vars.phase = 'battle';
+    const ant = game.spawn('Ant Soldier', base.x + base.w + 30, gun.cy - 17), spider = game.spawn('Spider', base.x + base.w + 200, gun.cy - 19);
+    ant.vars.hp = 1000; spider.vars.hp = spider.vars.maxHp = 10000;
+    ant.vars._lane.stun = 1e9; spider.vars._lane.stun = 1e9;
+    step(60 * 3);
+    assert.equal(game.canHurt(gun, ant), ff);
+    if (ff) assert.ok(ant.vars.hp < 1000, 'friendly fire on: your ant is hit');
+    else assert.equal(ant.vars.hp, 1000, 'off: your ant is never hit');
+    assert.deepEqual(errors, []);
+  }
 });
 
 for (const f of failures) console.error(f);

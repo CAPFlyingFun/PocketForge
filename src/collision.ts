@@ -28,8 +28,11 @@ const MASK_RES = 96;
 const SOLID = 96;
 /** The most points checked across an overlap (per side). */
 const SAMPLES = 48;
+/** A live model's Precise (all frames) shape, each way it faces, is read from this many of its frames, then kept: by
+ *  then its walk's poses are all in it, and reading a picture back from the graphics card each frame stalls a phone. */
+const UNION_READS = 24;
 
-interface Bitmap { w: number; h: number; bits: Uint8Array; /** (its solid part's columns and rows, once worked out) */ ext?: [number, number, number, number] | null }
+interface Bitmap { w: number; h: number; bits: Uint8Array; /** (its solid part's columns and rows, once worked out) */ ext?: [number, number, number, number] | null; /** (frames read into it: a model's all-frames shape) */ reads?: number }
 
 /** What the game tells the masks about an instance's live 3D model this frame. */
 export type ModelPicture = (inst: GameInstance) => { canvas: CanvasImageSource; sx: number; sy: number; sw: number; sh: number } | null;
@@ -233,6 +236,9 @@ export class Masks {
       const now = this.frameNo();
       const dir = inst.angleUsed ? inst.angle : inst.flipX ? 180 : inst.modelDir;
       const ukey = `${inst.id}|${((Math.round(dir / 45) % 8) + 8) % 8}`;
+      // (all frames, read enough: kept as it is)
+      const kept = this.union.get(ukey);
+      if (all && kept && (kept.reads ?? 0) >= UNION_READS && kept.w === w && kept.h === h) return kept;
       let one = this.perFrame.get(inst.id);
       if (!one || one.frame !== now) {
         const pic = this.model(inst);
@@ -242,8 +248,8 @@ export class Masks {
         this.perFrame.set(inst.id, one);
         // (all frames: every pose it has been drawn in, together)
         const u = this.union.get(ukey);
-        if (!u || u.w !== w || u.h !== h) this.union.set(ukey, { w, h, bits: bmp.bits.slice() });
-        else { for (let i = 0; i < u.bits.length; i++) u.bits[i] |= bmp.bits[i]; u.ext = undefined; }
+        if (!u || u.w !== w || u.h !== h) this.union.set(ukey, { w, h, bits: bmp.bits.slice(), reads: 1 });
+        else { for (let i = 0; i < u.bits.length; i++) u.bits[i] |= bmp.bits[i]; u.ext = undefined; u.reads = (u.reads ?? 0) + 1; }
       }
       return all ? this.union.get(ukey) ?? one.bmp : one.bmp;
     }

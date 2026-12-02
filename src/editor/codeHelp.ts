@@ -57,6 +57,8 @@ export const BUILT_IN: HelpItem[] = [
   S('self.flipY', 'self.flipY', 'Mirrored upside down'),
   S('self.facing', 'self.facing', 'Which way THIS copy\'s art faces (0 right, 90 up, 180 left)', "self.emoji = '🐞'; self.facing = 135"),
   S('self.artFacing', 'self.artFacing', '🧭 Which way its picture points now: its own, its node\'s Art faces, or (Auto) its emoji\'s own on this device', 'const art = self.artFacing'),
+  S('self.team', 'self.team', '🤝 Its team: its variable team, or a lane fighter\'s side (\'\' : none). Its own team isn\'t hurt without friendly fire', "self.vars.team = 'red'"),
+  S('game.canHurt', 'game.canHurt(by, who)', '🤝 Can it hurt who? (a shot, a hazard, an attacker) Never who fired it; its own team only with friendly fire (the node\'s, the weapon\'s or the game\'s)', 'if (game.canHurt(self, other)) other.vars.hp -= 1'),
   S('self.edges', 'self.edges', '🎯 Where what you see of it begins and ends in the room: its collision mask\'s left, right, top and bottom (a precise mask: the art itself, not its whole box)', 'const gap = other.edges.left - self.edges.right'),
   S('self.xprevious', 'self.xprevious', 'Its x at the start of this frame'),
   S('self.yprevious', 'self.yprevious', 'Its y at the start of this frame'),

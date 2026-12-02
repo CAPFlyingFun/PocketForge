@@ -14,6 +14,7 @@
 // one), so a project that uses it can fetch it again on another device.
 // An exported game always carries the models it uses inside it.
 // ------------------------------------------------------------
+import type { ModelLook } from './types';
 
 /** What the list shows about a kept model (the bytes are fetched separately). */
 export interface KeptModel {
@@ -51,8 +52,10 @@ async function shareBytes(url: string, blob: Blob): Promise<boolean> {
   } catch { return false; }
 }
 
-/** Models anyone can add with one tap. They live on Joshua's other sites. */
-export const MODEL_PRESETS: { key: string; name: string; url: string; aboutMb: number; note: string }[] = [
+/** 🐜 Bug motion on (a preset's look: legs worked out from its skeleton). */
+const BUG: Partial<ModelLook> = { bug: { on: true } };
+/** Models anyone can add with one tap: the Character Builder's on its own site, the creatures beside PocketForge. */
+export const MODEL_PRESETS: { key: string; name: string; url: string; aboutMb: number; note: string; look?: Partial<ModelLook> }[] = [
   {
     key: 'ccbs-female',
     name: 'CCBS Female Base Model',
@@ -68,9 +71,27 @@ export const MODEL_PRESETS: { key: string; name: string; url: string; aboutMb: n
     note: "The Character Builder's male body (rigged, same skeleton).",
   },
   // 🐜 TRADDOMIUM's insects (rigged, no animations: turn on 🐜 Bug motion and they walk)
-  { key: 'trad-worker', name: 'Worker ant (TRADDOMIUM)', url: here('models/worker.glb'), aboutMb: 0.7, note: 'A worker ant: 6 legs, antennae, jaws. Turn on 🐜 Bug motion.' },
-  { key: 'trad-queen', name: 'Winged queen ant (TRADDOMIUM)', url: here('models/queen-winged.glb'), aboutMb: 2.1, note: 'A winged queen: 6 legs, antennae, jaws, 4 wings. Turn on 🐜 Bug motion.' },
-  { key: 'trad-aphid', name: 'Aphid (TRADDOMIUM)', url: here('models/aphid.glb'), aboutMb: 1, note: 'An aphid: 6 legs and long antennae. Turn on 🐜 Bug motion.' },
+  { key: 'trad-worker', name: 'Worker ant (TRADDOMIUM)', url: here('models/worker.glb'), aboutMb: 0.7, note: 'A worker ant: 6 legs, antennae, jaws. 🐜 Bug motion on.', look: BUG },
+  { key: 'trad-queen', name: 'Winged queen ant (TRADDOMIUM)', url: here('models/queen-winged.glb'), aboutMb: 2.1, note: 'A winged queen: 6 legs, antennae, jaws, 4 wings (folded back). 🐜 Bug motion on.', look: { bug: { on: true, wings: 0, jaws: 1.2 } } },
+  { key: 'trad-aphid', name: 'Aphid (TRADDOMIUM)', url: here('models/aphid.glb'), aboutMb: 1, note: 'An aphid: 6 legs and long antennae. 🐜 Bug motion on.', look: BUG },
+  // 🐜 more of TRADDOMIUM's bugs and spiders (by way of Anthill Airways: every one rigged, 1 long, facing +z)
+  { key: 'trad-major', name: 'Major ant (TRADDOMIUM)', url: here('models/major.glb'), aboutMb: 1, note: 'A major (soldier) ant: big head and jaws. 🐜 Bug motion on.', look: { bug: { on: true, jaws: 1.2 } } },
+  { key: 'trad-larva', name: 'Ant larva (TRADDOMIUM)', url: here('models/larva.glb'), aboutMb: 0.2, note: 'A larva: no skeleton (it bobs, breathes and sways).', look: { idle: { bob: 0.6, breathe: 1, sway: 0.4 } } },
+  { key: 'trad-housefly', name: 'Housefly (TRADDOMIUM)', url: here('models/housefly.glb'), aboutMb: 0.5, note: 'A housefly: 6 legs, wings folded back. 🐜 Bug motion on.', look: BUG },
+  { key: 'trad-earthworm', name: 'Earthworm (TRADDOMIUM)', url: here('models/earthworm.glb'), aboutMb: 0.2, note: 'An earthworm: 🪱 wriggles (its own built-in moves).', look: { moves: 'wriggle' } },
+  { key: 'trad-mimic', name: 'Ant-mimic spider (TRADDOMIUM)', url: here('models/ant-mimic.glb'), aboutMb: 0.5, note: 'A spider dressed as an ant: 8 legs. 🐜 Bug motion on.', look: BUG },
+  { key: 'trad-jumping', name: 'Jumping spider (TRADDOMIUM)', url: here('models/jumping-spider.glb'), aboutMb: 0.5, note: 'A jumping spider: 8 legs. 🐜 Bug motion on.', look: BUG },
+  { key: 'trad-wolf', name: 'Wolf spider (TRADDOMIUM)', url: here('models/wolf-spider.glb'), aboutMb: 0.6, note: 'A wolf spider: 8 legs. 🐜 Bug motion on.', look: BUG },
+  { key: 'trad-widow', name: 'Black widow (TRADDOMIUM)', url: here('models/black-widow.glb'), aboutMb: 0.3, note: 'A black widow: 8 legs. 🐜 Bug motion on.', look: BUG },
+  { key: 'trad-huntsman', name: 'Huntsman spider (TRADDOMIUM)', url: here('models/huntsman.glb'), aboutMb: 0.6, note: 'A huntsman: 8 long legs. 🐜 Bug motion on.', look: BUG },
+  // 🦖 Beyond Extinction's island (by way of Anthill Airways)
+  { key: 'be-dodo', name: 'Dodo (Beyond Extinction)', url: here('models/dodo.glb'), aboutMb: 0.5, note: 'A dodo with its own Walking and Running.' },
+  { key: 'be-dilo', name: 'Dilophosaurus (Beyond Extinction)', url: here('models/dilo.glb'), aboutMb: 0.6, note: 'A Dilo: 🦖 its built-in Idle, Walk, Run, Menace (rears up) and Lunge (a bite).', look: { moves: 'dilo' } },
+  { key: 'be-sarco', name: 'Sarcosuchus (Beyond Extinction)', url: here('models/sarcosuchus.glb'), aboutMb: 0.3, note: 'A giant croc: 4 legs walked by 🐜 Bug motion, its tail swaying.', look: { bug: { on: true, legs: 4 } } },
+  { key: 'be-deino', name: 'Deinosuchus (Beyond Extinction)', url: here('models/deinosuchus.glb'), aboutMb: 0.4, note: 'A giant croc: 4 legs walked by 🐜 Bug motion, its tail swaying.', look: { bug: { on: true, legs: 4 } } },
+  { key: 'be-megalodon', name: 'Megalodon (Beyond Extinction)', url: here('models/megalodon.glb'), aboutMb: 0.3, note: 'A giant shark: 🌊 swims (its own built-in moves).', look: { moves: 'swim' } },
+  { key: 'be-mosasaurus', name: 'Mosasaurus (Beyond Extinction)', url: here('models/mosasaurus.glb'), aboutMb: 0.3, note: 'A sea lizard: 🌊 swims (its own built-in moves).', look: { moves: 'swim' } },
+  { key: 'be-ichthyo', name: 'Ichthyosaurus (Beyond Extinction)', url: here('models/ichthyosaurus.glb'), aboutMb: 0.2, note: 'A fish-lizard: 🌊 swims (its own built-in moves).', look: { moves: 'swim' } },
 ];
 
 /** A file that comes with PocketForge (beside its page), as a full web address. */

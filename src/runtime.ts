@@ -757,6 +757,8 @@ export class GameInstance {
   /** Where it faces (its picture's angle, or the way its picture faces if it hasn't turned). */
   /** 🧭 Which way its picture points: its own, its node's Art faces, or (🧭 Auto) its emoji's own on this device. */
   get artFacing(): number { return artFacingOf(this); }
+  /** 🤝 Its team: its own variable team, or a 🚶 lane fighter's side ('' : none -- nobody is its teammate). */
+  get team(): string { const t = this.vars.team ?? this.vars.side; return t === undefined || t === null ? '' : String(t); }
   /** 🎯 Where what you see of it begins and ends in the room -- its collision mask's left, right, top and bottom (a
    *  precise mask: the art itself, not the empty room round it in its box). */
   get edges(): { left: number; right: number; top: number; bottom: number } { return this.game.masks.edges(this); }
@@ -2792,6 +2794,27 @@ export class Game {
   // ⚔️ LANE BATTLES (behaviours: 🚶 Lane fighter, 🌊 Wave director, 🏰 Base): who's fighting, and whether a room is there
   /** ⚔️ Every lane fighter still in the battle (a copy with 🚶 Lane fighter): both sides. */
   get laneFighters(): GameInstance[] { return this.instances.filter((i) => i.alive && !!i.vars._lane); }
+
+  /**
+   * 🤝 Can `by` (a shot, a hazard, an attacker) hurt `who`? Never who fired it. Not of one team (by self.team, or a
+   * shot's by its shooter's): yes. Teammates: FRIENDLY FIRE decides -- `who`'s own choice first (❤️ Health & damage:
+   * self.vars._friendly 'takes' / 'never'), then the weapon's (🔫 Auto-shooter: its shot's ff), then the game's
+   * (Game tab › 🤝 Friendly fire; off: no).
+   */
+  canHurt(by: GameInstance | null | undefined, who: GameInstance | null | undefined): boolean {
+    if (!by || !who) return true;
+    const shot = by.vars?._shot as { from?: number; gun?: number; team?: string; ff?: boolean } | undefined;
+    if (shot && (shot.from === who.id || shot.gun === who.id)) return false;
+    if (by === who) return false;
+    const team = shot?.team ?? by.team;
+    if (!team || team !== who.team) return true;
+    const own = who.vars?._friendly;
+    if (own === 'takes') return true;
+    if (own === 'never') return false;
+    if (shot && typeof shot.ff === 'boolean') return shot.ff;
+    if (typeof by.vars?._friendly === 'boolean') return by.vars._friendly;
+    return !!this.project.settings.friendlyFire;
+  }
   /** 🚪 Whether the game has a room of this name. */
   hasRoom(name: string): boolean { return !!findRoom(this.project, String(name ?? '')); }
 

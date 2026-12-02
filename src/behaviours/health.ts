@@ -47,6 +47,8 @@ const burstOf = (s: Settings) => {
   return PARTICLE_CHOICES.some(([id]) => id === b) ? b : '';
 };
 /** When the bar shows: 'hurt' (once it's hurt), 'always' or 'never'. */
+/** 🤝 Hurt by its own team: 'takes' yes, 'never' no, '' the weapon's or the game's Friendly fire. */
+const friendlyOf = (s: Settings) => (['takes', 'never'].includes(String(s.friendly)) ? String(s.friendly) : '');
 const barOf = (s: Settings) => (['hurt', 'always', 'never'].includes(String(s.bar)) ? String(s.bar) : 'hurt');
 /** How long a hit flashes when it can be hurt again at once (s). */
 const FLASH_MIN = 0.25;
@@ -123,6 +125,8 @@ function createCode(s: Settings): string {
     '  by: \'\', hit: 0, byX: self.cx, byY: self.cy,',
     back && '  homeX: self.x, homeY: self.y, placed: false, waiting: false, backAt: 0, stillX: 0, stillY: 0, shown: true, riders: [],',
     '};',
+    friendlyOf(s) && `// 🤝 its own team's shots, hazards and attacks ${friendlyOf(s) === 'takes' ? 'hurt it too' : 'never hurt it'} (whatever the weapon's or the game's Friendly fire)`,
+    friendlyOf(s) && `self.vars._friendly = ${q(friendlyOf(s))};`,
   );
 }
 
@@ -140,10 +144,11 @@ const roomStartCode = lines(
 function shotCode(s: Settings, x: Hurter): string {
   return lines(
     `// ❤️ Health & damage: hit by a ${x.name} -- the shot is used up (destroyed), and it takes ${lit(x.amount)}`,
-    '// (a shot never hurts who fired it: 🔫 Auto-shooter marks its shots; nor anything while it\'s out, at 0)',
+    '// (a shot never hurts who fired it: 🔫 Auto-shooter marks its shots; nor its own team without 🤝 friendly fire,',
+    '// game.canHurt; nor anything while it\'s out, at 0)',
     'if (self.vars._health && other.alive) {',
-    '  const h = self.vars._health, shot = other.vars._shot;',
-    '  if (!h.out && !(shot && (shot.from === self.id || shot.gun === self.id))) {',
+    '  const h = self.vars._health;',
+    '  if (!h.out && game.canHurt(other, self)) {',
     '    other.destroy();',
     '    if (game.time >= h.safeUntil) {',
     indent(hitLines(s, lit(x.amount)), '      '),
@@ -156,10 +161,11 @@ function shotCode(s: Settings, x: Hurter): string {
 /** 🌵 Touching a hazard: hurt by its amount, again each time it can be hurt while it still touches. */
 function touchCode(s: Settings, x: Hurter): string {
   return lines(
-    `// ❤️ Health & damage: touching a ${x.name} -- it takes ${lit(x.amount)} (again each time it can be hurt, while it still touches)`,
+    `// ❤️ Health & damage: touching a ${x.name} -- it takes ${lit(x.amount)} (again each time it can be hurt, while it still touches;`,
+    '// not one of its own team\'s without 🤝 friendly fire: game.canHurt)',
     'if (self.vars._health) {',
     '  const h = self.vars._health;',
-    '  if (!h.out && game.time >= h.safeUntil) {',
+    '  if (!h.out && game.time >= h.safeUntil && game.canHurt(other, self)) {',
     indent(hitLines(s, lit(x.amount)), '    '),
     '  }',
     '}',
@@ -174,7 +180,8 @@ function messageHurtCode(s: Settings, message: string): string {
       ? '// (🗡 a behaviour that attacks sends "attack"; your own blocks: 📨 Send message "attack" to …)'
       : '// (another node sends it: 📨 Send message "damage" to …, or game.send(\'damage\', Player))',
     '// (never by a message it sent itself: a game.send to everything doesn\'t hurt its sender)',
-    'if (self.vars._health && other !== self) {',
+    '// (nor by its own team without 🤝 friendly fire: game.canHurt)',
+    'if (self.vars._health && other !== self && game.canHurt(other, self)) {',
     '  const h = self.vars._health;',
     '  const n = other && other.vars ? Number(other.vars.damage) : NaN;',
     '  const amount = Number.isFinite(n) && n >= 0 ? n : 1;',
@@ -382,6 +389,7 @@ export const health: BehaviourDef = {
     { key: 'burst', label: 'With a burst of', kind: 'choice', default: 'explosion', shown: (s) => endOf(s) !== 'none', options: [['', '🚫 nothing'], ...PARTICLE_CHOICES] },
     { key: 'wait', label: 'Back after (s)', kind: 'number', default: 2, min: 0, max: 120, shown: (s) => endOf(s) === 'respawn', hint: 'Meanwhile it’s hidden and still, and hits don’t count. Back, it’s full and safe a moment.' },
     { key: 'over', label: 'Game over says', kind: 'text', default: '💀 Game over', blank: '💀 Game over', shown: (s) => endOf(s) === 'over' },
+    { key: 'friendly', label: '🤝 Hurt by its own team', kind: 'choice', default: '', options: [['', '🎮 as the weapon or the game says (Friendly fire)'], ['takes', '🤝 yes: its team’s shots and attacks hurt it'], ['never', '🛡 never by its own team']], hint: 'Its team: its variable team (a lane fighter’s side). This wins over the weapon’s and the game’s Friendly fire.' },
     { key: 'bar', label: 'Health bar over it', kind: 'choice', default: 'hurt', options: [['hurt', '🩹 once it’s hurt'], ['always', '📊 always'], ['never', '🚫 never']] },
   ],
   summary: (s) => {

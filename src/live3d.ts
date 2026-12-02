@@ -33,7 +33,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
-import type { ModelLook } from './types';
+import type { MadeMoves, ModelLook } from './types';
+import { madeClips } from './madeMoves';
 import { HumanRig } from './vendor/ccbs/HumanRigView';
 import { measureHuman } from './vendor/ccbs/humanSkeleton';
 import { poseHuman, humanStride } from './vendor/ccbs/humanPose';
@@ -143,8 +144,10 @@ interface Source {
   anatomy?: Map<number, BugAnatomy | null>;
   /** 👣 A person's stride (one step cycle, model units) walking and running, from its legs. */
   humanStride?: { walk: number; run: number };
-  /** 👣 How far one loop of each of its own clips carries it (model units), measured by its feet (0: they don't travel). */
-  clipStride?: Map<number, number>;
+  /** 👣 How far one loop of each of its clips carries it (model units), measured by its feet (0: they don't travel). */
+  clipStride?: Map<THREE.AnimationClip, number>;
+  /** 🦖 Its clips with each kind of built-in moves after its own (madeMoves.ts): made once a kind, for the looks that ask. */
+  made?: Map<MadeMoves, { clips: THREE.AnimationClip[]; names: string[] }>;
 }
 
 interface Live {
@@ -284,7 +287,7 @@ export class LiveModels {
   /** What's in a loaded model. */
   async info(look: ModelLook): Promise<ModelInfo> {
     const s = await this.load(look);
-    return { clips: s.clipNames, human: s.human, triangles: s.triangles, materials: s.materials, aspect: s.height / Math.max(1e-6, s.width), height: s.height, sideRadius: s.sideRadius, shapes: s.shapeNames };
+    return { clips: this.clipsOf(s, look).names, human: s.human, triangles: s.triangles, materials: s.materials, aspect: s.height / Math.max(1e-6, s.width), height: s.height, sideRadius: s.sideRadius, shapes: s.shapeNames };
   }
 
   /**
@@ -528,6 +531,23 @@ export class LiveModels {
   // Per instance
   // ============================================================
 
+  /** 🦖 The clips a look plays: the model's own, and after them its built-in moves (baked once a kind) -- as if the file
+   *  had them. A look with none: the model's own alone. */
+  private clipsOf(src: Source, look: ModelLook): { clips: THREE.AnimationClip[]; names: string[] } {
+    const kind = look.moves;
+    if (!kind) return { clips: src.clips, names: src.clipNames };
+    src.made ??= new Map();
+    let m = src.made.get(kind);
+    if (!m) {
+      let made: THREE.AnimationClip[] = [];
+      try { made = madeClips(src.root, kind); } catch (err) { this.log(`3D model "${look.name}": its built-in moves weren't made (${(err as Error).message})`); }
+      const clips = [...src.clips, ...made];
+      m = { clips, names: niceClipNames(clips) };
+      src.made.set(kind, m);
+    }
+    return m;
+  }
+
   private make(id: number, key: string, src: Source, look: ModelLook): Live {
     const copy = cloneSkinned(src.root);
     copy.position.copy(src.offset);
@@ -569,7 +589,7 @@ export class LiveModels {
     }
     const live: Live = {
       id, key, pivot, meshes,
-      mixer: src.clips.length ? new THREE.AnimationMixer(copy) : null,
+      mixer: this.clipsOf(src, look).clips.length ? new THREE.AnimationMixer(copy) : null,
       action: null, actionName: '',
       rig, measure, perUnit, out: [], out2: [], walked: 0, clock: Math.random() * 10, level: -1, seen: this.frameNo,
       parts: shapeLevels(src, shapeWeights(look)),
@@ -628,20 +648,24 @@ export class LiveModels {
     const strideX = Math.max(0.1, item.look.strideScale ?? 1), animX = Math.max(0.05, item.look.stepSpeed ?? 1);
 
     // 1) The model's own animations, if one matches.
+    const own = this.clipsOf(src, item.look), names = own.names;
+    // (🦖 built-in moves given to a model that had no clips of its own: its player made now)
+    if (!live.mixer && own.clips.length) live.mixer = new THREE.AnimationMixer(live.pivot.children[0]);
     if (live.mixer) {
-      const names = src.clipNames;
       const lower = names.map((n) => n.toLowerCase());
       let i = want ? lower.findIndex((n) => n === want) : -1;
       if (i < 0 && want) i = lower.findIndex((n) => n.includes(want));
       if (i < 0 && !want) {
         // automatic: walk/run when moving, idle/stand when still
-        i = moving ? lower.findIndex((n) => /walk|run|move/.test(n)) : lower.findIndex((n) => /idle|stand|breath/.test(n));
+        i = moving ? lower.findIndex((n) => /walk|run|move|swim/.test(n)) : lower.findIndex((n) => /idle|stand|breath/.test(n));
         if (i < 0 && !live.rig) i = moving ? 0 : -1;
       }
       if (i >= 0 && !(live.rig && /^(walk|run|stand)$/.test(want) && !lower.includes(want))) {
-        const clip = src.clips[i];
+        const clip = own.clips[i];
         if (live.actionName !== names[i]) {
           const next = live.mixer.clipAction(clip);
+          // (a one-shot -- 🦖 a Dilo's Menace or Lunge -- plays once and holds its last pose)
+          if ((clip.userData as { once?: boolean } | undefined)?.once) { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; }
           next.reset().play();
           if (live.action && live.action !== next) live.action.crossFadeTo(next, 0.2, false);
           live.action = next;
@@ -650,7 +674,7 @@ export class LiveModels {
         // 👣 a walk / run clip: moving, it steps by the ground covered (one loop a measured stride: its feet stay put);
         // on the spot, at its animation speed
         if (/walk|run|move/i.test(names[i])) {
-          const cs = this.clipStrideOf(src, i);
+          const cs = this.clipStrideOf(src, clip);
           live.mixer.update(moving && cs > 0 ? (moved / (cs * strideX)) * clip.duration : step * animX);
         } else live.mixer.update(step);
         return;
@@ -682,9 +706,9 @@ export class LiveModels {
   /** 👣 How far one loop of a clip carries it, by its feet (model units; once a clip). An in-place walk's feet slide back
    *  under it by its stride each loop: the longest any of its lowest bones travels across the ground, from the body's own
    *  middle (a clip that moves the whole body along has that taken off). */
-  private clipStrideOf(src: Source, i: number): number {
+  private clipStrideOf(src: Source, clip: THREE.AnimationClip): number {
     src.clipStride ??= new Map();
-    const had = src.clipStride.get(i);
+    const had = src.clipStride.get(clip);
     if (had !== undefined) return had;
     let stride = 0;
     try {
@@ -700,7 +724,6 @@ export class LiveModels {
         const tips = bones.filter((b) => !b.children.some((c) => (c as THREE.Bone).isBone)).sort((a, b) => at(a).y - at(b).y).slice(0, 8);
         const top = bones.find((b) => !(b.parent as THREE.Bone)?.isBone) ?? bones[0];
         const mixer = new THREE.AnimationMixer(copy);
-        const clip = src.clips[i];
         mixer.clipAction(clip).play();
         const N = 32, lo = tips.map(() => [Infinity, Infinity]), hi = tips.map(() => [-Infinity, -Infinity]);
         for (let k = 0; k < N; k++) {
@@ -718,7 +741,7 @@ export class LiveModels {
         stride *= scale;
       }
     } catch { stride = 0; }
-    src.clipStride.set(i, stride);
+    src.clipStride.set(clip, stride);
     return stride;
   }
 
@@ -732,15 +755,16 @@ export class LiveModels {
         if (stride > 0) return { stride, hz: run ? BUG_GAIT.runHz : BUG_GAIT.walkHz, kind: 'bug' };
       }
     }
-    const lower = src.clipNames.map((n) => n.toLowerCase());
+    const own = this.clipsOf(src, look);
+    const lower = own.names.map((n) => n.toLowerCase());
     let i = run ? lower.findIndex((n) => /run/.test(n)) : -1;
     const ranClip = i >= 0;
     if (i < 0) i = lower.findIndex((n) => /walk|move/.test(n));
     if (i < 0 && run) i = lower.findIndex((n) => /run/.test(n));
     if (i >= 0) {
-      const stride = this.clipStrideOf(src, i);
+      const stride = this.clipStrideOf(src, own.clips[i]);
       // (running on a walk clip: the same steps 60% quicker -- GAME TUNING)
-      if (stride > 0) return { stride, hz: (1 / Math.max(0.05, src.clips[i].duration)) * (run && !ranClip ? 1.6 : 1), kind: 'clip' };
+      if (stride > 0) return { stride, hz: (1 / Math.max(0.05, own.clips[i].duration)) * (run && !ranClip ? 1.6 : 1), kind: 'clip' };
     }
     if (src.humanStride) return { stride: run ? src.humanStride.run : src.humanStride.walk, hz: run ? 1.4 : 0.9, kind: 'person' };
     return null;
@@ -772,7 +796,7 @@ export class LiveModels {
     src.anatomy ??= new Map();
     if (!src.anatomy.has(legs)) {
       let a: BugAnatomy | null = null;
-      try { a = findAnatomy(src.root, legs as 0 | 6 | 8); } catch { a = null; }
+      try { a = findAnatomy(src.root, legs as 0 | 4 | 6 | 8); } catch { a = null; }
       src.anatomy.set(legs, a);
     }
     return src.anatomy.get(legs) ?? null;

@@ -122,6 +122,13 @@ export interface ModelLook {
   /** 🐜 Bug motion: an insect's or spider's legs, antennae, jaws, head, gaster and wings moved by its own skeleton (bugMotion.ts). */
   bug?: BugMotion;
   /**
+   * 🦖 Built-in moves: animations made in code for a rigged model with none of its own (madeMoves.ts), played as if
+   * the file had them -- 'dilo' (the Dilophosaurus's Idle, Walk, Run, Menace, Lunge: Beyond Extinction's), 'swim' (a
+   * wave down its spine and tail: Idle, Swim, SwimFast -- Beyond Extinction's sea creatures) or 'wriggle' (the same
+   * wave up and down: a worm).
+   */
+  moves?: MadeMoves;
+  /**
    * Turned toward the camera by this many degrees (0 straight side-on; 45 a three-quarter view), whichever way it faces.
    */
   toCamera?: number;
@@ -383,6 +390,9 @@ export interface ProjectSettings {
   showScore: boolean;
   /** Draw every object's collision mask while playing (for tuning). */
   showMasks?: boolean;
+  /** 🤝 Friendly fire: shots, hazards and attacks hurt their own team too (left out: they don't). A weapon's (🔫
+   *  Auto-shooter) or a node's own (❤️ Health & damage) choice wins over this. */
+  friendlyFire?: boolean;
   /** 🎥 The camera angle the game's live 3D models are seen from: 0 side (platformer), 30 ¾, 55 high, 90 top-down -- the
    *  first of the view settings (views.ts: game → room → node → copy). */
   view3d?: number;
@@ -448,10 +458,13 @@ export interface LitePiece {
 export interface LitePaint { legwear?: LitePiece; bottom?: LitePiece; onePiece?: LitePiece; top?: LitePiece }
 
 /** 🐜 How a live 3D bug moves (bugMotion.ts). Every amount is ×1 when left out (0 stops that part). */
+/** 🦖 Which built-in moves a model is given (madeMoves.ts). */
+export type MadeMoves = 'dilo' | 'swim' | 'wriggle';
+
 export interface BugMotion {
   on?: boolean;
-  /** How many legs walk: 0 works it out (8 for a spider), or 6 / 8. */
-  legs?: 0 | 6 | 8;
+  /** How many legs walk: 0 works it out (8 for a spider), or 4 (a croc, a lizard: diagonal pairs) / 6 / 8. */
+  legs?: 0 | 4 | 6 | 8;
   /** How far the legs swing, how high the feet lift, how quick the steps are. */
   stride?: number;
   lift?: number;

@@ -1872,6 +1872,10 @@ function renderGameTab(body: HTMLElement) {
         h('input', { type: 'checkbox', checked: !!st.showMasks, onchange: (e: Event) => { st.showMasks = (e.target as HTMLInputElement).checked; changed('scene'); } }),
         h('span', null, 'Show collision masks while playing (red)'),
       ),
+      h('label', { class: 'field check' },
+        h('input', { type: 'checkbox', checked: !!st.friendlyFire, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) st.friendlyFire = true; else delete st.friendlyFire; changed('scene'); } }),
+        h('span', null, '🤝 Friendly fire: shots and attacks hurt their own team too (a node’s team: its variable team, or a lane fighter’s side). A weapon’s 🔫 or a node’s ❤️ own choice wins.'),
+      ),
       // ⏱ frames a second
       h('label', { class: 'field check' },
         h('input', { type: 'checkbox', checked: !!st.showFps, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) st.showFps = true; else delete st.showFps; changed('scene'); } }),

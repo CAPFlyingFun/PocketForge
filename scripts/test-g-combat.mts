@@ -325,6 +325,7 @@ class Inst {
   flipX = false; flipY = false; facing: number | undefined = undefined;
   /** (🧭 as the runtime's: its own, its node's Art faces, or its emoji's own -- emojiFacing.ts) */
   get artFacing(): number { return artFacingOf(this as any); }
+  get team(): string { const t = (this as any).vars.team ?? (this as any).vars.side; return t === undefined || t === null ? '' : String(t); }
   anim = ''; imageIndex = 0; imageSpeed = 0; modelDir = 0;
   alive = true; visible = true; alpha = 1; layer = 0; dragging = false; onGrid = null; goneRung = false;
   vars: Record<string, any> = {};
@@ -396,6 +397,23 @@ class Inst {
 }
 
 class Game {
+
+  /** 🤝 runtime.ts's own rule (Game.canHurt), as the game has it. */
+  friendlyFire = false;
+  canHurt(by: any, who: any): boolean {
+    if (!by || !who) return true;
+    const shot = by.vars?._shot;
+    if (shot && (shot.from === who.id || shot.gun === who.id)) return false;
+    if (by === who) return false;
+    const team = shot?.team ?? by.team;
+    if (!team || team !== who.team) return true;
+    const own = who.vars?._friendly;
+    if (own === 'takes') return true;
+    if (own === 'never') return false;
+    if (shot && typeof shot.ff === 'boolean') return shot.ff;
+    if (typeof by.vars?._friendly === 'boolean') return by.vars._friendly;
+    return this.friendlyFire;
+  }
   width = 1200; height = 800; time = 0; dt = 1 / 60;
   vars: Record<string, any> = {};
   instances: Inst[] = [];
@@ -528,6 +546,37 @@ await test('play: Health -- starts full in hp / hpMax; with an hp of its own, fr
   const gh = g.place(ghost, 700, 100); g.frame();
   assert.equal(gh.vars.health, 3); assert.equal(gh.vars.healthMax, 3); assert.equal(gh.vars.hp, undefined);
   clean(g);
+});
+
+await test('🤝 friendly fire: a shot of its own team doesn’t hurt it -- unless the game, the weapon or the node itself says so (the node first)', () => {
+  // a red soldier's bullet flying at its red teammate, and at a blue foe
+  const run = (tune: { game?: boolean; ff?: boolean; own?: string }) => {
+    const g = new Game();
+    g.friendlyFire = !!tune.game;
+    g.know(BULLET('Bullet'));
+    const mate = node('Mate', [], { vars: [{ name: 'team', value: 'red' }] }); withUse(mate, 'health', { shots: 'Bullet 1', ...(tune.own ? { friendly: tune.own } : {}) });
+    const foe = node('Foe', [], { vars: [{ name: 'team', value: 'blue' }] }); withUse(foe, 'health', { shots: 'Bullet 1' });
+    const m = g.place(mate, 100, 100), f = g.place(foe, 100, 300);
+    const shoot = (y: number) => { const b = g.spawn('Bullet', 160, y)!; b.hspeed = -5; b.vars._shot = { from: 999, gun: 999, team: 'red', ...(tune.ff === undefined ? {} : { ff: tune.ff }) }; return b; };
+    const b1 = shoot(115), b2 = shoot(315);
+    g.frames(12);
+    clean(g);
+    return { mate: m.vars.hp, foe: f.vars.hp, through: b1.alive };
+  };
+  assert.deepEqual(run({}), { mate: 5, foe: 4, through: true }, 'off (the game’s default): its teammate untouched, the shot passes; the foe hit');
+  assert.deepEqual(run({ game: true }), { mate: 4, foe: 4, through: false }, 'the game’s Friendly fire on');
+  assert.deepEqual(run({ ff: true }), { mate: 4, foe: 4, through: false }, 'the weapon’s on (the game’s off)');
+  assert.deepEqual(run({ game: true, ff: false }), { mate: 5, foe: 4, through: true }, 'the weapon’s off wins over the game’s on');
+  assert.deepEqual(run({ ff: true, own: 'never' }), { mate: 5, foe: 4, through: true }, 'the node’s own “never” wins over the weapon');
+  assert.deepEqual(run({ own: 'takes' }), { mate: 4, foe: 4, through: false }, 'the node’s own “takes” wins over the game’s off');
+  // no team: everyone can be hurt (but never who fired it)
+  const g = new Game();
+  const a = g.place(node('A'), 0, 0), b = g.place(node('B'), 0, 0);
+  assert.equal(g.canHurt(a, b), true);
+  assert.equal(g.canHurt(a, a), false);
+  // a lane fighter's side is its team
+  a.vars.side = 'left'; b.vars.side = 'left';
+  assert.equal(a.team, 'left'); assert.equal(g.canHurt(a, b), false);
 });
 
 await test('play: Health -- hit by shots: used up as they hit; it takes each one’s amount; safe a moment after; told what hurt it', () => {
@@ -887,7 +936,7 @@ await test('play: Auto-shooter 🎯 -- turns toward the nearest target in range 
   nearAngle(d.direction, 192, 'the way it faces'); near(d.speed, 8, 'at 8 px a frame');
   near(Math.hypot(d.cx - 320, d.cy - 320), 20, 'from its edge (no Muzzle)');
   nearAngle(d.angle, 192, 'the dart faces the way it flies');
-  assert.deepEqual(d.vars._shot, { from: t.id, gun: t.id }, 'marked with who fired it');
+  assert.deepEqual(d.vars._shot, { from: t.id, gun: t.id, team: '' }, 'marked with who fired it');
   const at: number[] = [];
   for (let f = 29; f <= 140; f++) { g.frame(); if (g.heard('Tower').length > at.length + 1) at.push(f); }
   assert.ok(at.length === 3 && at.every((f, i) => f - (i ? at[i - 1] : 28) >= 36 && f - (i ? at[i - 1] : 28) <= 37), `every 0.6 s: ${at}`);
@@ -1034,7 +1083,7 @@ await test('play: Auto-shooter 🔫 -- only its turret turns: what rides on it a
   const back = pointOn(s as any, '');
   const muzzle = pointOn(t as any, 'Muzzle');
   near(back.x, muzzle.x, 'from the turret’s Muzzle: x', 0.5); near(back.y, muzzle.y, 'y', 0.5);
-  assert.deepEqual(s.vars._shot, { from: h.id, gun: t.id });
+  assert.deepEqual(s.vars._shot, { from: h.id, gun: t.id, team: '' });
   clean(g);
 });
 

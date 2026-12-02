@@ -8,6 +8,7 @@
 //   🖼 UI tool   – tap a piece of UI to select it, drag to move it, its corner
 //                  to resize it (the UI is drawn in every tool, as the game will)
 // ------------------------------------------------------------
+import { searchHooks } from './search';
 import { gridCells } from '../grids';
 import { drawSprite } from '../runtime';
 import { lookOf } from '../copies';
@@ -187,6 +188,19 @@ export class SceneView {
     }
   }
   /** 🖼 A tap with the UI tool: a piece's corner (resize), a piece (select, drag), a copy (its object), or nothing. */
+  /** 🖼 The UI piece under a point: the SMALLEST one there -- the text or button you mean, not a panel or a pop-up
+   *  (shown faded in the editor while hidden in the game) laid over it; of two the same size, the one drawn last. */
+  private uiAt(pt: { x: number; y: number }) {
+    let best: (typeof this.uiHits)[number] | null = null, area = Infinity;
+    for (let i = this.uiHits.length - 1; i >= 0; i--) {
+      const hit = this.uiHits[i], b = hit.box;
+      if (pt.x < b.x || pt.x > b.x + b.w || pt.y < b.y || pt.y > b.y + b.h) continue;
+      const a = Math.max(1, b.w * b.h);
+      if (a < area) { area = a; best = hit; }
+    }
+    return best;
+  }
+
   private uiDown(e: PointerEvent, pt: { x: number; y: number }): boolean {
     const sel = state.uiSel && this.uiHits.find((x) => x.owner === state.uiSel!.owner && x.id === state.uiSel!.id);
     if (sel) {
@@ -197,10 +211,9 @@ export class SceneView {
         return true;
       }
     }
-    // (the top-most piece first: the last drawn)
-    for (let i = this.uiHits.length - 1; i >= 0; i--) {
-      const hit = this.uiHits[i], b = hit.box;
-      if (pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) {
+    {
+      const hit = this.uiAt(pt);
+      if (hit) {
         state.uiSel = { owner: hit.owner, id: hit.id };
         if (hit.owner !== 'room') state.selectedObjectId = hit.owner;
         this.uiDrag = { owner: hit.owner, id: hit.id, x: pt.x, y: pt.y, mode: 'move' };
@@ -546,6 +559,19 @@ export class SceneView {
       state.selectedInstanceId = inst.id;
       changed('scene');
       return;
+    }
+    // 🖼 A UI piece (a text, a button, a bar...) tapped with ✋ Move: it's picked, in the 🖼 UI tool, its settings open
+    // (no copy under the finger: the copies come first, the UI pieces over the room after them)
+    if (state.tool === 'move' && !state.viewPan) {
+      const ui = this.uiAt(pt);
+      if (ui) {
+        // (as 🔍 search picks one: the 🖼 UI tool, the piece picked, and its settings' sheet up)
+        if (searchHooks.selectUi) searchHooks.selectUi(ui.owner, ui.id);
+        else { state.tool = 'ui'; state.tab = 'object'; state.uiSel = { owner: ui.owner, id: ui.id }; if (ui.owner !== 'room') state.selectedObjectId = ui.owner; changed('all'); }
+        changed('selection');
+        toast('🖼 UI piece picked: its settings are open (✋ Move to go back to the room’s nodes)');
+        return;
+      }
     }
     // Empty space: drag it to move round the room (zoomed in); a tap deselects; a double tap fits the whole room again.
     const now = performance.now();

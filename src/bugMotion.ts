@@ -54,6 +54,11 @@ const GASTER_BOB_RATE = 0.3;
 const GASTER_STRIDE = 0.03;
 const GASTER_BITE_CURL = -0.25;
 const WING_BEAT = 0.5;
+/** 🐊 A four-legged one's tail: how far each bone of it swings with the steps and standing (radians, graded to the tip:
+ *  GAME TUNING by eye on the Sarcosuchus), and how far behind the one before it each bone swings (radians of the step). */
+const TAIL_SWAY = 0.09;
+const TAIL_IDLE = 0.03;
+const TAIL_LAG = 0.6;
 /** A folded wing's yaw off straight back (radians: the tips a little apart). */
 const WING_FOLDED_YAW = 0.12;
 /** Steps a second for each box-height a second it moves (GAME TUNING by eye: a worker ant's quick patter). */
@@ -69,6 +74,8 @@ export interface BugAnatomy {
   head: { bone: string; up: THREE.Vector3; x: THREE.Vector3 } | null;
   gaster: { bone: string; x: THREE.Vector3 } | null;
   wings: { bone: string; side: number; forward: THREE.Vector3; up: THREE.Vector3; restYaw: number }[];
+  /** 🐊 A four-legged one's tail, from its hips to its tip (swayed side to side with its steps). */
+  tail?: { bone: string; up: THREE.Vector3 }[];
 }
 
 /** A one-line summary for the editor: "6 legs · 2 antennae · 2 jaws · head · gaster · 4 wings". */
@@ -80,6 +87,7 @@ export function anatomyText(a: BugAnatomy | null): string {
   if (a.head) bits.push('head');
   if (a.gaster) bits.push('gaster');
   if (a.wings.length) bits.push(`${a.wings.length} wings`);
+  if (a.tail?.length) bits.push('tail');
   return bits.join(' · ');
 }
 
@@ -92,7 +100,7 @@ const chainLength = (b: THREE.Bone) => { let sum = 0, at = b; for (;;) { const k
  * Read a model's skeleton (the template, standing as it was made). `legs`: 0 works it out (8 when
  * eight low tips pair four a side), or 6 / 8. Null when it has no skeleton with legs.
  */
-export function findAnatomy(root: THREE.Object3D, legs: 0 | 6 | 8 = 0): BugAnatomy | null {
+export function findAnatomy(root: THREE.Object3D, legs: 0 | 4 | 6 | 8 = 0): BugAnatomy | null {
   root.updateMatrixWorld(true);
   const bones: THREE.Bone[] = [];
   root.traverse((n) => { if (isBone(n)) bones.push(n); });
@@ -116,6 +124,50 @@ export function findAnatomy(root: THREE.Object3D, legs: 0 | 6 | 8 = 0): BugAnato
   // middle put both of a worker's jaws, a few hundredths apart, on one side
   const hub0 = (() => { let best: THREE.Bone | null = null, most = 1; for (const b of bones) { const k = kids(b).length; if (k > most) { most = k; best = b; } } return best; })();
   const centreX = hub0 ? at(hub0).x : (box.min.x + box.max.x) / 2;
+  if (legs === 4) return fourLegs();
+
+  /**
+   * 🐊 FOUR LEGS (a croc, a lizard: asked for, never worked out). Toes branch off a foot and a tail can curl out to the
+   * side and lie low, so it isn't the lowest tips: a leg is a branch leaving the body HIGH (over 40% of its height) that
+   * reaches the GROUND (its lowest bone in the bottom 15%) out to the side -- the four reaching lowest, two a side. Its
+   * steps go in diagonal pairs (front-left with back-right), as a croc walks; its tail is the branch reaching furthest back.
+   */
+  function fourLegs(): BugAnatomy | null {
+    const lowest = (b: THREE.Bone) => { let best = b; const walk = (x: THREE.Bone) => { if (at(x).y < at(best).y) best = x; kids(x).forEach(walk); }; walk(b); return best; };
+    // (a leg forks only at its foot -- its toes: a branch forking higher up is the body going on, to more legs)
+    const forksHigh = (b: THREE.Bone): boolean => (kids(b).length > 1 && at(b).y > box.min.y + height * 0.15) || kids(b).some(forksHigh);
+    const branches = bones.filter((h) => kids(h).length >= 2).flatMap((h) => kids(h)).map((b) => ({ b, foot: lowest(b) }))
+      .filter((c) => at(c.b).y > box.min.y + height * 0.4 && at(c.foot).y < box.min.y + height * 0.15 && Math.abs(at(c.foot).x - centreX) > width * 0.1 && !forksHigh(c.b))
+      .sort((p, q) => at(p.foot).y - at(q.foot).y)
+      .slice(0, 4);
+    if (branches.length < 4 || branches.filter((c) => at(c.foot).x >= centreX).length !== 2) return null;
+    const legList: BugAnatomy['legs'] = branches.map(({ b: coxa, foot }) => {
+      const p = at(foot), side = p.x >= centreX ? 1 : -1;
+      const rank = branches.filter((o) => (at(o.foot).x >= centreX ? 1 : -1) === side && at(o.foot).z > p.z).length;
+      const femurBone = kids(coxa)[0];
+      const femur = femurBone && femurBone !== foot ? femurBone : null;
+      let liftAxis = new THREE.Vector3(0, 0, side);
+      if (femur) {
+        const d = p.clone().sub(at(femur)); d.y = 0;
+        liftAxis = d.lengthSq() > 1e-12 ? inParent(femur, d.normalize().cross(new THREE.Vector3(0, 1, 0))) : inParent(femur, liftAxis);
+      }
+      const hip = at(coxa), reach = Math.hypot(p.x - hip.x, p.z - hip.z) * root.getWorldScale(new THREE.Vector3()).x;
+      return { coxa: coxa.name, femur: femur?.name ?? null, side, rank, set: ((side === 1 ? 1 : 0) + rank) % 2, axis: inParent(coxa, new THREE.Vector3(0, 1, 0)), liftAxis, reach };
+    });
+    // its tail: of the body's other branches, the chain whose end lies furthest back (and behind where it starts)
+    const legRoots = new Set(branches.map((c) => c.b));
+    const chain = (b: THREE.Bone) => { const out = [b]; let at2 = b; for (;;) { const k = kids(at2); if (k.length !== 1) return out; at2 = k[0]; out.push(at2); } };
+    let tail: THREE.Bone[] = [];
+    for (const h of bones) {
+      if (kids(h).length < 2) continue;
+      for (const b of kids(h)) {
+        if (legRoots.has(b)) continue;
+        const c = chain(b), end = at(c[c.length - 1]);
+        if (c.length >= 3 && end.z < at(b).z && (!tail.length || end.z < at(tail[tail.length - 1]).z)) tail = c;
+      }
+    }
+    return { legs: legList, antennae: [], jaws: [], head: null, gaster: null, wings: [], tail: tail.map((b) => ({ bone: b.name, up: inParent(b, new THREE.Vector3(0, 1, 0)) })) };
+  }
 
   // ---- legs: the lowest tips ----
   const tips = bones.filter((b) => kids(b).length === 0).sort((a, b) => at(a).y - at(b).y);
@@ -254,6 +306,7 @@ export class BugMover {
   private head: { bone: THREE.Bone; rest: THREE.Quaternion; spec: NonNullable<BugAnatomy['head']> } | null = null;
   private gaster: { bone: THREE.Bone; rest: THREE.Quaternion; spec: NonNullable<BugAnatomy['gaster']> } | null = null;
   private wings: { bone: THREE.Bone; rest: THREE.Quaternion; spec: BugAnatomy['wings'][number] }[] = [];
+  private tail: { bone: THREE.Bone; rest: THREE.Quaternion; up: THREE.Vector3 }[] = [];
   /** Steps walked (whole cycles), its own clock, how much it's walking (eased 0..1), its own phase. */
   private strides = 0;
   private alive = 0;
@@ -273,6 +326,7 @@ export class BugMover {
     for (const spec of a.wings) { const bone = get(spec.bone); if (bone) this.wings.push({ bone, rest: bone.quaternion.clone(), spec }); }
     if (a.head) { const bone = get(a.head.bone); if (bone) this.head = { bone, rest: bone.quaternion.clone(), spec: a.head }; }
     if (a.gaster) { const bone = get(a.gaster.bone); if (bone) this.gaster = { bone, rest: bone.quaternion.clone(), spec: a.gaster }; }
+    for (const t of a.tail ?? []) { const bone = get(t.bone); if (bone) this.tail.push({ bone, rest: bone.quaternion.clone(), up: t.up }); }
   }
 
   /** How far the body moves in one step cycle at this leg swing (model units). */
@@ -308,6 +362,14 @@ export class BugMover {
         L.femur.quaternion.copy(_t).multiply(L.femurRest);
       }
     }
+    // ---- 🐊 a tail: a wave down it with the steps, a slow sweep standing (its Gaster slider) ----
+    this.tail.forEach((T, i) => {
+      const k = (i + 1) / this.tail.length;
+      const walk = Math.sin((this.strides + ph) * Math.PI * 2 - i * TAIL_LAG) * TAIL_SWAY * k * mv;
+      const idle = Math.sin((this.alive * 0.35 + ph) * Math.PI * 2 - i * TAIL_LAG) * TAIL_IDLE * k * (1 - mv);
+      _t.setFromAxisAngle(T.up, (walk + idle) * gasterAmt);
+      T.bone.quaternion.copy(_t).multiply(T.rest);
+    });
     // ---- antennae: a slow wander standing, a tap with the steps walking ----
     for (const A of this.antennae) {
       const rate = (A.spec.side > 0 ? ANTENNA_RATE : ANTENNA_RATE_OTHER) * antRate;

@@ -37,6 +37,8 @@ const rangeOf = (s: Settings) => num(s.range, 300, 0, 10000);
 /** Shots before it reloads (0: it never runs out). */
 const clipOf = (s: Settings) => (blank(s.ammo) ? 0 : Math.round(num(s.ammo, 6, 1, 9999)));
 const reloadOf = (s: Settings) => num(s.reload, 1.5, 0, 60);
+/** 🤝 Its shots and its own team: 'on' they hurt it too, 'off' never, '' the game's Friendly fire. */
+const friendlyOf = (s: Settings) => (['on', 'off'].includes(String(s.friendly)) ? String(s.friendly) : '');
 /** The point it fires from ('' : its edge). */
 const pointOf = (s: Settings) => text(s.point).replace(/\s+/g, ' ');
 /** Lined up: within this many degrees of what it aims at, it fires. */
@@ -153,8 +155,8 @@ function fireLines(s: Settings, way: 'face' | 'at'): string {
   if (!shot) return '// (nothing to shoot yet: pick what it shoots in its 🧲 Behaviours card)';
   const mark = lines(
     'if (b) {',
-    '  // (who fired it: a shot never hurts who fired it -- ❤️ Health & damage)',
-    '  b.vars._shot = { from: self.id, gun: gun.id };',
+    '  // (who fired it -- a shot never hurts who fired it: ❤️ Health & damage -- and its team: 🤝 friendly fire, game.canHurt)',
+    `  b.vars._shot = { from: self.id, gun: gun.id, team: self.team || gun.team${friendlyOf(s) ? `, ff: ${friendlyOf(s) === 'on'}` : ''} };`,
     '  // (no muzzle: it starts at the gun\'s edge, not its middle)',
     '  if (!from) {',
     '    const r = b.direction * Math.PI / 180, ahead = Math.max(gun.w, gun.h) / 2;',
@@ -265,6 +267,7 @@ export const autoShooter: BehaviourDef = {
     { key: 'point', label: 'Fires from its point', kind: 'text', default: 'Muzzle', blank: 'its edge', hint: 'A 📍 point of the gun’s (Node › 📍 Pivot & points). Without one, shots start at its edge.' },
     { key: 'ammo', label: 'Ammo (shots, then it reloads)', kind: 'number', default: '', blank: 'never runs out', min: 1, max: 9999, hint: 'Counted in its own variable ammo: blocks can read it and add to it (a pickup).' },
     { key: 'reload', label: 'Reload (s)', kind: 'number', default: 1.5, min: 0, max: 60, shown: (s) => clipOf(s) > 0 },
+    { key: 'friendly', label: '🤝 Friendly fire', kind: 'choice', default: '', options: [['', '🎮 the game’s (Game tab)'], ['on', '🤝 its shots hurt its own team too'], ['off', '🛡 never its own team']], hint: 'Its team: its variable team (a lane fighter’s side). A node’s own ❤️ Health & damage choice wins over this.' },
   ],
   summary: (s) => [
     `${text(s.shot) || 'nothing yet'} every ${lit(everyOf(s))} s`,

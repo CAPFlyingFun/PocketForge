@@ -86,17 +86,19 @@ export async function openModelPicker(obj: ObjectDef | null) {
         MODEL_PRESETS.map((p) => h('button', {
           class: 'pick',
           onclick: async () => {
+            // (its own motion comes with it: 🐜 Bug motion, 🦖 built-in moves...)
+            const own = (look: ModelLook): ModelLook => ({ ...look, ...structuredClone(p.look ?? {}) });
             const there = await findByUrl(p.url);
-            if (there) { await useLook(obj, lookFrom(there.name, { keptId: there.id, url: there.url })); done(); return; }
+            if (there) { await useLook(obj, own(lookFrom(there.name, { keptId: there.id, url: there.url }))); done(); return; }
             const where = await askWhere(p.name, p.aboutMb * 1e6, true);
             if (!where) return;
-            if (where === 'web') { await useLook(obj, lookFrom(p.name, { url: p.url })); done(); return; }
+            if (where === 'web') { await useLook(obj, own(lookFrom(p.name, { url: p.url }))); done(); return; }
             const blob = await downloading(p.name, p.url);
             if (!blob) return;
-            await useLook(obj, await place(p.name, blob, where, p.url));
+            await useLook(obj, own(await place(p.name, blob, where, p.url)));
             done();
           },
-        }, h('b', null, `⬇️ ${p.name} — plain model`), h('span', { class: 'hint tiny' }, `${keptUrls.has(p.url) ? '✓ on this device · ' : `about ${p.aboutMb} MB · `}${p.note} No clothes: for outfits, hair and belly use ＋ New female / male above.`))),
+        }, h('b', null, `⬇️ ${p.name}${p.key.startsWith('ccbs') ? ' — plain model' : ''}`), h('span', { class: 'hint tiny' }, `${keptUrls.has(p.url) ? '✓ on this device · ' : `about ${p.aboutMb} MB · `}${p.note}${p.key.startsWith('ccbs') ? ' No clothes: for outfits, hair and belly use ＋ New female / male above.' : ''}`))),
         h('button', {
           class: 'pick',
           onclick: async () => {
@@ -305,6 +307,7 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
     h('div', { class: 'card' }, h('div', { class: 'section-title' }, '🧍 Idle motion'), idleFields(look, 'object', {})),
     stepCard(obj, look, () => { changed('scene'); }),
     bugCard(look, () => { changed('scene'); }),
+    movesCard(look, () => { changed('all'); }),
     h('p', { class: 'hint tiny' }, 'It faces the way it moves (or its angle once you set one). Animations: pick them in "Play animation" — blank = automatic (walk when moving, stand when still).'),
   );
 
@@ -741,6 +744,33 @@ function paintSheet(c: NonNullable<ModelLook['ccbs']>, done: (paint: LitePaint |
 // ============================================================
 
 /** 🐜 An insect's or a spider's legs, antennae, jaws, head, gaster and wings, moved by its own skeleton: on/off, and a slider each. */
+/** 🦖 Built-in moves: animations made in code for a rigged model that came with none (madeMoves.ts). */
+function movesCard(look: ModelLook, saved: () => void): HTMLElement {
+  const said = h('div', { class: 'hint tiny' }, '');
+  const choices: [string, string][] = [
+    ['', 'None (its own animations, if any)'],
+    ['dilo', '🦖 Dilophosaurus: Idle, Walk, Run, Menace, Lunge'],
+    ['swim', '🌊 Swim: a wave down its spine and tail (a fish, a sea reptile)'],
+    ['wriggle', '🪱 Wriggle: the same wave, up and down (a worm)'],
+  ];
+  const tell = () => {
+    said.textContent = 'Reading its skeleton…';
+    void getStudio().info(look).then((m) => {
+      // (its animations for the block menus: its own and the new ones)
+      look.anims = [...new Set([...m.clips, ...(m.human ? ['walk', 'run', 'stand'] : [])])];
+      said.textContent = look.moves ? (m.clips.length ? `Its animations: ${m.clips.join(', ')}` : '⚠️ Its skeleton hasn’t the bones these need') : '';
+      saved();
+    }).catch(() => { said.textContent = ''; });
+  };
+  if (look.moves) tell();
+  return h('div', { class: 'card' }, h('div', { class: 'section-title' }, '🦖 Built-in moves'),
+    h('label', { class: 'field' }, h('span', null, 'Moves'), h('select', {
+      onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value as ModelLook['moves'] | ''; if (v) look.moves = v; else delete look.moves; tell(); },
+    }, choices.map(([v, l]) => h('option', { value: v, selected: (look.moves ?? '') === v }, l)))),
+    h('p', { class: 'hint tiny' }, 'For a rigged model with no animations (a Meshy auto-rig): moves made in code, played as its own -- walking and standing pick them, and "Play animation" can ask for any (a Dilo’s Menace and Lunge play once and hold). From Beyond Extinction.'),
+    said);
+}
+
 function bugCard(look: ModelLook, saved: () => void): HTMLElement {
   const body = h('div');
   const found = h('div', { class: 'hint tiny' }, '');
@@ -756,14 +786,14 @@ function bugCard(look: ModelLook, saved: () => void): HTMLElement {
     mount(body,
       h('label', { class: 'field check' },
         h('input', { type: 'checkbox', checked: !!b?.on, onchange: (e: Event) => { set({ on: (e.target as HTMLInputElement).checked || undefined }); draw(); } }),
-        h('span', null, 'Move it like a bug: its legs walk as it moves (6 an insect’s tripod, 8 a spider’s), its antennae sway, its jaws work')),
+        h('span', null, 'Move it like a bug: its legs walk as it moves (6 an insect’s tripod, 8 a spider’s, 4 a croc’s diagonal pairs and its tail), its antennae sway, its jaws work')),
       b?.on ? [
         found,
-        h('label', { class: 'field' }, h('span', null, 'Legs'), h('select', { onchange: (e: Event) => { const n = Number((e.target as HTMLSelectElement).value) as 0 | 6 | 8; set({ legs: n || undefined }); draw(); } },
-          ([[0, 'Work it out'], [6, '6 (insect)'], [8, '8 (spider)']] as const).map(([v, l]) => h('option', { value: v, selected: (b.legs ?? 0) === v }, l)))),
+        h('label', { class: 'field' }, h('span', null, 'Legs'), h('select', { onchange: (e: Event) => { const n = Number((e.target as HTMLSelectElement).value) as 0 | 4 | 6 | 8; set({ legs: n || undefined }); draw(); } },
+          ([[0, 'Work it out'], [6, '6 (insect)'], [8, '8 (spider)'], [4, '4 (croc, lizard)']] as const).map(([v, l]) => h('option', { value: v, selected: (b.legs ?? 0) === v }, l)))),
         amount('Leg swing', 'stride', 1), amount('Foot lift', 'lift', 1),
         amount('Antennae', 'antennae', 1), amount('Antennae speed', 'antennaSpeed', 1),
-        amount('Jaws', 'jaws', 1), amount('Head', 'head', 1), amount('Gaster (abdomen)', 'gaster', 1),
+        amount('Jaws', 'jaws', 1), amount('Head', 'head', 1), amount(b.legs === 4 ? 'Tail' : 'Gaster (abdomen)', 'gaster', 1),
         amount('Wings folded', 'fold', 1, 1), amount('Wings beat (spread)', 'wings', 0, 1.5), amount('Wing speed', 'wingSpeed', 1),
         h('p', { class: 'hint tiny' }, 'In its events: 🐜 Bug blocks — Bite, Hold jaws open, Feeding. In code: self.bite(), self.jaws = 1, self.feeding = true.'),
       ] : null,

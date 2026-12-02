@@ -106,18 +106,65 @@ const LAYOUT = `// 📱 The battle laid out for the way the phone is held: uprig
   if (trash && bag && tray) { trash.x = bag.x + bag.w - trash.w; trash.y = tray.y; }
   if (base) { base.x = up ? 6 : (bag ? bag.x + bag.w + 30 : 30); base.y = laneY - base.h / 2; }
   // (what's on the lane moves with it)
-  if (lay.laneY !== undefined && lay.laneY !== laneY) for (const u of game.laneFighters) u.y += laneY - lay.laneY;
+  if (lay.laneY !== undefined && lay.laneY !== laneY) for (const u of game.laneFighters) { u.y += laneY - lay.laneY; u.yprevious += laneY - lay.laneY; }
   if (lay.left !== undefined && base) for (const u of game.laneFighters) if (u.vars.side !== 'right') u.x += base.x - lay.left;
   self.vars._lay = { up, W, H, laneY, left: base ? base.x : 0, sb: safe.b, sl: safe.l, st: safe.t };
   game.vars.laneY = laneY;
 }`;
 
+/** ⚔️ Who's in a battle: the troop pieces in the bag (and the soldier each sends), the fighters on the lane, the waves. */
+export interface BattleCast {
+  /** A troop piece: its item and node (`piece`, `emoji`), how rare and dear, its HP, the soldier it sends, how often it's summoned. */
+  troops: { piece: string; emoji: string; rarity: string; sell: number; hp: number; unit: string; weight: number }[];
+  /** The lane's fighters, each a node: an emoji (or `node` making its own: a 3D model's), its size, its 🚶 Lane fighter settings. */
+  fighters: { name: string; emoji?: string; size?: number; settings: Settings; node?: () => ObjectDef }[];
+  /** The 🌊 Wave director's waves, as words. */
+  waves: string;
+}
+
+/**
+ * 🔫 THE BASE'S GUNS: the 🛡 Weapon worn in the hub rides on top of the base and shoots the nearest foe in range by
+ * itself (🔫 Auto-shooter) -- its node is its gear's name and " Gun", so a weapon of your own gets a gun by making
+ * that node. Each shoots its own way (GAME TUNING): its damage a shot grows with its gear's level (+25% a level) and
+ * the ⚔️ attack stat; nothing worn, no gun.
+ */
+export const BASE_GUNS = [
+  { item: 'Blaster', icon: '🔫', damage: 6, every: 0.45, range: 260, speed: 9, count: 1, spread: 0, shot: 'Bolt', about: 'quick single shots, low damage' },
+  { item: 'Longbow', icon: '🏹', damage: 30, every: 1.7, range: 430, speed: 14, count: 1, spread: 0, shot: 'Arrow', about: 'one slow, heavy shot down the whole lane' },
+  { item: 'Plasma Cannon', icon: '💥', damage: 3, every: 0.7, range: 190, speed: 8, count: 5, spread: 40, shot: 'Pellet', about: 'five pellets in a spread, close, quick' },
+];
+/** What each gun's shots look like (a shape, its size and colour). */
+const SHOTS: Record<string, { shape: 'circle' | 'rect'; w: number; h: number; color: string }> = {
+  Bolt: { shape: 'circle', w: 9, h: 9, color: '#ffd166' },
+  Arrow: { shape: 'rect', w: 22, h: 4, color: '#e8d5b0' },
+  Pellet: { shape: 'circle', w: 7, h: 7, color: '#7ef9ff' },
+};
+
+/** The battle as it began: ants, ladybugs and beetles against spiders and a scorpion, every one an emoji. */
+export const EMOJI_CAST: BattleCast = {
+  troops: [
+    { piece: 'Ant', emoji: '🐜', rarity: 'common', sell: 1, hp: 40, unit: 'Ant Soldier', weight: 4 },
+    { piece: 'Ladybug', emoji: '🐞', rarity: 'rare', sell: 2, hp: 75, unit: 'Ladybug Soldier', weight: 2 },
+    { piece: 'Beetle', emoji: '🪲', rarity: 'epic', sell: 4, hp: 140, unit: 'Beetle Soldier', weight: 1 },
+  ],
+  fighters: [
+    { name: 'Ant Soldier', emoji: '🐜', size: 34, settings: { side: 'left', range: 3, rate: 0.8, speed: 1.4 } },
+    { name: 'Ladybug Soldier', emoji: '🐞', size: 36, settings: { side: 'left', range: 3, rate: 0.9, speed: 1.2 } },
+    { name: 'Beetle Soldier', emoji: '🪲', size: 40, settings: { side: 'left', range: 3, rate: 1.1, speed: 0.9 } },
+    { name: 'Spider', emoji: '🕷️', size: 38, settings: { side: 'right', hp: 30, attack: 6, rate: 1, speed: 0.9, range: 3, target: 'Base', coins: 2, currency: 'crumbs', counter: 'Crumbs' } },
+    { name: 'Scorpion', emoji: '🦂', size: 64, settings: { side: 'right', hp: 380, attack: 22, rate: 1.3, speed: 0.55, range: 4, target: 'Base', coins: 20, currency: 'crumbs', counter: 'Crumbs' } },
+  ],
+  waves: 'Spider 3; Spider 5; Spider 6!; Spider 8; Spider 6, Scorpion 1',
+};
+
 /**
  * ⚔️ Add a ready Bag Battle room (default 'Battle') to a project, with its nodes, items, tables and stats -- anything
  * the project already has by that name is kept as it is. The battle goes to `results` (default 'Results') when it's
- * over. The project's own empty first room (a new project's) is taken over by it.
+ * over. The project's own empty first room (a new project's) is taken over by it. Its `cast` (who's in it) is the emoji
+ * one unless another is given (samples/antBag3d.ts: 3D models).
  */
-export function addBagBattle(p: Project, opts: { room?: string; results?: string } = {}) {
+export function addBagBattle(p: Project, opts: { room?: string; results?: string; cast?: BattleCast } = {}) {
+  const cast = opts.cast ?? EMOJI_CAST;
   const roomName = opts.room || 'Battle', results = opts.results || 'Results';
   const has = (name: string) => p.objects.some((o) => o.name === name);
   const addNode = (o: ObjectDef) => { if (!has(o.name)) p.objects.push(o); return p.objects.find((x) => x.name === o.name)!; };
@@ -134,18 +181,17 @@ export function addBagBattle(p: Project, opts: { room?: string; results?: string
   item('Acorn', '🌰', { rarity: 'common', tags: ['weapon'], sell: { crumbs: 1 } });
   item('Thorn', '🌵', { rarity: 'rare', tags: ['weapon'], sell: { crumbs: 2 } });
   item('Pepper', '🌶️', { rarity: 'epic', tags: ['weapon'], sell: { crumbs: 4 } });
-  item('Ant', '🐜', { rarity: 'common', tags: ['troop'], sell: { crumbs: 1 } });
-  item('Ladybug', '🐞', { rarity: 'rare', tags: ['troop'], sell: { crumbs: 2 } });
-  item('Beetle', '🪲', { rarity: 'epic', tags: ['troop'], sell: { crumbs: 4 } });
+  for (const t of cast.troops) item(t.piece, t.emoji, { rarity: t.rarity, tags: ['troop'], sell: { crumbs: t.sell } });
   // (the picks between waves: each a bonus while the battle lasts)
   item('Sharp Jaws', '🦷', { tags: ['pick'], bonus: [{ stat: 'attack', add: 15 }] });
   item('Thick Shell', '🐚', { tags: ['pick'], bonus: [{ stat: 'hp', add: 300 }] });
   item('Swarm Song', '🎵', { tags: ['pick'], bonus: [{ stat: 'attack', pct: 10 }] });
   item('Honey Walls', '🍯', { tags: ['pick'], bonus: [{ stat: 'hp', pct: 25 }] });
   p.tables ??= [];
-  if (!p.tables.some((t) => t.name === 'Bag Pieces')) p.tables.push({ id: uid(), name: 'Bag Pieces', rows: [
-    { value: 'Acorn', weight: 4 }, { value: 'Ant', weight: 4 }, { value: 'Thorn', weight: 2 }, { value: 'Ladybug', weight: 2 }, { value: 'Pepper', weight: 1 }, { value: 'Beetle', weight: 1 },
-  ] });
+  // (a weapon, then a troop, and on: the troops' own weights)
+  const weapons = [{ value: 'Acorn', weight: 4 }, { value: 'Thorn', weight: 2 }, { value: 'Pepper', weight: 1 }];
+  const pieceRows = Array.from({ length: Math.max(weapons.length, cast.troops.length) }, (_, i) => [weapons[i], cast.troops[i] && { value: cast.troops[i].piece, weight: cast.troops[i].weight }]).flat().filter((r): r is { value: string; weight: number } => !!r);
+  if (!p.tables.some((t) => t.name === 'Bag Pieces')) p.tables.push({ id: uid(), name: 'Bag Pieces', rows: pieceRows });
   if (!p.tables.some((t) => t.name === 'Battle Picks')) p.tables.push({ id: uid(), name: 'Battle Picks', rows: [
     { value: 'Sharp Jaws', weight: 1 }, { value: 'Thick Shell', weight: 1 }, { value: 'Swarm Song', weight: 1 }, { value: 'Honey Walls', weight: 1 },
   ] });
@@ -165,35 +211,58 @@ export function addBagBattle(p: Project, opts: { room?: string; results?: string
   weapon('Acorn', '🌰', 8, 3);
   weapon('Thorn', '🌵', 15, 4);
   weapon('Pepper', '🌶️', 32, 6);
-  troop('Ant', '🐜', 40, 'Ant Soldier');
-  troop('Ladybug', '🐞', 75, 'Ladybug Soldier');
-  troop('Beetle', '🪲', 140, 'Beetle Soldier');
+  for (const t of cast.troops) troop(t.piece, t.emoji, t.hp, t.unit);
   // ---- the lane: the player's soldiers, the foes, the base ----
   // (🧭 each faces the way it walks, upright, by its emoji's own way on the device -- on an iPhone 🐜 ←, 🐞 🪲 🕷️ ↑
   //  (seen from above), 🦂 ↙, as Joshua measured on his, 2026-12-02; on Android the 🕷️ is ↓, and so on: emojiFacing.ts)
   // (close combat: each one's Reach is a few px from its art's edge to its foe's -- a Precise mask, the bug itself,
   // not its whole box -- so a bite lands with the two touching)
-  const fighter = (name: string, emoji: string, size: number, s: Settings) => {
-    const n = emojiNode(name, emoji, size, { layer: 3, faceMove: 'upright', behaviours: [use('laneFighter', s)] });
+  for (const f of cast.fighters) {
+    // (a 3D model makes its own node -- it faces where it goes by itself -- and gets its Lane fighter here)
+    if (f.node) { const n = f.node(); n.behaviours = [use('laneFighter', f.settings), ...(n.behaviours ?? [])]; addNode(n); continue; }
+    const n = emojiNode(f.name, f.emoji ?? '❓', f.size ?? 36, { layer: 3, faceMove: 'upright', behaviours: [use('laneFighter', f.settings)] });
     n.sprite.mask = { kind: 'preciseAll' };
-    return addNode(n);
-  };
-  fighter('Ant Soldier', '🐜', 34, { side: 'left', range: 3, rate: 0.8, speed: 1.4 });
-  fighter('Ladybug Soldier', '🐞', 36, { side: 'left', range: 3, rate: 0.9, speed: 1.2 });
-  fighter('Beetle Soldier', '🪲', 40, { side: 'left', range: 3, rate: 1.1, speed: 0.9 });
-  fighter('Spider', '🕷️', 38, { side: 'right', hp: 30, attack: 6, rate: 1, speed: 0.9, range: 3, target: 'Base', coins: 2, currency: 'crumbs', counter: 'Crumbs' });
-  fighter('Scorpion', '🦂', 64, { side: 'right', hp: 380, attack: 22, rate: 1.3, speed: 0.55, range: 4, target: 'Base', coins: 20, currency: 'crumbs', counter: 'Crumbs' });
+    addNode(n);
+  }
+  // ---- 🔫 the base's guns: one for each weapon, and their shots ----
+  const foes = cast.fighters.filter((f) => f.settings.side === 'right').map((f) => f.name).join(', ');
+  for (const [name, look] of Object.entries(SHOTS)) addNode({ id: uid(), name, layer: 4, sprite: { shape: look.shape, color: look.color, w: look.w, h: look.h }, events: [
+    ev('step', [code(`// 💥 It hits the first foe it touches (its gun's damage), then it's gone; off the room, gone
+// (a foe: who it can hurt -- not its gun's own team, the player's, unless 🤝 friendly fire: game.canHurt)
+const foe = game.laneFighters.find((o) => !o.vars._lane.out && game.canHurt(self, o) && self.touches(o));
+if (foe) {
+  const d = Math.max(1, Math.round(Number(game.vars.gunDamage) || 1));
+  foe.vars.hp -= d;
+  foe.flash(0.08);
+  game.pop('-' + game.short(d), foe.cx, foe.y, '#ffd166');
+  self.destroy();
+} else if (self.x < -40 || self.x > game.width + 40 || self.y < -40 || self.y > game.height + 40) self.destroy();`)]),
+  ] });
+  for (const g of BASE_GUNS) addNode(emojiNode(`${g.item} Gun`, g.icon, 34, { layer: 4, vars: [{ name: 'team', value: 'left' }],
+    behaviours: [use('autoShooter', { shot: g.shot, aim: 'target', target: foes, range: g.range, every: g.every, speed: g.speed, count: g.count, spread: g.spread, turn: 'self', turning: 12, point: '' })],
+    events: [ev('step', [code(`// 🔫 ${g.item}: ${g.about} -- on the base's right tower, kept upright as it turns
+const base = game.all('Base')[0];
+if (base) { self.x = base.x + base.w - self.w * 0.45; self.y = base.y + base.h * 0.12 - self.h / 2; }
+self.flipY = Math.cos((self.angle - self.artFacing) * Math.PI / 180) < -0.01;
+// its damage a shot: ${g.damage}, +25% a level of its gear, × the ⚔️ attack stat
+const power = (() => { const a = game.total('attack'); return a > 0 ? a / 100 : 1; })();
+game.vars.gunDamage = Math.max(1, Math.round(${g.damage} * (1 + 0.25 * ((Number(self.vars.level) || 1) - 1)) * power));`)])] }));
   const base = addNode(emojiNode('Base', '🏰', 64, { layer: 2, behaviours: [use('laneBase', { hp: 500, abilities: 'Slow 20, Rocket 30, EMP 45', power: 40 })] }));
   const trash = addNode(emojiNode('Trash', '🗑️', CELL, { layer: 2, behaviours: [use('trashCan', { currency: 'crumbs', counter: 'Crumbs' })] }));
   // ---- 🌊 the Battle Manager: the waves, the layout, the starter pieces ----
   const manager = addNode({ id: uid(), name: 'Battle Manager', sprite: { shape: 'none', color: '#ffffff', w: 32, h: 32 },
-    behaviours: [use('waveDirector', { waves: 'Spider 3; Spider 5; Spider 6!; Spider 8; Spider 6, Scorpion 1', picks: 'Battle Picks', currency: 'crumbs', counter: 'Crumbs', coins: 6, results })],
+    behaviours: [use('waveDirector', { waves: cast.waves, picks: 'Battle Picks', currency: 'crumbs', counter: 'Crumbs', coins: 6, results })],
     events: [
       ev('roomStart', [code(`// 🍞 Each battle starts with its own crumbs (summons and cells cost them; spiders drop them)
 game.vars.crumbs = 12;
 game.vars.bagAttack = 0;
 game.vars.bagHp = 0;
-game.vars.card = null;`), code(LAYOUT), code(`// 🔲 The starter pieces: two weapons, each beside a troop
+game.vars.card = null;`), code(LAYOUT), code(`// 🔫 The base's gun: the Weapon worn in the hub (🛡 its equipment), on top of the base -- none worn, no gun
+const worn = game.worn('Weapon');
+if (worn && !game.all(worn.item + ' Gun').length) {
+  const gun = game.spawn(worn.item + ' Gun', 0, 0);
+  if (gun) gun.vars.level = worn.level;
+}`), code(`// 🔲 The starter pieces: two weapons, each beside a troop
 for (const [name, col, row] of [['Acorn', 1, 0], ['Ant', 2, 0], ['Acorn', 3, 1], ['Ant', 4, 1]]) game.spawnOnGrid(name, 'Bag', col, row);`)]),
       ev('step', [code(`// 📱 The phone turned (or the screen changed size): laid out again
 const was = self.vars._lay, safe = game.safe;
