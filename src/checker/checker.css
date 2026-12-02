@@ -1,0 +1,32 @@
+/* 🩺 Check my game (checker/checkerSheet.ts): phone first -- one column, buttons 38 px tall, words 13 px and up.
+   Colours from style.css's variables; a warning's amber is Review changes' own (ops.css), kept here as --chk-warn. */
+.chk { --chk-warn: #f0b44c; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+.chk-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between;
+  position: sticky; top: -10px; z-index: 1; margin: -10px -10px 0; padding: 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.chk-summary { font-weight: 700; font-size: 15px; flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.chk-summary.ok { color: var(--ok); font-weight: 600; }
+.chk-note { margin: 0; color: var(--dim); font-size: 13px; }
+.chk .btn { min-height: 38px; font-size: 14px; color: var(--text); }
+.chk-again { flex: none; }
+.chk-group { display: flex; flex-direction: column; gap: 6px; }
+.chk-head { margin: 4px 0 0; font-size: 14px; font-weight: 700; color: var(--dim); }
+.chk-group.error .chk-head { color: var(--danger); }
+.chk-group.warning .chk-head { color: var(--chk-warn); }
+.chk-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.chk-issue { display: flex; flex-direction: column; gap: 8px; padding: 9px 10px; border-radius: var(--radius);
+  background: var(--panel-2); border: 1px solid var(--line); border-left: 4px solid var(--accent); }
+.chk-issue.error { border-left-color: var(--danger); }
+.chk-issue.warning { border-left-color: var(--chk-warn); }
+.chk-line { display: flex; gap: 8px; align-items: flex-start; }
+.chk-icon { flex: none; width: 1.4em; text-align: center; line-height: 1.4; }
+.chk-text { flex: 1; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.chk-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.chk-btns .btn { flex: 0 1 auto; max-width: 100%; white-space: normal; text-align: center; }
+.chk-fix { background: var(--accent); border-color: var(--accent); color: #fff !important; font-weight: 700; }
+.chk-fix.chk-flow { background: var(--panel); border-color: var(--accent); color: var(--text) !important; }
+.chk-fix:disabled { opacity: 0.55; }
+.chk-more { align-self: flex-start; }
+/* upright: the buttons share the width (big targets for a thumb) */
+@media (max-width: 520px) {
+  .chk-btns .btn { flex: 1 1 140px; }
+}
