@@ -16,7 +16,7 @@ import { BLOCK_MAP, type ParamDef as BlockParam } from '../blocks';
 import { allPlaced } from '../rooms';
 import { PAD_BUTTONS } from '../runtime';
 import { h, sheet } from '../ui';
-import { state } from './state';
+import { editRoom, state } from './state';
 import { withAutocomplete } from './codeHelp';
 import { allIds, codeName, knownVars } from '../names';
 import { POINT_OWNER } from '../pointBlocks';
@@ -190,6 +190,7 @@ export function openChip(action: Action, p: BlockParam, set: (v: string) => void
     }
   } else if (kind === 'pos') {
     const axis = isY(p) ? 'y' : 'x';
+    const room = editRoom(), roomW = room.width ?? state.project.settings.width, roomH = room.height ?? state.project.settings.height;
     say(axis === 'x' ? 'x is left to right across the room. Which x?' : 'y is top to bottom down the room. Which y?');
     body.append(
       choice(`My ${axis}`, 'Where this node is', cur === `self.${axis}` || cur === `self.c${axis}`, () => use(`self.${axis}`)),
@@ -198,9 +199,15 @@ export function openChip(action: Action, p: BlockParam, set: (v: string) => void
         body.replaceChildren(h('p', { class: 'chip-hint' }, `Whose ${axis}? (the nearest one of them)`),
           ...others.map((o) => choice(`${o.sprite.emoji ?? ''} ${o.name}`.trim(), `The nearest ${o.name}’s ${axis}`, false, () => use(`game.nearest('${o.name}', self)?.c${axis} ?? 0`))));
       }, true),
-      choice('A number', axis === 'x' ? `A fixed spot: 0 is the left edge, ${state.project.settings.width} the right` : `A fixed spot: 0 is the top, ${state.project.settings.height} the bottom`, /^-?\d/.test(cur), () => (body.querySelector('.chip-type input') as HTMLInputElement | null)?.focus()),
-      choice('Random', axis === 'x' ? `Somewhere across the room (0 to ${state.project.settings.width}), or between two numbers you pick` : `Somewhere down the room (0 to ${state.project.settings.height}), or between two numbers you pick`,
-        /random\(/.test(cur), () => randomIn(cur, use, [0, axis === 'x' ? state.project.settings.width : state.project.settings.height])),
+      // (the room's own size: a room 3 screens wide said "800 the right" -- found playtesting)
+      choice('A number', axis === 'x' ? `A fixed spot: 0 is the left edge, ${roomW} the right` : `A fixed spot: 0 is the top, ${roomH} the bottom`, /^-?\d/.test(cur), () => {
+        const box = body.querySelector('.chip-type input') as HTMLInputElement | null;
+        // (a box still holding code -- self.x -- is emptied for a number, and its old value kept as the hint)
+        if (box && !/^-?\d/.test(box.value)) { box.placeholder = box.value || box.placeholder; box.value = ''; }
+        box?.focus();
+      }),
+      choice('Random', axis === 'x' ? `Somewhere across the room (0 to ${roomW}), or between two numbers you pick` : `Somewhere down the room (0 to ${roomH}), or between two numbers you pick`,
+        /random\(/.test(cur), () => randomIn(cur, use, [0, axis === 'x' ? roomW : roomH])),
     );
     typeIt(`a number, or code like game.pointer.${axis} + 20`);
   } else if (kind === 'num') {

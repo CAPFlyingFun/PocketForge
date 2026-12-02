@@ -382,8 +382,10 @@ export const health: BehaviourDef = {
   settings: [
     { key: 'name', label: 'Hit points variable', kind: 'text', default: 'hp', blank: 'hp', hint: 'Blocks and code read and change it (hp, other.hp; {player.hp} in UI text). Its most is the same name with Max: hpMax.' },
     { key: 'most', label: 'Most hit points', kind: 'number', default: 5, min: 1, max: 1000000, hint: 'It starts full — unless it (or a copy) has an hp of its own.' },
-    nameList({ key: 'shots', label: 'Hit by shots (used up as they hit)', kind: 'text', default: '', blank: 'Bullet 1, Arrow 2', names: true, hint: 'Each node, and how much a hit takes (no number: 1).' }),
-    nameList({ key: 'touch', label: 'Hurt by touching (they stay)', kind: 'text', default: '', blank: 'Spike 3, Lava 1', names: true, hint: 'Hurt again each time it can be, while it still touches.' }),
+    // (an empty list says it's empty: its example looked filled in, and an enemy given hp couldn't be shot -- found
+    // playtesting)
+    nameList({ key: 'shots', label: 'Hit by shots (used up as they hit)', kind: 'text', default: '', blank: 'nothing yet (e.g. Bullet 1, Arrow 2)', names: true, hint: 'Each node, and how much a hit takes (no number: 1).' }),
+    nameList({ key: 'touch', label: 'Hurt by touching (they stay)', kind: 'text', default: '', blank: 'nothing yet (e.g. Spike 3, Lava 1)', names: true, hint: 'Hurt again each time it can be, while it still touches.' }),
     { key: 'safe', label: 'Can’t be hurt after a hit for (s)', kind: 'number', default: 0.5, min: 0, max: 30, hint: 'It flashes meanwhile. 0: every hit counts (a spike hurts every frame it’s touched).' },
     { key: 'end', label: 'At 0', kind: 'choice', default: 'destroy', options: [['destroy', '💥 it’s destroyed'], ['respawn', '↩️ it goes back where it started, after a wait'], ['over', '💀 game over'], ['none', '📨 nothing: your “died” event decides']] },
     { key: 'burst', label: 'With a burst of', kind: 'choice', default: 'explosion', shown: (s) => endOf(s) !== 'none', options: [['', '🚫 nothing'], ...PARTICLE_CHOICES] },

@@ -127,7 +127,9 @@ export function closeName(name: string, names: Iterable<string>): string | null 
 /** A word written in code: 'hit', "can't go", `boom` (each quote closed by its own kind). */
 const QUOTED = String.raw`(?:'([^'\\\n]*)'|"([^"\\\n]*)"|\x60([^\x60\\\n]*)\x60)`;
 /** game.spawn('Bug', …), self.spawnAt('Bullet', …), game.spawnOnGrid('Gem', …): the name made. */
-const SPAWN_IN_CODE = new RegExp(String.raw`\.(?:spawn|spawnAt|spawnOnGrid)\(\s*` + QUOTED, 'g');
+// (a shot is made too: self.shoot('Bullet', …) -- the 🎯 Twin-stick kit's fire; read as never made, its Bullet was
+// called "never in the game", found playtesting)
+const SPAWN_IN_CODE = new RegExp(String.raw`\.(?:spawn|spawnAt|spawnOnGrid|shoot|shootAt)\(\s*` + QUOTED, 'g');
 /** game.send('hit', …), game.send("can't go", self): the message. */
 const SEND_IN_CODE = new RegExp(String.raw`\bsend\(\s*` + QUOTED, 'g');
 /** The word a QUOTED match found. */
@@ -229,7 +231,7 @@ function factsOf(events: EventDef[], live: (ev: EventDef) => { a: Action }[] = l
       if (a.block === 'cameraFollow') f.camera = true;
       for (const v of Object.values(args)) {
         if (typeof v !== 'string' || v.length < 4) continue;
-        if (v.includes('spawn')) for (const m of v.matchAll(SPAWN_IN_CODE)) { const w = quoted(m); if (w) f.spawns.add(w); }
+        if (v.includes('spawn') || v.includes('shoot')) for (const m of v.matchAll(SPAWN_IN_CODE)) { const w = quoted(m); if (w) f.spawns.add(w); }
         if (v.includes('send(')) for (const m of v.matchAll(SEND_IN_CODE)) { const w = quoted(m); if (w) f.sends.add(w); }
         if (v.includes('=')) {
           codeSets(v, f.sets);

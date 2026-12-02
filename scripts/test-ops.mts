@@ -286,6 +286,17 @@ test('renaming reaches collisions, object boxes and behaviour settings', () => {
   assert.equal(p.objects[0].behaviours[0].settings!.notOn, 'Stone');
 });
 
+test('📍 copy.ensure with fit: spots for an 800 × 400 room are stretched to the room (a room 3 screens wide got its coins in the first)', () => {
+  const p = game();
+  const room = roomsOf(p)[0];
+  room.width = 2400; room.height = 400;
+  const res = applyOps(p, [{ op: 'copy.ensure', node: { name: 'Rock' }, count: 2, at: [[400, 110], [760, 60]], fit: true }]);
+  assert.ok(res.ok, JSON.stringify(res));
+  const rocks = room.scene.filter((i) => i.objectId === 'o-rock');
+  const mids = rocks.slice(-2).map((r) => r.x + 25);
+  assert.deepEqual(mids, [1200, 2280], 'spread over the whole width');
+});
+
 test('🗑 deleting an If takes its End if, its "…and" lines and its Else; what was inside stays (a lone End if was left)', () => {
   const A = (block: string, args: Record<string, unknown> = {}) => ({ block, args });
   const ev = [A('ifThen', { what: 'a' }), A('ifThen', { what: 'b', join: 'and' }), A('addScore'), A('ifThen'), A('flash'), A('endIf'), A('elseThen'), A('destroySelf'), A('endIf'), A('playSound')];

@@ -327,8 +327,10 @@ const DEFS: Defs = {
       const made: Made[] = [];
       let have = room.scene.filter((i) => i.objectId === o.id).length;
       let k = 0;
+      const sx = op.fit ? (room.width ?? p.settings.width) / 800 : 1, sy = op.fit ? (room.height ?? p.settings.height) / 400 : 1;
       while (have < op.count) {
-        const [x, y] = op.at?.[k] ?? [100 + ((k * 170) % 600), 60 + ((k * 110) % 260)];
+        const at = op.at?.[k];
+        const [x, y] = at ? [at[0] * sx, at[1] * sy] : [100 + ((k * 170) % 600), 60 + ((k * 110) % 260)];
         const copy: Instance = { id: cx.newId(), objectId: o.id, x: x - o.sprite.w / 2, y: y - o.sprite.h / 2 };
         room.scene.push(copy);
         made.push({ kind: 'copy', id: copy.id, room: room.id, copy });

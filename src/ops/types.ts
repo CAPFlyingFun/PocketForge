@@ -82,8 +82,12 @@ export type Op =
   /** 🗑 A behaviour taken off a node. */
   | { op: 'behaviour.remove'; node: NodeRef; id: string }
   // ---- the room ----
-  /** 📍 Copies of a node placed in a room until there are `count` (at these middles, or spread out). */
-  | { op: 'copy.ensure'; node: NodeRef; count: number; at?: [number, number][]; room?: RoomRef }
+  /**
+   * 📍 Copies of a node placed in a room until there are `count` (at these middles, or spread out). `fit`: the middles
+   * are for an 800 × 400 room, and are stretched to the room's own size (🧭 a workflow's: in a room 3 screens wide its
+   * coins were all in the first -- found playtesting).
+   */
+  | { op: 'copy.ensure'; node: NodeRef; count: number; at?: [number, number][]; room?: RoomRef; fit?: boolean }
   /** 📍 One more copy, its middle at (x, y). */
   | { op: 'copy.place'; node: NodeRef; x: number; y: number; room?: RoomRef }
   /** ✋ A placed copy moved (its middle to x, y). `copy`: its id, or its ID in code (Ship1). */

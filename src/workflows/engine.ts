@@ -532,6 +532,8 @@ export function tidyOps(ops: Op[], p: Project): Op[] {
       case 'copy.ensure': {
         const n = Math.round(Number(op.count));
         op.count = Number.isFinite(n) ? Math.max(0, Math.min(500, n)) : 0;
+        // (a workflow's spots are for an 800 × 400 room: stretched to the room they go in)
+        if (op.at?.length) op.fit = true;
         break;
       }
       case 'rules.set':

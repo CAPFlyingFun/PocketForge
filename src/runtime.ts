@@ -5487,10 +5487,8 @@ export class Game {
     }
     // HUD
     if (this.project.settings.showScore && hudOn) {
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.fillRect(8, 8, 130, 30);
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold 18px system-ui, sans-serif';
+      // (one box, as wide as what it says: a fixed 130 px one under it was darker, and "Score: 0 🏆 Best: 0" looked
+      // as if it ran out of its box -- found playtesting)
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       const label = `${this.project.settings.scoreLabel || 'Score'}: ${Math.floor(this.score)}${this.project.settings.bestScore ? `   🏆 Best: ${this.best}` : ''}`;
