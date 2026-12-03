@@ -88,6 +88,18 @@ export const KICK_TOUCH = {
   /** ...and on her side, how much a forearm coming forward round her belly is worth (PocketForge's). */
   sideForward: 0.6,
   elbowClear: 0.03,
+  /** SKIN TO SKIN (Joshua, 2026-12-03: "a hand will automatically stop maybe like 1cm or 5mm from the belly… the distance
+   *  is skin to skin, not bone to skin"): her hand's own skin kept this far off her belly's skin, metres (GAME TUNING). Her
+   *  hand is laid by where its bones put her palm's middle; the gap between the two skins is measured each frame on her
+   *  skin as it is drawn, and her hand lifted off (or let down onto) her belly by what it is out by, so much a frame. */
+  skinGap: 0.005,
+  /** The most her hand is lifted off, or let down onto, the place its bones lay it, metres; and the most a frame. */
+  liftMost: 0.06, liftLeast: -0.012, liftStep: 0.003,
+  /** Her fingers straightened (less curl) a frame while they are the part of her hand too near her belly, and curled
+   *  back toward their own while they are well clear (+4 mm); the least curl (a little bent back). */
+  curlStep: 0.06, curlBack: 0.02, curlLeast: -0.15,
+  /** Her belly's skin looked at round her hand: within this of the spot (metres), on a grid of cells this wide. */
+  skinNear: 0.14, skinCell: 0.012,
   /** Her look: her neck's bend down toward her hand and its turn to it, shares of the way (PocketForge's), and the most. */
   lookFlexShare: 0.75, lookFlexMost: 40,
   lookTurnShare: 0.6, lookTurnMost: 35,
@@ -96,7 +108,7 @@ export const KICK_TOUCH = {
 /** Her belly as an egg in her rest frame (metres: x her left, y up from the floor, z the way she faces). */
 interface Egg { cx: number; cy: number; cz: number; rx: number; ry: number; rz: number }
 /** A hand's place on her: its side, the spot on her skin and the way out of her there (her rest frame). */
-interface Touch { side: 'L' | 'R'; spot: THREE.Vector3; out: THREE.Vector3 }
+interface Touch { side: 'L' | 'R'; spot: THREE.Vector3; out: THREE.Vector3; near: Uint32Array }
 
 type V = [number, number, number];
 /** A geometry attribute as three reads it (a packed one too). */
@@ -136,6 +148,16 @@ export class KickTouch {
   private lookT = -1;
   private lookOK = true;
 
+  /** ✋ Skin to skin: each hand lifted off the place its bones lay it (metres), its fingers' curl now, and what was last
+   *  measured (metres between her hand's skin and her belly's, the least: -1 none yet) -- for a probe. */
+  private readonly lift = { L: 0.004, R: 0.004 };
+  private readonly curl = { L: KICK_TOUCH.fingers as number, R: KICK_TOUCH.fingers as number };
+  readonly clear = { L: -1, R: -1 };
+  /** Her skin's points that are her hand's (each side), which of them her fingers', and her belly's front (indices). */
+  private handVerts: { L: Uint32Array; R: Uint32Array } = { L: new Uint32Array(0), R: new Uint32Array(0) };
+  private fingerVert = new Uint8Array(0);
+  private bellyVerts = new Uint32Array(0);
+
   private readonly touchTurns: MutableJointTurn[] = [];
   private readonly mixed: MutableJointTurn[] = [];
 
@@ -171,16 +193,34 @@ export class KickTouch {
     const SLICE = 0.02, bottom = low - 0.1, count = Math.max(1, Math.ceil((high - bottom) / SLICE));
     const reach = new Float32Array(count).fill(-Infinity), wide = new Float32Array(count);
     const carried = new Float32Array(bind.length);
-    const keep: number[] = [];
+    const keep: number[] = [], keepAt: number[] = [];
+    // ✋ her hands' skin (a point carried half or more by a wrist and its fingers) and which of it is her fingers'
+    const handOf = new Int8Array(bind.length), fingerJ = new Uint8Array(bind.length);
+    for (const side of ['L', 'R'] as const) {
+      const A = F.arm[side];
+      handOf[A.wrist] = side === 'L' ? 1 : 2;
+      for (const f of A.fingers.flat()) { handOf[f] = side === 'L' ? 1 : 2; fingerJ[f] = 1; }
+    }
+    const handL: number[] = [], handR: number[] = [];
+    this.fingerVert = new Uint8Array(points.count);
     const p = new THREE.Vector3();
     const n = points.count;
     for (let v = 0; v < n; v++) {
-      let trunk = 0, all = 0;
-      for (let c = 0; c < 4; c++) { const w = skinWeight.getComponent(v, c); all += w; if (!limb[skinIndex.getComponent(v, c)]) trunk += w; }
+      let trunk = 0, all = 0, hl = 0, hr = 0, fing = 0;
+      for (let c = 0; c < 4; c++) {
+        const w = skinWeight.getComponent(v, c), b = skinIndex.getComponent(v, c);
+        all += w;
+        if (!limb[b]) trunk += w;
+        if (handOf[b] === 1) hl += w; else if (handOf[b] === 2) hr += w;
+        if (fingerJ[b]) fing += w;
+      }
+      if (hl >= 0.5 * all) handL.push(v); else if (hr >= 0.5 * all) handR.push(v);
+      if (fing >= 0.5 * all) this.fingerVert[v] = 1;
       if (trunk < 0.6 * all) continue;
       p.set(points.getX(v), points.getY(v), points.getZ(v)).applyMatrix4(this.toRest);
       if (p.z < spineZ || p.y < bottom - 0.1 || p.y > chest + 0.1) continue;
       keep.push(p.x, p.y, p.z);
+      keepAt.push(v);
       const k = Math.floor((p.y - bottom) / SLICE);
       if (k < 0 || k >= count) continue;
       if (p.z > reach[k]) reach[k] = p.z;
@@ -188,6 +228,8 @@ export class KickTouch {
       if (p.z > spineZ + 0.12) for (let c = 0; c < 4; c++) carried[skinIndex.getComponent(v, c)] += skinWeight.getComponent(v, c);
     }
     this.front = new Float32Array(keep);
+    this.bellyVerts = Uint32Array.from(keepAt);
+    this.handVerts = { L: Uint32Array.from(handL), R: Uint32Array.from(handR) };
     let at = 0;
     for (let k = 1; k < count; k++) if (reach[k] > reach[at]) at = k;
     if (!Number.isFinite(reach[at])) { this.egg = null; return; }
@@ -261,7 +303,13 @@ export class KickTouch {
     const spot = new THREE.Vector3(), out = new THREE.Vector3();
     this.onBelly(r, u, spot, out);
     this.ontoSkin(spot, out);
-    return { side, spot, out };
+    // (her belly's skin round it, measured against her hand's each frame: `fit`)
+    const near: number[] = [], f = this.front, most = KICK_TOUCH.skinNear ** 2;
+    for (let i = 0; i < f.length / 3; i++) {
+      const dx = f[3 * i] - spot.x, dy = f[3 * i + 1] - spot.y, dz = f[3 * i + 2] - spot.z;
+      if (dx * dx + dy * dy + dz * dz <= most) near.push(i);
+    }
+    return { side, spot, out, near: Uint32Array.from(near) };
   }
 
   /** Her hands for the kick she noticed: which, and where. False: no belly to put them on. */
@@ -330,6 +378,69 @@ export class KickTouch {
     }
   }
 
+  /**
+   * ✋ SKIN TO SKIN, after she is posed this frame (her bones' world places current): her hand's skin and her belly's
+   * skin as they are drawn (`mesh`: her body, skinned on the CPU here -- her shapes are in its points), the least gap
+   * between them measured along her belly's way out at the spot, and her hand lifted off or let down toward `skinGap`
+   * for the next frame; her fingers straightened while they are what is too near. (Her baby's kick bulges and her breath
+   * are drawn by her skin's shader and not counted: a few millimetres, and the gap is kept for them.)
+   */
+  fit(mesh: THREE.SkinnedMesh) {
+    const T = KICK_TOUCH;
+    if (!this.hands.length || this.armT <= 0 || !this.bellyVerts.length) return;
+    const bones = mesh.skeleton?.bones;
+    if (!bones || this.carry < 0 || !bones[this.carry]) return;
+    const upm = this.upm, cell = T.skinCell * upm;
+    mesh.skeleton.update();
+    // her belly's front carried as she is posed: the carrying bone's move from her bind, in her mesh's own frame
+    _m.multiplyMatrices(bones[this.carry].matrixWorld, mesh.skeleton.boneInverses[this.carry]);
+    _m.premultiply(mesh.bindMatrixInverse).multiply(mesh.bindMatrix);
+    for (const h of this.hands) {
+      const spot = _s.copy(h.spot).applyMatrix4(this.toBind).applyMatrix4(_m);
+      const out = _o.copy(h.out).transformDirection(this.toBind).transformDirection(_m);
+      const t1 = _t1.set(0, 1, 0).cross(out);
+      if (t1.lengthSq() < 1e-6) t1.set(1, 0, 0).cross(out);
+      t1.normalize();
+      const t2 = _t2.crossVectors(out, t1);
+      // her belly's skin near the spot, as a height over a grid across her (the highest point in each cell)
+      const grid = new Map<number, number>();
+      const key = (a: number, b: number) => (a + 512) * 1024 + (b + 512);
+      for (let n = 0; n < h.near.length; n++) {
+        skinned(mesh, this.bellyVerts[h.near[n]], _p);
+        _p.sub(spot);
+        const u = Math.floor(_p.dot(t1) / cell), w = Math.floor(_p.dot(t2) / cell), up = _p.dot(out);
+        const k = key(u, w), had = grid.get(k);
+        if (had === undefined || up > had) grid.set(k, up);
+      }
+      // her hand's skin: its least gap over her belly, and its fingers' least
+      let least = Infinity, fingersLeast = Infinity, palmLeast = Infinity;
+      const verts = this.handVerts[h.side];
+      for (let i = 0; i < verts.length; i++) {
+        const v = verts[i];
+        skinned(mesh, v, _p);
+        _p.sub(spot);
+        const a = _p.dot(t1) / cell, b = _p.dot(t2) / cell, up = _p.dot(out);
+        const u = Math.floor(a), w = Math.floor(b);
+        let skin = -Infinity;
+        for (let du = -1; du <= 1; du++) for (let dw = -1; dw <= 1; dw++) { const g = grid.get(key(u + du, w + dw)); if (g !== undefined && g > skin) skin = g; }
+        if (skin === -Infinity) continue;
+        const gap = (up - skin) / upm;
+        if (gap < least) least = gap;
+        if (this.fingerVert[v]) { if (gap < fingersLeast) fingersLeast = gap; } else if (gap < palmLeast) palmLeast = gap;
+      }
+      if (!Number.isFinite(least)) continue;
+      this.clear[h.side] = least;
+      // lifted off while too near (at any moment of her reach); let down onto her only once her hand has landed
+      const want = T.skinGap - least;
+      const landed = this.armT >= 0.95;
+      const step = Math.max(-T.liftStep, Math.min(T.liftStep * 2, landed ? want : Math.max(0, want)));
+      this.lift[h.side] = Math.max(T.liftLeast, Math.min(T.liftMost, this.lift[h.side] + step));
+      // her fingers straightened while they are the nearest (her palm clear), curled back once well clear
+      if (fingersLeast < T.skinGap && fingersLeast <= palmLeast) this.curl[h.side] = Math.max(T.curlLeast, this.curl[h.side] - T.curlStep);
+      else if (fingersLeast > T.skinGap + 0.004) this.curl[h.side] = Math.min(T.fingers, this.curl[h.side] + T.curlBack);
+    }
+  }
+
   /** How far down her look is now, 0..1. */
   private lookW(): number {
     const T = KICK_TOUCH, t = this.lookT;
@@ -370,7 +481,7 @@ export class KickTouch {
       const spot = add(pos[cb], qRotate(acc[cb], sub([sp0.x, sp0.y, sp0.z], B(cb))));
       const out = unit(qRotate(acc[cb], [way0.x, way0.y, way0.z]));
       lookAt ??= spot;
-      const target = add(spot, scale(out, T.palmOff * upm));
+      const target = add(spot, scale(out, (T.palmOff + this.lift[h.side]) * upm));
       const P = bind[A.clav].parent >= 0 ? bind[A.clav].parent : j.chest;
       const back = qConj(acc[P]);
       // in that frame: where her palm's middle goes, her skin's way out there, toward her middle, her front along her skin
@@ -418,7 +529,7 @@ export class KickTouch {
           at: 'chest', off: inArm(A, scale(sub(tb, B(j.chest)), 1 / upm)),
           hand: inArm(A, hand), palm: inArm(A, palm), elbow: inArm(A, pole),
         },
-        fingers: T.fingers,
+        fingers: this.curl[h.side],
       };
     }
     if (lw > 1e-4 && lookAt) {
@@ -445,6 +556,26 @@ export class KickTouch {
 }
 
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), ax = new THREE.Vector3();
+const _m = new THREE.Matrix4(), _s = new THREE.Vector3(), _o = new THREE.Vector3(), _p = new THREE.Vector3();
+const _b = new THREE.Vector3();
+
+/** A point of a skinned mesh where its bones put it now (its mesh's own frame), from the skeleton's bone matrices (the
+ *  ones it is drawn with: `skeleton.update()` first). Her shapes are in its points already. */
+function skinned(mesh: THREE.SkinnedMesh, v: number, out: THREE.Vector3): THREE.Vector3 {
+  const g = mesh.geometry.attributes, pos = g.position, si = g.skinIndex, sw = g.skinWeight, M = mesh.skeleton.boneMatrices!;
+  _b.set(pos.getX(v), pos.getY(v), pos.getZ(v)).applyMatrix4(mesh.bindMatrix);
+  let x = 0, y = 0, z = 0;
+  for (let c = 0; c < 4; c++) {
+    const w = sw.getComponent(v, c);
+    if (!w) continue;
+    const o = 16 * si.getComponent(v, c);
+    x += w * (M[o] * _b.x + M[o + 4] * _b.y + M[o + 8] * _b.z + M[o + 12]);
+    y += w * (M[o + 1] * _b.x + M[o + 5] * _b.y + M[o + 9] * _b.z + M[o + 13]);
+    z += w * (M[o + 2] * _b.x + M[o + 6] * _b.y + M[o + 10] * _b.z + M[o + 14]);
+  }
+  return out.set(x, y, z).applyMatrix4(mesh.bindMatrixInverse);
+}
+const _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3();
 const fromTurn = (t: JointTurn | undefined, q: THREE.Quaternion) => (t ? q.setFromAxisAngle(ax.set(t.ax, t.ay, t.az), t.radians) : q.identity());
 
 /** `base` with each joint in `weight` turned that share of the way to its turn in `touch` (a joint `touch` leaves out: its bind). */
