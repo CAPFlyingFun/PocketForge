@@ -21,7 +21,7 @@ const aiKeysHeld = () => heldProviders().length > 0;
 import type { Project } from '../types';
 import { changed, onChange, setProject, state, withoutPreview, type ChangeKind } from '../editor/state';
 import { historyCounts, historyReset } from '../editor/history';
-import { blankProject } from '../sample';
+import { emptyGame } from '../sample';
 import { h, pickFile, sheet, toast } from '../ui';
 import { Library, LibraryError, libraryIdOf, newGameName, stampProject, unstamped, type GameCard } from './library';
 import { UNAVAILABLE_TEXT, asLibraryError, openIdbStore, type LibraryStore } from './store';
@@ -318,7 +318,7 @@ export function newGame(p: Project): Promise<boolean> {
 /** ＋ An empty game, named so it's told apart ("My Game 2"). */
 export async function newBlank(): Promise<boolean> {
   const names = (await listGames()).map((c) => c.name);
-  return newGame(blankProject(newGameName(names)));
+  return newGame(emptyGame(newGameName(names)));
 }
 
 /** 📂 A .zip picked from Files, opened as a game of its own. */

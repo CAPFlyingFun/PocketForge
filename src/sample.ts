@@ -22,6 +22,18 @@ export function blankProject(name = 'My Game'): Project {
   };
 }
 
+/**
+ * 🆕 An empty game of the maker's own (🏠 Home › ＋ New game › from scratch, File › 📄 New project): the built-in score
+ * box is off until it's switched on (⚙️ Game › 🎮 Game & screen › Show score) -- Joshua, 2026-12-03, of a new game
+ * showing "Score: 0" with nothing in it: "take it off by default… if it confuses me and I had to ask, it would a new
+ * user as well". The samples, templates and lessons start from blankProject() as they always did.
+ */
+export function emptyGame(name = 'My Game'): Project {
+  const p = blankProject(name);
+  p.settings.showScore = false;
+  return p;
+}
+
 export function bugCatcher(): Project {
   const p = blankProject('Bug Catcher');
   p.settings.background = '#3b5b33';

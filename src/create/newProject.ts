@@ -18,7 +18,7 @@ import './create.css';
 import type { Project } from '../types';
 import type { WorkflowApi } from '../workflows/types';
 import { h, sheet } from '../ui';
-import { blankProject } from '../sample';
+import { emptyGame } from '../sample';
 import { openQuickCreate } from './quickCreate';
 
 /** What ✨ New project asks of the editor: each way to start, done its own way. */
@@ -72,7 +72,7 @@ export function openNewProject(hooks: NewProjectHooks, opts: { api?: WorkflowApi
   let ready = false;
   try { ready = !!hooks.aiReady(); } catch { /* (not ready) */ }
   const go: Record<StartWay['id'], () => void> = {
-    scratch: () => (hooks.scratch ? hooks.scratch() : void hooks.open(blankProject())),
+    scratch: () => (hooks.scratch ? hooks.scratch() : void hooks.open(emptyGame())),
     quick: () => { openQuickCreate({ open: (p, made) => hooks.open(p, made), back: () => openNewProject(hooks, opts) }, { api: opts.api }); },
     assistant: () => hooks.assistant(),
     template: () => hooks.templates(),
