@@ -839,19 +839,23 @@ function movesCard(look: ModelLook, saved: () => void): HTMLElement {
     ['swim', '🌊 Swim: a wave down its spine and tail (a fish, a sea reptile)'],
     ['wriggle', '🪱 Wriggle: the same wave, up and down (a worm)'],
   ];
-  const tell = () => {
+  const tell = (picked: boolean) => {
     said.textContent = 'Reading its skeleton…';
     void getStudio().info(look).then((m) => {
       // (its animations for the block menus: its own and the new ones)
-      look.anims = [...new Set([...m.clips, ...(m.human ? ['walk', 'run', 'stand'] : [])])];
+      const anims = [...new Set([...m.clips, ...(m.human ? ['walk', 'run', 'stand'] : [])])];
+      const differ = anims.join('\n') !== (look.anims ?? []).join('\n');
+      look.anims = anims;
       said.textContent = look.moves ? (m.clips.length ? `Its animations: ${m.clips.join(', ')}` : '⚠️ Its skeleton hasn’t the bones these need') : '';
-      saved();
+      // (said as changed only when something did: shown again, the card read them again, said changed, was shown
+      // again… for ever -- the page stopped as a model with built-in moves had its 🎨 Look open, 2026-12-03)
+      if (picked || differ) saved();
     }).catch(() => { said.textContent = ''; });
   };
-  if (look.moves) tell();
+  if (look.moves) tell(false);
   return h('div', { class: 'card' }, h('div', { class: 'section-title' }, '🦖 Built-in moves'),
     h('label', { class: 'field' }, h('span', null, 'Moves'), h('select', {
-      onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value as ModelLook['moves'] | ''; if (v) look.moves = v; else delete look.moves; tell(); },
+      onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value as ModelLook['moves'] | ''; if (v) look.moves = v; else delete look.moves; tell(true); },
     }, choices.map(([v, l]) => h('option', { value: v, selected: (look.moves ?? '') === v }, l)))),
     h('p', { class: 'hint tiny' }, 'For a rigged model with no animations (a Meshy auto-rig): moves made in code, played as its own -- walking and standing pick them, and "Play animation" can ask for any (a Dilo’s Menace and Lunge play once and hold). From Beyond Extinction.'),
     said);
