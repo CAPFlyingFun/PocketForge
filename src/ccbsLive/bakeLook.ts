@@ -274,7 +274,7 @@ export async function bakeCharacter(o: {
       }
     }
     // 👙 the body file's pieces she wears, as the builder dresses her: their shape (her shapes followed, lifted off her
-    // smoothed skin) and their fabric, frozen as her cloth is -- a second look for them beside the file's own
+    // smoothed skin) and their fabric, frozen as her cloth is, worn in place of the file's own
     const dressed: FrozenPiece[] = [];
     if (pieces.size) {
       say('freezing her bikini as the builder dresses her');

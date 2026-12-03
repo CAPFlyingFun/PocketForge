@@ -75,7 +75,7 @@ export async function bakeInto(obj: ObjectDef, studio: LiveModels, from: BakeFro
     return out;
   };
   const cloth = await keepFrozen(r.cloth);
-  // 👙 her worn pieces as the builder dresses her: a second look for them (the file's own stays the first)
+  // 👙 her worn pieces as the builder dresses her (worn in place of the body file's own)
   const dressed = await keepFrozen(r.dressed);
   const preset = MODEL_PRESETS.find((pr) => pr.key === (r.male ? 'ccbs-male' : 'ccbs-female'))!;
   const baked: BakedLook = {
@@ -83,7 +83,7 @@ export async function bakeInto(obj: ObjectDef, studio: LiveModels, from: BakeFro
     albedo: albedo.id, surface: surface.id, ...(shape ? { shape: shape.id } : {}), hair: r.hair, pieces: r.pieces, notPieces: r.notPieces,
     belly: Math.round(r.belly), bakedAt: new Date().toISOString(), ...(r.left ? { left: r.left } : {}),
     ...(cloth.length ? { cloth, settle: from.settle ?? CLOTH_SETTLE_SECONDS } : {}),
-    ...(dressed.length ? { dressed, ...(old.baked?.piecesAs === 'builder' ? { piecesAs: 'builder' as const } : {}) } : {}),
+    ...(dressed.length ? { dressed } : {}),
     ...(old.baked?.layers ? { layers: old.baked.layers } : {}),
   };
   const plain = new Set<string>(PLAIN_CONTROL_KEYS.filter((k) => k !== 'breastSize'));   // (her bust's size is `bust`)
@@ -107,7 +107,7 @@ export async function bakeInto(obj: ObjectDef, studio: LiveModels, from: BakeFro
   if (was) dropUnused([was.albedo, was.surface, was.shape, ...[...(was.cloth ?? []), ...(was.dressed ?? [])].flatMap((c) => [c.mesh, c.albedo, c.surface])]);
   changed('all');
   const kb = Math.round(state.project.assets.filter((a) => [albedo.id, surface.id, shape?.id, ...[...cloth, ...dressed].flatMap((c) => [c.mesh, c.albedo, c.surface])].includes(a.id)).reduce((s, a) => s + a.dataUrl.length, 0) * 0.75 / 1024);
-  say(`Baked in ${Math.round((performance.now() - began) / 1000)} s${cloth.length ? ` · ${cloth.length === 1 ? 'her cloth' : `${cloth.length} pieces of cloth`} frozen` : ''}${dressed.length ? ' · 👙 the builder’s look of her pieces kept too' : ''} · ${kb} KB in the project${r.message ? ` · ⚠️ ${r.message}` : ''}`);
+  say(`Baked in ${Math.round((performance.now() - began) / 1000)} s${cloth.length ? ` · ${cloth.length === 1 ? 'her cloth' : `${cloth.length} pieces of cloth`} frozen` : ''}${dressed.length ? ' · 👙 her bikini frozen as the builder dresses her' : ''} · ${kb} KB in the project${r.message ? ` · ⚠️ ${r.message}` : ''}`);
   toast(`🧊 ${name} baked onto her full body${r.left ? ` (not in a bake yet: ${r.left})` : ''}`, 5000);
   return true;
 }
@@ -133,26 +133,6 @@ export function bakeCard(obj: ObjectDef, studio: () => LiveModels, from: () => P
     h('p', { class: 'hint tiny' }, 'A bake keeps her painted edges where they are at this belly (bake her again after a big change); her shape is kept as the builder has it at this belly (her face’s sliders too); her build (height, limbs) isn’t in a bake.'),
     settle.row,
     go, line);
-}
-
-/**
- * 👙 Her worn pieces' look (Joshua, 2026-12-03: "keep it as a second bikini look"): AS THE FILE HAS THEM (the first,
- * as it always was: the body file's own modelled pieces, its own green) or AS THE BUILDER DRESSES HER (frozen in the
- * bake: their shape following hers and the builder's fabric on them). A bake from before has only the first.
- */
-function piecesLook(bk: BakedLook): HTMLElement {
-  const chip = (as: 'file' | 'builder', words: string) => h('button', {
-    class: `btn small${(bk.piecesAs ?? 'file') === as ? ' on' : ''}`, 'data-role': `bake-pieces-${as}`, disabled: as === 'builder' && !bk.dressed?.length,
-    onclick: () => {
-      if (as === 'builder') bk.piecesAs = 'builder'; else delete bk.piecesAs;
-      changed('inspector'); changed('scene');
-    },
-  }, words);
-  return h('div', { class: 'bake-pieces-look', 'data-role': 'bake-pieces-look' },
-    h('span', { class: 'hint tiny' }, '👙 Their look: '),
-    chip('file', 'As the body file has them'), ' ',
-    chip('builder', 'As the builder dresses her'),
-    bk.dressed?.length ? null : h('div', { class: 'hint tiny' }, 'Bake her again to get the builder’s look for them.'));
 }
 
 /** The room's names for its cloth, in words. */
@@ -204,7 +184,7 @@ export function bakedCard(obj: ObjectDef, studio: () => LiveModels, makeLive: (f
     layer('skin', 'Her skin: clothes, face and colour (off: the body’s own skin)', true),
     layer('hair', `Her hair${bk.hair ? '' : ' (none)'}`, !!bk.hair),
     layer('pieces', `The body’s own pieces she wears (${bk.pieces.join(', ')})`, bk.pieces.length > 0),
-    bk.pieces.length > 0 ? piecesLook(bk) : null,
+    bk.pieces.length > 0 && !bk.dressed?.length ? h('p', { class: 'hint tiny' }, '👙 Baked before the builder’s bikini came in: these are the body file’s own pieces. Bake her again to wear them as the builder dresses her.') : null,
     layer('cloth', `Her cloth, frozen (${(bk.cloth ?? []).map((c) => CLOTH_WORDS[c.name] ?? c.name).join(', ')})`, (bk.cloth?.length ?? 0) > 0),
     bk.left ? h('p', { class: 'hint tiny' }, `Not in the bake: ${bk.left}.`) : null,
     h('p', { class: 'hint tiny' }, 'Her painted edges, her shape and her frozen cloth are as the builder had her at the belly she was baked at; bake her again after a big change.'),

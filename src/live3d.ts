@@ -252,7 +252,7 @@ interface BakedOn {
   /** Her frozen cloth on her bones (ccbsLive/frozenCloth.ts), and what it was made for. */
   cloth: THREE.SkinnedMesh[];
   clothKey: string;
-  /** 👙 Her worn pieces drawn as the builder dresses her (frozen, among `cloth`), in place of the file's own. */
+  /** 👙 Her worn pieces drawn as the builder dresses her (frozen, among `cloth`): the file's own hidden then. */
   dressedShown: boolean;
 }
 
@@ -1220,8 +1220,8 @@ export class LiveModels {
       // (still loading: tried again next frame)
     }
     // her cloth, frozen on her bones (her kicks move it as they move her belly)
-    // (and 👙 her worn pieces as the builder dresses her, when that look is chosen: frozen the same way)
-    const dressed = bk?.piecesAs === 'builder' && layers.pieces !== false ? bk.dressed ?? [] : [];
+    // (and 👙 her worn pieces as the builder dresses her, frozen the same way, in place of the file's own)
+    const dressed = layers.pieces !== false ? bk?.dressed ?? [] : [];
     const pieces = [...(bk?.cloth && layers.cloth !== false ? bk.cloth : []), ...dressed];
     const ckey = pieces.map((c) => c.mesh).join(',') + (pieces.length && live.kick ? '|kick' : '');
     if (st.clothKey !== ckey) {
