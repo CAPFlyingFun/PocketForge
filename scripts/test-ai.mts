@@ -144,6 +144,10 @@ function role(r: string, under: FakeEl = body): FakeEl {
 function pageText(el: FakeEl = body): string {
   return all(el).map((e) => [e.children.filter((c) => c instanceof FakeText).map((c) => (c as FakeText).data).join(''), e.value, e.placeholder, e.title, e.className, ...e.attrs.values()].join('|')).join('\n');
 }
+/** The page's text but for the key boxes' own values (a saved key is kept in its own password box: •••• until 👁). */
+function pageTextButKeys(el: FakeEl = body): string {
+  return all(el).map((e) => [e.children.filter((c) => c instanceof FakeText).map((c) => (c as FakeText).data).join(''), /^ai-key-/.test(e.getAttribute('data-role') ?? '') ? '' : e.value, e.placeholder, e.title, e.className, ...e.attrs.values()].join('|')).join('\n');
+}
 
 // ---- 📡 the providers: a fake fetch ----
 interface Sent { url: string; method: string; headers: Record<string, string>; body: string; init: any }
@@ -378,7 +382,8 @@ await test('a box’s value is read with the browser’s own getter, captured as
   } finally { Object.defineProperty(FakeInput.prototype, 'value', was); }
   assert.deepEqual(seen, [], 'the replaced getter was never asked');
   assert.equal(keys.hasKey('openai'), true);
-  assert.equal(role('ai-key-openai').value, '');
+  assert.equal(role('ai-key-openai').value, OPENAI_KEY, 'kept in its own box');
+  assert.equal(role('ai-key-openai').type, 'password', '•••• until 👁');
   close();
 });
 
@@ -1045,7 +1050,7 @@ await test('the settings kept on the device never hold a key (a key typed as a m
   assert.deepEqual(panel.aiSettings(), { ...panel.AI_DEFAULTS, models: { openai: '', claude: '' }, lists: { openai: [], claude: [] } });
 });
 
-await test('the sheet: a password box emptied on Save; a dot and a masked hint; no key anywhere on the page', async () => {
+await test('the sheet: the key kept in its own password box (•••• until 👁, which shows it); a dot and a masked hint; nowhere else on the page', async () => {
   keys.forgetKeys();
   body.replaceChildren();
   settings({ use: 'claude', models: { openai: '', claude: '' }, lists: { openai: [], claude: [] } });
@@ -1059,7 +1064,13 @@ await test('the sheet: a password box emptied on Save; a dot and a masked hint; 
   assert.match(pageText(), /on this device, locked, until you press Forget/);
   box.value = OPENAI_KEY;
   await role('ai-save-openai').fire('click');
-  assert.equal(box.value, '', 'emptied');
+  assert.equal(box.value, OPENAI_KEY, 'kept in its box');
+  assert.equal(box.type, 'password', '••••');
+  // (👁 shows it -- to be selected and copied -- and hides it again)
+  await role('ai-eye-openai').fire('click');
+  assert.equal(box.type, 'text');
+  await role('ai-eye-openai').fire('click');
+  assert.equal(box.type, 'password');
   assert.equal(keys.hasKey('openai'), true);
   assert.match(role('ai-hint-openai').textContent, new RegExp(`sk-…${OPENAI_KEY.slice(-4)}`));
   assert.ok(all(role('ai-card-openai')).some((e) => e.className === 'ai-dot on'));
@@ -1069,10 +1080,11 @@ await test('the sheet: a password box emptied on Save; a dot and a masked hint; 
   const cbox = role('ai-key-claude');
   cbox.value = CLAUDE_KEY;
   await cbox.fire('keydown', { key: 'Enter' });
-  assert.equal(cbox.value, '');
+  assert.equal(cbox.value, CLAUDE_KEY);
   assert.equal(keys.hasKey('claude'), true);
-  assert.ok(!leaks(pageText()), 'no key on the page');
+  assert.ok(!leaks(pageTextButKeys()), 'no key on the page but in its own box');
   close();
+  assert.ok(!leaks(pageText()), 'the boxes emptied as the sheet closes');
 });
 
 await test('the sheet: a wrong key refused in words (never repeated); Forget; Forget keys now; closing empties the boxes', async () => {
@@ -1118,7 +1130,7 @@ await test('the sheet: Load models fills the box’s list and remembers it (neve
   server = () => new Response(JSON.stringify({ error: { message: `no such key ${OPENAI_KEY}` } }), { status: 401 });
   await role('ai-load-openai').fire('click');
   assert.match(role('ai-status-openai').textContent, /OpenAI refused the key/);
-  assert.ok(!leaks(pageText()) && !leaks(local.dump()));
+  assert.ok(!leaks(pageTextButKeys()) && !leaks(local.dump()));
   close();
 });
 

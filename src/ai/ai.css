@@ -26,6 +26,8 @@
   border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text);
 }
 .ai-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+/* 👁 beside a key's box: shows it to be selected and copied (•••••••• until it's pressed) */
+.ai-eye { flex: none; min-width: 40px; padding: 0 8px; font-size: 18px; }
 .ai-status { min-height: 0; color: var(--dim); overflow-wrap: anywhere; }
 .ai-status:empty { display: none; }
 .ai-status.bad { color: var(--danger); }

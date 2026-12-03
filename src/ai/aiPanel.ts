@@ -5,7 +5,8 @@
 // the answer comes back as the SAME CHANGES every other way of building makes, looked over in Review changes first.
 //
 //   THE SHEET (openForgeAi): each provider's key -- a password box; Save keeps it ON THIS DEVICE, locked, until Forget
-//   (said in words), then a dot and a masked hint ("sk-…4f2a") and Forget; its model (a box with the models its key can use,
+//   (said in words), then a dot and a masked hint ("sk-…4f2a") and Forget; the box keeps the saved key as ••••••••, and
+//   👁 shows it to be selected and copied, as Joshua's Storm Tracker does (2026-12-03); its model (a box with the models its key can use,
 //   loaded from the provider and remembered on the device: a model's name isn't a secret); which provider answers
 //   (OpenAI, Claude, or both together: each plans, one merges); "Forget keys now"; and where keys go -- "only to the
 //   provider, from this phone; saved on this device, locked, until Forget; never in your games, exports or snapshots".
@@ -35,7 +36,7 @@ import { BLOCK_MAP } from '../blocks';
 import { BEHAVIOUR_MAP } from '../behaviours';
 import { h, sheet, toast } from '../ui';
 import {
-  AiError, PROVIDERS, PROVIDER_NAME, forgetKey, forgetKeys, hasKey, holdKey, keyHint, keySaved, looksLikeKey, onKeysChange, playedBefore, redact, sendProblem,
+  AiError, PROVIDERS, PROVIDER_NAME, forgetKey, forgetKeys, hasKey, holdKey, keyHint, keyIntoBox, keySaved, looksLikeKey, onKeysChange, playedBefore, redact, sendProblem,
   type Provider,
 } from './keys';
 import { OPENAI_FALLBACK_MODEL, callProvider, loadModels, pickClaudeModel } from './providers';
@@ -397,6 +398,7 @@ interface Card {
   dot: HTMLElement;
   hint: HTMLElement;
   key: HTMLInputElement;
+  eye: HTMLButtonElement;
   forget: HTMLButtonElement;
   model: HTMLInputElement;
   list: HTMLDataListElement;
@@ -427,10 +429,18 @@ export function forgeAiPanel(): { el: HTMLElement; dispose: () => void } {
     }) as HTMLInputElement;
     // (no spell check or autocorrect on a key: a phone's keyboard mustn't learn it)
     c.key.setAttribute('spellcheck', 'false');
+    // 👁 the key in its box shown or hidden again (•••••••• is how it starts, and how it goes back)
+    const hideKey = () => { c.key.type = 'password'; c.eye.textContent = '👁'; c.eye.setAttribute('aria-label', `Show the ${name} key`); c.eye.setAttribute('aria-pressed', 'false'); };
+    c.eye = h('button', { class: 'ai-btn ai-eye', type: 'button', 'data-role': `ai-eye-${p}`, 'aria-label': `Show the ${name} key`, 'aria-pressed': 'false', onclick: () => {
+      if (c.key.type === 'password') { c.key.type = 'text'; c.eye.textContent = '🙈'; c.eye.setAttribute('aria-label', `Hide the ${name} key`); c.eye.setAttribute('aria-pressed', 'true'); }
+      else hideKey();
+    } }, '👁') as HTMLButtonElement;
     const save = () => {
       const r = holdKey(p, readBox(c.key));
-      emptyBox(c.key);
-      if (!r.ok) { say(c, r.problem, true); return; }
+      // (refused: the box back to the key that's saved, if there is one)
+      if (!r.ok) { say(c, r.problem, true); emptyBox(c.key); keyIntoBox(p, c.key); hideKey(); return; }
+      // (the box keeps the key, •••••••• again: 👁 shows it)
+      emptyBox(c.key); keyIntoBox(p, c.key); hideKey();
       // (the one that has a key answers, when the one chosen hasn't)
       const now = aiSettings();
       if (now.use !== 'both' && !hasKey(now.use)) setAiSettings({ use: p });
@@ -442,7 +452,7 @@ export function forgeAiPanel(): { el: HTMLElement; dispose: () => void } {
         refresh();
       });
     };
-    c.forget = h('button', { class: 'ai-btn danger', type: 'button', 'data-role': `ai-forget-${p}`, onclick: () => { void forgetKey(p); say(c, 'Forgotten: taken off this device, no key is held for it now.'); refresh(); } }, 'Forget') as HTMLButtonElement;
+    c.forget = h('button', { class: 'ai-btn danger', type: 'button', 'data-role': `ai-forget-${p}`, onclick: () => { void forgetKey(p); emptyBox(c.key); hideKey(); say(c, 'Forgotten: taken off this device, no key is held for it now.'); refresh(); } }, 'Forget') as HTMLButtonElement;
     c.list = h('datalist', { id: `ai-models-${p}` }) as HTMLDataListElement;
     fillList(c, s.lists[p]);
     c.model = h('input', {
@@ -484,8 +494,8 @@ export function forgeAiPanel(): { el: HTMLElement; dispose: () => void } {
     c.status = h('p', { class: 'ai-status', 'data-role': `ai-status-${p}`, 'aria-live': 'polite' });
     c.el = h('section', { class: 'ai-card', 'data-role': `ai-card-${p}` },
       h('div', { class: 'ai-card-head' }, c.dot, h('b', { class: 'ai-name' }, name), c.hint),
-      h('div', { class: 'ai-row' }, c.key, h('button', { class: 'ai-btn primary', type: 'button', 'data-role': `ai-save-${p}`, onclick: save }, 'Save'), c.forget),
-      h('p', { class: 'ai-small' }, 'Save keeps it on this device, locked, until you press Forget. It never goes in your games, exports, snapshots or packs.'),
+      h('div', { class: 'ai-row' }, c.key, c.eye, h('button', { class: 'ai-btn primary', type: 'button', 'data-role': `ai-save-${p}`, onclick: save }, 'Save'), c.forget),
+      h('p', { class: 'ai-small' }, 'Save keeps it on this device, locked, until you press Forget. 👁 shows it (select it all to copy it). It never goes in your games, exports, snapshots or packs.'),
       h('label', { class: 'ai-label' }, 'Model'),
       h('div', { class: 'ai-row' }, c.model, c.list, c.load),
       c.status);
@@ -514,6 +524,8 @@ export function forgeAiPanel(): { el: HTMLElement; dispose: () => void } {
       c.dot.className = `ai-dot${on ? ' on' : ''}`;
       c.hint.textContent = on ? `${keyHint(c.p)} · ${keySaved(c.p) ? 'saved on this device' : 'held for now'}` : 'no key';
       c.forget.hidden = !on;
+      // (a key saved, and its box empty and not being typed in: the key in it, ••••••••)
+      if (on && !readBox(c.key) && (typeof document === 'undefined' || document.activeElement !== c.key)) keyIntoBox(c.p, c.key);
     }
     for (const [u, el] of useChips) { el.classList.toggle('on', s.use === u); el.setAttribute('aria-pressed', String(s.use === u)); }
     for (const [p, el] of mergeChips) { el.classList.toggle('on', s.merger === p); el.setAttribute('aria-pressed', String(s.merger === p)); }
@@ -537,7 +549,7 @@ export function forgeAiPanel(): { el: HTMLElement; dispose: () => void } {
     h('div', { class: 'ai-row ai-end' },
       h('button', { class: 'ai-btn danger', type: 'button', 'data-role': 'ai-forget-all', onclick: () => {
         void forgetKeys();
-        for (const c of cards) { emptyBox(c.key); say(c, ''); }
+        for (const c of cards) { emptyBox(c.key); c.key.type = 'password'; say(c, ''); }
         refresh();
         toast('🗑 Keys forgotten: none is held or saved on this device now');
       } }, '🗑 Forget keys now')),

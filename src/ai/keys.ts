@@ -185,6 +185,22 @@ let savedOpenai = false;
 let savedClaude = false;
 function setSaved(p: Provider, on: boolean) { if (p === 'openai') savedOpenai = on; else if (p === 'claude') savedClaude = on; }
 
+// (an input's value set with the browser's own setter, taken as this module loads: a game's code could replace it)
+const inputValue = typeof HTMLInputElement !== 'undefined' ? Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value') : undefined;
+
+/**
+ * 👁 A saved key put into its own box on the 🤖 sheet -- a password box, so it shows as •••••••• until 👁 is pressed,
+ * and then it can be selected and copied (Joshua, 2026-12-03: "Make it like Storm ⛈️ Tracker… a default ••••••••• look
+ * and you can press 👁️ to see… you can always copy all by selecting all"). Set straight into the box: the key is
+ * never handed back as text to whoever asks. False: no key is held (the box is left as it is).
+ */
+export function keyIntoBox(provider: Provider, box: HTMLInputElement): boolean {
+  const k = keyOf(provider);
+  if (!k) return false;
+  if (inputValue?.set) applyFn(inputValue.set, box, [k]); else box.value = k;
+  return true;
+}
+
 /** Whether a key is held for a provider. */
 export function hasKey(provider: Provider): boolean { return keyOf(provider) !== ''; }
 
