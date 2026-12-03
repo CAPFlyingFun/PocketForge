@@ -74,7 +74,49 @@ function nextFrame(): Promise<void> {
   });
 }
 
+// ------------------------------------------------------------ what a room leaves on the page
+
+/**
+ * THE BUILDER'S ROOM LEAVES A PAGE-WIDE LISTENER BEHIND (a fault of the builder's, found 2026-12-02; Joshua: "it caused
+ * the app to restart a few times… and like the 5th time after a few minutes, it crashed and ran into a memory issue").
+ * Its pose builder panel listens on the page for a finger lifted (poseBuilderPanel.ts: `doc.addEventListener('pointerup'
+ * / 'pointercancel', this.lifted, true)`), and the room's own dispose never disposes that panel (SarahLabScene.ts: its
+ * `builderPanel`), so the listener holds the whole room -- her body, her baby, her organs -- as long as the page lives.
+ * MEASURED in PocketForge: each room let go kept about 285 MB (four Live body turns 184 MB to 1.3 GB), and a heap
+ * snapshot's only path to it ran document → pointerup listener `lifted` → the panel → the room's hooks.
+ * Until the builder lets its panel go, PocketForge takes off every page-wide POINTER listener a room put on while it
+ * opened, when that room is let go. (PocketForge's own pointer listeners are on `window`, never on `document`.)
+ */
+const ROOM_POINTER_TYPES = new Set(['pointerdown', 'pointermove', 'pointerup', 'pointercancel']);
+interface PageListener { type: string; listener: EventListenerOrEventListenerObject; capture: boolean }
+/** The listeners of each room now opening (a room's list is let go with it). */
+const opening = new Set<PageListener[]>();
+let watched = false;
+const captureOf = (o?: boolean | AddEventListenerOptions) => (typeof o === 'boolean' ? o : !!o?.capture);
+function watchPage() {
+  if (watched || typeof document === 'undefined') return;
+  watched = true;
+  const add = document.addEventListener;
+  document.addEventListener = function (this: Document, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions) {
+    if (listener && opening.size && ROOM_POINTER_TYPES.has(type)) for (const list of opening) list.push({ type, listener, capture: captureOf(options) });
+    return add.call(this, type, listener as EventListenerOrEventListenerObject, options);
+  } as typeof document.addEventListener;
+}
+
 export async function openCcbsRoom(options: CcbsRoomOptions): Promise<CcbsRoom> {
+  // (what it puts on the page while it opens: taken off when it is let go)
+  watchPage();
+  const left: PageListener[] = [];
+  opening.add(left);
+  try { return await openRoom(options, left); } finally { opening.delete(left); }
+}
+
+/** Every page-wide pointer listener a room put on: taken off (removing one already gone does nothing). */
+function takeOff(left: PageListener[]) {
+  for (const l of left.splice(0)) document.removeEventListener(l.type, l.listener, l.capture);
+}
+
+async function openRoom(options: CcbsRoomOptions, left: PageListener[]): Promise<CcbsRoom> {
   const say = (stage: string) => options.onProgress?.(stage);
   const ui = document.createElement('div'); // (its controls: built, usable from code, never seen)
 
@@ -185,10 +227,11 @@ export async function openCcbsRoom(options: CcbsRoomOptions): Promise<CcbsRoom> 
   } catch (error) {
     disposed = true;
     scene.dispose();
+    takeOff(left);
     throw error;
   }
   const model = findModel();
-  if (!model) { scene.dispose(); throw new Error('the Character Builder room has no character in it'); }
+  if (!model) { scene.dispose(); takeOff(left); throw new Error('the Character Builder room has no character in it'); }
 
   // Her height standing, from her skin's points (her bones' crown is inside her skull).
   let skin: THREE.SkinnedMesh | null = null;
@@ -250,6 +293,7 @@ export async function openCcbsRoom(options: CcbsRoomOptions): Promise<CcbsRoom> 
       realCanvas.removeEventListener('webglcontextlost', passOn);
       realCanvas.removeEventListener('webglcontextrestored', passOn);
       scene.dispose();
+      takeOff(left);
       parked.traverse((n) => {
         const mesh = n as THREE.Mesh;
         if (!mesh.isMesh) return;
