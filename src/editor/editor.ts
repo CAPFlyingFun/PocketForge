@@ -13,7 +13,7 @@ import { earn } from '../progress';
 import { usesOf } from '../whereUsed';
 import { helloAcademy, openAcademy } from '../tutorial/academyScreen';
 import { resumeOnLoad, runningTutorial } from '../tutorial/engine';
-import { autoHide, keepFullHeight } from '../autoHide';
+import { autoHide, keepFullHeight, screenLine } from '../autoHide';
 import { editorHooks, playWatch } from '../tutorial/hooks';
 import type { TileDef } from '../types';
 import type { ObjectDef, Project } from '../types';
@@ -107,6 +107,9 @@ export function startEditor(root: HTMLElement) {
       { label: '❓ How PocketForge works', action: () => showHelp() },
       { label: '🔄 Check for updates', action: () => void checkForUpdates() },
       '-',
+      { label: memoryLine(), action: () => {}, disabled: true },
+      // (what the phone tells of its screen: a screenshot of it says what an iPhone did -- autoHide.ts)
+      { label: screenLine(), action: () => {}, disabled: true },
       { label: `PocketForge ${__PF_VERSION__}`, action: () => {}, disabled: true },
     ]),
   }, 'Help');
@@ -122,6 +125,8 @@ export function startEditor(root: HTMLElement) {
   showHistory();
   // (a change still waiting its half second to be taken can be undone already)
   onChange((what) => { if (what !== 'selection' && what !== 'picture') undoBtn.disabled = false; });
+  // 🧹 the 3D models no node uses let go, a few seconds after the nodes or the project change
+  onChange((what) => { if (what === 'all' || what === 'objects' || what === 'inspector') sweepModelsSoon(); });
   window.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || document.querySelector('.play-overlay')) return;
     // (🔍 search: from anywhere, a code box too -- it puts a function where you were typing)
@@ -1296,6 +1301,39 @@ function isTyping(): boolean {
   return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable);
 }
 /** Put the page back where it belongs (scrolled to the top: the editor scrolls inside its panels, never the page). */
+/** 🧠 Help's memory line (Joshua, 2026-12-03: "how many models are loaded and roughly how many MB, so you can watch it
+ *  on your phone"): the 3D drawer's models, copies and live bodies, and the page's own memory where the browser says. */
+function memoryLine(): string {
+  const s = existingStudio();
+  const held = s?.heldNow();
+  const js = (performance as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
+  const parts = [held ? `🧠 3D: ${held.models} model${held.models === 1 ? '' : 's'} loaded · ~${Math.round(held.mb)} MB` : '🧠 3D: no models loaded'];
+  if (held?.copies) parts.push(`${held.copies} cop${held.copies === 1 ? 'y' : 'ies'} drawn`);
+  if (held?.bodies) parts.push(`${held.bodies} live bod${held.bodies === 1 ? 'y' : 'ies'}`);
+  if (js) parts.push(`page ~${Math.round(js / (1024 * 1024))} MB`);
+  return parts.join(' · ');
+}
+
+/**
+ * 🧹 MODELS NO NODE USES LET GO (Joshua, 2026-12-03): a few seconds after the project changes -- Change model…, a node
+ * deleted, another project opened -- the 3D drawer lets go of every model file no node uses (live3d.ts keepOnly). Not
+ * while a game plays (its copies are kept anyway): looked at again once it stops.
+ */
+let sweepAt = 0;
+function sweepModelsSoon(ms = SWEEP_AFTER_MS) {
+  window.clearTimeout(sweepAt);
+  sweepAt = window.setTimeout(() => {
+    const s = existingStudio();
+    if (!s) return;
+    if (playWatch.game || document.querySelector('.play-overlay')) { sweepModelsSoon(); return; }
+    const looks = state.project.objects.map((o) => o.sprite.model).filter((m): m is NonNullable<typeof m> => !!m);
+    const gone = s.keepOnly(looks);
+    if (gone) console.info(`🧹 ${gone} 3D model${gone === 1 ? '' : 's'} no node uses let go`);
+  }, ms);
+}
+/** How long after a change the drawer is looked at (GAME TUNING: long enough that Change model… has put the new one on). */
+const SWEEP_AFTER_MS = 3000;
+
 function unshift() {
   if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
   const se = document.scrollingElement as HTMLElement | null;

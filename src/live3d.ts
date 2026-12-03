@@ -59,12 +59,15 @@ import { frustum } from './liveFrame';
 
 /** The lighter copies, in % of the model's triangles. */
 export const DETAIL_LEVELS = [100, 50, 25, 10, 5, 3, 2, 1];
-/** Textures bigger than this are drawn down as the file is read. */
-const PICTURE_MOST = 1024;
+/** Textures bigger than this are drawn down as the file is read: 2048, a model's HD pictures as they are up to 2K (Joshua,
+ *  2026-12-03: "It should be really sharp since we have HD textures"; it was 1024 -- a 2K skin at half its detail). */
+const PICTURE_MOST = 2048;
 /** The hidden canvas every model is drawn into. */
 const ATLAS = 2048;
-/** No model is drawn bigger than this (in screen pixels) — sharper than that isn't seen on a phone. */
-const CELL_MOST = 768;
+/** No model is drawn bigger than this (in screen pixels): the whole atlas. It was 768 ("sharper than that isn't seen on
+ *  a phone") -- a model filling a phone's screen held upright is some 2,400 pixels tall at its 3×, and was drawn at a
+ *  third of that and stretched: "pixelated" (Joshua, 2026-12-03). Several big ones share the atlas, each made smaller. */
+const CELL_MOST = ATLAS;
 /**
  * AUTO DETAIL: about how many triangles a model gets for its height on
  * screen (in device pixels): 0.15 × height² — a 128 px tall character about
@@ -428,6 +431,85 @@ export class LiveModels {
   async info(look: ModelLook): Promise<ModelInfo> {
     const s = await this.load(look);
     return { clips: this.clipsOf(s, look).names, human: s.human, triangles: s.triangles, materials: s.materials, aspect: s.height / Math.max(1e-6, s.width), height: s.height, sideRadius: s.sideRadius, shapes: s.shapeNames };
+  }
+
+  // ============================================================
+  // 🧹 MODELS LET GO, AND WHAT IS HELD (Joshua, 2026-12-03: "a model no node uses is let go after Change model…,
+  // deleting a node, or opening another project"; "a memory line in Help")
+  // ============================================================
+  /**
+   * Let go of every model file -- and a baked character's pictures, hair, shape and cloth -- that none of `looks` uses
+   * (the project's nodes'): its points, its lighter copies, its shapes baked in and its pictures given back to the
+   * graphics chip now, and its copies the editor drew (a preview, the room's) with it. One still loading is kept. Loaded
+   * again if it's asked for again (undo, the model picked again). Not while a game plays (the editor doesn't ask then).
+   * Returns how many were let go.
+   */
+  keepOnly(looks: readonly ModelLook[]): number {
+    const keys = new Set(looks.filter((l) => !l.ccbs).map(modelKey));
+    // (a copy the editor drew of a model no node has now: let go with it -- drawn again, it is made again)
+    for (const live of [...this.lives.values()]) if (!keys.has(live.key)) this.drop(live);
+    // (a baked character's pieces are kept by any word of its looks that names them: its asset ids, its hair's file)
+    const words = new Set<string>();
+    const gather = (v: unknown) => {
+      if (typeof v === 'string') words.add(v);
+      else if (Array.isArray(v)) v.forEach(gather);
+      else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (k !== 'book' && k !== 'thumb') gather(x);
+    };
+    looks.forEach(gather);
+    let let_go = 0;
+    for (const key of [...this.sources.keys()]) {
+      if (keys.has(key)) continue;
+      const src = this.ready.get(key);
+      if (!src && !this.failed.has(key)) continue;   // (still loading: kept)
+      this.sources.delete(key); this.ready.delete(key); this.failed.delete(key);
+      if (src) { disposeSource(src); let_go++; }
+    }
+    for (const [id, p] of [...this.pictures]) if (!words.has(id) && p.tex !== null) { p.tex.dispose(); this.pictures.delete(id); let_go++; }
+    for (const [id, c] of [...this.clothGeos]) if (!words.has(id) && c.geo) { c.geo.dispose(); this.clothGeos.delete(id); }
+    for (const [id, b] of [...this.bakedShapes]) if (!words.has(id) && (b.shape || b.failed)) this.bakedShapes.delete(id);
+    for (const [id, hr] of [...this.hairs]) if (!words.has(id) && hr.root) { disposeDeep(hr.root); this.hairs.delete(id); }
+    return let_go;
+  }
+
+  /** 🧠 What the 3D drawer holds now: model files loaded, copies drawn, live bodies open, and about how many MB of
+   *  points and pictures (each geometry and picture counted once; a picture as its pixels, four bytes each, and its
+   *  smaller copies). */
+  heldNow(): { models: number; copies: number; bodies: number; mb: number } {
+    const geos = new Set<THREE.BufferGeometry>(), texes = new Set<THREE.Texture>();
+    const addObj = (o: THREE.Object3D) => o.traverse((n) => {
+      const m = n as THREE.Mesh;
+      if (!m.isMesh) return;
+      geos.add(m.geometry);
+      for (const mat of Array.isArray(m.material) ? m.material : [m.material]) for (const v of Object.values(mat)) if ((v as THREE.Texture)?.isTexture) texes.add(v as THREE.Texture);
+    });
+    for (const src of this.ready.values()) {
+      addObj(src.root);
+      for (const p of src.parts) for (const g of p.levels) if (g) geos.add(g);
+      for (const set of src.shaped.values()) for (const p of set) for (const g of p.levels) if (g) geos.add(g);
+    }
+    for (const p of this.pictures.values()) if (p.tex) texes.add(p.tex);
+    for (const c of this.clothGeos.values()) if (c.geo) geos.add(c.geo);
+    for (const hr of this.hairs.values()) if (hr.root) addObj(hr.root);
+    const arrays = new Set<ArrayBufferLike>();
+    let bytes = 0;
+    const addArray = (a: { array: ArrayLike<number> & { buffer?: ArrayBufferLike; byteLength?: number } } | null | undefined) => {
+      const buf = a?.array?.buffer;
+      if (!buf || arrays.has(buf)) return;
+      arrays.add(buf);
+      bytes += buf.byteLength;
+    };
+    for (const g of geos) {
+      for (const a of Object.values(g.attributes)) addArray(a as THREE.BufferAttribute);
+      for (const list of Object.values(g.morphAttributes)) for (const a of list) addArray(a as THREE.BufferAttribute);
+      addArray(g.index);
+    }
+    for (const t of texes) {
+      const img = t.image as { width?: number; height?: number } | undefined;
+      if (img?.width && img.height) bytes += img.width * img.height * 4 * (t.generateMipmaps ? 4 / 3 : 1);
+    }
+    let copies = 0;
+    for (const live of this.lives.values()) if (live.id >= 0) copies++;
+    return { models: this.ready.size, copies, bodies: this.bodies.size, mb: bytes / (1024 * 1024) };
   }
 
   /**
@@ -1697,6 +1779,29 @@ export function shapeWeights(look: ModelLook): Record<string, number> {
 /** The parts with these shapes baked in (worked out once per set of weights; the lighter copies too). */
 /** How many baked sets of shapes a model keeps (GAME TUNING). */
 const SHAPED_KEPT = 6;
+
+/** Everything an object holds on the graphics chip given back: its meshes' points, materials and their pictures. */
+function disposeDeep(o: THREE.Object3D) {
+  o.traverse((n) => {
+    const m = n as THREE.Mesh;
+    if (!m.isMesh) return;
+    m.geometry?.dispose();
+    for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+      if (!mat) continue;
+      for (const v of Object.values(mat)) if ((v as THREE.Texture)?.isTexture) (v as THREE.Texture).dispose();
+      mat.dispose();
+    }
+  });
+}
+
+/** 🧹 A loaded model file let go: its points (every detail level, every set of shapes baked in), its materials and
+ *  their pictures, given back to the graphics chip now. */
+function disposeSource(src: Source) {
+  for (const p of src.parts) for (const g of p.levels) g?.dispose();
+  for (const set of src.shaped.values()) for (const p of set) for (const g of p.levels) g?.dispose();
+  src.shaped.clear();
+  disposeDeep(src.root);
+}
 
 function shapeLevels(src: Source, weights: Record<string, number>, baked: { id: string; shape: BakedShape } | null = null): PartLevels[] {
   const used = Object.entries(weights).filter(([n, w]) => Math.abs(w) > 1e-4 && src.shapeNames.includes(n)).sort();
