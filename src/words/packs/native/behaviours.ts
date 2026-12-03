@@ -235,6 +235,67 @@ export const BEHAVIOURS: PackPart = {
       says: 'make it a spawner of {what}',
       tests: [['make it a spawner of rock', { what: 'Rock' }]],
     }),
+    // 🎱 Physics body: a ball, a wall, a peg, a cup, a track
+    bh('physicsBody', 1, {
+      phrases: [`make ${IT} a (physics|bouncy|rolling) ball`, `make ${IT} fall and bounce (with|by) physics`],
+      settings: { kind: 'falls', shape: 'round' },
+      says: 'make it a physics ball',
+      tests: [['make it a physics ball'], ['make it a bouncy ball']],
+    }),
+    bh('physicsBody', 2, {
+      phrases: [`make ${IT} a (physics|solid) (wall|floor|ramp|shelf) [for [the] balls]`, `make ${IT} (stop|catch) [the] balls [like a wall]`],
+      settings: { kind: 'fixed', shape: 'box' },
+      says: 'make it a physics wall',
+      tests: [['make it a physics wall'], ['make it a solid ramp for the balls']],
+    }),
+    bh('physicsBody', 3, {
+      phrases: [`make ${IT} a (physics|plinko|pachinko) peg`, `make ${IT} a [round] bumper [for [the] balls]`],
+      settings: { kind: 'fixed', shape: 'round' },
+      says: 'make it a physics peg',
+      tests: [['make it a plinko peg'], ['make it a round bumper']],
+    }),
+    bh('physicsBody', 4, {
+      phrases: [`make ${IT} a (physics|ball) (cup|bucket|basket) [I can drag]`, `make ${IT} (catch|hold) [the] balls like a (cup|bucket)`],
+      settings: { kind: 'moved', shape: 'cup' },
+      says: 'make it a physics cup',
+      tests: [['make it a physics cup'], ['make it a ball bucket']],
+    }),
+    bh('physicsBody', 5, {
+      phrases: [`make ${IT} a (marble run|marble track|ball track) along [the] path {path}`, `make ${IT} a track for [the] balls along [the] path {path}`],
+      slots: { path: s('path') },
+      settings: { kind: 'fixed', shape: 'path' },
+      says: 'make it a marble run along the path {path}',
+      tests: [['make it a marble run along the path Track', { path: 'Track' }]],
+    }),
+    // 🔢 Gate: what passes through is multiplied, added to, taken away or divided
+    bh('gate', 1, {
+      phrases: [`make ${IT} a (times|multiply|multiplier) gate (for|of) [the] {what} [by] {amount}`, `make ${IT} multiply [the] {what} [that pass through] by {amount}`],
+      slots: { what: s('node'), amount: s('number') },
+      settings: { op: 'times' },
+      says: 'make it a times gate for the {what} by {amount}',
+      tests: [['make it a times gate for the coin by 3', { what: 'Coin', amount: 3 }]],
+    }),
+    bh('gate', 2, {
+      phrases: [`make ${IT} a (plus|add) gate (for|of) [the] {what} [by] {amount}`, `make ${IT} add {amount} more [of the] {what} [that pass through]`],
+      slots: { what: s('node'), amount: s('number') },
+      settings: { op: 'plus' },
+      says: 'make it a plus gate for the {what} by {amount}',
+      tests: [['make it a plus gate for the coin by 5', { what: 'Coin', amount: 5 }]],
+    }),
+    bh('gate', 3, {
+      phrases: [`make ${IT} a (minus|subtract) gate (for|of) [the] {what} [by] {amount}`, `make ${IT} take away {amount} [of the] {what}`],
+      slots: { what: s('node'), amount: s('number') },
+      settings: { op: 'minus' },
+      says: 'make it a minus gate for the {what} by {amount}',
+      tests: [['make it a minus gate for the coin by 4', { what: 'Coin', amount: 4 }]],
+    }),
+    bh('gate', 4, {
+      phrases: [`make ${IT} a (divide|divided by|split) gate (for|of) [the] {what} [by] {amount}`, `make ${IT} keep one [of the] {what} in {amount}`],
+      slots: { what: s('node'), amount: s('number') },
+      settings: { op: 'divide' },
+      says: 'make it a divide gate for the {what} by {amount}',
+      tests: [['make it a divide gate for the coin by 2', { what: 'Coin', amount: 2 }]],
+    }),
     bh('joint', 1, {
       phrases: [`hang ${IT} from [the] {to} [(by|on) a rope]`, `(tie|join|attach) ${IT} to [the] {to} (with|by) a rope`],
       slots: { to: s('node') },

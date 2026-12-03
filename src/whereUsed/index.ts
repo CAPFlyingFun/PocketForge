@@ -43,7 +43,7 @@
 import type { Action, Asset, EventDef, GameRule, ObjectDef, Project, Room, UiNode, WinLoseRules } from '../types';
 import type { BehaviourUse } from '../behaviours/types';
 import type { MechanicDef, MechanicUse } from '../mechanics/types';
-import { BLOCK_MAP, EVENT_MAP, blockSummary, eventTitle, offMask } from '../blocks';
+import { BLOCK_MAP, EVENT_MAP, NODE_EVENTS, blockSummary, eventTitle, offMask } from '../blocks';
 import { BEHAVIOUR_MAP, settingsOf, shownSettings } from '../behaviours';
 import { keptDef, linkedEvents } from '../mechanics/uses';
 import { paramsUsed } from '../mechanics/fill';
@@ -530,7 +530,7 @@ class Walk {
     const ek = EVENT_MAP[ev.type]?.param?.kind;
     const evHit = (key: string | null) => this.hit(key, cx.at, () => cx.ev('param'));
     if (param) {
-      if (ev.type === 'collision') for (const n of namesIn(param)) for (const x of this.nodesNamed(n)) evHit(`node:${x.id}`);
+      if (NODE_EVENTS.has(ev.type)) for (const n of namesIn(param)) for (const x of this.nodesNamed(n)) evHit(`node:${x.id}`);
       else if (ev.type === 'tileEnter') for (const k of this.keysOf('tile', param)) evHit(k);
       else if (ek === 'story') evHit(this.storyKey(param));
       else if (ek === 'path') for (const k of this.keysOf('path', param)) evHit(k);

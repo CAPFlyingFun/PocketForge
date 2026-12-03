@@ -11,6 +11,7 @@
 import { earn } from '../progress';
 import './behaviours.css';
 import type { ObjectDef } from '../types';
+import { roomsOf } from '../rooms';
 import { h, sheet, toast } from '../ui';
 import { eventTitle, eventToCode } from '../blocks';
 import { state } from './state';
@@ -147,6 +148,13 @@ function settingRow(use: BehaviourUse, sd: SettingDef, hooks: BehavioursCardHook
       tables.map((t) => h('option', { value: t.name, selected: t.name === val }, `🎲 ${t.name}`)),
       // (a name that isn't one of the tables now: kept, and shown)
       val && !tables.some((t) => t.name === val) ? h('option', { value: String(val), selected: true }, `❓ ${val}`) : null));
+  } else if (sd.kind === 'path') {
+    // 🛤 one of the rooms' paths (a name not drawn now: kept, and shown)
+    const paths = [...new Set(roomsOf(state.project).flatMap((r) => (r.paths ?? []).map((x) => x.name)))];
+    row = hooks.field(sd.label, h('select', { onchange: (e: Event) => setAndRedraw((e.target as HTMLSelectElement).value) },
+      h('option', { value: '' }, sd.blank ? `(${sd.blank})` : '(pick a path)'),
+      paths.map((n) => h('option', { value: n, selected: n === val }, `🛤 ${n}`)),
+      val && !paths.includes(String(val)) ? h('option', { value: String(val), selected: true }, `❓ ${val}`) : null));
   } else if (sd.kind === 'sound') {
     // 🔊 one of the game's sounds (Game tab › 🔊 Sounds): ▶ hears it, ✨ makes one
     row = hooks.field(sd.label, soundPicker(String(val ?? ''), (v) => setAndRedraw(v), sd.blank ? `(${sd.blank})` : '(pick)'));

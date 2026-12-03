@@ -119,8 +119,8 @@ const collisionNoNode: CheckRule = {
     const scan = scanOf(p);
     const out: Issue[] = [];
     for (const o of scan.nodes) eventsOf(o).forEach((ev, e) => {
-      if (ev.type !== 'collision' || ev.off || namesIn(ev.param).length) return;
-      out.push(issue('collision-no-node', `${o.name}:e${e}`, 'error', `${nodeSaid(o)} · 💥 When touching …: it names no node, so it never happens (pick what it touches).`, { node: o.id, event: e }));
+      if ((ev.type !== 'collision' && ev.type !== 'touchStart' && ev.type !== 'touchEnd') || ev.off || namesIn(ev.param).length) return;
+      out.push(issue('collision-no-node', `${o.name}:e${e}`, 'error', `${nodeSaid(o)} · ${eventSaid(ev)}: it names no node, so it never happens (pick what it touches).`, { node: o.id, event: e }));
     });
     return out;
   },

@@ -31,7 +31,7 @@ export interface KnowItem {
 
 /** What a block's category is, as an icon (the block picker's). */
 const CATEGORY_ICON: Record<Category, string> = {
-  Move: '🏃', Objects: '🧱', Score: '⭐', Variables: '📦', Lists: '📋', Items: '🎒', Progress: '🏆', Shapes: '🧩', Grids: '▦', Looks: '🎨', Draw: '✏️',
+  Move: '🏃', Physics: '🎱', Objects: '🧱', Score: '⭐', Variables: '📦', Lists: '📋', Items: '🎒', Progress: '🏆', Shapes: '🧩', Grids: '▦', Looks: '🎨', Draw: '✏️',
   Character: '🧍', Bug: '🐜', Animate: '🎞', Logic: '🔀', Sound: '🔊', Camera: '🎥', Game: '🎮', Code: '⌨️',
 };
 

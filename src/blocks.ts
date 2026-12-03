@@ -60,11 +60,12 @@ export interface BlockDef {
   toCode: (a: Record<string, string>) => string;
 }
 
-export type Category = 'Move' | 'Objects' | 'Score' | 'Variables' | 'Lists' | 'Items' | 'Progress' | 'Shapes' | 'Grids' | 'Looks' | 'Draw' | 'Character' | 'Bug' | 'Animate' | 'Logic' | 'Sound' | 'Camera' | 'Game' | 'Code';
+export type Category = 'Move' | 'Physics' | 'Objects' | 'Score' | 'Variables' | 'Lists' | 'Items' | 'Progress' | 'Shapes' | 'Grids' | 'Looks' | 'Draw' | 'Character' | 'Bug' | 'Animate' | 'Logic' | 'Sound' | 'Camera' | 'Game' | 'Code';
 
 /** Colors for each category, so blocks are easy to tell apart at a glance. */
 export const CATEGORY_COLORS: Record<Category, string> = {
   Move: '#3d7eff',
+  Physics: '#1f9fd0',
   Objects: '#d9822b',
   Score: '#2fae66',
   Variables: '#e2a03f',
@@ -1842,6 +1843,92 @@ if (name !== undefined && !game.spawnOnGrid(String(name), ${str(a.board)}, 0, 0,
     params: [{ key: 'on', label: 'Feeding', kind: 'choice', default: 'on', options: [['on', 'on (jaws work in small strokes)'], ['off', 'off']] }],
     toCode: (a) => `self.feeding = ${a.on !== 'off'};`,
   },
+  // ============================================================
+  // 🎱 PHYSICS (physics/; the game's engine in ⚙️ Game › 🎱 Physics): bodies that fall, bounce, roll and pile up;
+  // walls, pegs, ramps, cups and tracks they meet; pushes; copies (a ball through a ×3 gate).
+  // ============================================================
+  {
+    id: 'makeBody', category: 'Physics', label: '🎱 Make me a physics body: {kind}, {shape}, bounce {bounce}%, friction {friction}%',
+    params: [
+      { key: 'kind', label: 'What it does', kind: 'choice', default: 'falls', options: [['falls', 'falls and bounces (a ball)'], ['fixed', 'fixed (a wall, a peg, a ramp)'], ['moved', 'moved by me (dragged, gliding: pushes what it meets)']] },
+      { key: 'shape', label: 'Its shape', kind: 'choice', default: 'round', options: [['round', 'round'], ['box', 'its box (turned with it)'], ['cup', 'a cup (open at its top)']] },
+      { key: 'bounce', label: 'Bounce (%: 0 none, 100 back as high)', kind: 'expr', default: 30 },
+      { key: 'friction', label: 'Friction (%: 0 ice, 100 rubber)', kind: 'expr', default: 30 },
+    ],
+    toCode: (a) => `self.makeBody({ kind: ${str(a.kind || 'falls')}, shape: ${str(a.shape || 'round')}, bounce: (${ex(a.bounce, '30')}) / 100, friction: (${ex(a.friction, '30')}) / 100 });`,
+  },
+  {
+    id: 'makeTrack', category: 'Physics', label: '🛤 Make me a track along path {path}, {thick} px thick ({kind})',
+    params: [
+      { key: 'path', label: 'Path (drawn in the room: 🛤 Paths)', kind: 'path', default: '' },
+      { key: 'thick', label: 'How thick (px)', kind: 'expr', default: 6 },
+      { key: 'kind', label: 'It', kind: 'choice', default: 'fixed', options: [['fixed', 'stays where it is'], ['moved', 'moves with me']] },
+    ],
+    toCode: (a) => `self.makeBody({ kind: ${str(a.kind === 'moved' ? 'moved' : 'fixed')}, shape: 'path', path: ${str(a.path)}, thick: ${ex(a.thick, '6')} });`,
+  },
+  {
+    id: 'dropBody', category: 'Physics', label: '🎱 Take away my physics body',
+    params: [],
+    toCode: () => 'self.dropBody();',
+  },
+  {
+    id: 'tuneBody', category: 'Physics', label: '🎱 Set my body’s {what} to {value}',
+    params: [
+      { key: 'what', label: 'What', kind: 'choice', default: 'bounce', options: [['bounce', 'bounce (%)'], ['friction', 'friction (%)'], ['weight', 'weight (× its size: 1)'], ['gravity', 'gravity (× the game’s: 1, 0 floats)']] },
+      { key: 'value', label: 'To', kind: 'expr', default: 50 },
+    ],
+    toCode: (a) => {
+      const what = ['bounce', 'friction', 'weight', 'gravity'].includes(a.what) ? a.what : 'bounce';
+      return `self.setBody({ ${what}: ${what === 'bounce' || what === 'friction' ? `(${ex(a.value, '50')}) / 100` : ex(a.value, '1')} });`;
+    },
+  },
+  {
+    id: 'push', category: 'Physics', label: '💨 Push  →{dx}  ↓{dy}',
+    params: [
+      { key: 'dx', label: 'Right (px a frame: less than 0 is left)', kind: 'expr', default: 0 },
+      { key: 'dy', label: 'Down (px a frame: less than 0 is up)', kind: 'expr', default: -8 },
+    ],
+    toCode: (a) => `self.push(${ex(a.dx, '0')}, ${ex(a.dy, '0')});`,
+  },
+  {
+    id: 'pushToward', category: 'Physics', label: '💨 Push toward {target}, power {power}',
+    params: [
+      { key: 'target', label: 'Toward', kind: 'choice', default: 'finger', options: [['finger', 'the finger'], ['node', 'the nearest of a node (below)'], ['other', 'the thing touched']] },
+      { key: 'object', label: 'Node (for “the nearest of a node”)', kind: 'object', default: '', blank: 'none' },
+      { key: 'power', label: 'Power (px a frame: less than 0 pushes away)', kind: 'expr', default: 6 },
+    ],
+    toCode: (a) => {
+      const to = a.target === 'other' ? 'other' : a.target === 'node' ? str(a.object) : 'game.pointer';
+      return `self.pushToward(${to}, ${ex(a.power, '6')});`;
+    },
+  },
+  {
+    id: 'physicsGravity', category: 'Physics', label: '🎱 Set physics gravity {g}',
+    params: [{ key: 'g', label: 'Pull down (px a frame²: 0.4; 0 none, less than 0 up)', kind: 'expr', default: 0.4 }],
+    toCode: (a) => `game.physicsGravity = ${ex(a.g, '0.4')};`,
+  },
+  {
+    id: 'copyThis', category: 'Physics', label: '👯 Make {n} copies of {who}',
+    params: [
+      { key: 'n', label: 'How many', kind: 'expr', default: 1 },
+      { key: 'who', label: 'Of', kind: 'choice', default: 'other', options: [['other', 'the thing touched'], ['self', 'me']] },
+      { key: 'spread', label: 'Spread (px a frame: how differently they go)', kind: 'expr', default: 1 },
+    ],
+    toCode: (a) => `game.copyOf(${a.who === 'self' ? 'self' : 'other'}, ${ex(a.n, '1')}, ${ex(a.spread, '1')});`,
+  },
+  {
+    id: 'onceEach', category: 'Physics', label: '☝️ Only continue the first time {who} does this (its copies too)',
+    params: [{ key: 'who', label: 'Who', kind: 'choice', default: 'other', options: [['other', 'the thing touched'], ['self', 'I']] }],
+    toCode: (a) => `if (!game.firstTime(${a.who === 'self' ? 'self' : 'other'}, self)) return;`,
+  },
+  {
+    id: 'countTouching', category: 'Physics', label: '👥 {into} = how many {object} touch me',
+    params: [
+      { key: 'object', label: 'Node', kind: 'object', default: '' },
+      { key: 'into', label: 'Keep it in (a variable’s name)', kind: 'text', default: 'inCup' },
+    ],
+    toCode: (a) => `game.setVarNamed(${str(a.into || 'count')}, self.countTouching(${str(a.object)}), self);`,
+  },
   // 📍 make at a point, 🔗 ride on a point, let go, 🪢 joints (pointBlocks.ts)
   ...POINT_BLOCKS,
   // 🏆 the Game Shell's tools: upgrades, gear, summons, levels, goals, idle, cooldowns, picks, pages, juice (shell/blocks.ts)
@@ -1881,12 +1968,15 @@ export interface EventTypeDef {
  * touching), when something ENDS (let go, a drag dropped, a path's end, a room's end, destroyed), or when something is
  * CANCELLED (taken away before it could end).
  */
+/** 💥 The events whose setting names a node (or "Ball, Marble"): what they touch or bump into. */
+export const NODE_EVENTS = new Set(['collision', 'touchStart', 'touchEnd', 'bump']);
+
 export const EVENT_WHEN: Record<string, 'once' | 'every' | 'end' | 'cancel'> = {
   step: 'every', stepBegin: 'every', stepEnd: 'every', timer: 'every', keyHold: 'every', actionHold: 'every', dragging: 'every',
   twoFingers: 'every', stateStep: 'every', uiHold: 'every', collision: 'every', draw: 'every', drawUnder: 'every', drawGui: 'every',
   releaseSelf: 'end', dragEnd: 'end', twoFingersEnd: 'end', keyRelease: 'end', actionRelease: 'end', pathEnd: 'end', roomEnd: 'end',
   destroyed: 'end', animEnd: 'end', stateExit: 'end', storyEnd: 'end', timerDone: 'end', uiRelease: 'end', fingerOff: 'end',
-  lostControl: 'end', noHealth: 'end', noLives: 'end', won: 'end', lost: 'end',
+  lostControl: 'end', noHealth: 'end', noLives: 'end', won: 'end', lost: 'end', touchEnd: 'end',
   touchCancel: 'cancel', dropFailed: 'cancel',
 };
 /** 💰 What a block with a currency is found by too (a search for "money" found no Earn block: found playtesting). */
@@ -1922,6 +2012,9 @@ const OLD_HELP: Record<string, string> = {
   actionHold: 'Every frame while an action is held.',
   actionRelease: 'An action stops.',
   collision: 'Every frame it touches a node (other is what it touches).',
+  touchStart: 'Once as it comes onto a node (other is what it touches): a ball through a gate.',
+  touchEnd: 'Once as a node it touched comes off it (other is that one).',
+  bump: 'A physics body hitting another (other; game.impact: how hard).',
   offscreen: 'It leaves the room (goes past its edges).',
   draw: 'Draw shapes and text in the room, over the nodes.',
   drawUnder: 'Draw in the room under everything (roads, grids, shadows).',
@@ -1950,7 +2043,7 @@ export const EVENT_GROUPS: [string, string[]][] = [
   ['👆 Touching it (finger / mouse)', ['tapSelf', 'pressSelf', 'holdSelf', 'releaseSelf', 'doubleTapSelf', 'dragStart', 'dragging', 'dragEnd', 'flickSelf', 'touchCancel', 'fingerOn', 'fingerOff']],
   ['📱 The screen', ['tapScreen', 'doubleTapScreen', 'holdScreen', 'swipe', 'twoFingers', 'twoFingersEnd']],
   ['⌨️ Keys & 🎮 actions', ['keyPress', 'keyHold', 'keyRelease', 'actionPress', 'actionHold', 'actionRelease']],
-  ['💥 Touching & places', ['collision', 'tileEnter', 'hitEdge', 'offscreen', 'leaveView', 'pathEnd']],
+  ['💥 Touching & places', ['collision', 'touchStart', 'touchEnd', 'bump', 'tileEnter', 'hitEdge', 'offscreen', 'leaveView', 'pathEnd']],
   ['🎞 Looks & states', ['animEnd', 'animMarker', 'stateEnter', 'stateStep', 'stateExit', 'babyKick']],
   ['📨 Messages', ['message']],
   ['🎮 Player & game', ['gotControl', 'lostControl', 'noHealth', 'noLives', 'won', 'lost', 'storyEnd']],
@@ -2007,6 +2100,9 @@ export const EVENT_TYPES: EventTypeDef[] = [
   { type: 'actionHold', label: 'While action … is held (every frame)', icon: '🎮', param: { kind: 'action', label: 'Action', default: '' } },
   { type: 'actionRelease', label: 'When action … stops', icon: '🎮', param: { kind: 'action', label: 'Action', default: '' } },
   { type: 'collision', label: 'When touching …', icon: '💥', param: { kind: 'object', label: 'Node', default: '' } },
+  { type: 'touchStart', label: 'When it starts touching …', icon: '🤝', param: { kind: 'object', label: 'Node', default: '' }, help: 'Once each time it comes onto one (other is it): a ball through a gate, a coin into a cup. Again only after they part.' },
+  { type: 'touchEnd', label: 'When it stops touching …', icon: '👋', param: { kind: 'object', label: 'Node', default: '' }, help: 'Once as one it touched comes off it (other is it, even if it was destroyed).' },
+  { type: 'bump', label: 'When it bumps into …', icon: '🎱', param: { kind: 'object', label: 'Node', default: '' }, help: 'A 🎱 physics body meeting another (blank: any): once a hit, game.impact how hard (px a frame). A clack, a crack, a score.' },
   { type: 'offscreen', label: 'When it leaves the screen', icon: '🚪' },
   { type: 'draw', label: 'Draw (in the room)', icon: '🖌' },
   { type: 'drawUnder', label: 'Draw (in the room, under everything)', icon: '🖌' },
@@ -2076,6 +2172,8 @@ export function eventTitle(ev: EventDef): string {
   if (ev.type === 'alarm') return `${def.icon} When alarm ${ev.param || '0'} rings`;
   if (ev.type === 'pathEnd') return `${def.icon} When path ${ev.param ? `"${ev.param}"` : '(any)'} ends`;
   if (ev.type === 'collision') return `${def.icon} When touching ${ev.param || '(pick node)'}`;
+  if (ev.type === 'touchStart' || ev.type === 'touchEnd') return `${def.icon} ${def.label.replace('…', ev.param || '(pick node)')}`;
+  if (ev.type === 'bump') return `${def.icon} ${def.label.replace('…', ev.param || 'anything')}`;
   if (ev.type === 'swipe') return `${({ up: '👆', down: '👇', left: '👈', right: '👉' } as Record<string, string>)[ev.param ?? ''] ?? '👉'} When swiped ${ev.param && ev.param !== 'any' ? ev.param : '(any way)'}`;
   if (ev.type === 'fpsBelow') return `${def.icon} When FPS drops below ${ev.param || '30'}`;
   if (ev.type === 'fpsAbove') return `${def.icon} When FPS is back above ${ev.param || '30'}`;

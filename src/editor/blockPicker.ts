@@ -37,6 +37,11 @@ export const PICKER_HEADINGS: Heading[] = [
       ['🐜 Wander & 🐦 flock', ['wander', 'flock']],
       ['3D', ['jump3d', 'setZ']],
     ] },
+    { cat: 'Physics', icon: '🎱', groups: [
+      ['Bodies', ['makeBody', 'makeTrack', 'tuneBody', 'dropBody', 'physicsGravity']],
+      ['💨 Pushes', ['push', 'pushToward']],
+      ['👯 Copies, gates & cups', ['copyThis', 'onceEach', 'countTouching']],
+    ] },
     { cat: 'Looks', icon: '🎨', groups: [
       ['Facing', ['angleFromDir', 'angleFromDirUpright', 'flipToMove', 'faceJoystick', 'setAngle', 'rotateBy']],
       ['Look', ['setColor', 'setSize', 'setEmoji', 'setAlpha', 'setLayer']],

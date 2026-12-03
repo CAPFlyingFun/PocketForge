@@ -60,6 +60,7 @@ import type { LiveModels, LiveDraw, Cell } from './live3d';
 import { clampView, nodeView } from './views';
 import { modelBytes } from './modelBytes';
 import { Masks } from './collision';
+import { makeWorld, physicsOf, type BodyOptions, type PhysicsWorld, type ShapeSpec } from './physics';
 // 📍 pivots, points, riding on a point, joints (points.ts)
 import { drawOrder, drawPointMarks, faceFront, joinOn, leadsTo, pivotOf, placeFor, placeRider, pointAt as pointOn, rideOn, turnArt, updateAttachments, type AttachAt, type AttachOptions, type Joint, type JoinOptions } from './points';
 import { artFacingOf } from './emojiFacing';
@@ -217,12 +218,50 @@ export class GameInstance {
   z = 0;
   zspeed = 0;
   zgravity: number | null = null;
+  /**
+   * 🎱 ITS PHYSICS BODY (self.makeBody): what it was made with, and where the world last put it -- so a change made by
+   * your blocks since (a jump, a new speed, a drag) is handed to the world before it steps. null: it has none.
+   */
+  phys: { opts: BodyOptions; kind: 'falls' | 'fixed' | 'moved'; w: number; h: number; x: number; y: number; a: number; vx: number; vy: number } | null = null;
+  /**
+   * 🎱 Give it a physics body (⚙️ Game › 🎱 Physics: the game's engine): kind 'falls' (falls, bounces, rolls: a
+   * ball), 'fixed' (a wall, a peg, a ramp) or 'moved' (moved only by you -- dragged, gliding -- and pushing what it
+   * meets); shape 'round', 'box', 'cup' (open at its top) or 'path' (a track along the room path `path`); bounce,
+   * friction, weight, gravity (its share), size, wall (a cup's, px), thick (a track's, px), spins. False if it can't
+   * (a 3D room, or the game's most bodies reached).
+   */
+  makeBody(opts: BodyOptions = {}): boolean { return this.game.addBody(this, opts); }
+  /** 🎱 Take its body away (it moves by its own speeds again). */
+  dropBody() { this.game.dropBodyOf(this); }
+  /** 🎱 Has it a physics body? */
+  get hasBody() { return !!this.phys; }
+  /** 🎱 Change its body's bounce, friction, weight or gravity (its share of the game's): self.setBody({ bounce: 0.8 }). */
+  setBody(opts: BodyOptions) { this.game.tuneBody(this, opts); }
+  /** 🎱 A body resting (asleep: not worked out until something touches it). */
+  get resting() { return this.game.bodyResting(this); }
+  /** 💨 Add to its speed (px a frame): a kick, a flick. A body is pushed. */
+  push(dx: unknown = 0, dy: unknown = 0) { this.hspeed += Number(dx) || 0; this.vspeed += Number(dy) || 0; }
+  /** 💨 Push it toward a thing or a point (or away, with a power under 0). */
+  pushToward(what: unknown, power: unknown = 2) {
+    const s = this.game.spotOf(what, this);
+    if (!s) return;
+    const dx = s.x - this.cx, dy = s.y - this.cy, d = Math.hypot(dx, dy) || 1, p = Number(power) || 0;
+    this.push(dx / d * p, dy / d * p);
+  }
+  /** 👥 How many of a node (or "Ball, Marble") touch it now. */
+  countTouching(what: unknown): number {
+    let n = 0;
+    for (const o of this.game.all(what as Names)) if (o !== this && this.touches(o)) n++;
+    return n;
+  }
   /** 🧊 Jump (3D rooms): up at this speed, if it's standing on something. */
   jump(power = 8) { if (this.onGround) { this.zspeed = Number(power) || 8; this.onGround = false; } }
   /** 🧱 Stopped by solid tiles this frame (its object "Stops at solid tiles"): standing on one, under one, at a wall. */
   onGround = false;
   onCeiling = false;
   onWall = false;
+  /** 🤝 What each "When it starts / stops touching …" event saw it touch last frame. */
+  touchingBy = new Map<CompiledEvent, Map<number, GameInstance>>();
   /** ⏰ Its ten alarms: seconds left (-1 off). "When alarm N rings" runs once as one reaches 0. */
   alarms: number[] = new Array(10).fill(-1);
   /** 🔀 Its state (a state machine's: 'idle', 'attack'...) and how long it's been in it (seconds). game.setState changes it. */
@@ -1234,7 +1273,7 @@ export class GameInstance {
   }
 
   /** Remove this from the game (at the end of the frame). */
-  destroy() { this.alive = false; }
+  destroy() { this.alive = false; if (this.phys) this.game.dropBodyOf(this); }
 
   /** 📏 How far (px, middle to middle) the nearest of an object is (Infinity: there's none). self.distanceTo('Rock') */
   /** How far (px, middle to middle) to the nearest copy of an object (or "Rock, Pebble"), or to a thing or a point. */
@@ -2000,6 +2039,154 @@ export class Game {
     // been on the screen, so it isn't destroyed the moment it's made
     if (inst) inst.wasOnScreen = inst.x + inst.w > 0 && inst.x < this.width && inst.y + inst.h > 0 && inst.y < this.height;
     return inst;
+  }
+
+  // ============================================================
+  // 🎱 PHYSICS (physics/): the game's world, made the first time a copy gets a body (self.makeBody), one a room.
+  // Each frame, after every copy's events and its own moving, what your blocks changed is handed to the world (a
+  // new place, a new speed, a dragged cup's new place), the world steps, and each body's copy is put where it is.
+  // ============================================================
+  /** 🎱 The physics world (null until a body is made in this room). */
+  physics: PhysicsWorld | null = null;
+  /** 💥 How hard the bump being run met (px a frame, along the contact): a loud clack, a crack. */
+  impact = 0;
+  private bodyWarned = false;
+
+  /** 🎱 The world's pull down, px a frame² (the game's 🎱 Physics gravity to start). */
+  get physicsGravity() { return this.physics ? this.physics.gravity / 3600 : physicsOf(this.project.settings.physics).gravity; }
+  set physicsGravity(g: number) { const n = Number(g); if (!Number.isFinite(n)) return; (this.physics ??= makeWorld(this.project.settings.physics)).gravity = Math.max(-5, Math.min(5, n)) * 3600; }
+
+  /** 🎱 Give a copy a body (self.makeBody). */
+  addBody(inst: GameInstance, opts: BodyOptions = {}): boolean {
+    if (!inst.alive) return false;
+    if (this.is3d) { if (!this.bodyWarned) { this.bodyWarned = true; this.log('🎱 Physics bodies are 2D for now: not in a 3D room', 'error'); } return false; }
+    const w = (this.physics ??= makeWorld(this.project.settings.physics));
+    if (!w.has(inst.id) && w.count() >= physicsOf(this.project.settings.physics).most) return false;
+    const kind = opts.kind === 'fixed' || opts.kind === 'moved' ? opts.kind : 'falls';
+    inst.phys = { opts: { ...opts }, kind, w: inst.w, h: inst.h, x: NaN, y: NaN, a: NaN, vx: NaN, vy: NaN };
+    this.bodyIn(w, inst);
+    return true;
+  }
+
+  /** (its body put in the world as it is now) */
+  private bodyIn(w: PhysicsWorld, inst: GameInstance) {
+    const b = inst.phys!;
+    const spec: ShapeSpec = { shape: b.opts.shape ?? 'round', w: inst.w, h: inst.h };
+    if (spec.shape === 'path') {
+      const path = this.rooms[this.roomIndex]?.paths?.find((p) => p.name === b.opts.path);
+      if (!path) this.log(`🎱 a track's path "${b.opts.path ?? ''}" isn't in this room`, 'error');
+      spec.points = (path?.points ?? []).map((p) => ({ x: p.x - inst.cx, y: p.y - inst.cy }));
+      spec.closed = !!path?.closed;
+    }
+    const a = inst.angleUsed ? -inst.angle * Math.PI / 180 : 0;
+    w.add(inst.id, spec, b.opts, inst.cx, inst.cy, a);
+    if (b.kind === 'falls' && (inst.hspeed || inst.vspeed)) w.setSpeed(inst.id, inst.hspeed * 60, inst.vspeed * 60);
+    b.w = inst.w; b.h = inst.h; b.x = inst.cx; b.y = inst.cy; b.a = a; b.vx = inst.hspeed; b.vy = inst.vspeed;
+  }
+
+  /** 🎱 Its body taken away. */
+  dropBodyOf(inst: GameInstance) {
+    if (!inst.phys) return;
+    this.physics?.remove(inst.id);
+    inst.phys = null;
+  }
+
+  /** 🎱 Its body's bounce, friction, weight or gravity changed. */
+  tuneBody(inst: GameInstance, opts: BodyOptions) {
+    if (!inst.phys || !opts) return;
+    for (const k of ['bounce', 'friction', 'weight', 'gravity'] as const) if (opts[k] !== undefined) inst.phys.opts[k] = opts[k];
+    this.physics?.tune(inst.id, opts);
+  }
+
+  /** 🎱 Its body resting (asleep). */
+  bodyResting(inst: GameInstance) { return !!inst.phys && !!this.physics?.pose(inst.id)?.asleep; }
+
+  /** 🎱 The world stepped: what changed handed over, the world moved on, each copy put where its body is. */
+  private stepPhysics() {
+    const w = this.physics;
+    if (!w) return;
+    const bodies = this.instances.filter((i) => i.phys);
+    for (const i of bodies) {
+      const b = i.phys!;
+      if (!i.alive) { w.remove(i.id); i.phys = null; continue; }
+      // (made again: a new size, or the world started afresh in a new room)
+      if (!w.has(i.id) || i.w !== b.w || i.h !== b.h) { const vx = i.hspeed, vy = i.vspeed; w.remove(i.id); i.hspeed = vx; i.vspeed = vy; this.bodyIn(w, i); continue; }
+      const cx = i.cx, cy = i.cy, a = i.angleUsed ? -i.angle * Math.PI / 180 : 0;
+      const movedTo = Math.abs(cx - b.x) > 1e-3 || Math.abs(cy - b.y) > 1e-3 || Math.abs(a - b.a) > 1e-5;
+      if (b.kind === 'falls') {
+        if (movedTo) w.place(i.id, cx, cy, a);
+        if (i.hspeed !== b.vx || i.vspeed !== b.vy) w.setSpeed(i.id, i.hspeed * 60, i.vspeed * 60);
+      } else if (movedTo) w.moveTo(i.id, cx, cy, a);
+    }
+    w.step(this.dt);
+    for (const i of bodies) {
+      const b = i.phys;
+      if (!b || !i.alive) continue;
+      const p = w.pose(i.id);
+      if (!p) continue;
+      if (b.kind === 'falls') {
+        i.x = p.x - i.w / 2; i.y = p.y - i.h / 2;
+        if (b.opts.spins !== false && (b.opts.shape ?? 'round') !== 'path') i.angle = -p.a * 180 / Math.PI;
+        i.hspeed = p.vx / 60; i.vspeed = p.vy / 60;
+      }
+      b.x = i.cx; b.y = i.cy; b.a = i.angleUsed ? -i.angle * Math.PI / 180 : 0; b.vx = i.hspeed; b.vy = i.vspeed;
+    }
+    // 💥 bumps: "When it bumps into …" on both, the other as other
+    const bumps = w.bumps();
+    if (bumps.length && this.listensFor('bump')) {
+      const byId = new Map(bodies.map((i) => [i.id, i]));
+      for (const m of bumps) {
+        const a = byId.get(m.a), b = byId.get(m.b);
+        if (!a || !b) continue;
+        this.impact = m.speed / 60;
+        for (const [me, other] of [[a, b], [b, a]] as const) {
+          if (!me.alive) continue;
+          for (const ev of this.events.get(me.obj.id) ?? []) if (ev.def.type === 'bump' && (!ev.def.param || this.isA(other, ev.def.param))) this.run(ev, me, other);
+        }
+      }
+      this.impact = 0;
+    }
+  }
+
+  /**
+   * ☝️ The first time `who` does this at `at` (a gate: each ball once): true once, then false -- for its copies too,
+   * which are made with what it has done (self.vars._once).
+   */
+  firstTime(who: unknown, at: unknown): boolean {
+    if (!(who instanceof GameInstance)) return false;
+    const key = at instanceof GameInstance ? `#${at.id}` : String(at ?? '');
+    const list: unknown[] = Array.isArray(who.vars._once) ? who.vars._once : (who.vars._once = []);
+    if (list.includes(key)) return false;
+    list.push(key);
+    return true;
+  }
+
+  /**
+   * 👯 Copies of a copy (a ball through a ×3 gate is three): made where it is, with its variables (a list or a
+   * table in them copied, not shared), its size, turn and look, its speed (each a little different by `spread`, px
+   * a frame) and, if it has one, its body. Fewer if the game's most bodies are reached. The copies made.
+   */
+  copyOf(what: unknown, n: unknown = 1, spread: unknown = 1): GameInstance[] {
+    const src = what instanceof GameInstance ? what : null;
+    const made: GameInstance[] = [];
+    if (!src || !src.alive) return made;
+    const count = Math.max(0, Math.min(500, Math.floor(Number(n) || 0))), sp = Math.max(0, Number(spread) || 0);
+    const most = physicsOf(this.project.settings.physics).most;
+    for (let k = 0; k < count; k++) {
+      if (src.phys && (this.physics?.count() ?? 0) >= most) break;
+      const c = this.addInstance(src.obj, src.x, src.y);
+      for (const [key, v] of Object.entries(src.vars)) c.vars[key] = Array.isArray(v) ? v.slice() : v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype ? { ...v } : v;
+      c.w = src.w; c.h = src.h;
+      if (src.angleUsed) c.angle = src.angle;
+      c.color = src.color; c.emoji = src.emoji;
+      // (each a little apart, going a little differently: they don't stay one on top of the other)
+      const turn = Math.random() * Math.PI * 2, off = Math.min(src.w, src.h) * 0.15;
+      c.x = src.x + Math.cos(turn) * off; c.y = src.y + Math.sin(turn) * off;
+      c.hspeed = src.hspeed + (Math.random() * 2 - 1) * sp; c.vspeed = src.vspeed + (Math.random() * 2 - 1) * sp * 0.5;
+      if (src.phys && !c.phys) c.makeBody(src.phys.opts);
+      made.push(c);
+    }
+    return made;
   }
 
   /** All live instances of an object. */
@@ -3565,6 +3752,8 @@ export class Game {
     const room = this.rooms[index];
     this.particles.clear(); this.marks.length = 0; this.fading = [];
     this.cam3d = {};
+    // 🎱 a new room, a new physics world (a carried copy's body goes into it at the next step)
+    this.physics?.dispose(); this.physics = null;
     // 📐 its size, 🎥 its camera
     this.width = Math.max(this.viewW, room?.width ?? this.viewW);
     this.height = Math.max(this.viewH, room?.height ?? this.viewH);
@@ -3738,6 +3927,7 @@ export class Game {
     this.s3d?.canvas.remove();
     this.s3d?.dispose();
     this.s3d = null;
+    this.physics?.dispose(); this.physics = null;
   }
 
   // ============================================================
@@ -4217,6 +4407,17 @@ export class Game {
               for (const o of list) if (o !== inst && o.alive && this.isA(o, ev.def.param) && inst.touches(o)) this.run(ev, inst, o);
             }
             break;
+          case 'touchStart': case 'touchEnd': {
+            // 🤝 coming onto one / 👋 one coming off it: what it touches now, against what it touched last frame
+            if (!ev.def.param) break;
+            const was = inst.touchingBy.get(ev) ?? new Map<number, GameInstance>();
+            const now = new Map<number, GameInstance>();
+            for (const o of list) if (o !== inst && o.alive && this.isA(o, ev.def.param) && inst.touches(o)) now.set(o.id, o);
+            inst.touchingBy.set(ev, now);
+            if (ev.def.type === 'touchStart') { for (const [id, o] of now) if (!was.has(id) && o.alive && inst.alive) this.run(ev, inst, o); }
+            else for (const [id, o] of was) if (!now.has(id) && inst.alive) this.run(ev, inst, o);
+            break;
+          }
           case 'pressSelf': case 'releaseSelf': case 'doubleTapSelf': case 'dragStart': case 'dragEnd': case 'touchCancel':
             for (const q of this.touchNow) if (q.inst === inst && q.type === ev.def.type) { if (q.finger) this.dragOf(q.finger, false, q.type === 'dragStart'); this.run(ev, inst, null); }
             break;
@@ -4296,6 +4497,8 @@ export class Game {
           if (p.mode === 'once') inst.path = null;
           for (const ev of this.events.get(inst.obj.id) ?? []) if (ev.def.type === 'pathEnd' && (!ev.def.param || ev.def.param === name)) this.run(ev, inst, null);
         }
+      } else if (inst.phys?.kind === 'falls') {
+        // (🎱 a falling body: the physics world moves it, after every copy's events)
       } else {
       // Physics: gravity changes vertical speed; speed moves the instance.
       // Speeds are "pixels per frame at 60fps", like GameMaker.
@@ -4347,6 +4550,8 @@ export class Game {
       }
     }
 
+    // 🎱 the physics world steps (bodies' copies put where they are; bumps rung)
+    this.stepPhysics();
     // 🔗 what rides on something: placed on it (riders on riders after what they ride); its carrier gone: destroyed
     // with it, or let go
     for (let pass = 0; pass < 3; pass++) for (const i of this.instances) {

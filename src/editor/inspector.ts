@@ -44,7 +44,7 @@ export function outfitNames(male: boolean, paintedOnly = true): string[] {
 function isPainted(o: (typeof OUTFITS)[number]): boolean {
   return (o.paint?.length ?? 0) > 0 && !o.procedural && !o.skirt && o.garments.every((g) => g === 'bikini');
 }
-import { BLOCKS, BLOCK_MAP, CATEGORY_COLORS, blockDepths, EVENT_TYPES, EVENT_GROUPS, EVENT_WHEN, whenText, EVENT_MAP, blockSummary, defaultArgs, eventTitle, secondsRange, IF_OPENERS, joinsAbove, eventToCode, actionToCode, offMask, sectionEnd, deleteBlock, opensSection, isStructural, blockTag, splitEvent, isCheck, whenTag, type Category } from '../blocks';
+import { BLOCKS, BLOCK_MAP, NODE_EVENTS, CATEGORY_COLORS, blockDepths, EVENT_TYPES, EVENT_GROUPS, EVENT_WHEN, whenText, EVENT_MAP, blockSummary, defaultArgs, eventTitle, secondsRange, IF_OPENERS, joinsAbove, eventToCode, actionToCode, offMask, sectionEnd, deleteBlock, opensSection, isStructural, blockTag, splitEvent, isCheck, whenTag, type Category } from '../blocks';
 import { editorHooks } from '../tutorial/hooks';
 import { behavioursCard } from './behavioursCard';
 import { behaviourEvents, renameNodeInBehaviours } from '../behaviours';
@@ -987,7 +987,7 @@ function renameObjectReferences(oldName: string, newName: string) {
   if (oldName === newName) return;
   for (const o of state.project.objects) {
     for (const ev of o.events) {
-      if (ev.type === 'collision' && ev.param === oldName) ev.param = newName;
+      if (NODE_EVENTS.has(ev.type) && ev.param === oldName) ev.param = newName;
       for (const a of ev.actions) {
         const def = BLOCK_MAP[a.block];
         def?.params.forEach((p) => { if (p.kind === 'object' && a.args[p.key] === oldName) a.args[p.key] = newName; });
@@ -1262,7 +1262,7 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
     paramEl = h('select', { class: 'ev-param', onchange: (e: Event) => { ev.param = (e.target as HTMLSelectElement).value; changed('inspector'); } },
       h('option', { value: '' }, '(pick)'),
       names.map((n) => h('option', { value: n, selected: ev.param === n }, n)));
-  } else if (ev.type === 'collision') {
+  } else if (NODE_EVENTS.has(ev.type)) {
     void objNames;
     paramEl = objectPicker(ev.param ?? '', (v) => { ev.param = v; changed('inspector'); }, '(pick)');
     paramEl.classList.add('ev-param');
@@ -1935,6 +1935,15 @@ function renderGameTab(body: HTMLElement) {
         h('input', { type: 'checkbox', checked: !!st.friendlyFire, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) st.friendlyFire = true; else delete st.friendlyFire; changed('scene'); } }),
         h('span', null, '🤝 Friendly fire: shots and attacks hurt their own team too (a node’s team: its variable team, or a lane fighter’s side). A weapon’s 🔫 or a node’s ❤️ own choice wins.'),
       ),
+      // 🎱 physics: its engine, its pull, the most bodies at once
+      field('🎱 Physics engine', h('select', { 'data-role': 'game-physics', onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; const p = { ...(st.physics ?? {}) }; if (v === 'advanced') p.engine = 'advanced'; else delete p.engine; if (Object.keys(p).length) st.physics = p; else delete st.physics; changed('scene'); } },
+        ([['simple', '⚡ Simple: our own, fast — hundreds of balls (a falling box rolls as a ball)'], ['advanced', '🧱 Advanced: Box2D — boxes tumble, stack and spin (heavier)']] as const)
+          .map(([v, l]) => h('option', { value: v, selected: (st.physics?.engine ?? 'simple') === v }, l)))),
+      h('div', { class: 'row2' },
+        field('🎱 Gravity (px a frame²)', h('input', { type: 'number', inputmode: 'decimal', step: 'any', value: st.physics?.gravity ?? 0.4, onchange: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); const p = { ...(st.physics ?? {}) }; if (Number.isFinite(n) && n !== 0.4) p.gravity = Math.max(-5, Math.min(5, n)); else delete p.gravity; if (Object.keys(p).length) st.physics = p; else delete st.physics; changed('scene'); } })),
+        field('🎱 Most bodies at once', h('input', { type: 'number', inputmode: 'numeric', value: st.physics?.most ?? 600, onchange: (e: Event) => { const n = Math.floor(Number((e.target as HTMLInputElement).value)); const p = { ...(st.physics ?? {}) }; if (n > 0 && n !== 600) p.most = Math.min(5000, n); else delete p.most; if (Object.keys(p).length) st.physics = p; else delete st.physics; changed('scene'); } })),
+      ),
+      h('p', { class: 'hint tiny' }, '🎱 For the 🎱 Physics body behaviour and blocks: balls, pegs, ramps, cups, marble runs. A copy past the most isn’t made, so a phone keeps up.'),
       // ⏱ frames a second
       h('label', { class: 'field check' },
         h('input', { type: 'checkbox', checked: !!st.showFps, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) st.showFps = true; else delete st.showFps; changed('scene'); } }),

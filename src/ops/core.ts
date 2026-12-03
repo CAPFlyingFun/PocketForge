@@ -7,7 +7,7 @@
 // ------------------------------------------------------------
 import type { Action, EventDef, Instance, ObjectDef, Project, Room, Sprite } from '../types';
 import type { Made, Op, OpLine, OpSize, NodeRef, EventRef, RoomRef, Args, LookPatch, SettingKey } from './types';
-import { BLOCK_MAP, EVENT_MAP } from '../blocks';
+import { BLOCK_MAP, EVENT_MAP, NODE_EVENTS } from '../blocks';
 import { renameNodeInBehaviours } from '../behaviours';
 import { renameNodeInMechanics } from '../mechanics/rename';
 import { findRoom, roomsOf } from '../rooms';
@@ -77,7 +77,7 @@ export function renameReferences(p: Project, from: string, to: string) {
   };
   for (const o of p.objects) {
     for (const ev of o.events) {
-      if (ev.type === 'collision' && typeof ev.param === 'string') ev.param = inList(ev.param) as string;
+      if (NODE_EVENTS.has(ev.type) && typeof ev.param === 'string') ev.param = inList(ev.param) as string;
       for (const a of ev.actions) {
         const def = BLOCK_MAP[a.block];
         def?.params.forEach((q) => { if (q.kind === 'object') a.args[q.key] = inList(a.args[q.key]) as string; });

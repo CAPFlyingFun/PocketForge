@@ -11,6 +11,7 @@ import { turretOnHull } from '../points/turretSample';
 import { gameShell } from './gameShell';
 import { antBag2 } from './antBag2';
 import { antBag3d } from './antBag3d';
+import { ballDrop } from './ballDrop';
 
 const b = (block: string, args: Record<string, string | number> = {}): Action => ({ block, args });
 const code = (text: string): Action => ({ block: 'code', args: { code: text } });
@@ -381,6 +382,7 @@ export const TEMPLATES: { icon: string; name: string; about: string; make: () =>
   { icon: '🐊', name: 'Ant Bag Battle 3D', about: 'Ant Bag Battle 2 with 3D creatures on the lane: worker, major and winged queen ants and aphids against flies, worms, spiders, a huntsman, dodos, a Dilo and two giant crocs.', make: antBag3d },
   { icon: '🐜', name: 'Ant Bag Battle 2', about: 'The Game Shell with a real battle: merge ants and weapons in a bag, send them down the lane at waves of spiders and a scorpion boss, then upgrade and gear up in the hub.', make: antBag2 },
   { icon: '🐚', name: 'Game Shell', about: 'A menu game to make your own: a title, a hub of five tabs (shop, upgrades, play, base, cards), levels with energy, results, daily goals, idle rewards and one profile save. Held upright or sideways.', make: () => gameShell() },
+  { icon: '🎱', name: 'Ball Drop Playground', about: 'Physics to play with: balls drop at random through pegs and × + − gates into a cup you drag; a marble run of tracks along drawn paths. Upright.', make: ballDrop },
   { icon: '🏃', name: 'Platformer', about: 'Run and jump on solid tiles, collect stars, stomp snails, reach the flag.', make: platformer },
   { icon: '🏎', name: 'Top-down racer', about: 'Steer round a track for 3 laps through the checkpoints; a rival follows the racing line.', make: racer },
   { icon: '🗼', name: 'Tower defense', about: 'Bugs walk the road; tap the grass to build towers that shoot them. Waves get bigger.', make: towerDefense },

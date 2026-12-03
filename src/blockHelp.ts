@@ -50,6 +50,17 @@ const H: Record<string, BlockHelp> = {
   walkToward: { help: 'Walks (or runs) toward the nearest of a node at its own legs’ pace — its feet never slide.', more: 'For live 3D models: its stride comes from its legs and size, its speed from its steps a second (the 👣 card). Anything else walks at 2 px a frame.', see: ['walkDir', 'walkJoystick'] },
   walkDir: { help: 'Walks (or runs) a way (0 right, 90 up) at its own legs’ pace.' },
   walkJoystick: { help: 'Walks (or runs) with the joystick at its own legs’ pace; walls and solid tiles stop it.' },
+  // ---- Physics ----
+  makeBody: { help: 'Makes it one of the game’s physics bodies: a ball that falls, bounces and rolls; a fixed wall, peg or ramp; or a cup you drag that pushes balls.', more: 'The game picks its engine in ⚙️ Game › 🎱 Physics (⚡ Simple: hundreds of balls; 🧱 Advanced: Box2D, boxes tumble). The 🎱 Physics body behaviour sets the same up with no block. Put it in ✨ When created.', see: ['makeTrack', 'tuneBody', 'push'] },
+  makeTrack: { help: 'Makes it a track along a path drawn in the room: a marble run’s rail, a slide, a funnel.', more: 'Draw the path with 🛤 Paths, then this in ✨ When created. “Moves with me”: the track goes where this node goes.', see: ['makeBody'] },
+  dropBody: { help: 'Takes its physics body away: it moves by its own speeds again.' },
+  tuneBody: { help: 'Changes its body’s bounce, friction, weight or gravity while playing.', more: 'A power-up that makes balls bouncier, a gravity switch for one thing (0 floats).' },
+  push: { help: 'Adds to its speed (px a frame): a kick, a flick, a jump for a ball.', see: ['pushToward'] },
+  pushToward: { help: 'Pushes it toward the finger, the nearest of a node, or the thing touched (less than 0: away).' },
+  physicsGravity: { help: 'Sets how hard the physics world pulls down (0.4 to start; 0 none, less than 0 up).' },
+  copyThis: { help: 'Makes copies of the thing touched (or of itself) where it is, with its variables and its body: a ball through a ×3 gate.', more: 'Each copy goes a little differently (spread). With ☝️ Only continue the first time … a gate counts each ball once.', see: ['onceEach'] },
+  onceEach: { help: 'Goes on only the first time the thing touched (or this) does this here — and its copies count as having done it.', more: 'A gate’s check: without it, a ×2 gate would double its own copies forever.' },
+  countTouching: { help: 'Puts how many of a node touch it now into a variable: balls in a cup.' },
   // ---- Looks ----
   angleFromDir: { help: 'Turns its picture to point the way it’s moving.', more: 'GameMaker’s image_angle = direction. For side-view art that would go upside down, use "Face moving direction (stay upright)".' },
   angleFromDirUpright: { help: 'Turns its picture the way it moves, mirrored instead of upside down when going left.' },

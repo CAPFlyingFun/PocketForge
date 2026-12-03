@@ -293,6 +293,24 @@ const PLACES: WordEntry[] = [
     says: 'when it touches a {node}',
     tests: [['when it touches a Rock', 'Rock'], ['when this hits the Coin', 'Coin']],
   }),
+  event('touchStart', 1, {
+    phrases: ['when (it|this) (starts touching|comes onto|goes into|passes through|first touches) [(a|an|the)] {node}', 'as soon as (it|this) touches [(a|an|the)] {node}'],
+    slots: { node: P('node') },
+    says: 'when it starts touching a {node}',
+    tests: [['when it starts touching a Rock', 'Rock'], ['when this passes through the Coin', 'Coin']],
+  }),
+  event('touchEnd', 1, {
+    phrases: ['when (it|this) (stops touching|comes off|gets off|is no longer touching) [(a|an|the)] {node}', 'once (it|this) is off [(a|an|the)] {node}'],
+    slots: { node: P('node') },
+    says: 'when it stops touching a {node}',
+    tests: [['when it stops touching a Rock', 'Rock'], ['when this comes off the Coin', 'Coin']],
+  }),
+  event('bump', 1, {
+    phrases: ['when (it|this) (bounces off|crashes into|knocks into|clacks against) [(a|an|the)] {node}', 'when (it|this) (bounces off|crashes into|knocks into) (anything|something)'],
+    slots: { node: P('node', '') },
+    says: 'when it (bounces off a {node}|bounces off anything)',
+    tests: [['when it bounces off a Rock', 'Rock'], ['when this crashes into the Coin', 'Coin'], 'when it bounces off anything'],
+  }),
   event('tileEnter', 1, {
     phrases: ['when it steps onto [(a|the)] tile', 'when it (steps|walks|goes) (on|onto) [the] tile {tile}', 'when it (steps|walks|goes) (on|onto) [(a|the)] {tile} tile'],
     slots: { tile: P('tile', '') },

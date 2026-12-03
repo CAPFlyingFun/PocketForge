@@ -442,6 +442,9 @@ export interface ProjectSettings {
    *  whether a touch on a node that listens for it is its alone (not the screen's tap / swipe / hold too: true), and
    *  the most time between a double tap's two taps (s, 0.35). */
   touch?: { tolerance?: number; consume?: boolean; doubleGap?: number };
+  /** 🎱 Its physics (physics/index.ts PhysicsSettings): ⚡ simple (our own, many balls) or 🧱 advanced (Box2D), its
+   *  gravity (px a frame²), the most bodies at once. Left out: simple, 0.4, 600. */
+  physics?: import('./physics').PhysicsSettings;
   width: number;
   height: number;
   /**

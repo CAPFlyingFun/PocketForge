@@ -14,7 +14,7 @@
 import type { ObjectDef, GameRule, WinLoseRules } from '../../types';
 import type { Op } from '../../ops/types';
 import type { CheckRule, Issue, IssueWhere } from '../types';
-import { BLOCK_MAP } from '../../blocks';
+import { BLOCK_MAP, NODE_EVENTS } from '../../blocks';
 import { BEHAVIOUR_MAP, shownSettings, usesOf } from '../../behaviours';
 import { badName } from '../../ops/core';
 import { scanOf, issue, namesIn, nameOfAmount, eventsOf, argsOf, eventRef, eventSaid, blockSaid, nodeSaid, behaviourSaid, closeName, type Scan } from './read';
@@ -55,7 +55,7 @@ function mentions(scan: Scan): Mention[] {
     eventsOf(o).forEach((ev, e) => {
       if (ev.off) return;
       const at = () => `${nodeSaid(o)} · ${eventSaid(ev)}`;
-      if (ev.type === 'collision') for (const n of namesIn(ev.param)) out.push({ name: n, key: `${o.name}:e${e}`, where: { node: o.id, event: e }, said: at, swap: null });
+      if (NODE_EVENTS.has(ev.type)) for (const n of namesIn(ev.param)) out.push({ name: n, key: `${o.name}:e${e}`, where: { node: o.id, event: e }, said: at, swap: null });
       for (const { a, i } of scan.liveBlocks(ev)) {
         const def = BLOCK_MAP[a.block];
         if (!def) continue;
@@ -76,7 +76,7 @@ function mentions(scan: Scan): Mention[] {
     for (const { ev, from } of scan.runEvents(o)) {
       if (from !== 'mechanic') continue;
       const at = () => `${nodeSaid(o)} · 🧩 ${ev.group ?? 'a mechanic'} · ${eventSaid(ev)}`;
-      if (ev.type === 'collision') for (const n of namesIn(ev.param)) out.push({ name: n, key: `${o.name}:m:${ev.group}:${ev.type}`, where: { node: o.id }, said: at, swap: null });
+      if (NODE_EVENTS.has(ev.type)) for (const n of namesIn(ev.param)) out.push({ name: n, key: `${o.name}:m:${ev.group}:${ev.type}`, where: { node: o.id }, said: at, swap: null });
       for (const { a } of scan.liveBlocks(ev)) {
         const def = BLOCK_MAP[a.block];
         for (const q of def?.params ?? []) if (q.kind === 'object') for (const n of namesIn(argsOf(a)[q.key])) {

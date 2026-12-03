@@ -1660,4 +1660,131 @@ const BODY_WORDS: WordEntry[] = BODY_CONTROL_LIST.filter((c) => SPOKEN[c.key]).f
   ];
 });
 
-export const BLOCKS_A: PackPart = { entries: [...MOVE, ...LOOKS, ...ANIMATE, ...CAMERA, ...SOUND, ...DRAW, ...CHARACTER, ...BODY_WORDS, ...BUG, ...SHAPES, ...GRIDS] };
+// ============================================================
+// 🎱 Physics (physics/: bodies that fall, bounce, roll and pile up; what they meet; pushes; copies)
+// ============================================================
+const PHYSICS: WordEntry[] = [
+  block('makeBody', 1, {
+    args: { kind: 'falls', shape: 'round' },
+    phrases: ['make (me|it|this) a (ball|physics ball|marble)', '(give|add) (me|it|this) [a] (ball|bouncy|rolling) physics', 'make (me|it|this) fall and bounce'],
+    says: 'make me a ball',
+    tests: [['make me a ball'], ['make it fall and bounce']],
+  }),
+  block('makeBody', 2, {
+    args: { kind: 'fixed', shape: 'box' },
+    phrases: ['make (me|it|this) a (wall|floor|ramp|shelf|solid block) [for (the|physics)] [balls]', 'make (me|it|this) a fixed [physics] (box|body)'],
+    says: 'make me a wall',
+    tests: [['make me a wall'], ['make it a ramp']],
+  }),
+  block('makeBody', 3, {
+    args: { kind: 'fixed', shape: 'round' },
+    phrases: ['make (me|it|this) a (peg|pin|bumper|post)', 'make (me|it|this) a (fixed|solid) (circle|round body)'],
+    says: 'make me a peg',
+    tests: [['make me a peg'], ['make it a bumper']],
+  }),
+  block('makeBody', 4, {
+    args: { kind: 'moved', shape: 'cup' },
+    phrases: ['make (me|it|this) a (cup|bucket|basket|bowl) [that] [I] [(drag|move)]', 'make (me|it|this) a (cup|bucket|basket) for [the] balls'],
+    says: 'make me a cup',
+    tests: [['make me a cup'], ['make it a bucket for the balls']],
+  }),
+  block('makeTrack', 1, {
+    phrases: ['make (me|it|this) a track along [the] path {path}', '(lay|build|make) a (track|rail|marble run) (along|on) [the] path {path}'],
+    slots: { path: S('path') },
+    says: 'make me a track along the path {path}',
+    tests: [['make me a track along the path Track', { path: 'Track' }]],
+  }),
+  block('dropBody', 1, {
+    phrases: ['(take away|remove|drop) (my|its|the) (physics|physics body|body)', 'stop (using|being moved by) physics'],
+    says: 'take away my physics body',
+    tests: [['take away my physics body'], ['stop using physics']],
+  }),
+  block('tuneBody', 1, {
+    args: { what: 'bounce' },
+    phrases: ['set (my|its|the) bounce [to] {value} [(%|percent)]', 'make (me|it) bounce {value} [(%|percent)]'],
+    slots: { value: S('number') },
+    says: 'set my bounce to {value}%',
+    tests: [['set my bounce to 80%', { value: 80 }]],
+  }),
+  block('tuneBody', 2, {
+    args: { what: 'friction' },
+    phrases: ['set (my|its|the) friction [to] {value} [(%|percent)]', 'set (my|its|the) grip [to] {value} [(%|percent)]'],
+    slots: { value: S('number') },
+    says: 'set my friction to {value}%',
+    tests: [['set my friction to 10%', { value: 10 }]],
+  }),
+  block('tuneBody', 3, {
+    args: { what: 'weight' },
+    phrases: ['set (my|its|the) weight [to] {value}', 'make (me|it) {value} times (as heavy|heavier)'],
+    slots: { value: S('number') },
+    says: 'set my weight to {value}',
+    tests: [['set my weight to 3', { value: 3 }]],
+  }),
+  block('tuneBody', 4, {
+    args: { what: 'gravity', value: 0 },
+    phrases: ['make (me|it|this) float', '(float|hover) (in the air|without falling)'],
+    says: 'make me float',
+    tests: [['make me float'], ['make it float']],
+  }),
+  block('push', 1, {
+    phrases: ['push (me|it|this) [by] {dx} [right] [and] {dy} [down]', 'kick (me|it|this) [by] {dx} [right] [and] {dy} [down]'],
+    slots: { dx: S('number'), dy: S('number') },
+    says: 'push me {dx} right and {dy} down',
+    tests: [['push me 3 right and 2 down', { dx: 3, dy: 2 }]],
+  }),
+  block('push', 2, {
+    args: { dx: 0 },
+    phrases: ['push (me|it|this) up [by] {dy}', '(pop|launch|throw|flick) (me|it|this) up [by] {dy}'],
+    slots: { dy: S('number', { map: 'negate' }) },
+    says: 'push me up by {dy}',
+    tests: [['push me up by 8', { dy: -8 }]],
+  }),
+  block('pushToward', 1, {
+    args: { target: 'finger' },
+    phrases: ['push (me|it|this) toward[s] the finger [with power {power}]', '(pull|fling) (me|it|this) toward[s] the finger [with power {power}]'],
+    slots: { power: S('number', { default: 6 }) },
+    says: 'push me toward the finger [with power {power}]',
+    tests: [['push me toward the finger with power 4', { power: 4 }]],
+  }),
+  block('pushToward', 2, {
+    args: { target: 'node' },
+    phrases: ['push (me|it|this) toward[s] [the] [(nearest|closest)] {object} [with power {power}]', '(pull|fling) (me|it|this) toward[s] [the] [(nearest|closest)] {object} [with power {power}]'],
+    slots: { object: S('node'), power: S('number', { default: 6 }) },
+    says: 'push me toward the {object} [with power {power}]',
+    tests: [['push me toward the Coin', { object: 'Coin' }]],
+  }),
+  block('physicsGravity', 1, {
+    phrases: ['set [the] physics gravity [to] {g}', '(make|set) [the] (world|physics) pull [to] {g}'],
+    slots: { g: S('number') },
+    says: 'set the physics gravity to {g}',
+    tests: [['set the physics gravity to 0.6', { g: 0.6 }]],
+  }),
+  block('copyThis', 1, {
+    args: { who: 'other' },
+    phrases: ['make {n} (copies|more) of the (touched one|thing touched|other one)', '(copy|clone) the (touched one|thing touched|other one) {n} times'],
+    slots: { n: S('number') },
+    says: 'make {n} copies of the touched one',
+    tests: [['make 2 copies of the touched one', { n: 2 }], ['clone the other one 3 times', { n: 3 }]],
+  }),
+  block('copyThis', 2, {
+    args: { who: 'self' },
+    phrases: ['make {n} (copies|more) of (me|myself|this one)', '(copy|clone) (me|myself) {n} times'],
+    slots: { n: S('number') },
+    says: 'make {n} copies of me',
+    tests: [['make 2 copies of me', { n: 2 }]],
+  }),
+  block('onceEach', 1, {
+    args: { who: 'other' },
+    phrases: ['only (the|its) first time for (each|every) (one|ball)', 'only once for (each|every) (one|ball) [and its copies]'],
+    says: 'only once for each one',
+    tests: [['only once for each ball'], ['only the first time for each one']],
+  }),
+  block('countTouching', 1, {
+    phrases: ['count [the] {object} touching me (into|in) {into}', 'set {into} to how many {object} touch me'],
+    slots: { object: S('node'), into: S('var') },
+    says: 'count the {object} touching me into {into}',
+    tests: [['count the Coin touching me into gold', { object: 'Coin', into: 'gold' }]],
+  }),
+];
+
+export const BLOCKS_A: PackPart = { entries: [...MOVE, ...PHYSICS, ...LOOKS, ...ANIMATE, ...CAMERA, ...SOUND, ...DRAW, ...CHARACTER, ...BODY_WORDS, ...BUG, ...SHAPES, ...GRIDS] };
