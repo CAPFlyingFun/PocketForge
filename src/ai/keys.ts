@@ -1,13 +1,20 @@
 // ai/keys.ts
 // ------------------------------------------------------------
-// 🔑 FORGE AI'S KEYS: the maker's own OpenAI and Claude keys, held FOR THIS SESSION ONLY, and the one way a request
-// carrying one ever leaves the page. Games never need AI; this is the optional part, and it's built so a key can't
-// leak (Joshua's rules, each one tested in scripts/test-ai.mts):
+// 🔑 FORGE AI'S KEYS: the maker's own OpenAI and Claude keys, SAVED ON THIS DEVICE until Forget, and the one way a
+// request carrying one ever leaves the page. Games never need AI; this is the optional part, and it's built so a key
+// can't leak (Joshua's rules, each one tested in scripts/test-ai.mts and scripts/test-ai-vault.mts):
 //
-//   • IN MEMORY ONLY. A key is held in two of this module's own variables -- a closure nothing outside can reach: never
-//     on window, never in an object handed back (only hasKey() and a masked hint, "sk-…4f2a"), never written to
-//     localStorage, sessionStorage, IndexedDB, a cookie, the clipboard, the project, a snapshot, an export or a Forge
-//     Pack. It's gone when the page closes; forgetKeys() lets it go at once ("Forget keys now").
+//   • SAVED ON THIS DEVICE, LOCKED, UNTIL FORGET (Joshua, 2026-12-03: "It doesn’t end after a session… it’s saved
+//     locally on device and says so… It shouldn’t clear it… never do that" -- a phone that drops a Home Screen app
+//     while you copy the second key had taken the first with it, as keys were in memory only until then). Held in two
+//     of this module's own variables -- a closure nothing outside can reach: never on window, never in an object
+//     handed back (only hasKey() and a masked hint, "sk-…4f2a") -- and saved in the device's own database
+//     (IndexedDB 'pocketforge-keys') ENCRYPTED, AES-GCM, with a key the browser made non-extractable: what's saved is
+//     useless off this device, and nothing on it shows the key as text. Read back as this module loads (before any
+//     game has run). Never in localStorage, sessionStorage, a cookie, the clipboard, the project, a snapshot, an
+//     export or a Forge Pack. Forget (one) and "Forget keys now" take it off the device as well.
+//     WHAT IT CAN'T STOP, SAID TO JOSHUA: a game's own code runs in this same page, and code written to do it could
+//     open that database and use the lock on this device -- the 🤖 sheet's "a game has been played" warning stands.
 //   • HANDED TO NOTHING A GAME COULD HAVE REPLACED. A game's code runs in this same page, and could replace a built-in
 //     method (Map.prototype.get, String.prototype.slice, RegExp.prototype.exec…) to see what's handed to it. So a key
 //     is never kept in a Map, and is only ever read with ===, [i], .length and + (keyText below): checking its shape,
@@ -26,7 +33,8 @@
 //     overlay on the page is looked for. If the check itself fails, it counts as playing (nothing is sent). And once a
 //     game HAS been played (whenPlayed), the 🤖 Forge AI sheet says so: what a game's code left running could watch a
 //     key being typed into the page, so it suggests opening PocketForge afresh before pasting one. (Joshua's own rule
-//     sees this coming: "session-only keys… until play-testing is properly isolated from editor storage".)
+//     saw this coming: "session-only keys… until play-testing is properly isolated from editor storage"; since 2026-12-03
+//     they're saved on the device, at his word.)
 //   • NEVER SHOWN. Every error message, log line and AI reply goes through redact(): anything shaped like a key
 //     (sk-…, sk-ant-…, a Bearer token, a header written out…) and the exact keys held become "[key hidden]" before
 //     it's shown or kept.
@@ -137,13 +145,13 @@ function setKey(p: Provider, k: string) { if (p === 'openai') openaiKey = k; els
 const listeners = new Set<() => void>();
 function tell() { for (const fn of listeners) { try { fn(); } catch { /* (one listener's trouble isn't the keys') */ } } }
 
-/** What holding a key came to: its masked hint -- or, refused, why (the key itself is never said back). */
-export type HoldResult = { ok: true; hint: string } | { ok: false; problem: string };
+/** What holding a key came to: its masked hint and whether this device saved it -- or, refused, why (the key itself is never said back). */
+export type HoldResult = { ok: true; hint: string; saved: Promise<boolean> } | { ok: false; problem: string };
 
 /**
- * 🔑 Hold a provider's key for this session (in memory only: gone when PocketForge closes). It's checked for its
+ * 🔑 Hold a provider's key and save it on this device (locked: see the top) until Forget. It's checked for its
  * provider's own shape first -- a Claude key in the OpenAI box, a key with a space in it, or anything that isn't a key
- * is refused in words, and nothing is held.
+ * is refused in words, and nothing is held. `saved` says, once it's done, whether the device kept it.
  */
 export function holdKey(provider: Provider, typed: string): HoldResult {
   if (provider !== 'openai' && provider !== 'claude') return { ok: false, problem: 'There’s no such provider.' };
@@ -160,11 +168,24 @@ export function holdKey(provider: Provider, typed: string): HoldResult {
   if (provider === 'claude' && startsWith(k, 'sk-') && !ant) return { ok: false, problem: 'That looks like an OpenAI key: put it in the OpenAI box. Claude keys start sk-ant-.' };
   if (!keyShaped(provider, k)) return { ok: false, problem: `That doesn’t look like ${name === 'OpenAI' ? 'an' : 'a'} ${name} key: ${name} keys start ${KEY_SHAPE[provider].starts}` };
   setKey(provider, k);
+  setSaved(provider, false);
   tell();
-  return { ok: true, hint: hintOf(provider, k) };
+  const saved = saveKey(provider, k).then((ok) => {
+    if (ok && keyOf(provider) === k) { setSaved(provider, true); tell(); }
+    // (Forget pressed while it was being saved: taken off the device again)
+    else if (ok && !keyOf(provider)) return unsave([provider]).then(() => false);
+    return ok;
+  });
+  return { ok: true, hint: hintOf(provider, k), saved };
 }
 
-/** Whether a key is held for a provider (for this session). */
+/** Whether a held key is saved on this device (false: held until PocketForge closes, as the device wouldn't keep it). */
+export function keySaved(provider: Provider): boolean { return provider === 'openai' ? savedOpenai : provider === 'claude' ? savedClaude : false; }
+let savedOpenai = false;
+let savedClaude = false;
+function setSaved(p: Provider, on: boolean) { if (p === 'openai') savedOpenai = on; else if (p === 'claude') savedClaude = on; }
+
+/** Whether a key is held for a provider. */
 export function hasKey(provider: Provider): boolean { return keyOf(provider) !== ''; }
 
 /** The providers a key is held for. */
@@ -177,17 +198,132 @@ export function keyHint(provider: Provider): string | null {
 }
 function hintOf(provider: Provider, k: string): string { return KEY_SHAPE[provider].starts + '…' + part(k, k.length > 4 ? k.length - 4 : 0, k.length); }
 
-/** 🗑 Let go of one provider's key at once (a request under way with it is stopped too). */
-export function forgetKey(provider: Provider): void {
+/** 🗑 Let go of one provider's key at once, and take it off this device (a request under way with it is stopped too). */
+export function forgetKey(provider: Provider): Promise<void> {
   cancelRequests(provider);
-  if (keyOf(provider)) { setKey(provider, ''); tell(); }
+  if (keyOf(provider)) { setKey(provider, ''); setSaved(provider, false); tell(); }
+  return unsave([provider]);
 }
 
-/** 🗑 "Forget keys now": every key let go at once, and every request under way stopped. */
-export function forgetKeys(): void {
+/** 🗑 "Forget keys now": every key let go at once and taken off this device, and every request under way stopped. */
+export function forgetKeys(): Promise<void> {
   cancelRequests();
-  if (openaiKey || claudeKey) { openaiKey = ''; claudeKey = ''; tell(); }
+  if (openaiKey || claudeKey) { openaiKey = ''; claudeKey = ''; savedOpenai = false; savedClaude = false; tell(); }
+  return unsave(PROVIDERS);
 }
+
+// ------------------------------------------------------------
+// 💾 Saved on this device: IndexedDB, encrypted with a lock the browser won't hand out
+// ------------------------------------------------------------
+// (the browser's own pieces taken as this module loads, as fetch is: the key's bytes go only through these)
+const VAULT_DB = 'pocketforge-keys';
+const VAULT_STORE = 'vault';
+const LOCK_ID = 'lock';
+const idb: IDBFactory | undefined = typeof indexedDB !== 'undefined' && indexedDB && typeof indexedDB.open === 'function' ? indexedDB : undefined;
+const openDb = idb ? idb.open.bind(idb) : undefined;
+const subtle: SubtleCrypto | undefined = typeof crypto !== 'undefined' ? crypto.subtle : undefined;
+const makeLock = subtle ? subtle.generateKey.bind(subtle) : undefined;
+const lockUp = subtle ? subtle.encrypt.bind(subtle) : undefined;
+const unlock = subtle ? subtle.decrypt.bind(subtle) : undefined;
+const randomFill = typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function' ? crypto.getRandomValues.bind(crypto) : undefined;
+const Bytes = Uint8Array;
+/** Every character a key can hold (keyShaped): a key becomes bytes, and bytes a key, by hand through this. */
+const KEY_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_';
+function keyBytes(k: string): Uint8Array {
+  const out = new Bytes(k.length);
+  for (let i = 0; i < k.length; i++) { let j = 0; while (j < KEY_CHARS.length && KEY_CHARS[j] !== k[i]) j++; out[i] = j; }
+  return out;
+}
+function bytesKey(b: Uint8Array): string {
+  let k = '';
+  for (let i = 0; i < b.length; i++) { const c = KEY_CHARS[b[i]]; if (c === undefined) return ''; k += c; }
+  return k;
+}
+/** One saved key: the bytes it was locked with, and what the lock made of it. */
+interface Locked { iv: Uint8Array; data: ArrayBuffer }
+
+/** The device's database (null: there's none here, or it wouldn't open). */
+function vault(): Promise<IDBDatabase | null> {
+  return new Promise((done) => {
+    if (!openDb) { done(null); return; }
+    try {
+      const req = openDb(VAULT_DB, 1);
+      req.onupgradeneeded = () => { try { req.result.createObjectStore(VAULT_STORE); } catch { /* (it's there) */ } };
+      req.onsuccess = () => done(req.result);
+      req.onerror = () => done(null);
+      req.onblocked = () => done(null);
+    } catch { done(null); }
+  });
+}
+/** A request answered (null: it failed). */
+function answer<T>(run: () => IDBRequest<T>): Promise<T | null> {
+  return new Promise((done) => {
+    try { const r = run(); r.onsuccess = () => done(r.result); r.onerror = () => done(null); } catch { done(null); }
+  });
+}
+const store = (db: IDBDatabase, mode: IDBTransactionMode) => db.transaction(VAULT_STORE, mode).objectStore(VAULT_STORE);
+/** The device's lock: made once, non-extractable (it can lock and unlock here, and can't be read or taken anywhere). */
+async function lockOf(db: IDBDatabase, make: boolean): Promise<CryptoKey | null> {
+  const had = await answer<CryptoKey>(() => store(db, 'readonly').get(LOCK_ID));
+  if (had || !make || !makeLock) return had ?? null;
+  try {
+    const made = await makeLock({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']) as CryptoKey;
+    const put = await answer(() => store(db, 'readwrite').put(made, LOCK_ID));
+    return put === null ? null : made;
+  } catch { return null; }
+}
+
+/** 💾 Save a key on this device, locked. False: this device wouldn't (no database, private browsing, full). */
+async function saveKey(p: Provider, k: string): Promise<boolean> {
+  if (!lockUp || !randomFill) return false;
+  const db = await vault();
+  if (!db) return false;
+  try {
+    const lock = await lockOf(db, true);
+    if (!lock) return false;
+    const iv = new Bytes(12);
+    randomFill(iv);
+    const plain = keyBytes(k);
+    const data = await lockUp({ name: 'AES-GCM', iv }, lock, plain);
+    for (let i = 0; i < plain.length; i++) plain[i] = 0;
+    const rec: Locked = { iv, data };
+    return (await answer(() => store(db, 'readwrite').put(rec, p))) !== null;
+  } catch { return false; } finally { try { db.close(); } catch { /* fine */ } }
+}
+
+/** 🗑 Keys taken off this device. */
+async function unsave(ps: readonly Provider[]): Promise<void> {
+  const db = await vault();
+  if (!db) return;
+  try { for (const p of ps) await answer(() => store(db, 'readwrite').delete(p)); } finally { try { db.close(); } catch { /* fine */ } }
+}
+
+/** 📂 The keys saved on this device, read back into this module as it loads (before any game has run). */
+async function loadSaved(): Promise<void> {
+  if (!unlock) return;
+  const db = await vault();
+  if (!db) return;
+  try {
+    const lock = await lockOf(db, false);
+    if (!lock) return;
+    let any = false;
+    for (const p of PROVIDERS) {
+      const rec = await answer<Locked>(() => store(db, 'readonly').get(p));
+      if (!rec || !rec.iv || !rec.data) continue;
+      try {
+        const plain = new Bytes(await unlock({ name: 'AES-GCM', iv: rec.iv }, lock, rec.data));
+        const k = bytesKey(plain);
+        for (let i = 0; i < plain.length; i++) plain[i] = 0;
+        // (a key typed since the page opened wins over the saved one)
+        if (k && keyShaped(p, k) && !keyOf(p)) { setKey(p, k); setSaved(p, true); any = true; }
+      } catch { /* (a saved key this device can't unlock now: left as it is, not held) */ }
+    }
+    if (any) tell();
+  } finally { try { db.close(); } catch { /* fine */ } }
+}
+
+/** The saved keys read back (a promise: the 🤖 sheet and the tests wait on it; it never fails). */
+export const keysLoaded: Promise<void> = loadSaved().catch(() => undefined);
 
 /** Told when a key is held or let go (the sheet's dots, the assistant's "🤖 Ask Forge AI"). Returns a way to stop. */
 export function onKeysChange(fn: () => void): () => void { listeners.add(fn); return () => listeners.delete(fn); }
@@ -324,7 +460,7 @@ export async function keyedFetch(provider: Provider, url: string, req: KeyedRequ
   if (why) throw new AiError(why.kind, why.problem);
   if (typeof url !== 'string' || !url.startsWith(PROVIDER_ORIGIN[provider])) throw new AiError('not-allowed', `Forge AI only ever sends ${name === 'OpenAI' ? 'an' : 'a'} ${name} key to ${PROVIDER_ORIGIN[provider]}.`);
   const key = keyOf(provider);
-  if (!key) throw new AiError('no-key', `No ${name} key is held: open 🤖 Forge AI and paste one (it’s kept until you close PocketForge).`);
+  if (!key) throw new AiError('no-key', `No ${name} key is saved: open 🤖 Forge AI and paste one (it’s saved on this device until you press Forget).`);
 
   // (no prototype: nothing a game put on Object.prototype is asked for while fetch reads them)
   const headers = Object.create(null) as Record<string, string>;

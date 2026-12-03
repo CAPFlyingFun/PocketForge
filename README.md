@@ -134,7 +134,7 @@ A game maker you can use **on your phone** — drag-and-drop blocks *and* real c
 - **⏱ Five more two-minute lessons**: Say it, a mechanic, your own Say it command, the assistant, Check my game.
 - **🎬 Show me what you mean** (File, or the room's ⋯): record a minute of what you do; it offers it as a mechanic, a Say it command or a workflow.
 - **📦 Packs** (File, or Home): official packs of mechanics and words from the PocketForge site, installed into My Library, kept up to date once a day (or rolled back), offline once installed.
-- **🤖 Forge AI (optional)**: your own OpenAI or Claude key, **held in memory only** — never saved, never in a game, export, snapshot, pack or file; never sent while a game plays; sent only to its provider. Offered by the assistant only when nothing offline understood a request, its changes looked at first like everything else.
+- **🤖 Forge AI (optional)**: your own OpenAI or Claude key, **saved on this device, locked (encrypted with a key that never leaves it), until you press Forget** — never in a game, export, snapshot, pack or file; never sent while a game plays; sent only to its provider. Offered by the assistant only when nothing offline understood a request, its changes looked at first like everything else.
 - **🏅 Your progress (optional)**: XP, levels, badges and Forge Coins for what you make and learn, with colours and icons to wear — never locks anything; switch it off any time (Help, or Home).
 - **🎥 View defaults**: a 3D model's camera angle follows the game's (⚙️ Game tab), a room's own, or the node's, and a copy can have its own.
 - **🐚 Game Shell** (v2.3; ⚙️ Game tab › 🏆 Progress, the 🏆 Progress blocks, `game.…`): everything round a game that keeps you coming back, as data — no ads, no real money.

@@ -352,8 +352,8 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
   mount(body,
     copySwitch(obj, copy),
     ownSummary(obj),
-    idCard(obj),
-    placeCard(obj),
+    // (v2.4: 🏷️ this copy's ID and 📌 where it goes are this copy's alone -- under 🔹 This copy, not 🔷 Every …, so the
+    // switch at the top always says what a change reaches)
     look,
     varsCard('📦 Variables', `Each ${obj.name} starts with these (its own: just its name, or self.name). 💾 = saved on this device. Others reach them as ${codeName(obj.name)}.name (every ${obj.name}), nearest(${codeName(obj.name)}).name, or by a copy's 🏷️ ID.`, () => (obj.vars ??= []), () => { if (!obj.vars?.length) delete obj.vars; },
       // (🔹 copies with their own value for it keep it under its new name)
@@ -651,6 +651,17 @@ function renderCopyTab(body: HTMLElement, obj: ObjectDef, copy: Instance) {
 function foldEvery(obj: ObjectDef, open: boolean) {
   obj.events.forEach((ev, i) => setOpen(eventKey(obj, ev, i), open));
   for (const g of groupNames(obj)) setOpen(`${obj.id}:grp:${g}`, open);
+}
+
+/** 📍 An event and its 🗂 group opened up, so the 🐞 Output's "Go to error" lands on its blocks (drawn as `[data-evi]`). */
+export function unfoldEvent(obj: ObjectDef, ei: number) {
+  const ev = obj.events[ei];
+  if (!ev) return;
+  setOpen(eventKey(obj, ev, ei), true);
+  if (ev.group) setOpen(`${obj.id}:grp:${ev.group}`, true);
+  // (one Custom code block in it -- where most errors are -- its code opened too)
+  const code = ev.actions.flatMap((a, ai) => (a.block === 'code' ? [ai] : []));
+  if (code.length === 1) state.openBlocks.add(`${obj.id}:${ei}:${code[0]}`);
 }
 
 /** An event's fold key: its object, its kind and setting, and which of that kind it is. */
@@ -1362,7 +1373,7 @@ function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
       : setting && def ? [`${def.icon} ${def.label} `, setting] : eventTitle(ev));
   // (🔍 Find reads its words too: what its blocks say and hold -- a Custom code block's code among them)
   const words4find = [eventTitle(ev), ev.param ?? '', ev.group ?? '', ...ev.actions.flatMap((a) => [BLOCK_MAP[a.block]?.label ?? a.block, ...Object.values(a.args ?? {}).map(String)])].join(' ').toLowerCase();
-  const wrap = h('div', { class: `event sent${open ? '' : ' folded'}${ev.off ? ' off' : ''}`, 'data-ev': ev.type, 'data-evparam': ev.param ?? '', 'data-find': words4find },
+  const wrap = h('div', { class: `event sent${open ? '' : ' folded'}${ev.off ? ' off' : ''}`, 'data-ev': ev.type, 'data-evparam': ev.param ?? '', 'data-evi': String(ei), 'data-find': words4find },
     // WHEN · IF: its kind (ONCE, WHILE, END…), when, and the checks that must be true
     h('div', { class: 'ev-if' },
       h('div', { class: 'event-head' },

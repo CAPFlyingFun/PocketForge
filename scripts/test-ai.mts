@@ -7,8 +7,10 @@
 // shaped like a real key, even a fake one). The providers are a fake fetch; the device's storage, IndexedDB, cookies,
 // the clipboard and the console are stand-ins that keep everything written to them; the page is a small fake DOM.
 //
-//  1. KEYS IN MEMORY ONLY: held and refused by their shape, a masked hint, never written to any storage, never on
-//     window, never in what the module hands back; forgotten at once.
+//  1. KEYS: held and refused by their shape, a masked hint, never written to localStorage, sessionStorage, a cookie
+//     or the clipboard, never on window, never in what the module hands back; forgotten at once. (Saved on the device,
+//     locked, in IndexedDB since 2026-12-03: here there's no database -- it's held for now and says so -- and
+//     scripts/test-ai-vault.mts saves it in a working stand-in.)
 //  2. SENDING: only with the fetch captured as the module loaded (a replaced window.fetch never sees a request, and
 //     makes it refuse), only to the provider's own address, never while a game plays, a timeout, redirects refused,
 //     headers a game's Object.prototype getter can't read.
@@ -242,14 +244,15 @@ function hooksFor(p: Project, opts: { cancel?: boolean; code?: boolean; keepNone
 }
 
 // ============================================================
-// 1. KEYS IN MEMORY ONLY
+// 1. KEYS
 // ============================================================
 await test('a key of each provider is held, with a masked hint that never holds the key', () => {
   keys.forgetKeys();
   const a = keys.holdKey('openai', `  ${OPENAI_KEY}\n`);
-  assert.deepEqual(a, { ok: true, hint: `sk-…${OPENAI_KEY.slice(-4)}` });
+  assert.equal(a.ok, true); assert.equal((a as { hint: string }).hint, `sk-…${OPENAI_KEY.slice(-4)}`);
   const b = keys.holdKey('claude', `"${CLAUDE_KEY}"`);
-  assert.deepEqual(b, { ok: true, hint: `sk-ant-…${CLAUDE_KEY.slice(-4)}` });
+  assert.equal(b.ok, true); assert.equal((b as { hint: string }).hint, `sk-ant-…${CLAUDE_KEY.slice(-4)}`);
+  assert.deepEqual(Object.keys(a).sort(), ['hint', 'ok', 'saved'], 'only its hint and whether it was saved');
   assert.equal(keys.hasKey('openai'), true);
   assert.equal(keys.hasKey('claude'), true);
   assert.deepEqual(keys.heldProviders(), ['openai', 'claude']);
@@ -276,13 +279,16 @@ await test('a key in the wrong box, with a space in it, or not a key at all, is 
   assert.deepEqual(keys.heldProviders(), []);
 });
 
-await test('a key held is never written to localStorage, sessionStorage, IndexedDB, a cookie or the clipboard', () => {
+await test('a key held is never written to localStorage, sessionStorage, a cookie or the clipboard; with no database here it is held for now', async () => {
   holdBoth();
+  const r = keys.holdKey('openai', OPENAI_KEY);
+  assert.equal(await (r as { saved: Promise<boolean> }).saved, false, 'no database here: not saved');
+  assert.equal(keys.keySaved('openai'), false);
   keys.keyHint('openai'); keys.redact(`${OPENAI_KEY}`);
   assert.ok(!written.some(leaks), 'nothing written holds a key');
   assert.ok(!leaks(local.dump()) && !leaks(session.dump()) && !leaks(cookies));
   assert.ok(!clipboard.some(leaks));
-  assert.ok(!written.some((w) => w.startsWith('indexedDB')), 'Forge AI never opens IndexedDB');
+  assert.ok(written.filter((w) => w.startsWith('indexedDB')).every((w) => w.startsWith('indexedDB.open:["pocketforge-keys"')), 'only its own vault is ever opened');
 });
 
 await test('a key held is never on window (or anything reachable from it)', () => {
@@ -379,7 +385,7 @@ await test('a box’s value is read with the browser’s own getter, captured as
 await test('with no key held, nothing is sent', async () => {
   keys.forgetKeys();
   const n = sent.length;
-  await assert.rejects(keys.keyedFetch('openai', 'https://api.openai.com/v1/models', { method: 'GET', timeoutMs: 1000 }), (e: any) => e.kind === 'no-key' && /No OpenAI key is held/.test(e.message));
+  await assert.rejects(keys.keyedFetch('openai', 'https://api.openai.com/v1/models', { method: 'GET', timeoutMs: 1000 }), (e: any) => e.kind === 'no-key' && /No OpenAI key is saved/.test(e.message));
   assert.equal(sent.length, n);
 });
 
@@ -882,7 +888,7 @@ await test('no key, or a game playing: a problem in words, and nothing sent', as
   const { hooks, calls } = hooksFor(p);
   const n = sent.length;
   const a = await panel.aiAsk('anything', 'build', hooks);
-  assert.match(a.problem!, /no Claude key is held/);
+  assert.match(a.problem!, /no Claude key is saved/);
   holdBoth();
   settings({ use: 'both' });
   keys.forgetKey('openai');
@@ -1050,7 +1056,7 @@ await test('the sheet: a password box emptied on Save; a dot and a masked hint; 
   assert.equal(box.getAttribute('spellcheck'), 'false');
   assert.match(pageText(), /only to the provider, straight from this phone/);
   assert.match(pageText(), /never in your games, exports or snapshots/);
-  assert.match(pageText(), /for this session only/);
+  assert.match(pageText(), /on this device, locked, until you press Forget/);
   box.value = OPENAI_KEY;
   await role('ai-save-openai').fire('click');
   assert.equal(box.value, '', 'emptied');

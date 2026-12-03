@@ -89,6 +89,8 @@ interface Row {
   label: string;
   sub?: string;
   on?: boolean;
+  /** Lit softly: what's picked is the node -- every copy of it -- and this is one of them. */
+  soft?: boolean;
   group?: boolean;
   hint?: boolean;
   /** ▾ open / ▸ shut; absent: no fold. */
@@ -109,7 +111,7 @@ export function drawRoomTree(box: HTMLElement, hooks: TreeHooks) {
       ? h('button', { type: 'button', class: 'tr5-car', 'aria-label': r.fold.open ? 'Fold' : 'Open', onclick: () => { setOpen(r.fold!.key, !r.fold!.open); redraw(); } }, r.fold.open ? '▾' : '▸')
       : h('span', { class: 'tr5-car' });
     const tap = r.tap ?? (r.fold ? () => { setOpen(r.fold!.key, !r.fold!.open); redraw(); } : undefined);
-    rows.push(h('div', { class: 'tr5' + (r.on ? ' on' : '') + (r.group ? ' grp' : '') + (r.hint ? ' hint' : ''), style: { '--d': r.depth }, ...(r.attrs ?? {}) },
+    rows.push(h('div', { class: 'tr5' + (r.on ? ' on' : r.soft ? ' soft' : '') + (r.group ? ' grp' : '') + (r.hint ? ' hint' : ''), style: { '--d': r.depth }, ...(r.attrs ?? {}) },
       car,
       h('button', { type: 'button', class: 'tr5-l', onclick: () => tap?.() },
         typeof r.icon === 'string' ? h('i', null, r.icon) : r.icon,
@@ -159,6 +161,7 @@ export function drawRoomTree(box: HTMLElement, hooks: TreeHooks) {
       const copyRow = (i: (typeof list)[number], depth: number, n: number) => row({
         depth, icon: nodeIcon(o), label: i.name ?? (list.length > 1 ? `${o.name} ${n}` : o.name), sub: list.length > 1 ? '' : (i.name ? o.name : ''),
         on: state.tab !== 'game' && !hooks.roomPicked() && (state.selectedInstanceId === i.id || state.selectedIds.includes(i.id)),
+        soft: state.tab !== 'game' && !hooks.roomPicked() && !state.selectedInstanceId && state.selectedObjectId === o.id,
         tap: () => hooks.copy(i.id),
         lock: { on: !!i.locked, flip: () => { if (i.locked) delete i.locked; else i.locked = true; changed('scene'); } },
       });

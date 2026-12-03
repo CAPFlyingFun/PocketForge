@@ -62,7 +62,7 @@
   background: var(--panel); border-top: 1px solid var(--line);
   height: calc(var(--dock-share, 0.42) * var(--app-h, 100dvh));
 }
-.shell5[data-dock="tree"] > #pTree, .shell5[data-dock="lib"] > #pLib, .shell5[data-dock="insp"] > #pInsp { display: flex; }
+.shell5[data-docked="tree"] > #pTree, .shell5[data-docked="lib"] > #pLib, .shell5[data-docked="insp"] > #pInsp { display: flex; }
 .grip5 { flex: none; height: 20px; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: ns-resize; }
 .grip5::before { content: ""; width: 44px; height: 5px; border-radius: 3px; background: #5b6070; }
 .dockp-head { flex: none; overflow: hidden; display: flex; align-items: center; gap: 8px; padding: 0 6px 6px 12px; min-height: 34px; border-bottom: 1px solid var(--line); }
@@ -108,14 +108,14 @@
 .tr5-sw { display: inline-block; width: 18px !important; height: 18px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.25); flex: none; }
 
 /* ---------- (c) 📁 the library: its things as tiles ---------- */
-#pLib .obj-list .tree-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; padding: 4px 2px 8px; }
-#pLib .obj-list .tree-body > .tree-group { grid-column: 1 / -1; }
-#pLib .obj-list .tree-body > .obj-item { flex-direction: column; justify-content: center; gap: 3px; min-height: 70px; padding: 8px 4px 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); text-align: center; }
-#pLib .obj-list .tree-body > .obj-item .obj-icon { width: 28px; height: 28px; font-size: 23px; }
-#pLib .obj-list .tree-body > .obj-item img.obj-icon { width: 30px; height: 30px; }
-#pLib .obj-list .tree-body > .obj-item .obj-name { flex: none; width: 100%; font-size: 12px; text-align: center; }
-#pLib .obj-list .tree-body > .obj-item .obj-count { font-size: 10.5px; }
-#pLib .obj-list .tree-body > .obj-item.active { border-color: var(--accent); background: #264070; }
+#pLib:not([data-view="list"]) .obj-list .tree-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; padding: 4px 2px 8px; }
+#pLib:not([data-view="list"]) .obj-list .tree-body > .tree-group { grid-column: 1 / -1; }
+#pLib:not([data-view="list"]) .obj-list .tree-body > .obj-item { flex-direction: column; justify-content: center; gap: 3px; min-height: 70px; padding: 8px 4px 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); text-align: center; }
+#pLib:not([data-view="list"]) .obj-list .tree-body > .obj-item .obj-icon { width: 28px; height: 28px; font-size: 23px; }
+#pLib:not([data-view="list"]) .obj-list .tree-body > .obj-item img.obj-icon { width: 30px; height: 30px; }
+#pLib:not([data-view="list"]) .obj-list .tree-body > .obj-item .obj-name { flex: none; width: 100%; font-size: 12px; text-align: center; }
+#pLib:not([data-view="list"]) .obj-list .tree-body > .obj-item .obj-count { font-size: 10.5px; }
+#pLib:not([data-view="list"]) .obj-list .tree-body > .obj-item.active { border-color: var(--accent); background: #264070; }
 
 /* ---------- sheets of tiles (☰ 🛠 🚪 💬) and the room's own settings ---------- */
 .tiles5 .sec5, .room-insp5 .sec5 { color: var(--dim); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; margin: 12px 2px 6px; }
@@ -146,7 +146,9 @@
 /* ---------- sideways, or anything wide: all five at once ---------- */
 @media not ((orientation: portrait) and (max-width: 900px)) {
   .shell5 {
-    grid-template-columns: clamp(190px, 21vw, 300px) minmax(0, 1fr) clamp(250px, 28vw, 440px);
+    --lw: var(--lw-user, clamp(190px, 21vw, 300px));
+    --rw: var(--rw-user, clamp(250px, 28vw, 440px));
+    grid-template-columns: var(--lw) minmax(0, 1fr) var(--rw);
     grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr);
     grid-template-areas: "tree scene insp" "lib scene insp";
     padding-bottom: var(--sb);
@@ -162,8 +164,8 @@
   .bar5 .tool { font-size: 13px; padding: 6px 5px; }
   .stage-tools { width: 54px; padding: 6px 0 5px; }
   .stage-tools .st-ico { font-size: 19px; }
-  #pLib .obj-list .tree-body { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 5px; }
-  #pLib .obj-list .tree-body > .obj-item { min-height: 58px; padding: 6px 2px 4px; }
+  #pLib:not([data-view="list"]) .obj-list .tree-body { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 5px; }
+  #pLib:not([data-view="list"]) .obj-list .tree-body > .obj-item { min-height: 58px; padding: 6px 2px 4px; }
   #pLib .sub-strip .sub-lbl { display: none; }
   .tr5 { min-height: 32px; padding-left: calc(var(--d) * 11px); }
   .tr5-l { padding: 5px 4px; font-size: 13px; }
@@ -223,8 +225,68 @@
 .qs5 .acts5 .btn.play { color: #fff; }
 /* (a phone held sideways: the bar over the room is narrow -- between the notch's two margins and two columns) */
 @media (orientation: landscape) and (max-height: 560px) {
-  .shell5 { grid-template-columns: clamp(180px, 20vw, 260px) minmax(0, 1fr) clamp(236px, 26vw, 360px); }
+  .shell5 { --lw: var(--lw-user, clamp(190px, 21vw, 260px)); --rw: var(--rw-user, clamp(230px, 25vw, 360px)); }
+  .swap5 button { padding: 4px 6px; font-size: 12px; }
+  .colfold5 { min-width: 24px; padding: 0 2px; }
   .bar5 { gap: 4px; padding: 5px; }
   .bar5 .tool { font-size: 12.5px; padding: 6px 4px; flex: 1 1 auto; }
   .bar5 .room5 { flex: 0 1 auto; max-width: 128px; }
 }
+
+/* ---------- 🔍 find a setting in the inspector ---------- */
+.find5 { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--line); flex: none; }
+.find5[hidden] { display: none; }
+.find5-in { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 10px; background: #16171c; border: 1px solid var(--line); color: var(--text); }
+.find5-count { color: var(--dim); white-space: nowrap; font-size: 12px; }
+.find5-hid { display: none !important; }
+.find5-btn.on { color: var(--accent); background: #1d2b46; }
+
+/* ---------- 🐞 output under the room ---------- */
+.console.out5 { flex: none; max-height: 0; overflow: hidden; display: flex; flex-direction: column; background: #111216; transition: max-height 0.2s; font-size: 12px; font-family: inherit; }
+.console.out5.has { max-height: 36px; border-top: 1px solid var(--line); }
+.console.out5.open { max-height: 42%; }
+.out5-head { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 6px 0 10px; cursor: pointer; flex: none; }
+.out5-head > b { white-space: nowrap; }
+.out5-last { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.console.out5:not(.open) .out5-head .btn { display: none; }
+.out5-list { flex: 1; min-height: 0; overflow: auto; font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; -webkit-overflow-scrolling: touch; }
+.out5-list .log small { color: var(--dim); }
+/* 📍 an error that knows where it came from: the line is a button, its "Go to error" beside it */
+.out5-list .log.go5 { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.out5-list .log.go5:active { background: rgba(255, 90, 90, 0.12); }
+.go5-btn { font-family: system-ui, -apple-system, sans-serif; white-space: nowrap; min-height: 28px; border-color: rgba(255, 120, 120, 0.55) !important; }
+.out5-list .log.go5 .go5-btn { margin-left: auto; }
+.shell5 .out5:not(.open) .out5-head .go5-head:not([hidden]) { display: inline-flex !important; flex: none; }
+.shell5 .out5.open .out5-head .go5-head { display: none; }
+.play-errors.go5 { cursor: pointer; display: none; align-items: center; gap: 8px; flex-wrap: wrap; }
+.play-errors.go5.show { display: flex; }
+.play-errors .go5-btn { color: #fff; background: rgba(255, 255, 255, 0.16); }
+/* (the event it came from, lit as it opens) */
+.event.err-flash5 { box-shadow: 0 0 0 2px #ff6b6b, 0 0 18px rgba(255, 90, 90, 0.45); transition: box-shadow 0.3s; }
+.out5-list .hint { padding: 4px 10px; }
+
+/* ---------- 📁 the library as a list ---------- */
+#pLib[data-view="list"] .obj-list .obj-item { min-height: 36px; }
+
+/* ---------- ↔ sideways: the side columns sized by a drag, or folded to a rail ---------- */
+.rail5, .colgrip5, .colfold5 { display: none; }
+@media not ((orientation: portrait) and (max-width: 900px)) {
+  .colfold5 { display: inline-flex; color: var(--dim); font-size: 18px; }
+  .shell5[data-fold-l="1"] { --lw: 46px; }
+  .shell5[data-fold-r="1"] { --rw: 46px; }
+  .shell5[data-fold-l="1"] > #pTree, .shell5[data-fold-l="1"] > #pLib, .shell5[data-fold-r="1"]:not([data-env="events"]) > #pInsp { display: none !important; }
+  .shell5[data-fold-l="1"] > .rail5-l { display: flex; grid-column: 1; grid-row: 1 / -1; }
+  .shell5[data-fold-r="1"]:not([data-env="events"]) > .rail5-r { display: flex; grid-column: 3; grid-row: 1 / -1; }
+  .shell5[data-env="events"][data-fold-r="1"] { --rw: var(--rw-user, clamp(250px, 28vw, 440px)); }
+  .rail5 { flex-direction: column; align-items: center; gap: 8px; padding: 8px 0; background: var(--panel); }
+  .rail5-l { border-right: 1px solid var(--line); }
+  .rail5-r { border-left: 1px solid var(--line); }
+  .rail5-b { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); font-size: 18px; padding: 0; cursor: pointer; }
+  .colgrip5 { display: block; grid-row: 1 / -1; width: 14px; z-index: 6; cursor: ew-resize; touch-action: none; position: relative; }
+  .colgrip5::after { content: ""; position: absolute; top: 0; bottom: 0; left: 6px; width: 2px; background: transparent; transition: background 0.15s; }
+  .colgrip5:hover::after, .colgrip5.on::after { background: var(--accent); }
+  .colgrip5-l { grid-column: 1; justify-self: end; margin-right: -7px; }
+  .colgrip5-r { grid-column: 3; justify-self: start; margin-left: -7px; }
+  .shell5[data-fold-l="1"] > .colgrip5-l, .shell5[data-fold-r="1"] > .colgrip5-r, .shell5[data-env="events"] > .colgrip5-r { display: none; }
+}
+.tr5.soft { background: rgba(38, 64, 112, 0.45); }

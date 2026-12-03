@@ -18,7 +18,7 @@ import { editorHooks, playWatch } from '../tutorial/hooks';
 import type { TileDef } from '../types';
 import type { ObjectDef, Project } from '../types';
 import { existingStudio, PREVIEW_ID } from './studioRef';
-import { Game } from '../runtime';
+import { Game, type LogWhere } from '../runtime';
 import { blankProject, bugCatcher, uid } from '../sample';
 import { antBag } from '../samples/antBag';
 import { featureDemos } from '../samples/features';
@@ -28,7 +28,7 @@ import { tankBattle } from '../samples/tankBattle';
 import { TEMPLATES } from '../samples/templates';
 import { buildHtml, download, downloadEditorHtml, openProjectFile, openSpriteFile, saveProject } from '../files';
 import { h, menu, mount, pickFile, sheet, toast } from '../ui';
-import { renderInspector } from './inspector';
+import { renderInspector, unfoldEvent } from './inspector';
 import { setOpen } from './folds';
 import { assetTree, folderOf, pickFolder, setFolder, type TreeKind } from './assetTree';
 import { addUiPiece, placeTemplate } from './uiPanel';
@@ -61,7 +61,7 @@ import { roomStage, deletePicked, duplicatePicked, lockPicked, nodeIcon } from '
 import { dockGrip, drawRoomTree, tileSheet as tiles5, type TreeHooks } from './shell5';
 import { openUiAdd } from './uiQuick';
 import { openNodePopup } from './nodePopup';
-import { sectionOfCard, setNodeSection, showNodeCard, subStrip, type SubTab } from './cardNav';
+import { nodeSection, sectionOfCard, setNodeSection, showNodeCard, subStrip, type SubTab } from './cardNav';
 import { GROUNDS } from '../terrain';
 import { canRedo, canUndo, historyCounts, historyReset, onHistory } from './history';
 import { newRoomName, roomsOf } from '../rooms';
@@ -161,7 +161,63 @@ export function startEditor(root: HTMLElement) {
   // ---------- the parts ----------
   const left = h('aside', { class: 'panel left' });   // (c) 📁 Library's own content (renderLeft)
   const right = h('aside', { class: 'panel right' }); // (e) 🔧 Inspector's own content (renderInspector)
-  const consoleEl = h('div', { class: 'console' });
+  // 🐞 OUTPUT (Godot's and GameMaker's): what the game said as it played -- its errors and its log -- in a drawer under
+  // the room. An error opens its one line by itself; a tap opens the lot (⧉ Copy, 🧹 Clear). ☰ › 🐞 Output opens it.
+  // 📍 an error that came from a node's blocks knows where (runtime.ts LogWhere): its line, tapped, or its "📍 Go to
+  // error", stops the game if it's playing and opens that event in ⚡ Events, unfolded and lit (Joshua, 2026-12-03)
+  type OutLine = { at: string; msg: string; kind: 'error' | 'info'; where?: LogWhere };
+  const outLines: OutLine[] = [];
+  let outOpen = false;
+  const outList = h('div', { class: 'out5-list' });
+  const outLast = h('span', { class: 'out5-last' });
+  // (📍 the newest error that knows where it came from: one tap there from the drawer's one line, open or not)
+  let outGoTo: LogWhere | null = null;
+  const outGo = h('button', { class: 'btn small go5-btn go5-head', 'data-role': 'go-to-error', hidden: true, onclick: (e: Event) => { e.stopPropagation(); if (outGoTo) goToError(outGoTo); } }, '📍 Go to error');
+  const outHead = h('div', { class: 'out5-head', role: 'button', 'aria-label': 'Output: open or close', onclick: (e: Event) => { if ((e.target as HTMLElement).closest('button')) return; setOut(!outOpen); } },
+    h('b', null, '🐞 Output'), outLast, h('span', { class: 'spacer' }), outGo,
+    h('button', { class: 'btn small', title: 'Copy all of it', onclick: () => { const t = outLines.map((l) => `${l.at} ${l.kind === 'error' ? '⚠️' : 'ℹ️'} ${l.msg}`).join('\n'); void navigator.clipboard?.writeText(t).then(() => toast('⧉ Copied the output', 1200), () => toast('Couldn’t copy: hold the text to copy it', 2000)); } }, '⧉ Copy'),
+    h('button', { class: 'btn small', title: 'Clear it', onclick: () => { outLines.length = 0; drawOut(); } }, '🧹 Clear'),
+    h('button', { class: 'icon-btn', 'aria-label': 'Close the output', onclick: () => { setOut(false); consoleEl.classList.remove('has'); } }, '✕'));
+  const consoleEl = h('div', { class: 'console out5' }, outHead, outList);
+  function drawOut() {
+    const errs = outLines.filter((l) => l.kind === 'error').length;
+    const last = outLines[outLines.length - 1];
+    outLast.textContent = last ? `${errs ? `⚠️ ${errs} · ` : ''}${last.msg}` : 'nothing yet';
+    outGoTo = [...outLines].reverse().find((l) => l.kind === 'error' && l.where)?.where ?? null;
+    outGo.hidden = !outGoTo;
+    outList.replaceChildren(...(outLines.length ? outLines.slice().reverse().map((l) => {
+      const go = l.where && (() => goToError(l.where as LogWhere));
+      return h('div', { class: 'log ' + l.kind + (go ? ' go5' : ''), onclick: go || undefined, role: go ? 'button' : undefined },
+        h('small', null, l.at), ` ${l.kind === 'error' ? '⚠️' : 'ℹ️'} ${l.msg}`,
+        go && h('button', { class: 'btn small go5-btn', 'data-role': 'go-to-error', onclick: (e: Event) => { e.stopPropagation(); goToError(l.where as LogWhere); } }, '📍 Go to error'));
+    })
+      : [h('p', { class: 'hint tiny' }, 'Errors and what the game logs as you ▶ Play show here.')]));
+    if (!outLines.length && !outOpen) consoleEl.classList.remove('has');
+  }
+  /** 📍 Where an error came from, opened: the game stopped, its node picked, the event unfolded in ⚡ Events and lit. */
+  function goToError(w: LogWhere) {
+    editorHooks.stop?.();
+    const obj = state.project.objects.find((o) => o.id === w.node);
+    if (!obj) { toast('That node isn’t in the game any more', 2000); return; }
+    if (w.part !== 'event' || w.event === undefined || !obj.events[w.event]) {
+      // (🧲 a behaviour's or 🧩 a mechanic's: its card in the node's settings)
+      searchHooks.toNodeCard?.(obj.id, w.part === 'mechanic' ? 'Mechanics' : 'Behaviours');
+      return;
+    }
+    roomPicked = false; state.selectedObjectId = obj.id; state.tab = 'object';
+    unfoldEvent(obj, w.event);
+    if (env !== 'events') setEnv('events'); else changed('inspector');
+    changed('all');
+    const ei = w.event;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const el = right.querySelector<HTMLElement>(`.event[data-evi="${ei}"]`);
+      if (!el) return;
+      el.classList.remove('folded');
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.classList.add('err-flash5'); setTimeout(() => el.classList.remove('err-flash5'), 2400);
+    }));
+  }
+  function setOut(open: boolean) { outOpen = open; consoleEl.classList.toggle('open', open); if (open) consoleEl.classList.add('has'); drawOut(); requestAnimationFrame(() => fitStage()); }
   const toolbar = h('div', { class: 'scene-toolbar bar5' });
   // (under the bar: the tool in use and its own controls -- ▦ the tiles to paint with, 🛤 the path, ＋ the node placed)
   const toolRow = h('div', { class: 'tool-row5' });
@@ -171,13 +227,16 @@ export function startEditor(root: HTMLElement) {
   // under it, by three tabs (tapped again: the dock goes). Which one, and how tall, are kept on this device.
   type Dock = 'tree' | 'lib' | 'insp';
   const SHELL = 'pocketforge-shell5';
-  const shellKept = (() => { try { return JSON.parse(localStorage.getItem(SHELL) ?? '{}') ?? {}; } catch { return {}; } })() as { dock?: Dock | null; share?: number; left?: 'tree' | 'lib' };
+  const shellKept = (() => { try { return JSON.parse(localStorage.getItem(SHELL) ?? '{}') ?? {}; } catch { return {}; } })() as { dock?: Dock | null; share?: number; left?: 'tree' | 'lib'; lw?: number; rw?: number; foldL?: boolean; foldR?: boolean };
+  /** (sideways: the side columns' widths dragged to, and whether each is folded to its rail) */
+  const colW: { l?: number; r?: number } = { l: shellKept.lw, r: shellKept.rw };
+  const colFold = { l: !!shellKept.foldL, r: !!shellKept.foldR };
   let env: Env = 'room';
   let dock: Dock | null = shellKept.dock ?? null;
   let dockShare = typeof shellKept.share === 'number' ? Math.max(0.25, Math.min(0.82, shellKept.share)) : 0.42;
   // (a phone held sideways has no height for 🌳 and 📁 one over the other: they take turns, by a button in each's head)
   let leftTab: 'tree' | 'lib' = shellKept.left === 'lib' ? 'lib' : 'tree';
-  const keepShell = () => { try { localStorage.setItem(SHELL, JSON.stringify({ dock, share: dockShare, left: leftTab })); } catch { /* not kept */ } };
+  const keepShell = () => { try { localStorage.setItem(SHELL, JSON.stringify({ dock, share: dockShare, left: leftTab, lw: colW.l, rw: colW.r, foldL: colFold.l, foldR: colFold.r })); } catch { /* not kept */ } };
   /** (two buttons, 🌳 Room · 📁 Library, the one shown lit: in each one's head, seen only on a phone held sideways) */
   const swapTo = (now: 'tree' | 'lib') => h('span', { class: 'swap5' },
     ...(['tree', 'lib'] as const).map((t) => h('button', { type: 'button', class: t === now ? 'on' : '', title: t === 'lib' ? '📁 Library: everything the game has' : '🌳 In this room', onclick: () => { leftTab = t; keepShell(); markShell(); } }, t === 'lib' ? '📁 Library' : '🌳 Room')));
@@ -191,24 +250,109 @@ export function startEditor(root: HTMLElement) {
   const treeBody = h('div', { class: 'tree5' });
   const pTree = h('section', { class: 'dockp', id: 'pTree', 'data-role': 'room-tree' }, grip(),
     // (another room: 🚪 Room ⌄ on the bar over the room -- one place for it)
-    h('div', { class: 'dockp-head' }, h('b', null, '🌳 In this room'), swapTo('tree')),
+    h('div', { class: 'dockp-head' }, h('b', null, '🌳 In this room'), swapTo('tree'), h('span', { class: 'spacer' }),
+      h('button', { class: 'icon-btn colfold5', title: 'Fold this column away (more room)', 'aria-label': 'Fold the column', onclick: () => setCol('l', true) }, '«')),
     treeBody);
-  const pLib = h('section', { class: 'dockp', id: 'pLib' }, grip(), left);
+  let libView: 'tiles' | 'list' = (() => { try { return localStorage.getItem('pocketforge-lib-view') === 'list' ? 'list' : 'tiles'; } catch { return 'tiles'; } })();
+  const pLib = h('section', { class: 'dockp', id: 'pLib', 'data-view': libView }, grip(), left);
   const inspName = h('small', { class: 'dockp-sub' });
   const roomInsp = h('div', { class: 'room-insp5', hidden: true });
-  const pInsp = h('section', { class: 'dockp', id: 'pInsp' }, grip(), h('div', { class: 'dockp-head' }, h('b', null, '🔧 Inspector'), inspName), right, roomInsp);
+  // 🔍 FIND A SETTING in what the inspector shows (its cards, or the room's tiles): what doesn't have the words hides,
+  // a folded card with them opens; nothing here: 🔍 Everywhere searches the whole game for them
+  let inspQuery = '';
+  let inspWas: ReturnType<typeof nodeSection> | null = null;
+  const inspCount = h('small', { class: 'find5-count' });
+  const inspFind = h('input', { class: 'find5-in', type: 'search', placeholder: 'Find a setting…', 'aria-label': 'Find a setting', spellcheck: false, autocapitalize: 'off', autocorrect: 'off',
+    oninput: () => { inspQuery = inspFind.value; findInInspector(); } }) as HTMLInputElement;
+  const inspFindRow = h('div', { class: 'find5', hidden: true }, inspFind, inspCount,
+    h('button', { class: 'btn small', title: 'Search the whole game for these words', onclick: () => openFinder(inspQuery) }, '🔍 Everywhere'),
+    h('button', { class: 'icon-btn', 'aria-label': 'Close find', onclick: () => toggleInspFind(false) }, '✕'));
+  const inspFindBtn = h('button', { class: 'icon-btn find5-btn', title: 'Find a setting in here', 'aria-label': 'Find a setting', onclick: () => toggleInspFind() }, '🔍');
+  // (sideways: the inspector's column folded to a thin rail, or back)
+  const foldR = h('button', { class: 'icon-btn colfold5', title: 'Fold the inspector away (more room)', 'aria-label': 'Fold the inspector', onclick: () => setCol('r', true) }, '»');
+  const pInsp = h('section', { class: 'dockp', id: 'pInsp' }, grip(),
+    h('div', { class: 'dockp-head' }, h('b', null, '🔧 Inspector'), inspName, h('span', { class: 'spacer' }), inspFindBtn, foldR), inspFindRow, right, roomInsp);
+  function toggleInspFind(open = inspFindRow.hidden) {
+    inspFindRow.hidden = !open;
+    inspFindBtn.classList.toggle('on', open);
+    if (open) {
+      // (every card of a node at once while finding -- its sub-tab put back after)
+      if (inspWas === null) { inspWas = nodeSection(); if (inspWas !== 'all') { setNodeSection('all'); changed('inspector'); } }
+      requestAnimationFrame(() => inspFind.focus());
+    } else {
+      inspQuery = ''; inspFind.value = '';
+      if (inspWas !== null && inspWas !== 'all') { setNodeSection(inspWas); changed('inspector'); }
+      inspWas = null;
+    }
+    findInInspector();
+  }
+  function findInInspector() {
+    const q = inspQuery.trim().toLowerCase();
+    const root = roomPicked ? roomInsp : right;
+    const parts = [...root.querySelectorAll<HTMLElement>('.card, .tile5')];
+    let found = 0;
+    for (const el of parts) {
+      const hit = !q || (el.textContent ?? '').toLowerCase().includes(q) || [...el.querySelectorAll<HTMLInputElement>('input, select')].some((i) => (i.value ?? '').toLowerCase().includes(q));
+      el.classList.toggle('find5-hid', !hit);
+      if (q && hit) { found++; if (el.classList.contains('folded')) { el.classList.remove('folded'); el.dataset.findOpened = '1'; } }
+      else if (!q && el.dataset.findOpened) { el.classList.add('folded'); delete el.dataset.findOpened; }
+    }
+    inspCount.textContent = q ? (found ? `${found} found` : 'none here') : '';
+  }
   const dockSub: Record<Dock, HTMLElement> = { tree: h('small'), lib: h('small'), insp: h('small') };
   const dockTab = (d: Dock, icon: string, label: string) => h('button', { type: 'button', class: 'dock-tab', 'data-dock': d, 'aria-label': label, onclick: () => tapDock(d) },
     h('i', null, icon), h('span', null, h('b', null, label), dockSub[d]));
   const dockTabs = h('nav', { class: 'docktabs', 'aria-label': 'Panels' }, dockTab('tree', '🌳', 'In this room'), dockTab('lib', '📁', 'Library'), dockTab('insp', '🔧', 'Inspector'));
-  const shell = h('div', { class: 'shell5' }, center, pTree, pLib, pInsp, dockTabs);
+  // ↔ SIDEWAYS, THE TWO SIDE COLUMNS: a bar on each one's inner edge drags it wider or narrower (dragged almost shut:
+  // it folds); « » fold one to a thin rail of its buttons, a tap on the rail opens it again. Kept on this device.
+  const railBtn = (icon: string, title: string, act: () => void) => h('button', { type: 'button', class: 'rail5-b', title, 'aria-label': title, onclick: act }, icon);
+  const railL = h('div', { class: 'rail5 rail5-l' },
+    railBtn('🌳', 'In this room', () => { leftTab = 'tree'; setCol('l', false); }),
+    railBtn('📁', 'Library', () => { leftTab = 'lib'; setCol('l', false); }));
+  const railR = h('div', { class: 'rail5 rail5-r' }, railBtn('🔧', 'Inspector', () => setCol('r', false)));
+  const colGrip = (side: 'l' | 'r') => {
+    const g = h('div', { class: `colgrip5 colgrip5-${side}`, role: 'separator', 'aria-label': side === 'l' ? 'Drag to size the left column' : 'Drag to size the inspector' });
+    let x0 = 0, w0 = 0, id = -1;
+    g.addEventListener('pointerdown', (e) => {
+      id = e.pointerId; x0 = e.clientX;
+      w0 = (side === 'l' ? pTree.offsetWidth || pLib.offsetWidth : pInsp.offsetWidth);
+      try { g.setPointerCapture(id); } catch { /* fine */ }
+      g.classList.add('on');
+    });
+    g.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== id) return;
+      const w = Math.round(w0 + (side === 'l' ? 1 : -1) * (e.clientX - x0));
+      const most = Math.round(shell.clientWidth * 0.42);
+      colW[side] = Math.max(120, Math.min(most, w));
+      shell.style.setProperty(side === 'l' ? '--lw-user' : '--rw-user', `${colW[side]}px`);
+    });
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      id = -1; g.classList.remove('on');
+      // (dragged almost shut: folded to its rail)
+      if ((colW[side] ?? 999) <= 130) { colW[side] = undefined; shell.style.removeProperty(side === 'l' ? '--lw-user' : '--rw-user'); setCol(side, true); return; }
+      keepShell(); requestAnimationFrame(() => fitStage());
+    };
+    g.addEventListener('pointerup', up);
+    g.addEventListener('pointercancel', up);
+    return g;
+  };
+  const shell = h('div', { class: 'shell5' }, center, pTree, pLib, pInsp, dockTabs, railL, railR, colGrip('l'), colGrip('r'));
   shell.style.setProperty('--dock-share', String(dockShare));
+  for (const side of ['l', 'r'] as const) if (colW[side]) shell.style.setProperty(side === 'l' ? '--lw-user' : '--rw-user', `${colW[side]}px`);
+  function setCol(side: 'l' | 'r', folded: boolean) {
+    colFold[side] = folded;
+    keepShell(); markShell();
+    requestAnimationFrame(() => fitStage());
+  }
 
   /** Which part shows where: what you work on, the dock open (held upright), the tabs lit. */
   function markShell() {
     shell.dataset.env = env;
-    shell.dataset.dock = dock ?? '';
+    shell.dataset.docked = dock ?? '';
     shell.dataset.left = leftTab;
+    shell.dataset.foldL = colFold.l ? '1' : '';
+    shell.dataset.foldR = colFold.r ? '1' : '';
     envBar.querySelectorAll<HTMLElement>('[data-env]').forEach((b) => { const on = b.dataset.env === env; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     dockTabs.querySelectorAll<HTMLElement>('[data-dock]').forEach((b) => b.classList.toggle('on', b.dataset.dock === dock && !(env === 'events' && dock === 'insp')));
   }
@@ -371,6 +515,7 @@ export function startEditor(root: HTMLElement) {
       ] },
       { title: 'Check', tiles: [
         { icon: '🩺', label: 'Check my game', sub: 'problems, with fixes', act: () => { void import('./checkerLink').then((m) => m.openGameCheck()); } },
+        { icon: '🐞', label: 'Output', sub: outLines.length ? `${outLines.length} lines` : 'errors, logs', on: outOpen, act: () => { if (env !== 'room') setEnv('room'); setOut(!outOpen); } },
         { icon: '🤖', label: 'Playtest', sub: 'played for you', act: () => { void import('./checkerLink').then((m) => m.openGamePlaytest()); } },
       ] },
       { title: 'Help & more', tiles: [
@@ -552,7 +697,11 @@ export function startEditor(root: HTMLElement) {
     drawTree();
     const sel = selectedObject();
     mount(left,
-      h('div', { class: 'panel-head lib5-head' }, h('span', null, '📁 Library'), swapTo('lib'), h('span', { class: 'spacer' }), h('button', { class: 'icon-btn', 'data-tut': 'new-object', onclick: addObject, 'aria-label': 'New node', title: 'New node' }, '＋')),
+      h('div', { class: 'panel-head lib5-head' }, h('span', null, '📁 Library'), swapTo('lib'), h('span', { class: 'spacer' }),
+        h('button', { class: 'icon-btn libview5', title: libView === 'list' ? 'Show them as tiles' : 'Show them as a list', 'aria-label': libView === 'list' ? 'Tiles' : 'List',
+          onclick: () => { libView = libView === 'list' ? 'tiles' : 'list'; try { localStorage.setItem('pocketforge-lib-view', libView); } catch { /* fine */ } pLib.dataset.view = libView; renderLeft(); } }, libView === 'list' ? '▦' : '☰'),
+        h('button', { class: 'icon-btn colfold5', title: 'Fold this column away (more room)', 'aria-label': 'Fold the column', onclick: () => setCol('l', true) }, '«'),
+        h('button', { class: 'icon-btn', 'data-tut': 'new-object', onclick: addObject, 'aria-label': 'New node', title: 'New node' }, '＋')),
       h('div', { class: 'tree-search' }, treeFind),
       subStrip(ASSET_SECTIONS, assetSection, (id) => { assetSection = id; try { localStorage.setItem('pocketforge-assets-section', id); } catch { /* fine */ } drawTree(); }, 'asset-sub'),
       treeBox,
@@ -866,7 +1015,14 @@ export function startEditor(root: HTMLElement) {
     card.classList.add('card-flash'); setTimeout(() => card.classList.remove('card-flash'), 1400);
   });
   searchHooks.toGameCard = (has) => { try { localStorage.setItem('pocketforge-game-section', 'All'); } catch { /* fine */ } roomPicked = false; state.tab = 'game'; showTab('game'); changed('inspector'); toCard('game', has); };
-  searchHooks.toNodeCard = (id, has) => { roomPicked = false; state.selectedObjectId = id; state.tab = 'object'; state.eventsView = false; if (!has) setNodeSection('all'); showTab('node'); changed('all'); if (has) toCard(id, has); };
+  searchHooks.toNodeCard = (id, has) => {
+    roomPicked = false; state.selectedObjectId = id; state.tab = 'object'; state.eventsView = false; if (!has) setNodeSection('all');
+    // (🏷️ a copy's ID and 📌 where it goes are under 🔹 This copy: a copy of it picked, that's where the card is)
+    const copy = editRoom().scene.find((i) => i.id === state.selectedInstanceId && i.objectId === id);
+    const own = !!has && copy && /\bID\b|Where this copy/.test(has);
+    if (own) state.thisCopyOf = id;
+    showTab('node'); changed('all'); if (has) toCard(own ? `${id}:copy` : id, has);
+  };
   // (a piece of UI picked -- by a search, or tapped in the room: the 🖼 UI tool, the piece picked, its settings)
   searchHooks.selectUi = (owner, id) => { roomPicked = false; state.tool = 'ui'; state.tab = 'object'; state.uiSel = { owner, id }; if (owner !== 'room') state.selectedObjectId = owner; if (env !== 'room') setEnv('room'); changed('all'); pingInsp(); };
   searchHooks.openRoom = (id) => { state.roomId = id; state.selectedInstanceId = null; changed('all'); };
@@ -948,6 +1104,7 @@ export function startEditor(root: HTMLElement) {
     if (what === 'all' || what === 'inspector' || what === 'selection' || (roomPicked && what === 'scene')) {
       right.hidden = roomPicked; roomInsp.hidden = !roomPicked;
       if (roomPicked) drawRoomInsp(); else renderInspector(right);
+      if (inspQuery) findInInspector();
     }
     if (scrollToCard) {
       const t = [...right.querySelectorAll<HTMLElement>('.section-title')].find((e) => (e.textContent ?? '').trim() === scrollToCard);
@@ -1092,10 +1249,13 @@ export function startEditor(root: HTMLElement) {
   }
 
   // ---------- console ----------
-  function log(msg: string, kind: 'error' | 'info') {
-    consoleEl.classList.add('has');
-    consoleEl.prepend(h('div', { class: 'log ' + kind }, (kind === 'error' ? '⚠️ ' : 'ℹ️ ') + msg));
-    while (consoleEl.childElementCount > 30) consoleEl.lastElementChild?.remove();
+  function log(msg: string, kind: 'error' | 'info', where?: LogWhere) {
+    const d = new Date();
+    outLines.push({ at: `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`, msg, kind, where });
+    if (outLines.length > 300) outLines.splice(0, outLines.length - 300);
+    // (an error shows its line by itself; what the game only logs waits to be opened)
+    if (kind === 'error') consoleEl.classList.add('has');
+    drawOut();
   }
 
   // ---------- play ----------
@@ -1105,8 +1265,9 @@ export function startEditor(root: HTMLElement) {
     (document.activeElement as HTMLElement | null)?.blur?.();
     // (an iPhone may have left the page scrolled or zoomed after its keyboard: the game would start a strip short)
     unshift();
-    consoleEl.replaceChildren();
-    consoleEl.classList.remove('has');
+    // (each ▶ Play starts the output afresh, as Godot's does)
+    outLines.length = 0; drawOut();
+    if (!outOpen) consoleEl.classList.remove('has');
     const canvas = h('canvas', { class: 'play-canvas' });
     const errors = h('div', { class: 'play-errors' });
     // (the editor's 3D drawer, if it has one, is lent to the game: one canvas, and her preview's room is handed over)
@@ -1115,9 +1276,15 @@ export function startEditor(root: HTMLElement) {
     const game = new Game(structuredClone(other ?? state.project), canvas, {
       live: studio,
       startRoom: other ? undefined : editRoom().id,
-      onLog: (msg, kind) => {
-        log(msg, kind);
-        if (kind === 'error') { errors.textContent = '⚠️ ' + msg; errors.classList.add('show'); }
+      onLog: (msg, kind, where) => {
+        log(msg, kind, where);
+        if (kind === 'error') {
+          // (📍 the strip over the game, tapped, takes you to it too)
+          errors.replaceChildren('⚠️ ' + msg, where ? h('button', { class: 'btn small go5-btn', 'data-role': 'go-to-error', onclick: (e: Event) => { e.stopPropagation(); goToError(where); } }, '📍 Go to error') : '');
+          errors.classList.add('show');
+          errors.onclick = where ? () => goToError(where) : null;
+          errors.classList.toggle('go5', !!where);
+        }
       },
     });
     // 📱 with 🐞 on, what the phone tells of its screen, at the foot of the game (a screenshot of it says what happened)

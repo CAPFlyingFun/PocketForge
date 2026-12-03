@@ -136,6 +136,19 @@ interface CompiledEvent {
   def: EventDef;
   fn: EventFn | null;
   key: string; // used to report errors only once
+  /** 📍 where its blocks are, so the editor's 🐞 Output can take you there (the node it's written on, not a child's). */
+  where: LogWhere;
+}
+
+/**
+ * 📍 Where an error came from: the node whose events (or 🧲 behaviours, 🧩 mechanics) hold it, and the event's place
+ * in that node's events. The editor's 🐞 Output turns it into "📍 Go to error".
+ */
+export interface LogWhere {
+  node: string;
+  /** (its index in the node's own events; left out for a behaviour's or a mechanic's) */
+  event?: number;
+  part: 'event' | 'behaviour' | 'mechanic';
 }
 
 /** One live thing in the running game. In your block code this is `self` (or `other`). */
@@ -1370,7 +1383,7 @@ export class GameInstance {
 
 export interface GameOptions {
   /** Called with errors / logs so the editor can show them in its console. */
-  onLog?: (msg: string, kind: 'error' | 'info') => void;
+  onLog?: (msg: string, kind: 'error' | 'info', where?: LogWhere) => void;
   /** The editor's 3D drawer, borrowed: the game draws with it and hands its characters back when it stops. */
   live?: LiveModels | null;
   /** The room to start in (the editor plays the room you're looking at); the first room when left out. */
@@ -4098,8 +4111,8 @@ export class Game {
   // Internals
   // ============================================================
 
-  private log(msg: string, kind: 'error' | 'info' = 'info') {
-    if (this.opts.onLog) this.opts.onLog(msg, kind);
+  private log(msg: string, kind: 'error' | 'info' = 'info', where?: LogWhere) {
+    if (this.opts.onLog) this.opts.onLog(msg, kind, where);
     else if (kind === 'error') console.error(msg);
   }
 
@@ -4187,12 +4200,12 @@ export class Game {
       // 🧲 its behaviours run as the events they make, before its own events (behaviours/index.ts); an error in one
       // is reported with the behaviour's name ("Piece › 🧲 Draggable › dragging #2")
       const mine = [
-        ...behaviourEvents(obj).map((def, k) => ({ def, at: `🧲 ${def.group} › ${def.type} #${k + 1}` })),
+        ...behaviourEvents(obj).map((def, k) => ({ def, at: `🧲 ${def.group} › ${def.type} #${k + 1}`, where: { node: obj.id, part: 'behaviour' } as LogWhere })),
         // 🧩 a node's LINKED mechanics: their events made from the game's own pinned definitions (mechanics/uses.ts)
-        ...mechanicEvents(obj, this.project).map((def, k) => ({ def, at: `🧩 ${def.group} › ${def.type} #${k + 1}` })),
-        ...obj.events.map((def, i) => ({ def, at: `${def.type}${def.param ? ' ' + def.param : ''} #${i + 1}` })),
+        ...mechanicEvents(obj, this.project).map((def, k) => ({ def, at: `🧩 ${def.group} › ${def.type} #${k + 1}`, where: { node: obj.id, part: 'mechanic' } as LogWhere })),
+        ...obj.events.map((def, i) => ({ def, at: `${def.type}${def.param ? ' ' + def.param : ''} #${i + 1}`, where: { node: obj.id, event: i, part: 'event' } as LogWhere })),
       ];
-      mine.forEach(({ def, at }) => {
+      mine.forEach(({ def, at, where }) => {
         // ⏸ an event that's switched off isn't in the game at all (it doesn't even make its node touchable)
         if (def.off) return;
         const key = `${obj.name} › ${at}`;
@@ -4203,9 +4216,9 @@ export class Game {
         try {
           fn = new Function('self', 'game', 'other', body) as EventFn;
         } catch (err) {
-          this.log(`Code error in ${key}: ${(err as Error).message}`, 'error');
+          this.log(`Code error in ${key}: ${(err as Error).message}`, 'error', where);
         }
-        list.push({ def, fn, key });
+        list.push({ def, fn, key, where });
         if (def.type === 'fpsBelow' || def.type === 'fpsAbove') this.frames.watch(Number(def.param) || 30);
         if (def.type === 'draw' || def.type === 'drawGui' || def.type === 'drawUnder') this.drawers.add(def.type);
       });
@@ -4235,7 +4248,7 @@ export class Game {
     } catch (err) {
       if (!this.reported.has(ev.key)) {
         this.reported.add(ev.key);
-        this.log(`Error in ${ev.key}: ${(err as Error).message}`, 'error');
+        this.log(`Error in ${ev.key}: ${(err as Error).message}`, 'error', ev.where);
       }
     } finally { this.curSelf = was; this.curOther = wasOther; }
   }

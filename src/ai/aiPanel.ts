@@ -4,11 +4,11 @@
 // of their own (OpenAI, or Claude), a maker can ask in their own words when nothing offline understood them -- and
 // the answer comes back as the SAME CHANGES every other way of building makes, looked over in Review changes first.
 //
-//   THE SHEET (openForgeAi): each provider's key -- a password box; Save holds it FOR THIS SESSION ONLY (said in
-//   words), then a dot and a masked hint ("sk-…4f2a") and Forget; its model (a box with the models its key can use,
+//   THE SHEET (openForgeAi): each provider's key -- a password box; Save keeps it ON THIS DEVICE, locked, until Forget
+//   (said in words), then a dot and a masked hint ("sk-…4f2a") and Forget; its model (a box with the models its key can use,
 //   loaded from the provider and remembered on the device: a model's name isn't a secret); which provider answers
 //   (OpenAI, Claude, or both together: each plans, one merges); "Forget keys now"; and where keys go -- "only to the
-//   provider, from this phone; kept until you close PocketForge; never in your games, exports or snapshots".
+//   provider, from this phone; saved on this device, locked, until Forget; never in your games, exports or snapshots".
 //
 //   aiAsk(request, mode, hooks): for the 🧭 Forge Assistant and 💬 Say it, when nothing offline understood a request.
 //   The game is described (ai/prompt.ts), the provider asked straight from the browser (ai/providers.ts, with the key
@@ -35,7 +35,7 @@ import { BLOCK_MAP } from '../blocks';
 import { BEHAVIOUR_MAP } from '../behaviours';
 import { h, sheet, toast } from '../ui';
 import {
-  AiError, PROVIDERS, PROVIDER_NAME, forgetKey, forgetKeys, hasKey, holdKey, keyHint, looksLikeKey, onKeysChange, playedBefore, redact, sendProblem,
+  AiError, PROVIDERS, PROVIDER_NAME, forgetKey, forgetKeys, hasKey, holdKey, keyHint, keySaved, looksLikeKey, onKeysChange, playedBefore, redact, sendProblem,
   type Provider,
 } from './keys';
 import { OPENAI_FALLBACK_MODEL, callProvider, loadModels, pickClaudeModel } from './providers';
@@ -121,7 +121,7 @@ export function aiReady(): { ready: boolean; why?: string; use: AiUse } {
   const missing = need.filter((p) => !hasKey(p));
   if (missing.length) {
     const names = missing.map((p) => PROVIDER_NAME[p]).join(' and ');
-    return { ready: false, use: s.use, why: `${s.use === 'both' ? 'Both together needs both keys: ' : ''}no ${names} key is held. Open 🤖 Forge AI and paste one (kept until you close PocketForge).` };
+    return { ready: false, use: s.use, why: `${s.use === 'both' ? 'Both together needs both keys: ' : ''}no ${names} key is saved. Open 🤖 Forge AI and paste one (it’s saved on this device until you press Forget).` };
   }
   const why = sendProblem();
   return why ? { ready: false, use: s.use, why: why.problem } : { ready: true, use: s.use };
@@ -388,7 +388,7 @@ function readBox(el: HTMLInputElement): string {
 function emptyBox(el: HTMLInputElement) { if (boxValue?.set) applyFn(boxValue.set, el, ['']); else el.value = ''; }
 
 /** The words for where keys go (Joshua's). */
-export const WHERE_KEYS_GO = 'Your key goes only to the provider, straight from this phone. It’s kept until you close PocketForge — never in your games, exports or snapshots.';
+export const WHERE_KEYS_GO = 'Your key goes only to the provider, straight from this phone. It’s saved on this device, locked, until you press Forget — never in your games, exports or snapshots.';
 
 /** One provider's card: its parts, kept so they're changed in place (a half-typed key in the other box stays). */
 interface Card {
@@ -434,10 +434,15 @@ export function forgeAiPanel(): { el: HTMLElement; dispose: () => void } {
       // (the one that has a key answers, when the one chosen hasn't)
       const now = aiSettings();
       if (now.use !== 'both' && !hasKey(now.use)) setAiSettings({ use: p });
-      say(c, `✓ Held for this session only (${r.hint}): gone when PocketForge closes.`);
+      say(c, `Saving ${r.hint} on this device…`);
       refresh();
+      void r.saved.then((ok) => {
+        if (keyHint(p) !== r.hint) return;
+        say(c, ok ? `✓ Saved on this device (${r.hint}): it stays until you press Forget.` : `Held for now (${r.hint}), but this device wouldn’t save it (private browsing, or no room): it’ll be gone when PocketForge closes.`, !ok);
+        refresh();
+      });
     };
-    c.forget = h('button', { class: 'ai-btn danger', type: 'button', 'data-role': `ai-forget-${p}`, onclick: () => { forgetKey(p); say(c, 'Forgotten: no key is held for it now.'); refresh(); } }, 'Forget') as HTMLButtonElement;
+    c.forget = h('button', { class: 'ai-btn danger', type: 'button', 'data-role': `ai-forget-${p}`, onclick: () => { void forgetKey(p); say(c, 'Forgotten: taken off this device, no key is held for it now.'); refresh(); } }, 'Forget') as HTMLButtonElement;
     c.list = h('datalist', { id: `ai-models-${p}` }) as HTMLDataListElement;
     fillList(c, s.lists[p]);
     c.model = h('input', {
@@ -480,7 +485,7 @@ export function forgeAiPanel(): { el: HTMLElement; dispose: () => void } {
     c.el = h('section', { class: 'ai-card', 'data-role': `ai-card-${p}` },
       h('div', { class: 'ai-card-head' }, c.dot, h('b', { class: 'ai-name' }, name), c.hint),
       h('div', { class: 'ai-row' }, c.key, h('button', { class: 'ai-btn primary', type: 'button', 'data-role': `ai-save-${p}`, onclick: save }, 'Save'), c.forget),
-      h('p', { class: 'ai-small' }, 'Save holds it for this session only: it’s gone when PocketForge closes. Never saved on the device.'),
+      h('p', { class: 'ai-small' }, 'Save keeps it on this device, locked, until you press Forget. It never goes in your games, exports, snapshots or packs.'),
       h('label', { class: 'ai-label' }, 'Model'),
       h('div', { class: 'ai-row' }, c.model, c.list, c.load),
       c.status);
@@ -507,7 +512,7 @@ export function forgeAiPanel(): { el: HTMLElement; dispose: () => void } {
     for (const c of cards) {
       const on = hasKey(c.p);
       c.dot.className = `ai-dot${on ? ' on' : ''}`;
-      c.hint.textContent = on ? `${keyHint(c.p)} · held for this session` : 'no key';
+      c.hint.textContent = on ? `${keyHint(c.p)} · ${keySaved(c.p) ? 'saved on this device' : 'held for now'}` : 'no key';
       c.forget.hidden = !on;
     }
     for (const [u, el] of useChips) { el.classList.toggle('on', s.use === u); el.setAttribute('aria-pressed', String(s.use === u)); }
@@ -531,10 +536,10 @@ export function forgeAiPanel(): { el: HTMLElement; dispose: () => void } {
     ready,
     h('div', { class: 'ai-row ai-end' },
       h('button', { class: 'ai-btn danger', type: 'button', 'data-role': 'ai-forget-all', onclick: () => {
-        forgetKeys();
+        void forgetKeys();
         for (const c of cards) { emptyBox(c.key); say(c, ''); }
         refresh();
-        toast('🗑 Keys forgotten: none is held now');
+        toast('🗑 Keys forgotten: none is held or saved on this device now');
       } }, '🗑 Forget keys now')),
     h('p', { class: 'ai-small' }, 'Nothing is sent until you ask Forge AI something, and nothing at all while a game is playing. What it answers is only ever read as changes: it never runs.'));
 

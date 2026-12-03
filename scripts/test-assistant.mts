@@ -1396,7 +1396,7 @@ await test('the sheet, upright: over the tabs; the handle dragged between sizes 
   upright = true;
   fakeWindow.innerWidth = 430; fakeWindow.innerHeight = 932;
   const tabs = new FakeEl('nav');
-  tabs.className = 'portrait-tabs';
+  tabs.className = 'docktabs';
   tabs.rect = { left: 0, top: 874, right: 430, bottom: 932, width: 430, height: 58 };
   body.append(tabs);
   const { deps } = standIns(game(), { upright: () => upright });
