@@ -464,6 +464,19 @@ export class ClothSkin {
   boundToArm(p: number): boolean { return this.armTri[this.bound[p]] === 1; }
 
   /**
+   * Her pose as the last update (or `initial`) read it, copied: each bone's skinning map and her mesh's map to the world
+   * (clothCarry.ts: a cloth carried from the pose it lay in to the pose now). Null when she has no bones.
+   */
+  poseMatrices(): { bones: Float64Array; world: Float64Array } | null {
+    return this.skinned ? { bones: this.bones.slice(), world: this.P.slice() } : null;
+  }
+
+  /** Her skin weights as this reads them (four bones a vertex: their indices and weights), or null with no bones. */
+  vertexWeights(): { index: Uint16Array; weight: Float32Array } | null {
+    return this.skinI && this.skinW ? { index: this.skinI, weight: this.skinW } : null;
+  }
+
+  /**
    * Binding particles `particles` have been bound afresh -- their entries in the binding's tri, bary and offset
    * rewritten in place by the binding's owner: read them again, as a new ClothSkin would read them (each one's bound
    * triangle, a fresh contact from it, its trunk rule where that is read off the triangle), and nothing else. Every

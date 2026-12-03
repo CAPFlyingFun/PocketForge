@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { CLOTH_DEFAULTS, ClothSim, type Capsules, type ClothSettings } from './clothSim';
 import { ClothSkin } from './clothSkin';
-import { copyContacts, createContacts, type SkinContacts } from './clothTypes';
+import { copyContacts, createContacts, type ClothBinding, type SkinContacts } from './clothTypes';
 import { clothNormals } from './briefCloth';
 import { BIND_TRUNK, bindParticles } from './garment/bind';
 import { SARAH_V2_ARM_BONES, SARAH_V2_JOINTS } from './garment/bodyInput';
@@ -337,6 +337,7 @@ export class ClothSkirt {
     let drawn: typeof cloth | null = null;
     if (d.hug && !this.only) { const mid = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) mid[i] = d.hug[i] + (d.rest[i] - d.hug[i]) * d.fit; drawn = bindParticles(input, mid, region, bind); }
     this.between = !!drawn;
+    this.shownBinding = drawn ?? (this.only && on ? on : cloth);
     const join = <A extends Float32Array | Uint32Array>(...parts: A[]): A => { const out = new (parts[0].constructor as new (length: number) => A)(parts.reduce((sum, a) => sum + a.length, 0)); let at = 0; for (const a of parts) { out.set(a, at); at += a.length; } return out; };
     const sets = on ? (this.only ? [on] : drawn ? [cloth, on, drawn] : [cloth, on]) : [cloth];
     const binding = sets.length === 1 ? sets[0] : { count: n * sets.length, tri: join(...sets.map((b) => b.tri)), bary: join(...sets.map((b) => b.bary)), offset: join(...sets.map((b) => b.offset)) };
@@ -602,6 +603,8 @@ export class ClothSkirt {
 
   private copyCaps(from: Capsules, to: Capsules): void { to.a.set(from.a); to.b.set(from.b); to.radius.set(from.radius); }
 
+  /** The spot of her skin each of the sheet's points as DRAWN is bound to at rest (the cloth's, her places' at FIT 0, the sheet's between): a game file's bones (gameSkin/clothFile.ts). */
+  readonly shownBinding: ClothBinding;
   /** The cloth's points now, world (count x 3). */
   get positions(): Float32Array | null { return this.sim?.positions ?? null; }
   /** The sheet's points as it is drawn, world (count x 3): the cloth's at FIT 1, FIT of the way from her to them under it. */

@@ -188,6 +188,8 @@ export class BodyPaint {
   navelVertex = -1;
   /** Her nipples (`bodyDetail.ts`), -1 where one was not found; empty before `prepareDetail`. */
   nippleVertices: readonly number[] = [];
+  /** Counts every change of her paint (a stroke, an undo, a layer laid or cleared): what is worked out from it is kept while it stands. */
+  get version(): number { return this.attribute.version; }
   /** How much paint covers vertex `v`, on the layers listed (0 to 1). */
   coverAt(v: number, layers: readonly number[]): number {
     let c = 0;
@@ -318,7 +320,7 @@ export class BodyPaint {
   }
 
   /** Store her nipple and navel detail for DETAIL THROUGH PAINT (`bodyDetail.ts`), once per body. */
-  prepareDetail(map: BodyMap, navelHint?: number): void {
+  prepareDetail(map: BodyMap, navelHint?: number, nippleWay?: 'apex' | 'ring'): void {
     const g = this.mesh.geometry as THREE.BufferGeometry;
     if (g.getAttribute('fabricDetail')) return;
     const rest = g.getAttribute('fabricRest'), nrm = g.getAttribute('fabricRestNormal');
@@ -326,7 +328,7 @@ export class BodyPaint {
     const index = (this.mesh.userData.allIndices as ArrayLike<number> | undefined) ?? g.index?.array;
     if (!index) return;
     this.neighbours ??= vertexNeighbours(index, rest.count, this.restPositions());
-    const d = bodyDetail({ map, restPosition: rest.array as ArrayLike<number>, restNormal: nrm.array as ArrayLike<number>, neighbours: this.neighbours, trunkLength: map.trunkLength, navelHint });
+    const d = bodyDetail({ map, restPosition: rest.array as ArrayLike<number>, restNormal: nrm.array as ArrayLike<number>, neighbours: this.neighbours, trunkLength: map.trunkLength, navelHint, nippleWay });
     this.navelVertex = d.navel;
     this.nippleVertices = d.nipples;
     g.setAttribute('fabricDetail', new THREE.BufferAttribute(d.offset, 4));

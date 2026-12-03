@@ -5,21 +5,24 @@
  * did, the version, which skin is on). Opened by the ⚙ at the stage's top right, where LIGHT / DARK was.
  *
  *   PERFORMANCE   AUTO · MAX PERFORMANCE · MAX VISUALS, then three rows a mode sets and a hand may set over it:
- *                 HER SKIN (light / full), SCREEN SHARPNESS (1× / 2×), EDGE SMOOTHING (off / on) -- each row's first
+ *                 HER SKIN (light / full), SCREEN SHARPNESS (1× / 2× / 3×), EDGE SMOOTHING (off / on) -- each row's first
  *                 chip is the mode's own and says what that is
  *   LOAD AGAIN    there only while what is kept is not what the page was started with (`graphicsSettings.ts`: the
  *                 graphics are made with all three)
+ *   GAME BODY     FULL · 20K · 8K, at once: her as a game draws her (the game skins, gameSkin/), when the room offers it
  *   THEME         LIGHT / DARK, at once
  *   THIS DEVICE   what of the room is kept here, and what the phone did to the page
  *   ABOUT         the version, and her skin as she wears it now
  *
  * The room owns everything: the panel keeps no copy and draws what its hooks say on `refresh()`. Plain DOM.
  */
-import { GRAPHICS_MODES, GRAPHICS_MODE_NAMES, sameInForce, setByHand, withMode, type GraphicsInForce, type GraphicsMode, type GraphicsSettings } from './graphicsSettings';
+import { GRAPHICS_MODES, GRAPHICS_MODE_NAMES, sameInForce, setByHand, withMode, type GraphicsInForce, type GraphicsMode, type GraphicsSettings, type Sharpness } from './graphicsSettings';
 import type { StudioTheme } from './studioTheme';
 import { updateLine, type UpdateAnswer } from '../pwa/onDevice';
 
 export const SETTINGS_ACTION = Object.freeze({
+  /** the DEV BAKE ROOM link at the foot of SETTINGS (`devBakeRoomUrl`) */
+  devBakeRoom: 'sarahlab:settings:dev-bake-room',
   /** the ⚙ on the stage */
   open: 'sarahlab:settings',
   mode: 'sarahlab:settings:mode:',
@@ -28,8 +31,14 @@ export const SETTINGS_ACTION = Object.freeze({
   smoothing: 'sarahlab:settings:smoothing:',
   apply: 'sarahlab:settings:apply',
   update: 'sarahlab:settings:update',
+  gameBody: 'sarahlab:settings:game-body:',
+  gameExport: 'sarahlab:settings:game-export',
 });
-export const SETTINGS_FIELD = Object.freeze({ mode: 'sarahlab-settings-mode', pending: 'sarahlab-settings-pending', skin: 'sarahlab-settings-skin', about: 'sarahlab-settings-about', update: 'sarahlab-settings-update', notice: 'sarahlab-settings-notice' });
+export const SETTINGS_FIELD = Object.freeze({ mode: 'sarahlab-settings-mode', pending: 'sarahlab-settings-pending', skin: 'sarahlab-settings-skin', about: 'sarahlab-settings-about', update: 'sarahlab-settings-update', notice: 'sarahlab-settings-notice', gameBody: 'sarahlab-settings-game-body', gameExport: 'sarahlab-settings-game-export' });
+
+/** Which body is drawn: her own full skin, or one of the game skins over it. */
+export type GameBody = 'full' | '20k' | '8k';
+export const GAME_BODIES: readonly (readonly [GameBody, string, string])[] = Object.freeze([['full', 'FULL', 'her own'], ['20k', '20K', 'main character'], ['8k', '8K', 'crowd']] as const);
 /** In a row's `data-action`: the chip that gives the row back to the mode. */
 export const BY_MODE = 'mode';
 
@@ -63,12 +72,19 @@ export interface SettingsPanelHooks {
   checkUpdate?(): Promise<UpdateAnswer>;
   update?(): void;
   newer?(): boolean;
+  /**
+   * GAME BODY (Joshua, 2026-11-28: the game skins, "if it looks good and I approve, you can link it to the skeleton/old skin
+   * points"): which body is drawn, at once and not kept -- `asked` the one pressed (it may still be loading), `offered`
+   * whether this body has game skins (the female base model's only), `line` what is drawn in words. Without it the card is
+   * not shown.
+   */
+  gameBody?: { asked(): GameBody; set(body: GameBody): void; offered(): boolean; line(): string; exportDressed?(): Promise<string> };
 }
 
 export interface SettingsPanel { readonly element: HTMLElement; refresh(): void }
 
 const skinName = (light: boolean) => (light ? 'LIGHT' : 'FULL');
-const sharpName = (n: 1 | 2) => (n === 1 ? '1×' : 'UP TO 2×');
+const sharpName = (n: Sharpness) => (n === 1 ? '1×' : `UP TO ${n}×`);
 const smoothName = (on: boolean) => (on ? 'ON' : 'OFF');
 
 export const SETTINGS_CSS = `
@@ -85,6 +101,17 @@ export const SETTINGS_CSS = `
 .sl-set .sl-set-apply{margin-top:8px;width:100%;min-height:44px;border-radius:10px;border:1px solid var(--sl-accent);background:var(--sl-on-soft);color:var(--sl-ink);font:700 12px system-ui,sans-serif;letter-spacing:.08em;cursor:pointer}
 .sl-set .sl-set-theme{min-height:38px;padding:5px 14px;border-radius:10px;border:1px solid var(--sl-btn-line);background:var(--sl-btn);color:var(--sl-ink);font:700 11px system-ui,sans-serif;letter-spacing:.05em;cursor:pointer}
 .sl-set .sl-set-danger{color:var(--sl-danger,#d46a53);font-weight:700}`;
+
+/**
+ * The work preview's bake room from a page of the site: `work/?bakeroom` beside the page, or `?bakeroom` on a page already
+ * in /work/ (the preview's own Settings).
+ */
+export function devBakeRoomUrl(base: string): string {
+  let url: URL;
+  try { url = new URL(base); } catch { return 'work/?bakeroom'; }
+  const inWork = /\/work\/[^/]*$/.test(url.pathname);
+  return new URL(inWork ? './?bakeroom' : 'work/?bakeroom', url).href;
+}
 
 export function settingsPanel(doc: Document, hooks: SettingsPanelHooks): SettingsPanel {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -124,9 +151,10 @@ export function settingsPanel(doc: Document, hooks: SettingsPanelHooks): Setting
     return { own, picks };
   }
   const skinRow = row<'light' | 'full'>('HER SKIN', SETTINGS_ACTION.skin, [['light', 'light', 'LIGHT'], ['full', 'full', 'FULL']], (s, v) => ({ ...s, skin: v }));
-  const sharpRow = row<1 | 2>('SCREEN SHARPNESS', SETTINGS_ACTION.sharpness, [[1, '1', '1×'], [2, '2', 'UP TO 2×']], (s, v) => ({ ...s, sharpness: v }));
+  // (UP TO 3×: by hand alone, for a screen that has it -- graphicsSettings.ts)
+  const sharpRow = row<Sharpness>('SCREEN SHARPNESS', SETTINGS_ACTION.sharpness, [[1, '1', '1×'], [2, '2', 'UP TO 2×'], [3, '3', 'UP TO 3×']], (s, v) => ({ ...s, sharpness: v }));
   const smoothRow = row<boolean>('EDGE SMOOTHING', SETTINGS_ACTION.smoothing, [[false, 'off', 'OFF'], [true, 'on', 'ON']], (s, v) => ({ ...s, smoothing: v }));
-  const tip = el('div', 'sl-set-note', 'Light skin: fewer triangles, the same shape. 1× sharpness and no smoothing draw fewer pixels: faster, a little softer and rougher at the edges.');
+  const tip = el('div', 'sl-set-note', 'Light skin: fewer triangles, the same shape. 1× sharpness and no smoothing draw fewer pixels: faster, a little softer and rougher at the edges. Up to 3× is the sharpest a 3× screen can show, and draws over twice the pixels of 2×.');
   tip.style.marginTop = '9px';
   perf.appendChild(tip);
 
@@ -137,6 +165,25 @@ export function settingsPanel(doc: Document, hooks: SettingsPanelHooks): Setting
   apply.addEventListener('click', (e) => { e.stopPropagation(); hooks.apply(); });
   pending.append(pendingLine, apply);
   root.appendChild(pending);
+
+  // ------------------------------------------------------------ game body
+  const gameCard = card('GAME BODY');
+  const gameChips = el('div', 'sl-set-chips');
+  const gamePicks = GAME_BODIES.map(([id, name, sub]) => { const b = chip(`${SETTINGS_ACTION.gameBody}${id}`, () => hooks.gameBody?.set(id)); say(b, name, sub); gameChips.appendChild(b); return [id, b] as const; });
+  const gameLine = el('div', 'sl-set-note'); gameLine.dataset.field = SETTINGS_FIELD.gameBody; gameLine.style.marginTop = '6px';
+  // EXPORT DRESSED: the game skin worn, with what she wears drawn into its pictures, and her hair (a .zip: SarahLabScene `dressedGameFiles`)
+  const gameExport = el('button', 'sl-set-apply', 'EXPORT DRESSED'); gameExport.type = 'button'; gameExport.dataset.action = SETTINGS_ACTION.gameExport; gameExport.style.marginTop = '9px';
+  const gameExportSays = el('div', 'sl-set-note'); gameExportSays.dataset.field = SETTINGS_FIELD.gameExport; gameExportSays.style.marginTop = '6px';
+  let exporting = false, exportSaid = '';
+  gameExport.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (exporting || !hooks.gameBody?.exportDressed) return;
+    exporting = true; exportSaid = ''; panel.refresh();
+    void hooks.gameBody.exportDressed().then((said) => { exportSaid = said; }, (error) => { console.error('[sarahlab] the dressed game files could not be written', error); exportSaid = `Could not export: ${error instanceof Error ? error.message : String(error)}`; })
+      .finally(() => { exporting = false; panel.refresh(); });
+  });
+  gameCard.append(gameChips, gameLine, gameExport, gameExportSays);
+  if (!hooks.gameBody) gameCard.style.display = 'none';
 
   // ------------------------------------------------------------ theme
   const themeCard = card('THEME');
@@ -173,6 +220,16 @@ export function settingsPanel(doc: Document, hooks: SettingsPanelHooks): Setting
   });
   if (hooks.checkUpdate) about.append(updateButton, updateSays);
 
+  // ------------------------------------------------------------ dev
+  // DEV BAKE ROOM (Joshua, 2026-12-02: "adding a link in main to your branch so it can load your room from main… Add under
+  // settings at the way bottom like 'DEV Bake Room'"): the work preview -- claude-work built into the site's /work/ by the
+  // deploy workflow -- opened with its bake room, in this tab (BACK returns here)
+  const dev = card('DEV');
+  const devLink = el('a', 'sl-set-theme', 'DEV BAKE ROOM'); devLink.dataset.action = SETTINGS_ACTION.devBakeRoom;
+  devLink.href = devBakeRoomUrl(doc.baseURI ?? ''); devLink.style.display = 'inline-block'; devLink.style.textDecoration = 'none'; devLink.style.lineHeight = '26px';
+  devLink.addEventListener('click', (e) => e.stopPropagation());
+  dev.append(devLink, el('div', 'sl-set-note', "Claude's work in progress, with the bake room: run its checks on this device, pin notes on its pictures, save a report to send back."));
+
   const text = (node: HTMLElement, t: string) => { if (node.textContent !== t) node.textContent = t; };
   const pressed = (b: HTMLButtonElement, on: boolean) => { const v = String(on); if (b.getAttribute('aria-pressed') !== v) b.setAttribute('aria-pressed', v); };
 
@@ -197,6 +254,15 @@ export function settingsPanel(doc: Document, hooks: SettingsPanelHooks): Setting
         if (now.sharpness !== next.sharpness) parts.push(`${sharpName(next.sharpness).toLowerCase()} sharpness`);
         if (now.smoothing !== next.smoothing) parts.push(`smoothing ${smoothName(next.smoothing).toLowerCase()}`);
         text(pendingLine, `Kept. To draw with ${parts.join(', ')} the room loads again: save her first (Library) if she has changes to keep.`);
+      }
+      if (hooks.gameBody) {
+        const g = hooks.gameBody, on = g.offered(), asked = on ? g.asked() : 'full';
+        for (const [id, b] of gamePicks) { pressed(b, id === asked); b.disabled = !on && id !== 'full'; }
+        text(gameLine, on ? g.line() : 'The game skins are drawn once the body is in.');
+        const worn = on && asked !== 'full' && !!g.exportDressed;
+        gameExport.style.display = worn ? '' : 'none'; gameExport.disabled = exporting;
+        text(gameExport, exporting ? 'EXPORTING…' : `EXPORT DRESSED ${asked.toUpperCase()} · .glb + hair`);
+        text(gameExportSays, worn ? exportSaid : ''); gameExportSays.style.display = worn && exportSaid ? '' : 'none';
       }
       text(themeButton, hooks.theme() === 'light' ? '☀ LIGHT · tap for dark' : '☾ DARK · tap for light');
       // (the line was the Library's and names itself: the card's title says it here)

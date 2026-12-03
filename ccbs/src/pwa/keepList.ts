@@ -51,10 +51,14 @@ export const NOT_AHEAD: readonly RegExp[] = Object.freeze([
   // a file no part of the room asks for (a badge). (The bodies her approved one was built from were here until
   // 2026-11-19, when they were taken out of the site: "delete all the other female models".)
   /^models\/badge\.glb$/,
+  // (a modelled set refitted to her, `models/garments/`, is to be named here when one is on the site: fetched when an
+  // outfit wears it -- sarahLabTool.ts `MODELLED_SETS`, none since her tee set was passed on, 2026-12-01)
   // each hairstyle's LIGHT twin, hers and his (`models/hair/male/`), for a game with many characters: the room wears the
   // full file. And the file her first hairstyle was baked from, which only the story's bake reads now (`hairStyles.ts`:
   // the room wears the toolkit's)
   /^models\/hair\/(male\/)?[a-z0-9-]+-light\.glb$/, /^models\/sarah-v2-hair\.glb$/,
+  // the game skins (gameSkin/, Joshua, 2026-11-28), their links and heights: a game's, and a probe's in the room
+  /^models\/game\//,
   // the Home Screen's own (the browser asks for them when it wants them, without a revision)
   /^icons\//, /^manifest\.webmanifest$/,
 ]);

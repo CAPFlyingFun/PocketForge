@@ -538,13 +538,16 @@ export function buildBoneOffsets(rig: BuildRig, amounts: BuildAmounts, out: Floa
 }
 
 /**
- * Set every bone's local translation and scale from its rest plus the build. Never
- * accumulates; approved amounts restore the rest exactly. Call `updateMatrixWorld` after.
+ * Every bone's local translation and scale as the build sets them (3 numbers a bone each, as her live bones hold them):
+ * its rest plus the build, the head, wrists and ankles sized about their own origins. What `applyBuildToBones` writes
+ * into her bones, for a file of her skeleton as well (EXPORT DRESSED: a game skinning her by the file's inverse binds
+ * stands her as the room does).
  */
-export function applyBuildToBones(rig: BuildRig, amounts: BuildAmounts): void {
+export function buildBoneTransforms(rig: BuildRig, amounts: BuildAmounts): { position: Float64Array; scale: Float64Array } {
   const offsets = buildBoneOffsets(rig, amounts);
   const { bones, parent, restPosition: rp, restScale: rs, toLocal: A } = rig;
-  for (let k = 0; k < bones.length; k += 1) {
+  const n = bones.length, position = new Float64Array(3 * n), scale = Float64Array.from(rs);
+  for (let k = 0; k < n; k += 1) {
     const p = parent[k];
     let dx = 0, dy = 0, dz = 0;
     if (p >= 0) {
@@ -557,23 +560,28 @@ export function applyBuildToBones(rig: BuildRig, amounts: BuildAmounts): void {
       }
     }
     // a zero offset writes the captured rest itself, so −0 and rounding can never creep in
-    bones[k].position.set(
-      dx === 0 ? rp[3 * k] : rp[3 * k] + dx,
-      dy === 0 ? rp[3 * k + 1] : rp[3 * k + 1] + dy,
-      dz === 0 ? rp[3 * k + 2] : rp[3 * k + 2] + dz,
-    );
-    bones[k].scale.set(rs[3 * k], rs[3 * k + 1], rs[3 * k + 2]);
+    position[3 * k] = dx === 0 ? rp[3 * k] : rp[3 * k] + dx;
+    position[3 * k + 1] = dy === 0 ? rp[3 * k + 1] : rp[3 * k + 1] + dy;
+    position[3 * k + 2] = dz === 0 ? rp[3 * k + 2] : rp[3 * k + 2] + dz;
   }
-  size(rig, rig.headBone, amounts.head);
-  size(rig, rig.wrists[0], amounts.hands); size(rig, rig.wrists[1], amounts.hands);
-  size(rig, rig.ankles[0], amounts.feet); size(rig, rig.ankles[1], amounts.feet);
+  // a uniform size about the bone's own origin; its children follow
+  const size = (k: number, factor: number) => { if (factor !== 1) for (let c = 0; c < 3; c += 1) scale[3 * k + c] = rs[3 * k + c] * factor; };
+  size(rig.headBone, amounts.head);
+  size(rig.wrists[0], amounts.hands); size(rig.wrists[1], amounts.hands);
+  size(rig.ankles[0], amounts.feet); size(rig.ankles[1], amounts.feet);
+  return { position, scale };
 }
 
-/** A uniform size about the bone's own origin; its children follow. */
-function size(rig: BuildRig, k: number, factor: number): void {
-  if (factor === 1) return;
-  const rs = rig.restScale;
-  rig.bones[k].scale.set(rs[3 * k] * factor, rs[3 * k + 1] * factor, rs[3 * k + 2] * factor);
+/**
+ * Set every bone's local translation and scale from its rest plus the build (`buildBoneTransforms`). Never
+ * accumulates; approved amounts restore the rest exactly. Call `updateMatrixWorld` after.
+ */
+export function applyBuildToBones(rig: BuildRig, amounts: BuildAmounts): void {
+  const { position: p, scale: s } = buildBoneTransforms(rig, amounts);
+  for (let k = 0; k < rig.bones.length; k += 1) {
+    rig.bones[k].position.set(p[3 * k], p[3 * k + 1], p[3 * k + 2]);
+    rig.bones[k].scale.set(s[3 * k], s[3 * k + 1], s[3 * k + 2]);
+  }
 }
 
 /** Metres to raise her so her lower sole stays on the floor (0 when approved). */

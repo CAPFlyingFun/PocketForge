@@ -10,6 +10,8 @@
 declare const __APP_VERSION__: string;
 declare const __BUILD_COMMIT__: string;
 declare const __BUILD_DATE__: string;
+/** True in the work preview (the site's /work/, built from claude-work by the deploy workflow): no worker, said on screen. */
+declare const __CCBS_PREVIEW__: boolean;
 
 /**
  * THE RELAY THIS BUILD TALKS TO, baked in rather than fetched.

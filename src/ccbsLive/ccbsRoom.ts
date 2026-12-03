@@ -84,8 +84,10 @@ function nextFrame(): Promise<void> {
  * `builderPanel`), so the listener holds the whole room -- her body, her baby, her organs -- as long as the page lives.
  * MEASURED in PocketForge: each room let go kept about 285 MB (four Live body turns 184 MB to 1.3 GB), and a heap
  * snapshot's only path to it ran document → pointerup listener `lifted` → the panel → the room's hooks.
- * Until the builder lets its panel go, PocketForge takes off every page-wide POINTER listener a room put on while it
- * opened, when that room is let go. (PocketForge's own pointer listeners are on `window`, never on `document`.)
+ * The builder lets its panel go since v0.9.92 (commit 8f9e511, taken 2026-12-03), and its topCut's `reach` getter,
+ * which kept the FIRST room for good, is a WeakMap now. PocketForge still takes off every page-wide POINTER listener a
+ * room put on while it opened, when that room is let go: a safety net, should another panel leave one behind.
+ * (PocketForge's own pointer listeners are on `window`, never on `document`.)
  */
 const ROOM_POINTER_TYPES = new Set(['pointerdown', 'pointermove', 'pointerup', 'pointercancel']);
 interface PageListener { type: string; listener: EventListenerOrEventListenerObject; capture: boolean }

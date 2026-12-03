@@ -1,7 +1,7 @@
 # ccbs/: a copy of the Custom Character Builder System
 
-Copied from `CAPFlyingFun/Custom-Character-Builder-System`, branch `main`, commit `0380150`
-(2026-11-28, v0.9.79: a character's load report and the export for games).
+Copied from `CAPFlyingFun/Custom-Character-Builder-System`, branch `main`, commit `b1c97fe`
+(2026-12-03, v0.9.92: a room opened and closed in code is let go -- PocketForge's leaks).
 
 What was copied, unchanged: `src/`, `package.json`, `tsconfig.json`, `README.md`. Not copied: `public/` (the models,
 textures and pictures: PocketForge loads them from the builder's own site, the same website), `assets-archive/`,

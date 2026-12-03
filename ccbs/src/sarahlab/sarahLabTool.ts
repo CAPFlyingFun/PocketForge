@@ -9,6 +9,7 @@
  * which no other scene reads.
  */
 import { BIRTH_STYLES, type BirthStyle } from '../actor/humanBirth';
+import { NIPPLES_FIELD } from './nippleShape';
 import { BELLY_KNOTS, bellyKeyWeights, type BellyCurve } from './bellyInterpolation';
 import { BODY_CONTROLS, type BodyShape } from '../actor/bodyShape';
 import type { RandomSpec } from '../actor/bodyRandom';
@@ -56,6 +57,9 @@ export const SARAH_SKELETON_MODEL = 'models/sarah-skeleton.glb';
  * bone after it is named one further on: the room finds his bones BY ROLE (`measureHuman`), never by her names.
  */
 export const MALE_BASE_MODEL = 'models/male-base.glb';
+// (THE NEW FEMALE MODEL, made for him by someone else, was a third body here from 2026-12-01 -- "Add as a second version for
+// now…" -- to 2026-12-02: "remove the new model from the Repo, it has some issues… for now". Git has her file,
+// `public/models/new-female.glb`, and `scripts/newFemale/make.mjs` makes it again from the file as delivered.)
 /** A model rigged with its arms level (v1 and the skeleton): T-POSE is its bind, and ARMS has nothing to raise. */
 export function levelArmsModel(modelId: string): boolean {
   return modelId === 'v1' || modelId === 'skeleton';
@@ -797,7 +801,21 @@ export interface BuiltInOutfit { readonly name: string; readonly garments: reado
   /** Its skirt's colour (a tint of the pack's ATHLETIC knit, as its painted part was dyed): a skirt has no paint of its own to take one from. */
   readonly skirtTint?: string;
   /** HIS (the male base model's): offered on him and only on him (`offeredOutfits`); every other outfit is hers. */
-  readonly his?: true }
+  readonly his?: true;
+  /** A MODELLED SET it wears (`MODELLED_SETS`): one file of modelled pieces refitted to her, fetched as it is first worn. */
+  readonly modelled?: ModelledSet }
+/**
+ * THE MODELLED SETS: the new female model's clothes refitted to the female base model (her file out of the site since
+ * 2026-12-02: `scripts/newFemale/make.mjs` makes it again) (Joshua, 2026-12-01: "use the work
+ * they did, but maybe trying to apply the clothing and some of the methods to our model"; `scripts/newFemale/fitGarment.mts`).
+ * Each one file of pieces skinned to her skeleton, carrying her morphs by name; `shoes`: it has shoes of its own (her
+ * sneakers stand aside for them). NONE YET: her tee, leggings and sneakers, the pilot, were passed on (Joshua, 2026-12-01:
+ * "Let's pass on this shirt as we have the cloth and painted one that looks good… The bellybutton looks too big and we
+ * already have something that works"); her coat set is to come ("I think the coat is fine though as we don't have one yet").
+ */
+export interface ModelledSetFile { readonly path: string; readonly shoes: boolean }
+export const MODELLED_SETS: Readonly<Record<string, ModelledSetFile>> = Object.freeze({});
+export type ModelledSet = string;
 export const OUTFITS: readonly BuiltInOutfit[] = [
   { name: 'tee + leggings', garments: ['shirtAthletic', 'leggings'] },
   { name: 'top + low leggings', garments: ['shirtAthletic', 'leggingsLow'] },
@@ -911,6 +929,9 @@ export const OUTFITS: readonly BuiltInOutfit[] = [
     paint: [{ template: 'shortsMale', fabric: { family: 'athletic', colour: 0, tint: shorts } }],
     fabrics: { shirtSpandexLite: { family: 'jersey', colour: 0, tint: tee } },
   })),
+  // HIS TRUE BRIEFS (Joshua, 2026-11-30): a leg opening shaped round his thigh (paintTemplates `briefsMale`). Put after
+  // everything there was
+  { name: 'his briefs', garments: [], his: true, paint: [{ template: 'briefsMale', fabric: { family: 'athletic', colour: 0, tint: MALE_COLOURS.black } }] },
 ];
 /**
  * NAMES THE BUILT-IN OUTFITS HAD (Joshua, 2026-11-13: "let's remove the word Sarah and keep everything generic"): the
@@ -1728,6 +1749,8 @@ export function bodyShapeFieldWeights(shape: BodyShape, bumpPercent: number, cur
     'shape:breastDroop': (shape.breastDroop / 5) * s,
     'shape:breastUpper': (shape.breastUpper / 10) * s,
     'shape:breastLower': (shape.breastLower / 10) * s,
+    // her nipples out of her breast over 100% (nippleShape.ts; under 100% her normal map's relief eases off instead)
+    [NIPPLES_FIELD]: Math.max(0, ((shape.nipples ?? 100) - 100) / 100),
   };
 }
 

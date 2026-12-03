@@ -197,8 +197,8 @@ export async function saveAhead(files: readonly AheadFile[], env: AheadEnv): Pro
 
 export interface OnDevice {
   state(): DeviceState;
-  /** Called whenever the state changes. */
-  watch(changed: () => void): void;
+  /** Called whenever the state changes; what it hands back stops it (a room that is closed lets go of its watcher). */
+  watch(changed: () => void): () => void;
   /**
    * Resolves once the worker answers this page's requests -- at once on every visit but a device's first -- or after
    * `FIRST_VISIT_WAIT_MS`. The room starts loading after it, so that on the first visit too her files pass through the
@@ -233,13 +233,13 @@ export interface OnDeviceEnv {
 }
 
 /** A state that keeps its listeners told. */
-function tracked(first: DeviceState): { get(): DeviceState; set(change: Partial<DeviceState>): void; watch(changed: () => void): void } {
+function tracked(first: DeviceState): { get(): DeviceState; set(change: Partial<DeviceState>): void; watch(changed: () => void): () => void } {
   let state = first;
   const listeners: (() => void)[] = [];
   return {
     get: () => state,
     set(change) { state = Object.freeze({ ...state, ...change }); for (const l of listeners) { try { l(); } catch { /* a listener's own trouble */ } } },
-    watch(changed) { listeners.push(changed); },
+    watch(changed) { listeners.push(changed); return () => { const k = listeners.indexOf(changed); if (k >= 0) listeners.splice(k, 1); }; },
   };
 }
 

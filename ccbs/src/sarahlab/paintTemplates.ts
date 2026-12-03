@@ -39,6 +39,15 @@ export interface CoverageParams {
   /** Lower body: where the legs begin (0 from the hips; higher for stockings and socks) and end (1 at the ankle). */
   readonly legStart: number;
   readonly legEnd: number;
+  /**
+   * A drawn bottom's LEG OPENING shaped round the thigh (`bottomCut.legOpenOf`; Joshua, 2026-11-30, of his true briefs: a
+   * ring round his leg left the lower half of his seat bare): how much further down his leg than `legEnd` (shares of his
+   * leg, as `legEnd`; under 0 higher) its edge is at the OUTSIDE of his hip, at his FRONT, on the INSIDE of his thigh and
+   * at his BACK, a smooth curve round his thigh through the four. Absent or null: a flat ring at `legEnd`, as always.
+   * `gusset`: half the width of a strip down his middle under his crotch (metres) that is cloth whatever his legs do
+   * (`bottomCut.gussetAt`): a stride pulls the two legs' openings apart there.
+   */
+  readonly legOpen?: { readonly outer: number; readonly front: number; readonly inner: number; readonly back: number; readonly gusset?: number } | null;
   /** Lower body: carry on over the feet. */
   readonly feet: boolean;
   /** Upper body: hem at front and back, neckline at front and back, on the trunk (null: no upper part). */
@@ -538,6 +547,24 @@ export function followedRises(bellyPct: number): { readonly front: number; reado
  * the top of his seat behind -- and a 3.5 cm elastic waistband with a 1 cm hem.
  */
 const MALE_RISE = Object.freeze({ front: 0.1, side: 0.14, back: 0.18 });
+/**
+ * HIS BRIEFS' LEG OPENING (GAME TUNING, by eye in the room): its edge at the outside of his hip, his front, the inside of
+ * his thigh and his back, as shares of his leg from his hip joint (a centimetre is about 0.0125 of it; under 0 higher).
+ * Its LEG LENGTH is their mean, so his paint a value a vertex is a ring through the middle of it. MEASURED in the room
+ * 2026-11-30: the inside at 0.0625 and at 0.105 left a strip of his skin bare under his crotch (from below, and from
+ * behind a wedge between his cheeks); at 0.13 the briefs run under his crotch, front to back.
+ */
+const BRIEF_AT = Object.freeze({ outer: -0.0125, front: 0.03, inner: 0.13, back: 0.12 });
+/**
+ * Half the width of his briefs' GUSSET (metres; GAME TUNING): a strip down his middle under his crotch that is cloth
+ * whatever his legs do. MEASURED in the room 2026-11-30, walking: without it a ragged notch of his skin at the front of
+ * his crotch in a stride, where the two legs' openings meet and the leg in front pulls its own open.
+ */
+const BRIEF_GUSSET = 0.015;
+const BRIEF_OPEN = (() => {
+  const end = (BRIEF_AT.outer + BRIEF_AT.front + BRIEF_AT.inner + BRIEF_AT.back) / 4;
+  return Object.freeze({ end, open: Object.freeze({ outer: BRIEF_AT.outer - end, front: BRIEF_AT.front - end, inner: BRIEF_AT.inner - end, back: BRIEF_AT.back - end, gusset: BRIEF_GUSSET }) });
+})();
 const BRIEF_BANDS = Object.freeze({ waist: 0.035, leg: 0.01 }), MALE_SHORTS_BANDS = Object.freeze({ waist: 0.035, leg: 0.015 });
 const STOCKING_BANDS = Object.freeze({ top: 0.045 }), KNEE_SOCK_BANDS = Object.freeze({ top: 0.02 }), CREW_SOCK_BANDS = Object.freeze({ top: 0.04 });
 const FULL = Object.freeze({ riseFront: 1, riseSide: 1, riseBack: 1 });
@@ -583,6 +610,10 @@ export const COVERAGE_TEMPLATES: readonly CoverageTemplate[] = Object.freeze(([
   // elastic waistband and a narrow hem. Trunks end under the fold of his seat, boxer briefs a third of the way to his
   // knee. (True briefs, cut up over his hips, are not a ring round his leg: MEASURED 2026-11-20 at 0.04 of his leg the
   // lower half of his seat was bare. They want a drawn leg opening, as her bikini bottom has)
+  // HIS TRUE BRIEFS (Joshua, 2026-11-30: "work on the male model/clothing"; a ring round his leg at 0.04 of it left the
+  // lower half of his seat bare): a leg opening shaped round his thigh (`legOpen`, `bottomCut.legOpenOf`) -- high at the
+  // outside of his hip, along the crease of his groin in front, at his crotch inside, under his seat behind
+  ['briefsMale', 'Briefs', 'Shorts', lower(MALE_RISE, BRIEF_OPEN.end, { lowBand: BRIEF_BANDS, legOpen: BRIEF_OPEN.open })],
   ['trunks', 'Trunks', 'Shorts', lower(MALE_RISE, 0.105, { lowBand: BRIEF_BANDS })],
   ['boxerBriefs', 'Boxer briefs', 'Shorts', lower(MALE_RISE, 0.17, { lowBand: BRIEF_BANDS })],
   // ...and over them, at the same rise: athletic shorts a hand over his knee, and compression tights to his ankle

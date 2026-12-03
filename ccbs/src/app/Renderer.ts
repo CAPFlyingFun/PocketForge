@@ -5,8 +5,13 @@
  */
 import * as THREE from 'three';
 
-/** Above 2 the extra fragments cost battery and buy nothing a phone can show. */
-const MAX_PIXEL_RATIO = 2;
+/**
+ * The room draws up to 2 device pixels a CSS pixel unless asked for more: above 2 the extra fragments cost battery and buy
+ * little a phone can show. Up to 3 when SETTINGS' SCREEN SHARPNESS asks for it by hand (Joshua, 2026-12-02: his iPhone 15
+ * Plus is 3x; graphicsSettings.ts).
+ */
+const DEFAULT_PIXEL_RATIO = 2;
+const MAX_PIXEL_RATIO = 3;
 
 export type ResizeListener = (width: number, height: number) => void;
 
@@ -23,7 +28,7 @@ export class Renderer {
    */
   constructor(private readonly host: HTMLElement, opts: { readonly antialias?: boolean; readonly maxPixelRatio?: number } = {}) {
     this.gl = new THREE.WebGLRenderer({ antialias: opts.antialias ?? true });
-    this.gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, Math.min(MAX_PIXEL_RATIO, Math.max(1, opts.maxPixelRatio ?? MAX_PIXEL_RATIO))));
+    this.gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, Math.min(MAX_PIXEL_RATIO, Math.max(1, opts.maxPixelRatio ?? DEFAULT_PIXEL_RATIO))));
     this.gl.domElement.style.display = 'block';
     host.appendChild(this.gl.domElement);
     this.fit();

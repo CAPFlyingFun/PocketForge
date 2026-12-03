@@ -46,6 +46,20 @@ export function centreCrop(width: number, height: number, aspect: number): CropR
 }
 
 /**
+ * A part of a `width`×`height` image given as SHARES of it (x, y from its top left, w, h), in whole pixels inside the
+ * image: what the bake room's pictures take of the canvas, the STAGE the room frames her in (on a phone held upright
+ * the room draws her above its controls, and a crop of the canvas's middle cut her off -- Joshua, 2026-12-02: "the
+ * camera was too low"). A region with no extent left is the whole image.
+ */
+export function regionRect(width: number, height: number, region: CropRect): CropRect {
+  const W = Math.max(0, Math.floor(width)), H = Math.max(0, Math.floor(height));
+  const clamp = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
+  const x0 = clamp(region.x), y0 = clamp(region.y), x1 = clamp(region.x + region.w), y1 = clamp(region.y + region.h);
+  const x = Math.round(x0 * W), y = Math.round(y0 * H), w = Math.round(x1 * W) - x, h = Math.round(y1 * H) - y;
+  return w > 0 && h > 0 ? { x, y, w, h } : { x: 0, y: 0, w: W, h: H };
+}
+
+/**
  * How far from the CENTRE of a box of extents `size` a camera with vertical field of view `fovDeg` must stand so that
  * every corner of the box is inside the view, when the visible part of the picture has aspect `aspect` (w/h). The
  * camera looks at the box centre from direction (yaw, pitch): its position is centre + d * (cos(pitch)*sin(yaw),
@@ -124,6 +138,8 @@ export interface ShotOptions {
   readonly hide?: readonly THREE.Object3D[];
   /** A background for the shot only. scene.background is restored afterwards, even if rendering throws. Undefined leaves the scene's own background. */
   readonly background?: THREE.Color | THREE.Texture | null;
+  /** The part of the drawing buffer the picture is of, as shares of it (`regionRect`): width and height then crop and scale within it. Undefined: all of it. */
+  readonly region?: CropRect;
 }
 
 /** A whole number of pixels, at least one. */
@@ -135,15 +151,17 @@ function pixels(n: number): number {
  * Copy `source` onto a new 2D canvas, cropped and scaled per `width`/`height`. Only one of the two given keeps the
  * buffer's own shape and scales it to that one. Null when there is no document, no 2D context, or nothing drawn.
  */
-function copyCanvas(source: HTMLCanvasElement, width: number | undefined, height: number | undefined): HTMLCanvasElement | null {
-  const sw = source.width, sh = source.height;
-  if (typeof document === 'undefined' || sw <= 0 || sh <= 0) return null;
-  let crop: CropRect = { x: 0, y: 0, w: sw, h: sh };
+function copyCanvas(source: HTMLCanvasElement, width: number | undefined, height: number | undefined, region?: CropRect): HTMLCanvasElement | null {
+  if (typeof document === 'undefined' || source.width <= 0 || source.height <= 0) return null;
+  const base = region ? regionRect(source.width, source.height, region) : { x: 0, y: 0, w: source.width, h: source.height };
+  const sw = base.w, sh = base.h;
+  let crop: CropRect = base;
   let outW = sw, outH = sh;
   if (width !== undefined && height !== undefined) {
     outW = pixels(width);
     outH = pixels(height);
-    crop = centreCrop(sw, sh, outW / outH);
+    const c = centreCrop(sw, sh, outW / outH);
+    crop = { x: base.x + c.x, y: base.y + c.y, w: c.w, h: c.h };
   } else if (width !== undefined) {
     outW = pixels(width);
     outH = pixels(width * sh / sw);
@@ -180,7 +198,7 @@ export function shoot(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera:
     renderer.setRenderTarget(null);
     renderer.render(scene, camera);
     // In this same call: the drawing buffer is not kept past the task that drew it.
-    return copyCanvas(renderer.domElement, opts.width, opts.height);
+    return copyCanvas(renderer.domElement, opts.width, opts.height, opts.region);
   } finally {
     hide.forEach((o, i) => { o.visible = wasVisible[i]; });
     scene.background = background;

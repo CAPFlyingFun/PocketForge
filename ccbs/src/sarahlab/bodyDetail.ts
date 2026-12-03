@@ -16,6 +16,7 @@
  * Pure arithmetic over plain arrays.
  */
 import { BODY_REGIONS, type BodyMap } from './bodyRegions';
+import { PointGrid } from './pointGrid';
 
 /** How much of each detail stays visible under paint: 1 all of it, 0 none. */
 export interface DetailKeep { readonly nipple: number; readonly navel: number }
@@ -46,6 +47,55 @@ export interface DetailInput {
   readonly passes?: number;
   /** Her navel, if the caller knows it (the vertex her navel morph moves most); otherwise found on the surface. */
   readonly navelHint?: number;
+  /**
+   * How the nipples are found: 'apex' (hers, as it always was: each breast's most forward point, the strongest bump near
+   * it) or 'ring' (the male base model's: the strongest bump over the plane fitted to the skin round it, `NIPPLE_RING`).
+   * A FAULT FOUND 2026-11-29: on him 'apex' found a point of each pec 4.7 and 4.1 cm in from his nipple and 2 cm under it
+   * -- his nipples are lower on his trunk than `NIPPLE_WINDOW` looks (0.55 of it) -- so BREAST DETAIL softened that point
+   * and his nipples showed through a painted shirt whole.
+   */
+  readonly nippleWay?: 'apex' | 'ring';
+}
+
+/**
+ * 'ring' (the male base model's nipples, MEASURED 2026-11-29 on his body file: each a bump 9.2 mm over the plane fitted
+ * to the skin 1.5 to 3 cm round it, at (0.122, 1.241, 0.104) and (-0.109, 1.236, 0.101) metres): where it is looked for --
+ * out from his midline and up his trunk (as `NIPPLE_WINDOW`), facing his front by `facing` at least (a first build looked
+ * on his sides as well, and found the fold in front of each armpit: MEASURED in the room, 6 and 8 cm out from his nipples)
+ * -- and the ring the plane is fitted to (of his trunk).
+ */
+export const NIPPLE_RING = Object.freeze({ across: [0.3, 0.85] as const, trunk: [0.42, 0.85] as const, ring: [0.027, 0.054] as const, least: 0.004, facing: 0.7 });
+
+/** 'ring': each side's strongest bump over the plane of the skin round it (-1 where none stands `least` of the trunk). */
+export function nipplesByRing(map: BodyMap, P: ArrayLike<number>, N: ArrayLike<number>, trunkLength: number): [number, number] {
+  const n = map.region.length, id = (v: number) => BODY_REGIONS[map.region[v] - 1]?.id ?? '';
+  const inside: number[] = [];
+  for (let v = 0; v < n; v++) {
+    const r = id(v);
+    if ((r !== 'chest' && r !== 'belly') || map.front[v] <= 0) continue;
+    if (map.across[v] < NIPPLE_RING.across[0] || map.across[v] > NIPPLE_RING.across[1] || map.trunk[v] < NIPPLE_RING.trunk[0] || map.trunk[v] > NIPPLE_RING.trunk[1]) continue;
+    if (N[v * 3 + 2] * map.facing < NIPPLE_RING.facing) continue;
+    inside.push(v);
+  }
+  const r0 = NIPPLE_RING.ring[0] * trunkLength, r1 = NIPPLE_RING.ring[1] * trunkLength, grid = new PointGrid(P, r1, inside);
+  const best: [number, number] = [-1, -1], top = [NIPPLE_RING.least * trunkLength, NIPPLE_RING.least * trunkLength];
+  for (const c of inside) {
+    const cx = P[c * 3], cy = P[c * 3 + 1], cz = P[c * 3 + 2];
+    // the plane z = a + b x + c y over the ring (his front faces +z or -z: `map.facing`), by least squares
+    let s00 = 0, s01 = 0, s02 = 0, s11 = 0, s12 = 0, s22 = 0, b0 = 0, b1 = 0, b2 = 0, count = 0;
+    grid.near(cx, cy, cz, r1, (u, d2) => {
+      if (d2 < r0 * r0) return;
+      const x = P[u * 3] - cx, y = P[u * 3 + 1] - cy, h = (P[u * 3 + 2] - cz) * map.facing;
+      s00 += 1; s01 += x; s02 += y; s11 += x * x; s12 += x * y; s22 += y * y; b0 += h; b1 += x * h; b2 += y * h; count++;
+    });
+    if (count < 12) continue;
+    const det = s00 * (s11 * s22 - s12 * s12) - s01 * (s01 * s22 - s12 * s02) + s02 * (s01 * s12 - s11 * s02);
+    if (Math.abs(det) < 1e-30) continue;
+    const a = (b0 * (s11 * s22 - s12 * s12) - s01 * (b1 * s22 - s12 * b2) + s02 * (b1 * s12 - s11 * b2)) / det;
+    const side = cx >= 0 ? 0 : 1, height = -a;
+    if (height > top[side]) { top[side] = height; best[side] = c; }
+  }
+  return best;
 }
 
 export interface Detail {
@@ -107,6 +157,8 @@ export function bodyDetail(input: DetailInput): Detail {
   // collarbones are stronger). The navel: what the caller says, or the deepest dip on her belly's front midline
   const nipples: [number, number] = [-1, -1], best = [-Infinity, -Infinity];
   let navel = input.navelHint ?? -1, deepest = Infinity;
+  // (the male base model's: by the ring, `nipplesByRing`)
+  const byRing = input.nippleWay === 'ring' ? nipplesByRing(map, P, N, trunkLength) : null;
   // each breast's most forward point in the window: the nipple is the strongest bump close to it
   const inWindow = (v: number) => id(v) === 'chest' && map.front[v] > 0 && map.across[v] >= NIPPLE_WINDOW.across[0] && map.across[v] <= NIPPLE_WINDOW.across[1] && map.trunk[v] >= NIPPLE_WINDOW.trunk[0] && map.trunk[v] <= NIPPLE_WINDOW.trunk[1];
   const apex = [-Infinity, -Infinity];
@@ -119,10 +171,12 @@ export function bodyDetail(input: DetailInput): Detail {
     // within each breast's own window -- out from the sternum, between the underbust and the collarbones -- the
     // strongest bump is the nipple (her collarbones and the top of her bump lie outside it)
     if (r === 'chest' && map.across[v] >= NIPPLE_WINDOW.across[0] && map.across[v] <= NIPPLE_WINDOW.across[1] && map.trunk[v] >= NIPPLE_WINDOW.trunk[0] && map.trunk[v] <= NIPPLE_WINDOW.trunk[1]) {
+      if (byRing) continue;
       const s = P[v * 3] >= 0 ? 0 : 1;
       if (height[v] > best[s]) { best[s] = height[v]; nipples[s] = v; }
     } else if (input.navelHint === undefined && r === 'belly' && map.across[v] < 0.12 && height[v] < deepest) { deepest = height[v]; navel = v; }
   }
+  if (byRing) { nipples[0] = byRing[0]; nipples[1] = byRing[1]; }
   const offset = new Float32Array(n * 4), normal = new Float32Array(n * 4);
   const dist = (v: number, c: number) => Math.hypot(P[v * 3] - P[c * 3], P[v * 3 + 1] - P[c * 3 + 1], P[v * 3 + 2] - P[c * 3 + 2]);
   const fall = (d: number, inner: number, outer: number) => (d <= inner ? 1 : d >= outer ? 0 : ((t) => t * t * (3 - 2 * t))((outer - d) / (outer - inner)));

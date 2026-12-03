@@ -116,13 +116,7 @@ export interface TopFrame {
   readonly zMid: Float32Array; readonly zLo: number; readonly zHi: number;
   /** Her side seam's depth (`TopFrameInput.sideSeam`: where `around` is 0.5) at each row, as `zMid` counts depth. Absent: not measured. */
   readonly seamRow?: Float32Array;
-  /**
-   * HOW FAR OUT FROM HER MIDDLE HER TRUNK REACHES, her left's and her right's (her units), over a picture of her side --
-   * the picture's own cells, across: `x0` + her units ahead of her shoulder joints (`shoulderDepth`); up: her height --
-   * with the row of triangles joining her arm's skin to her trunk's, wherever it mixes in any of her trunk's share
-   * (`sideReach`). Laid when her arm's skin is told (`TopFrameInput.armSkin`): a bandeau's edge at her arms (`BANDEAU`).
-   */
-  readonly reach?: readonly [Float32Array, Float32Array];
+  // (HOW FAR OUT FROM HER MIDDLE HER TRUNK REACHES is `frameReach(frame)`, below: no longer a getter on the frame)
 }
 /**
  * An arm at rest: her shoulder, elbow and wrist joints; her upper arm and her forearm, each a unit vector and a length;
@@ -147,7 +141,7 @@ export interface TopFrameInput {
    * reads it now: `BANDEAU`.) Absent: not measured.
    */
   readonly sideSeam?: ((y: number) => number) | null;
-  /** Which of her vertices are her arm's skin (by her bones: `BodyMap.arm` not NaN). Absent: her side's reach is not laid (`TopFrame.reach`). */
+  /** Which of her vertices are her arm's skin (by her bones: `BodyMap.arm` not NaN). Absent: her side's reach is not laid (`frameReach`). */
   readonly armSkin?: ((v: number) => boolean) | null;
 }
 
@@ -232,15 +226,40 @@ export function topFrame(input: TopFrameInput): TopFrame {
     unitsPerMetre: U, mid, neckY, hipY, facing, ridge, ridgeStep, arms: [arm(J.shoulderL, J.elbowL, J.wristL, 1), arm(J.shoulderR, J.elbowR, J.wristR, -1)], x0, y0, cell, cols, rows, zMid, zLo, zHi,
     ...(input.sideSeam ? { seamRow: Float32Array.from({ length: rows }, (_, j) => input.sideSeam!(y0 + (j + 0.5) * cell)) } : {}),
   };
-  // (her side's reach is laid the first time a bandeau asks for it: a third of a second on the build machine)
+  // (her side's reach is laid the first time a bandeau asks for it -- a third of a second on the build machine -- by
+  // `frameReach`, from what is kept for it here beside the frame)
   const armSkin = input.armSkin;
   if (armSkin) {
-    let reach: [Float32Array, Float32Array] | undefined;
     const z0 = ((J.shoulderL[2] + J.shoulderR[2]) / 2) * facing;
-    Object.defineProperty(frame, 'reach', { enumerable: true, get: () => (reach ??= sideReach(P, index, armSkin, { U, mid, neckY, facing, z0, x0, y0, cell, cols, rows })) });
+    reachLater.set(frame, () => sideReach(P, index, armSkin, { U, mid, neckY, facing, z0, x0, y0, cell, cols, rows }));
   }
   return frame;
 }
+
+/**
+ * HOW FAR OUT FROM HER MIDDLE HER TRUNK REACHES, her left's and her right's (her units), over a picture of her side --
+ * the picture's own cells, across: `x0` + her units ahead of her shoulder joints (`shoulderDepth`); up: her height --
+ * with the row of triangles joining her arm's skin to her trunk's, wherever it mixes in any of her trunk's share
+ * (`sideReach`). Laid the first time it is asked, when her arm's skin was told (`TopFrameInput.armSkin`; undefined when
+ * it was not): a bandeau's edge at her arms (`BANDEAU`).
+ *
+ * KEPT BESIDE THE FRAME, NOT ON IT (a fault PocketForge's agent found, 2026-12-02). It was an accessor laid on each frame
+ * (`Object.defineProperty(frame, 'reach', { get })`), and the browser keeps the first accessor laid in the hidden class
+ * every later frame shares: the first room's getter -- through the `armSkin` the fabric panel passes in, its map and its
+ * hooks -- stayed in memory for the life of the page, some 300 MB, the room long closed (its heap snapshot: Map ->
+ * DescriptorArray -> AccessorPair -> get -> armSkin -> the fabric panel's hooks). A WeakMap's entry goes with its frame.
+ */
+export function frameReach(frame: TopFrame): readonly [Float32Array, Float32Array] | undefined {
+  const laid = reachLaid.get(frame);
+  if (laid) return laid;
+  const lay = reachLater.get(frame);
+  if (!lay) return undefined;
+  const reach = lay();
+  reachLaid.set(frame, reach); reachLater.delete(frame);
+  return reach;
+}
+const reachLater = new WeakMap<TopFrame, () => readonly [Float32Array, Float32Array]>();
+const reachLaid = new WeakMap<TopFrame, readonly [Float32Array, Float32Array]>();
 /**
  * GAME TUNING (metres): her side's reach (`sideReach`) is laid from `top` to `bottom` under her neck joint, spread over
  * `spread` of her side's view (so a few places of her skin make a smooth edge), evened over `even` and given `margin`
@@ -248,7 +267,7 @@ export function topFrame(input: TopFrameInput): TopFrame {
  */
 export const SIDE_REACH = Object.freeze({ top: 0.02, bottom: 0.3, spread: 0.006, even: 0.005, margin: 0.005 });
 /**
- * Her trunk's reach out from her middle over a picture of her side, her left's and her right's (`TopFrame.reach`): in
+ * Her trunk's reach out from her middle over a picture of her side, her left's and her right's (`frameReach`): in
  * each cell, the furthest out of her trunk's vertices there and of the places of the row joining her arm's skin to her
  * trunk's where any of her trunk's share is left (as the shader mixes it: `armSide`); spread over her side's view, cells
  * none of it falls in taken across from the nearest cells either side at that height (between the creases of her
@@ -350,7 +369,7 @@ export interface TopCutSpec {
   /**
    * A BANDEAU (`BANDEAU`): no neck opening, no straps and no armholes -- a tube. Its top edge level round her at `front`
    * over her front and `back` over her back; nothing of it further out from her middle than her trunk reaches
-   * (`TopFrame.reach`, read in her side's view hung at her shoulder joints' depth `z0`; `BANDEAU.reach` is the out from
+   * (`frameReach`, read in her side's view hung at her shoulder joints' depth `z0`; `BANDEAU.reach` is the out from
    * her middle its picture's middle byte stands for). Her units. Absent: none.
    */
   readonly bandeau?: { readonly front: number; readonly back: number; readonly z0: number; readonly base: number };
@@ -372,7 +391,7 @@ export interface TopCutSpec {
  *   round her body (MEASURED in the room, her T-pose: level through her armpit from her side and her three-quarter; told
  *   at her rest place and its slip instead, her raised arms' shapes left out, a tab of it rose up the front of her arm).
  *   On the CPU (her paint a value a vertex, the tests) it is her rest height.
- * - ITS ARMS ARE HERS: nothing of it further out from her middle than her TRUNK REACHES there (`TopFrame.reach`, laid
+ * - ITS ARMS ARE HERS: nothing of it further out from her middle than her TRUNK REACHES there (`frameReach`, laid
  *   from her trunk's vertices and the row of triangles joining her arm's skin to her trunk's wherever it mixes in any of
  *   her trunk's share, `SIDE_REACH`; read in a picture of her side at her rest place, her left's and her right's), so the
  *   tube goes into the creases of her armpits and no further: her arm's front and back are bare. Told as a sleeve's end,
@@ -945,13 +964,14 @@ function cubic(a: P2, b: P2, c: P2, d: P2, step: number): P2[] {
 /** A top's drawings, ready to look up: her front's, her back's, and for an outline her side's (its armscye, `ARMSCYE`). */
 export interface TopCut {
   readonly spec: TopCutSpec; readonly frame: TopFrame; readonly front: Float32Array; readonly back: Float32Array; readonly side?: Float32Array | null;
-  /** A bandeau's: her trunk's reach on her left and on her right (`TopFrame.reach`), less `TopCutSpec.bandeau.base` and held to the drawings' range. */
+  /** A bandeau's: her trunk's reach on her left and on her right (`frameReach`), less `TopCutSpec.bandeau.base` and held to the drawings' range. */
   readonly reach?: readonly [Float32Array, Float32Array] | null;
 }
 export function topCut(spec: TopCutSpec, frame: TopFrame): TopCut {
-  // (her side's drawing: an outline's armscye; a bandeau's, her trunk's reach either side, `TopFrame.reach`)
+  // (her side's drawing: an outline's armscye; a bandeau's, her trunk's reach either side, `frameReach`)
   const side = spec.outline?.side ? pathDistances(armscyePath(frame, spec.outline.side.curve), frame) : null, range = TOP_CUT.range * frame.unitsPerMetre;
-  const reach = spec.bandeau && frame.reach ? frame.reach.map((r) => Float32Array.from(r, (x) => Math.max(-range, Math.min(range, x - spec.bandeau!.base)))) as [Float32Array, Float32Array] : null;
+  const frameReachNow = spec.bandeau ? frameReach(frame) : undefined;
+  const reach = spec.bandeau && frameReachNow ? frameReachNow.map((r) => Float32Array.from(r, (x) => Math.max(-range, Math.min(range, x - spec.bandeau!.base)))) as [Float32Array, Float32Array] : null;
   return { spec, frame, front: drawCut(spec, frame, true), back: drawCut(spec, frame, false), side, reach };
 }
 /**
@@ -1030,7 +1050,7 @@ export function cutAt(cut: TopCut, x: number, y: number, z: number, armShare: nu
 }
 /**
  * A bandeau's edge at her arms (`BANDEAU`; her units, + inside): no further out from her middle than her trunk reaches
- * on that side of her at the place's depth and height (`TopFrame.reach`). Null for any other top; +range for a bandeau
+ * on that side of her at the place's depth and height (`frameReach`). Null for any other top; +range for a bandeau
  * laid with no reach (a frame without her arm's skin).
  */
 export function bandeauArms(cut: TopCut, x: number, y: number, z: number): number | null {

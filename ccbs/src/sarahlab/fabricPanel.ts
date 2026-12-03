@@ -38,8 +38,8 @@ import {
   fabricFamily, matchSet as matchedSet, opacityOf, setMatches, swatchRect, tileUnits, trimPick, IMAGE_TILE_CM, type FabricChoice, type FabricFamilyId, type FabricLayout,
   type FabricPick, type FabricSet, type OutfitConfig, type PaintTool,
 } from './fabricLibrary';
-import { LOW_SLIP_ATTRIBUTE, ensureRest, fabricCutWorn, fabricFieldWorn, fabricLowWorn, fabricSlip, fieldCells, setArmSkin, setDetailKeep, setFabricCut, setFabricCutArms, setFabricCutChest, setFabricLayer, setFabricLow, setFabricLowFold, setFabricLowFoldStretch, setFabricLowInner, setFabricLowLegs, setFabricLowMoon, setFabricLowSwing, setHang, setRegionOverlay, setUnder, type FabricCut, type FabricLayer, type FabricLow } from './fabricMaterial';
-import { FOLD_LINE, LOW_CUT, bandInner, bandStations, foldEase, foldLift, foldNear, foldOf, foldStretch, frontMoon, innerMoon, stationEdges, hoopInside, isDrawnBottom, legBlend, legPlanes, limbSkin, lowFrame, lowSpec, planeFront, planeShare, roomAt, swingOf, type BandPoint, type BandStations, type FrontMoon, type LowFrame, type LowLeg, type LowSpec } from './bottomCut';
+import { LOW_SLIP_ATTRIBUTE, ensureRest, fabricCutWorn, fabricFieldWorn, fabricLowWorn, fabricSlip, fieldCells, setArmSkin, setDetailKeep, setFabricCut, setFabricLowOnSkin, setFabricCutArms, setFabricCutChest, setFabricLayer, setFabricLow, setFabricLowFold, setFabricLowFoldStretch, setFabricLowInner, setFabricLowLegs, setFabricLowMoon, setFabricLowSwing, setHang, setRegionOverlay, setUnder, type FabricCut, type FabricLayer, type FabricLow } from './fabricMaterial';
+import { FOLD_LINE, LOW_CUT, bandInner, bandStations, foldEase, foldLift, foldNear, foldOf, foldStretch, frontMoon, innerMoon, stationEdges, hoopInside, isDrawnBottom, gussetUniform, legBlend, legPlanes, legSides, limbSkin, lowFrame, lowSpec, planeFront, planeShare, roomAt, swingOf, type BandPoint, type BandStations, type FrontMoon, type LowFrame, type LowLeg, type LowSpec } from './bottomCut';
 import { makePulledSlip, pulledSlipDriver, type PulledDriver } from './pulledSlip';
 import { MOTION_SHAPES } from './levelLine';
 import { ARMSCYE, CHEST_CUTOUT, NECK_RANGE, TOP_CUT, type CutoutParams, type CutoutShape, TOP_OUTLINES, cutPicture, hasNoHem, isCatsuit, isCutTop, isOnePiece, sleevePlane, takesTurtleneck, topFrame, type NeckStyle, type TopCut, type TopFrame, type TopOutlineKind } from './topCut';
@@ -48,7 +48,7 @@ import { layCarried, poseTurns, settleCarry } from './designPose';
 import { besideShapes, makeFrameSlip, makeSkinSlip, slipDriver, type SlipDriver } from './skinSlip';
 import { PUSH_ATTRIBUTE } from './softBody';
 import type { DetailKeep } from './bodyDetail';
-import { DEFAULT_LAYER_DETAIL, DEFAULT_VULVA_KEEP, resolveDetail, resolveVulva, type LayerDetail, type ResolvedDetail } from './detailMaterials';
+import { DEFAULT_LAYER_DETAIL, DEFAULT_VULVA_KEEP, resolveBody, resolveDetail, resolveVulva, type LayerDetail, type ResolvedDetail } from './detailMaterials';
 import { BRUSH_RANGE_CM, BodyPaint, PAINT_LAYER_COUNT, packLayer } from './bodyPaint';
 import { LEVEL_LINE_OFFERED, lineModeLine, lineModeNote, nextLineMode, type LineMode } from './levelLine';
 import { BODY_REGIONS, REGION_GROUPS, groupOf, groupRegions, seamDepth, type BodyMap, type RegionSide } from './bodyRegions';
@@ -161,11 +161,11 @@ export const FABRIC_ACTION = Object.freeze({
   clear: 'sarahlab:fabric:clear',
   remove: 'sarahlab:fabric:remove',
   /** RESET TO AUTO for one detail. */
-  detailAuto: (which: 'nipple' | 'navel' | 'vulva') => `sarahlab:fabric:detail-auto:${which}`,
+  detailAuto: (which: 'nipple' | 'navel' | 'vulva' | 'body') => `sarahlab:fabric:detail-auto:${which}`,
 });
 export const FABRIC_FIELD = Object.freeze({
   imageFile: 'fabric-image-file', imageNote: 'fabric-image-note', layerOrder: 'fabric-layer-order',
-  nippleKeep: 'fabric-nipple-keep', navelKeep: 'fabric-navel-keep', vulvaKeep: 'fabric-vulva-keep', detailInfo: 'fabric-detail-info',
+  nippleKeep: 'fabric-nipple-keep', navelKeep: 'fabric-navel-keep', vulvaKeep: 'fabric-vulva-keep', bodyKeep: 'fabric-body-keep', detailInfo: 'fabric-detail-info',
   style: 'fabric-style', styles: 'fabric-styles', stitch: 'fabric-stitch', opacity: 'fabric-opacity', brush: 'fabric-brush', status: 'fabric-status', pieces: 'fabric-pieces',
 });
 
@@ -212,6 +212,8 @@ export interface FabricHooks {
    * her thigh's bone (her hip joint's), her shin's (her knee's) and her foot's (her ankle's) say where her leg's three
    * joints are (`fabricMaterial.setFabricLowLegs`).
    */
+  /** How much a leg opening shaped round the thigh is cut where it lies on the skin now, 0..1 (`fabricMaterial.setFabricLowOnSkin`); absent, all of it. */
+  legOnSkin?(): number;
   boneCarry?(mesh: THREE.Mesh, bone: 'chest' | 'shoulderL' | 'elbowL' | 'shoulderR' | 'elbowR' | 'hipL' | 'kneeL' | 'ankleL' | 'hipR' | 'kneeR' | 'ankleR', out: THREE.Matrix4): THREE.Matrix4 | null;
   /** An atlas, decoded, or null if it could not be fetched. */
   loadImage(path: string): Promise<(CanvasImageSource & { width: number; height: number }) | null>;
@@ -233,6 +235,8 @@ export interface FabricHooks {
   regions(): BodyMap | null;
   /** The vertex her navel morph moves most, if she has one: where her navel is. */
   navelHint(): number | undefined;
+  /** How her nipples are found (`bodyDetail.ts` `nippleWay`): absent, 'apex' (hers). */
+  nippleWay?(): 'apex' | 'ring';
   /** A vertex at the middle of her vulva, if the room knows it: what AUTO's VULVA DETAIL reads the paint at. */
   vulvaHint?(): number | undefined;
   /** Her shape needs applying again (the navel's softening under paint changed). */
@@ -293,7 +297,7 @@ export interface FabricPanel {
    * does not goes back to its own look; fabrics picked by hand on other garments are left alone), and `trims` their
    * edgings in a fabric of their own (without one a garment's edging follows its fabric).
    */
-  wearOutfit(layers: readonly { readonly template: string; readonly fabric: FabricPick; readonly edging?: FabricPick; readonly dials?: Readonly<Partial<Record<CoverageDial['id'], number>>>; readonly neckShape?: NeckStyle | null; readonly cutout?: CutoutParams | null }[] | null, garments?: Readonly<Record<string, FabricPick | undefined>>, trims?: Readonly<Record<string, FabricPick | undefined>>): boolean;
+  wearOutfit(layers: readonly { readonly template: string; readonly fabric: FabricPick; readonly edging?: FabricPick; readonly dials?: Readonly<Partial<Record<CoverageDial['id'], number>>>; readonly neckShape?: NeckStyle | null; readonly cutout?: CutoutParams | null; readonly legOpen?: CoverageParams['legOpen'] }[] | null, garments?: Readonly<Record<string, FabricPick | undefined>>, trims?: Readonly<Record<string, FabricPick | undefined>>): boolean;
   /** Whether a set's two halves are kept in one fabric (TOP + BOTTOM MATCH). */
   setMatched(): boolean;
   /** Every paint layer and garment fabric off (a blank NEW OUTFIT); the detail back to AUTO. */
@@ -389,7 +393,7 @@ export interface FabricPanel {
   detail(): DetailOverride;
   /** How much of her shows through a modelled garment: the MANUAL values where set, else AUTO from its fabric. */
   garmentDetail(name: string): DetailKeep;
-  setDetail(which: 'nipple' | 'navel' | 'vulva', value: number | null): void;
+  setDetail(which: 'nipple' | 'navel' | 'vulva' | 'body', value: number | null): void;
   /**
    * How much of her vulva's lips' shape shows through what is over it now (0 none .. 1 all; Joshua, 2026-10-31: "a
    * slider... to have the lips around the vagina more defined or not... like the nipple and navel slider through
@@ -397,6 +401,17 @@ export interface FabricPanel {
    * over it, else a stretch knit's.
    */
   vulvaKeep(): number;
+  /**
+   * BODY DETAIL (Joshua, 2026-11-29: "smoother his chest area to not see the muscles/abs… per fabric… with manual
+   * override"; `bodySmoothing.ts`): how much of the trunk's shape each point of the body's skin hides under its paint --
+   * the most of any layer shown there, its cover times (1 - its BODY DETAIL) -- with a key that changes when any of it
+   * does. Null with nothing painted on the body.
+   */
+  bodyHide(): { readonly key: string; readonly hide: Float32Array } | null;
+  /** BODY DETAIL under a modelled or simulated garment (the cloth tee): the MANUAL value where set, else AUTO from its fabric. */
+  garmentBody(name: string): number;
+  /** What the trunk's smooth copy is worked out from (`bodySmoothing.ts`): her map, her nipples and her navel as her paint has found them. */
+  bodyTrunk(): { readonly map: BodyMap; readonly nipples: readonly number[]; readonly navel: number } | null;
   /** Another view of the same BREAST and NAVEL DETAIL controls, for the BODY tab. */
   detailControl(): HTMLElement;
   dispose(): void;
@@ -769,7 +784,7 @@ export function fabricPanel(hooks: FabricHooks): FabricPanel {
   // ---- DETAIL, shared with the BODY tab
   const detailViews: { draw(): void }[] = [];
   const detailFold = el('details', 'border-top:1px solid var(--sl-line,#ffffff20);padding-top:4px');
-  const detailHead = el('summary', 'cursor:pointer;font-size:11px;opacity:.8;padding:4px 0'); detailHead.textContent = 'BREAST, NAVEL & VULVA DETAIL THROUGH CLOTHES';
+  const detailHead = el('summary', 'cursor:pointer;font-size:11px;opacity:.8;padding:4px 0'); detailHead.textContent = 'BREAST, NAVEL, VULVA & BODY DETAIL THROUGH CLOTHES';
 
   const status = el('div', 'font-size:11px;line-height:1.4;overflow-wrap:anywhere;opacity:.85');
   status.dataset.field = FABRIC_FIELD.status;
@@ -785,7 +800,7 @@ export function fabricPanel(hooks: FabricHooks): FabricPanel {
     const box = el('div', 'display:flex;flex-direction:column;gap:6px');
     const info = el('div', 'font-size:10px;opacity:.7;line-height:1.35');
     info.dataset.field = FABRIC_FIELD.detailInfo;
-    const one = (which: 'nipple' | 'navel' | 'vulva', title: string, field: string) => {
+    const one = (which: 'nipple' | 'navel' | 'vulva' | 'body', title: string, field: string) => {
       const s = slider(field, { min: 0, max: 1, step: 0.05 }, (v) => setDetailValue(which, v));
       const reset = button('RESET TO AUTO', FABRIC_ACTION.detailAuto(which), () => setDetailValue(which, null));
       reset.style.minHeight = '30px'; reset.style.padding = '3px 8px'; reset.style.fontSize = '10px';
@@ -802,11 +817,13 @@ export function fabricPanel(hooks: FabricHooks): FabricPanel {
       } };
     };
     const nip = one('nipple', 'BREAST DETAIL', FABRIC_FIELD.nippleKeep), nav = one('navel', 'NAVEL DETAIL', FABRIC_FIELD.navelKeep), vul = one('vulva', 'VULVA DETAIL', FABRIC_FIELD.vulvaKeep);
-    box.append(nip.wrap, nav.wrap, vul.wrap, info);
+    // (the trunk's shape under a top: muscles, abs, the edges of the pecs -- bodySmoothing.ts)
+    const bod = one('body', 'BODY DETAIL', FABRIC_FIELD.bodyKeep);
+    box.append(nip.wrap, nav.wrap, vul.wrap, bod.wrap, info);
     detailViews.push({ draw() {
-      nip.draw(); nav.draw(); vul.draw();
-      const parts = (['nipple', 'navel', 'vulva'] as const).map((w) => {
-        const a = autoDetail(w), word = w === 'nipple' ? 'Breast' : w === 'navel' ? 'Navel' : 'Vulva';
+      nip.draw(); nav.draw(); vul.draw(); bod.draw();
+      const parts = (['nipple', 'navel', 'vulva', 'body'] as const).map((w) => {
+        const a = autoDetail(w), word = w === 'nipple' ? 'Breast' : w === 'navel' ? 'Navel' : w === 'vulva' ? 'Vulva' : 'Body (muscles, abs)';
         if ((override[w] ?? null) !== null) return `${word}: your value, on every piece over it.`;
         return a ? `${word}: AUTO from the ${a.piece.toLowerCase()} (${a.material}).` : `${word}: AUTO; nothing painted over it now.`;
       });
@@ -815,10 +832,11 @@ export function fabricPanel(hooks: FabricHooks): FabricPanel {
     for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel']) box.addEventListener(ev, (e) => e.stopPropagation());
     return box;
   }
-  function setDetailValue(which: 'nipple' | 'navel' | 'vulva', value: number | null): void {
+  function setDetailValue(which: 'nipple' | 'navel' | 'vulva' | 'body', value: number | null): void {
     const v = value === null ? null : Math.max(0, Math.min(1, value));
-    // (the vulva's AUTO is left out of the saved override, so an outfit saved before it had one reads the same)
+    // (the vulva's and the body's AUTO are left out of the saved override, so an outfit saved before each had one reads the same)
     if (which === 'vulva') { const { vulva: _old, ...rest } = override; void _old; override = v === null ? rest : { ...rest, vulva: v }; }
+    else if (which === 'body') { const { body: _old, ...rest } = override; void _old; override = v === null ? rest : { ...rest, body: v }; }
     else override = { ...override, [which]: v };
     sync(); drawDetail(); touched();
   }
@@ -833,25 +851,30 @@ export function fabricPanel(hooks: FabricHooks): FabricPanel {
   const resolved = (i: number): ResolvedDetail => resolveDetail(details[i], paintChoices[i].fabric?.family ?? null, templates[i] ? COVERAGE_TEMPLATES.find((t) => t.id === templates[i]!.id)?.construction : undefined);
   /** What a layer keeps: the outfit's MANUAL values where set, else the layer's own. */
   const keepOf = (i: number): DetailKeep => { const own = resolved(i).keep; return { nipple: override.nipple ?? own.nipple, navel: override.navel ?? own.navel }; };
+  /** A layer's own BODY DETAIL: its mode, its fabric's family and its template's construction. */
+  const bodyOf = (i: number): number => resolveBody(details[i], paintChoices[i].fabric?.family ?? null, templates[i] ? COVERAGE_TEMPLATES.find((t) => t.id === templates[i]!.id)?.construction : undefined);
+  /** A modelled garment's BODY DETAIL: the outfit's MANUAL value where set, else AUTO from the fabric it is dyed in. */
+  const garmentBody = (name: string): number => override.body ?? resolveBody(DEFAULT_LAYER_DETAIL, garmentChoices.get(name)?.fabric?.family ?? null, undefined);
   /** AUTO's value for a detail: of the pieces shown over it, the one that hides most, as the shader decides. */
-  function autoDetail(which: 'nipple' | 'navel' | 'vulva'): { keep: number; piece: string; material: string } | null {
+  function autoDetail(which: 'nipple' | 'navel' | 'vulva' | 'body'): { keep: number; piece: string; material: string } | null {
     let best: { keep: number; piece: string; material: string } | null = null, most = -1;
     // a simulated garment over her lies over both, wholly (a top: never over her vulva)
     const over = which === 'vulva' ? null : hooks.clothOver?.();
     if (over && which !== 'vulva') {
-      const r = garmentResolved(over.name);
-      best = { keep: r.keep[which], piece: over.label, material: r.material?.name.toLowerCase() ?? 'its fabric' };
-      most = 1 - r.keep[which];
+      const r = garmentResolved(over.name), k = which === 'body' ? resolveBody(DEFAULT_LAYER_DETAIL, garmentChoices.get(over.name)?.fabric?.family ?? null, undefined) : r.keep[which];
+      best = { keep: k, piece: over.label, material: r.material?.name.toLowerCase() ?? 'its fabric' };
+      most = 1 - k;
     }
     const p = paint;
     if (!p) return best;
-    const at = (which === 'navel' ? [p.navelVertex] : which === 'vulva' ? [hooks.vulvaHint?.() ?? -1] : p.nippleVertices).filter((v) => v >= 0);
+    // (the trunk's: read at her navel and her nipples, where a top lies over it)
+    const at = (which === 'navel' ? [p.navelVertex] : which === 'vulva' ? [hooks.vulvaHint?.() ?? -1] : which === 'body' ? [p.navelVertex, ...p.nippleVertices] : p.nippleVertices).filter((v) => v >= 0);
     if (!at.length) return best;
     for (let i = 0; i < PAINT_LAYER_COUNT; i++) {
       if (!p.has(i) || !paintChoices[i].fabric || !layerShown(i)) continue;
       const c = Math.max(...at.map((v) => Math.min(1, p.coverAt(v, [i]) * 1.4)));
       if (c < 0.2) continue;
-      const r = resolved(i), keep = which === 'vulva' ? resolveVulva(details[i], paintChoices[i].fabric?.family ?? null, templates[i] ? COVERAGE_TEMPLATES.find((t) => t.id === templates[i]!.id)?.construction : undefined) : r.keep[which], hide = c * (1 - keep);
+      const r = resolved(i), keep = which === 'vulva' ? resolveVulva(details[i], paintChoices[i].fabric?.family ?? null, templates[i] ? COVERAGE_TEMPLATES.find((t) => t.id === templates[i]!.id)?.construction : undefined) : which === 'body' ? bodyOf(i) : r.keep[which], hide = c * (1 - keep);
       if (hide > most) { most = hide; best = { keep, piece: titleOf(i), material: r.material?.name.toLowerCase() ?? (details[i].mode === 'off' ? 'detail off on it' : 'set on it') }; }
     }
     return best;
@@ -1010,12 +1033,12 @@ export function fabricPanel(hooks: FabricHooks): FabricPanel {
     return frame ? lowSpec(params, frame) : null;
   }
   /** A drawn bottom's layer beside its fabric: its waistband (and its hoop's hinge, an under-belly one's), its legs' ends, its bands and its EDGING. */
-  const lowLayerOf = (spec: LowSpec, c: FabricChoice): NonNullable<FabricLayer['low']> => ({ waist: spec.waist, end: spec.end, start: spec.start, band: [spec.bands.waist, spec.bands.leg, spec.bands.top], shade: BAND_SHADE, hinge: spec.hinge ? spec.hinge[0] : null, edging: edgingOf(c) });
+  const lowLayerOf = (spec: LowSpec, c: FabricChoice): NonNullable<FabricLayer['low']> => ({ waist: spec.waist, end: spec.end, start: spec.start, open: spec.open, gusset: spec.gusset, band: [spec.bands.waist, spec.bands.leg, spec.bands.top], shade: BAND_SHADE, hinge: spec.hinge ? spec.hinge[0] : null, edging: edgingOf(c) });
   /** Her measures as her skin's material reads them for a drawn bottom (`fabricMaterial.FabricLow`), her legs' cuts as they are at rest. */
   function fabricLowOf(frame: LowFrame): FabricLow {
     const U = frame.unitsPerMetre, S = frame.spine, leg = (l: LowLeg) => { const p = legPlanes(l); return [p.thigh, p.shin, legBlend(l, U)] as const; };
     const T = frame.stay;
-    return { axis: [frame.mid, frame.facing, frame.seam, LOW_CUT.range * U], spineA: [S[0][0], S[0][1], S[1][0], S[1][1]], spineB: [S[2][0], S[2][1], S[3][0], S[3][1]], floor: frame.floor, stay: [T.wide, 0, 0, T.round], crease: frame.crease, moon: [LOW_CUT.moonBlend * U, LOW_CUT.moonBack * U, LOW_CUT.moonOn * U, 0], front: [LOW_CUT.foldIn * U, LOW_CUT.foldOut * U, LOW_CUT.foldFrom * U, LOW_CUT.foldTo * U], fold: [0.01 * U, frame.hipY, LOW_CUT.foldDepth * U, LOW_CUT.foldCurve / U], foldLine: FOLD_LINE.map((y) => y * U), legL: leg(frame.legs[0]), legR: leg(frame.legs[1]), seam: [CUT_SEAM.dark, CUT_SEAM.halfWidth * U] };
+    return { axis: [frame.mid, frame.facing, frame.seam, LOW_CUT.range * U], spineA: [S[0][0], S[0][1], S[1][0], S[1][1]], spineB: [S[2][0], S[2][1], S[3][0], S[3][1]], floor: frame.floor, stay: [T.wide, 0, 0, T.round], crease: frame.crease, moon: [LOW_CUT.moonBlend * U, LOW_CUT.moonBack * U, LOW_CUT.moonOn * U, 0], front: [LOW_CUT.foldIn * U, LOW_CUT.foldOut * U, LOW_CUT.foldFrom * U, LOW_CUT.foldTo * U], fold: [0.01 * U, frame.hipY, LOW_CUT.foldDepth * U, LOW_CUT.foldCurve / U], foldLine: FOLD_LINE.map((y) => y * U), legL: leg(frame.legs[0]), legR: leg(frame.legs[1]), sideL: legSides(frame.legs[0], frame), sideR: legSides(frame.legs[1], frame), gusset: gussetUniform(frame), seam: [CUT_SEAM.dark, CUT_SEAM.halfWidth * U] };
   }
   /** A template's drawn cut on her (`paintTemplates.templateCut`), kept by what it is cut to; null for any other template. */
   function cutOf(params: CoverageParams | null | undefined): WornCut | null {
@@ -1743,6 +1766,7 @@ export function fabricPanel(hooks: FabricHooks): FabricPanel {
     };
     const cuts = frame.legs.map((leg) => { const p = legPlanes(leg, { hip: posed(leg, 'hip'), knee: posed(leg, 'knee'), ankle: posed(leg, 'ankle') }); return [p.thigh, p.shin] as const; });
     setFabricLowLegs(material, cuts[0], cuts[1]);
+    setFabricLowOnSkin(material, hooks.legOnSkin?.() ?? 1);
   }
   /**
    * HOW FAR EACH LAYER'S HOOP HAS SWUNG (once a frame while a drawn bottom is worn; `bottomCut.swingOf`): the middle of
@@ -1900,7 +1924,7 @@ export function fabricPanel(hooks: FabricHooks): FabricPanel {
       // the softening needs her detail stored and her map; it acts only where paint is, so an unpainted body is untouched
       if (p && [0, 1, 2].some((i) => p.has(i))) {
         const map = regionMap();
-        if (map) { ensureRest(body.geometry as THREE.BufferGeometry, hooks.rest(body)); p.prepareDetail(map, hooks.navelHint()); }
+        if (map) { ensureRest(body.geometry as THREE.BufferGeometry, hooks.rest(body)); p.prepareDetail(map, hooks.navelHint(), hooks.nippleWay?.()); }
         setDetailKeep(body, material, details.map((_, i) => keepOf(i)), { layers: PAINT_LAYER_COUNT, rest: hooks.rest(body) });
       }
       // the navel's own flattening morph follows the paint over it (the scene re-shapes her when it changes)
@@ -2072,6 +2096,31 @@ export function fabricPanel(hooks: FabricHooks): FabricPanel {
     if (p.stroke(x, y, i, brushCm * units, tool === 'erase', undefined, { mode: LEVEL_LINE_OFFERED ? line : 'free', unitsPerCm: units }) && tool === 'brush') ensurePaintFabric();
     else sync();
   }
+  /** BODY DETAIL's hide at each of her points (see the interface), kept while what it is made of stands. */
+  let bodyHid: { key: string; hide: Float32Array } | null = null;
+  function bodyHide(): { readonly key: string; readonly hide: Float32Array } | null {
+    const p = paint, body = hooks.body();
+    if (!p || p.mesh !== body) return null;
+    const layers: number[] = [], keeps: number[] = [];
+    for (let i = 0; i < PAINT_LAYER_COUNT; i++) {
+      if (!paintChoices[i].fabric || !p.has(i) || !layerShown(i)) continue;
+      const k = override.body ?? bodyOf(i);
+      if (k >= 1) continue;
+      layers.push(i); keeps.push(k);
+    }
+    if (!layers.length) return null;
+    const key = `${p.version}|${layers.join(',')}|${keeps.map((k) => k.toFixed(3)).join(',')}`;
+    if (bodyHid?.key === key) return bodyHid;
+    const n = p.weights.length / PAINT_LAYER_COUNT, hide = bodyHid?.hide.length === n ? bodyHid.hide : new Float32Array(n);
+    // (as the shader reads her paint: a layer's weight a little over full, `fabricC`)
+    for (let v = 0; v < n; v++) {
+      let h = 0;
+      for (let k = 0; k < layers.length; k++) { const c = Math.min(1, p.weights[v * PAINT_LAYER_COUNT + layers[k]] * 1.4); if (c > 0) h = Math.max(h, c * (1 - keeps[k])); }
+      hide[v] = h;
+    }
+    bodyHid = { key, hide };
+    return bodyHid;
+  }
   let lastFlatten = 0;
   function navelFlatten(): number {
     const p = paint, body = hooks.body();
@@ -2090,7 +2139,7 @@ export function fabricPanel(hooks: FabricHooks): FabricPanel {
   const outfitLayers: boolean[] = Array.from({ length: PAINT_LAYER_COUNT }, () => false);
   // ...and which garments it dressed
   const outfitGarments = new Set<string>();
-  function wearOutfit(layers: readonly { readonly template: string; readonly fabric: FabricPick; readonly edging?: FabricPick; readonly dials?: Readonly<Partial<Record<CoverageDial['id'], number>>>; readonly neckShape?: NeckStyle | null; readonly cutout?: CutoutParams | null }[] | null, garments: Readonly<Record<string, FabricPick | undefined>> = {}, trims: Readonly<Record<string, FabricPick | undefined>> = {}): boolean {
+  function wearOutfit(layers: readonly { readonly template: string; readonly fabric: FabricPick; readonly edging?: FabricPick; readonly dials?: Readonly<Partial<Record<CoverageDial['id'], number>>>; readonly neckShape?: NeckStyle | null; readonly cutout?: CutoutParams | null; readonly legOpen?: CoverageParams['legOpen'] }[] | null, garments: Readonly<Record<string, FabricPick | undefined>> = {}, trims: Readonly<Record<string, FabricPick | undefined>> = {}): boolean {
     const p = bodyPaint(), map = regionMap();
     if (!p || !map) return false;
     for (const name of outfitGarments) if (!garments[name]) garmentChoices.delete(name);
@@ -2102,6 +2151,8 @@ export function fabricPanel(hooks: FabricHooks): FabricPanel {
         // (a shirt at the room's LENGTH; and the outfit's own settings of the template's sliders, a crop tee's hem)
         let params = t.params.length !== null ? withDial(t.params, 'length', shirtLength) : t.params;
         if (want.cutout !== undefined) params = { ...params, cutout: want.cutout };
+        // (a leg opening shaped round the thigh, as a probe tries one: `bottomCut.legOpenOf`)
+        if (want.legOpen !== undefined) params = { ...params, legOpen: want.legOpen };
         if (want.neckShape) params = { ...params, neckShape: want.neckShape, neckFront: DRAWN_NECK[want.neckShape] };
         // (a template that follows her belly is laid at her belly's size -- unless the outfit sets one of its following
         // dials itself, the grey crop tee's hem over his sheet's leggings: that piece keeps the outfit's number at every
@@ -2286,6 +2337,14 @@ export function fabricPanel(hooks: FabricHooks): FabricPanel {
     garmentDetail,
     setDetail: setDetailValue,
     vulvaKeep: () => override.vulva ?? autoDetail('vulva')?.keep ?? DEFAULT_VULVA_KEEP,
+    bodyHide,
+    garmentBody,
+    bodyTrunk() {
+      const map = regionMap(), body = hooks.body(), p = paint?.mesh === body ? paint : null;
+      if (!map || !body) return null;
+      if (p) { ensureRest(body.geometry as THREE.BufferGeometry, hooks.rest(body)); p.prepareDetail(map, hooks.navelHint(), hooks.nippleWay?.()); }
+      return { map, nipples: p?.nippleVertices ?? [], navel: p && p.navelVertex >= 0 ? p.navelVertex : hooks.navelHint() ?? -1 };
+    },
     detailControl() { const e = detailControl(); drawDetail(); return e; },
     wearsShirt: () => !!paint && templates.some((t, i) => !!t && t.params.length !== null && paint!.has(i) && !!paintChoices[i].fabric),
     dispose() {

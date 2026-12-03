@@ -61,6 +61,13 @@ export interface SkinDetailUniforms {
   skinOwnLoaded: { value: number };
   /** rest heights between which it eases to its face's share, and that share */
   skinFace: { value: THREE.Vector3 };
+  /**
+   * HER NIPPLES' RELIEF (nippleShape.ts; Joshua, 2026-11-28: "adjustable from flat to out"): each areola's middle in the
+   * rest place and how far out all of the relief is eased (rest units), and how much of her normal map's relief is kept
+   * there (x: 1 all, 0 none: her NIPPLES control under 100%) and over how far past that it comes back (y, rest units).
+   */
+  skinNipples: { value: THREE.Vector4[] };
+  skinNippleRelief: { value: THREE.Vector2 };
 }
 
 /** `unitsPerMetre`: his rest place's units in a metre (his mesh's own); `posedUnitsPerMetre`: what his drawn surface is in. */
@@ -76,6 +83,8 @@ export function skinDetailUniforms(map: THREE.Texture, unitsPerMetre: number, po
     skinOwnDepth: { value: d.ownDepthM * posedUnitsPerMetre },
     skinOwnLoaded: { value: 0 },
     skinFace: { value: new THREE.Vector3(from, to, d.face) },
+    skinNipples: { value: [new THREE.Vector4(), new THREE.Vector4()] },
+    skinNippleRelief: { value: new THREE.Vector2(1, 0) },
   };
 }
 
@@ -107,6 +116,8 @@ export const SKIN_DETAIL_FRAGMENT = /* glsl */ `
 uniform sampler2D skinDetailMap, skinOwnMap;
 uniform float skinDetailTile, skinDetailDepth, skinDetailCavity, skinOwnDepth, skinOwnLoaded;
 uniform vec3 skinFace;
+uniform vec4 skinNipples[ 2 ];
+uniform vec2 skinNippleRelief;
 float skinDetailHeight() {
   vec3 w = pow( abs( normalize( SKIN_REST_N ) ), vec3( 4.0 ) );
   w /= max( 1e-5, w.x + w.y + w.z );
@@ -122,6 +133,12 @@ vec3 skinDetailBend( vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDir ) 
 }`;
 
 export const SKIN_DETAIL_APPLY = /* glsl */ `
+// her nipples flat (NIPPLES under 100%): her normal map's relief over each areola eased toward her skin's smooth facing
+if ( skinNippleRelief.x < 1.0 ) {
+  float nipM = 0.0;
+  for ( int i = 0; i < 2; i++ ) nipM = max( nipM, 1.0 - smoothstep( skinNipples[ i ].w, skinNipples[ i ].w + skinNippleRelief.y, length( SKIN_REST - skinNipples[ i ].xyz ) ) );
+  normal = normalize( mix( nonPerturbedNormal, normal, mix( 1.0, skinNippleRelief.x, nipM * ( 1.0 - SKIN_COVER ) ) ) );
+}
 if ( skinDetailDepth > 0.0 || skinOwnDepth > 0.0 ) {
   float skinH = skinDetailHeight();
   float skinBare = ( 1.0 - SKIN_COVER ) // (none of it under her paint: painted cloth is cloth)

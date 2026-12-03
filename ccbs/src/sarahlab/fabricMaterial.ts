@@ -83,7 +83,7 @@ export interface FabricLayer {
    * `setFabricLow` lays her own measures for it on the material. A material is given this code the first time one of
    * its layers is a drawn bottom (it is compiled again once); until then its program is exactly as it was.
    */
-  readonly low?: { readonly waist: readonly [number, number, number, number] | null; readonly end: number | null; readonly start: number | null; readonly band: readonly [number, number, number]; readonly shade: number; readonly hinge?: number | null; readonly edging?: { readonly colour: readonly [number, number, number]; readonly knit: number } | null } | null;
+  readonly low?: { readonly waist: readonly [number, number, number, number] | null; readonly end: number | null; readonly start: number | null; readonly open?: readonly [number, number, number] | null; readonly gusset?: number; readonly band: readonly [number, number, number]; readonly shade: number; readonly hinge?: number | null; readonly edging?: { readonly colour: readonly [number, number, number]; readonly knit: number } | null } | null;
 }
 
 type V4 = readonly [number, number, number, number];
@@ -113,6 +113,10 @@ export interface FabricLow {
   /** his line (`bottomCut.FOLD_LINE`): a centimetre and her hip joints' height (her units), and its heights at each centimetre out (her units) */
   readonly fold?: V4; readonly foldLine?: ArrayLike<number>;
   readonly legL: readonly [V4, V4, V4]; readonly legR: readonly [V4, V4, V4];
+  /** each leg's three planes round its thigh at rest (`bottomCut.legSides`): a leg opening shaped round the thigh is read by them at a pixel's rest place */
+  readonly sideL?: readonly [V4, V4, V4]; readonly sideR?: readonly [V4, V4, V4];
+  /** a gusset's numbers (`bottomCut.gussetUniform`) */
+  readonly gusset?: V4;
   readonly seam: readonly [number, number];
 }
 /**
@@ -143,7 +147,7 @@ export const SKIN_HEM_ROUND = 0.02;
  * back's drawing is rounded over (`topCut.smoothMax`); `start`, a camisole's line besides (nothing of the armscye over a
  * height out to a distance from her middle, lower by a slope for each unit further out); absent or null, a top with no
  * armscye. A BANDEAU (`topCut.BANDEAU`, a tube) says so by `side`'s fourth number under 0: its first, her shoulder
- * joints' depth as she faces (where its picture of her side is hung: her trunk's reach either side, `TopFrame.reach`, in
+ * joints' depth as she faces (where its picture of her side is hung: her trunk's reach either side, `frameReach`, in
  * the picture's alpha and green), its second, the out from her middle those bytes' middle stands for; and its `armL`
  * (and `armR`) is the level of its top edge -- (0, 1, 0, minus its height), her rest shape's -- which the shader measures
  * where her bones carry each point as her shapes and her morphs have put it (her raised arms' shapes among them), taken
@@ -458,7 +462,8 @@ function patch(material: THREE.Material, layers: number, masked: boolean, withCu
             fpd = fabricLowNearTo(fpl, 1.0);
             fcw = fabricEdge(clamp(0.5 + fws / (2.0 * fabricLowAxis.w), 0.0, 1.0));
           }
-          float fle = fabricLowLeg${i}.x - vFabricLow.w, fls = vFabricLow.w - fabricLowLeg${i}.y;
+          // (a leg opening shaped round the thigh is cut where it lies on the skin, but squatting: \`bottomCut.legSides\`, \`setFabricLowOnSkin\`)
+          float fle = fabricLowLeg${i}.x + fabricLowOpenAt(fabricLowOpen${i}) - (fabricLowOpen${i} == vec4(0.0) ? vFabricLow.w : mix(vFabricLow.w, fabricLowRestAlong(fabricLowPlace), fabricLowOnSkin)), fls = vFabricLow.w - fabricLowLeg${i}.y;
           float flg = fabricEdge(clamp(0.5 + fle / (2.0 * fabricLowAxis.w), 0.0, 1.0)) * fabricEdge(clamp(0.5 + fls / (2.0 * fabricLowAxis.w), 0.0, 1.0));
           // (a CUT beside it -- the catsuit, \`topCut.isCatsuit\`: its cut is all of it but its legs' ends, which are these)
           fe${i} = fe${i} >= 0.0 ? min(fe${i}, mix(1.0, flg, fabricLegShare)) : fcw * mix(fabricLowLeg${i}.z, flg, fabricLegShare) * fabricNotArm;${lowWaistBand(i)}${lowBand('fle', `fabricLowBand${i}.y`, 'fabricLegShare', i)}${lowBand('fls', `fabricLowBand${i}.z`, 'fabricLegShare', i)}
@@ -587,8 +592,8 @@ function patch(material: THREE.Material, layers: number, masked: boolean, withCu
           return vec4(place.x - fabricCutLimb.x, place.y, 1.0, max(length(fwidth(place)), 1e-7) * 0.75);
         }`] : []),
       // a drawn bottom: her measures, each layer's own cut, and the functions (bottomCut.ts `lowGlsl`)
-      ...(masked && entry.low ? ['varying vec4 vFabricLow;', 'uniform vec4 fabricLowAxis;', 'uniform vec4 fabricLowSpineA;', 'uniform vec4 fabricLowSpineB;', 'uniform float fabricLowFloor;', 'uniform vec4 fabricLowStay;', `uniform float fabricLowCrease[${CREASE_STEPS}];`, 'uniform vec4 fabricLowTurn;', `uniform vec4 fabricLowInner[${(BAND_STEPS / 4) * layers}];`, 'uniform vec4 fabricLowMoonK;', 'uniform vec4 fabricLowFrontK;', 'uniform vec4 fabricLowFoldK;', 'uniform float fabricLowFoldT[16];', 'uniform float fabricLowFoldS[16];', `uniform vec4 fabricLowMoon[${((2 * MOON_STEPS) / 4) * layers}];`,
-        ...idx.flatMap((i) => [`uniform float fabricLowOn${i};`, `uniform vec4 fabricLowWaist${i};`, `uniform vec4 fabricLowLeg${i};`, `uniform vec4 fabricLowBand${i};`, `uniform vec4 fabricLowSwing${i};`, `uniform float fabricLowInnerOn${i};`, `uniform vec4 fabricLowMoonW${i};`, `uniform vec4 fabricLowFront${i};`]), lowGlsl()] : []),
+      ...(masked && entry.low ? ['varying vec4 vFabricLow;', 'uniform vec4 fabricLowAxis;', 'uniform vec4 fabricLowSpineA;', 'uniform vec4 fabricLowSpineB;', 'uniform float fabricLowFloor;', 'uniform vec4 fabricLowStay;', `uniform float fabricLowCrease[${CREASE_STEPS}];`, 'uniform vec4 fabricLowTurn;', `uniform vec4 fabricLowInner[${(BAND_STEPS / 4) * layers}];`, 'uniform vec4 fabricLowMoonK;', 'uniform vec4 fabricLowFrontK;', 'uniform vec4 fabricLowFoldK;', 'uniform float fabricLowFoldT[16];', 'uniform float fabricLowFoldS[16];', 'uniform vec4 fabricLowSideL[3];', 'uniform vec4 fabricLowSideR[3];', 'uniform float fabricLowOnSkin;', 'uniform vec4 fabricLowGusset;', `uniform vec4 fabricLowMoon[${((2 * MOON_STEPS) / 4) * layers}];`,
+        ...idx.flatMap((i) => [`uniform float fabricLowOn${i};`, `uniform vec4 fabricLowWaist${i};`, `uniform vec4 fabricLowLeg${i};`, `uniform vec4 fabricLowBand${i};`, `uniform vec4 fabricLowSwing${i};`, `uniform float fabricLowInnerOn${i};`, `uniform vec4 fabricLowMoonW${i};`, `uniform vec4 fabricLowFront${i};`, `uniform vec4 fabricLowOpen${i};`]), lowGlsl()] : []),
       ...idx.flatMap((i) => [`uniform float fabricOn${i};`, `uniform sampler2D fabricMap${i};`, `uniform float fabricTile${i};`, `uniform float fabricOpacity${i};`, `uniform float fabricRough${i};`]),
       shader.fragmentShader,
     ].join('\n').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, fabricRoughness, fabricMatte);')
@@ -666,7 +671,7 @@ export function setFabricLayer(mesh: THREE.Mesh, material: THREE.Material, index
     if (w) withLow(material);
     if (patched.get(material)?.low) {
       uniforms[`fabricLowOn${index}`].value = w ? 1 : 0;
-      if (!w) { uniforms[`fabricLowInnerOn${index}`].value = 0; (uniforms[`fabricLowMoonW${index}`].value as THREE.Vector4).set(0, 0, 0, 0); }
+      if (!w) { (uniforms[`fabricLowOpen${index}`].value as THREE.Vector4).set(0, 0, 0, 0); uniforms[`fabricLowInnerOn${index}`].value = 0; (uniforms[`fabricLowMoonW${index}`].value as THREE.Vector4).set(0, 0, 0, 0); }
       if (w) {
         (uniforms[`fabricLowWaist${index}`].value as THREE.Vector4).fromArray(w.waist ?? [0, 0, 0, 0]);
         // (a hoop's hinge; how far it has swung is laid as she is shaped, `setFabricLowSwing`: a waistband that is
@@ -674,6 +679,7 @@ export function setFabricLayer(mesh: THREE.Mesh, material: THREE.Material, index
         const swung = uniforms[`fabricLowSwing${index}`].value as THREE.Vector4, hinge = w.waist ? w.hinge ?? null : null;
         if (hinge === null) { swung.set(0, 1, 0, 0); uniforms[`fabricLowInnerOn${index}`].value = 0; (uniforms[`fabricLowMoonW${index}`].value as THREE.Vector4).set(0, 0, 0, 0); } else swung.x = hinge;
         (uniforms[`fabricLowLeg${index}`].value as THREE.Vector4).set(w.end ?? LOW_CUT.far, w.start ?? -LOW_CUT.far, w.waist ? 1 : 0, 0);
+        { const o = w.end !== null ? w.open ?? null : null; (uniforms[`fabricLowOpen${index}`].value as THREE.Vector4).set(o ? o[0] : 0, o ? o[1] : 0, o ? o[2] : 0, o ? w.gusset ?? 0 : 0); }
         (uniforms[`fabricLowBand${index}`].value as THREE.Vector4).set(w.band[0], w.band[1], w.band[2], w.shade);
         const e = w.edging ?? null;
         (uniforms[`fabricCutEdge${index}`].value as THREE.Vector4).set(e ? e.colour[0] : 0, e ? e.colour[1] : 0, e ? e.colour[2] : 0, e ? Math.max(0, e.knit) : -1);
@@ -729,6 +735,7 @@ function withLow(material: THREE.Material): void {
     fabricLowStay: { value: new THREE.Vector4(1, LOW_CUT.far, 0, 1) }, fabricLowCrease: { value: new Float32Array(CREASE_STEPS).fill(-LOW_CUT.far) },
     fabricLowTurn: { value: v4() }, fabricLowInner: { value: new Float32Array(BAND_STEPS * p.layers) }, fabricLowMoonK: { value: v4() }, fabricLowFrontK: { value: v4() }, fabricLowFoldK: { value: v4() }, fabricLowFoldT: { value: new Float32Array(16) }, fabricLowFoldS: { value: new Float32Array(16).fill(1) }, fabricLowMoon: { value: new Float32Array(2 * MOON_STEPS * p.layers) },
     fabricLowLegL: { value: [v4(), v4(), v4()] }, fabricLowLegR: { value: [v4(), v4(), v4()] },
+    fabricLowSideL: { value: [v4(), v4(), v4()] }, fabricLowSideR: { value: [v4(), v4(), v4()] }, fabricLowOnSkin: { value: 1 }, fabricLowGusset: { value: v4() },
   });
   for (let i = 0; i < p.layers; i++) {
     p.uniforms[`fabricLowOn${i}`] = { value: 0 };
@@ -739,6 +746,7 @@ function withLow(material: THREE.Material): void {
     p.uniforms[`fabricLowInnerOn${i}`] = { value: 0 };
     p.uniforms[`fabricLowMoonW${i}`] = { value: v4() };
     p.uniforms[`fabricLowFront${i}`] = { value: v4() };
+    p.uniforms[`fabricLowOpen${i}`] = { value: v4() };
   }
   const key = material.customProgramCacheKey;
   material.customProgramCacheKey = function () { return key.call(this); };
@@ -767,6 +775,8 @@ export function setFabricLow(material: THREE.Material, low: FabricLow | null): v
   // (which of her two bones' measures her skin takes is told at rest: it is laid here and not again)
   (u.fabricLowLegL.value as THREE.Vector4[])[2].fromArray(low.legL[2]);
   (u.fabricLowLegR.value as THREE.Vector4[])[2].fromArray(low.legR[2]);
+  if (low.sideL && low.sideR) setFabricLowSides(material, low.sideL, low.sideR);
+  if (low.gusset) (u.fabricLowGusset.value as THREE.Vector4).fromArray(low.gusset);
   (u.fabricCutSeam.value as THREE.Vector2).fromArray(low.seam);
 }
 /**
@@ -780,6 +790,37 @@ export function setFabricLowLegs(material: THREE.Material, legL: readonly [V4, V
   if (!p?.low) return;
   const L = p.uniforms.fabricLowLegL.value as THREE.Vector4[], R = p.uniforms.fabricLowLegR.value as THREE.Vector4[];
   L[0].fromArray(legL[0]); L[1].fromArray(legL[1]); R[0].fromArray(legR[0]); R[1].fromArray(legR[1]);
+}
+/**
+ * HOW MUCH A LEG OPENING SHAPED ROUND THE THIGH IS CUT WHERE IT LIES ON THE SKIN (1, `bottomCut.legSides`), and how much
+ * by the measure down the thigh as posed, as a flat ring's hem (0): laid once a frame from the room's pose
+ * (`FabricHooks.legOnSkin`; the room's `LEG_ON_SKIN_NOT`). On the skin it stays where it was drawn seated (as posed, his
+ * thigh turned 90 degrees forward read all of the front of his briefs past the leg's end: a fault found 2026-11-30), and
+ * in RECLINE (as posed, the sides of his lower belly bare). SQUATTING her groin's smoothing moves the skin round his
+ * crotch by 20 cm and more, and on the skin the opening rode it: torn at his crotch (pictured); as posed it is the posed
+ * thigh's own plane through his skin, whatever the smoothing moves along it -- clean, and down his thighs.
+ */
+export function setFabricLowOnSkin(material: THREE.Material, share: number): void {
+  const p = patched.get(material);
+  if (!p?.low) return;
+  p.uniforms.fabricLowOnSkin.value = share;
+}
+/** A gusset's numbers laid on a material afresh (`bottomCut.gussetUniform`; the probe tries them). */
+export function setFabricLowGusset(material: THREE.Material, gusset: V4): void {
+  const p = patched.get(material);
+  if (!p?.low) return;
+  (p.uniforms.fabricLowGusset.value as THREE.Vector4).fromArray(gusset);
+}
+/**
+ * Each leg's three planes round its thigh at rest (`bottomCut.legSides`; her leg on the side of x over her middle, then
+ * her other): a leg opening shaped round the thigh is told by them at a pixel's rest place (`LowSpec.open`) -- its way
+ * round its thigh and how far down it. Laid with her own measures (`setFabricLow`), and not again: both are the skin's own.
+ */
+export function setFabricLowSides(material: THREE.Material, sideL: readonly [V4, V4, V4], sideR: readonly [V4, V4, V4]): void {
+  const p = patched.get(material);
+  if (!p?.low) return;
+  const L = p.uniforms.fabricLowSideL.value as THREE.Vector4[], R = p.uniforms.fabricLowSideR.value as THREE.Vector4[];
+  for (let k = 0; k < 3; k++) { L[k].fromArray(sideL[k]); R[k].fromArray(sideR[k]); }
 }
 /**
  * HOW FAR A LAYER'S HOOP HAS SWUNG, laid as she is shaped (`bottomCut.swingOf`; radians) with its surface's room
@@ -1020,4 +1061,31 @@ export function fabricOn(material: THREE.Material): boolean {
   if (!p) return false;
   for (let i = 0; i < p.layers; i++) if (p.uniforms[`fabricOn${i}`].value > 0.5) return true;
   return false;
+}
+
+/**
+ * What her painted look is drawn by, as a key that changes whenever any of it does: every number, vector, colour and
+ * picture of the fabric's program on `material` -- but what her bones carry each frame (a top's sleeves' and a bandeau's
+ * planes, a bottom's legs': `pose` false leaves those out, as her look laid onto a game skin is not drawn again for each
+ * step she takes: gameSkin/dress.ts). Empty where the program is not on her.
+ */
+export function fabricLookKey(material: THREE.Material, pose = false): string {
+  const p = patched.get(material);
+  if (!p) return '';
+  const out: string[] = [];
+  for (const [name, u] of Object.entries(p.uniforms)) {
+    if (!pose && /Arm|Chest|Leg|Limb/.test(name)) continue;
+    const v = (u as THREE.IUniform).value;
+    out.push(`${name}=${lookValue(v)}`);
+  }
+  return out.join(';');
+}
+function lookValue(v: unknown): string {
+  if (v === null || v === undefined) return '-';
+  if (typeof v === 'number' || typeof v === 'boolean') return typeof v === 'number' ? v.toFixed(4) : String(v);
+  if (v instanceof THREE.Texture) return `${v.uuid}:${v.version}`;
+  if (v instanceof THREE.Color) return v.getHexString();
+  if (Array.isArray(v) || ArrayBuffer.isView(v)) return Array.from(v as ArrayLike<unknown>, lookValue).join(',');
+  if (typeof (v as { toArray?: () => number[] }).toArray === 'function') return (v as { toArray: () => number[] }).toArray().map((x) => x.toFixed(4)).join(',');
+  return '?';
 }

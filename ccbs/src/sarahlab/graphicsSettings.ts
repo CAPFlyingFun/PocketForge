@@ -4,7 +4,9 @@
  * Sharpness, Edge Smoothing"). A MODE, and three things a mode sets that may each be set by hand over it:
  *
  * - HER SKIN: her light skin (`skinChoice.ts`, fewer triangles over her own points) or her full one;
- * - SCREEN SHARPNESS: how many of the screen's own pixels are drawn for each CSS pixel, 1 or up to 2;
+ * - SCREEN SHARPNESS: how many of the screen's own pixels are drawn for each CSS pixel, 1, up to 2, or up to 3 (Joshua,
+ *   2026-12-02: "on my iPhone 15 plus at least, the pixels or sharpness can go up to x3… vs x1 or x2"; "Yes, go ahead and
+ *   add it": by hand alone -- every mode keeps to 2, and 3 draws 2.25 times the pixels of 2);
  * - EDGE SMOOTHING: the graphics' own antialiasing, off or on.
  *
  * AUTO is the room as it was before there were settings: her skin by the device (`wearsLightSkin`), the screen's own
@@ -26,16 +28,18 @@ export interface GraphicsSettings {
   readonly mode: GraphicsMode;
   /** each: `null` is the mode's own */
   readonly skin: 'light' | 'full' | null;
-  readonly sharpness: 1 | 2 | null;
+  readonly sharpness: Sharpness | null;
   readonly smoothing: boolean | null;
 }
+/** The most device pixels drawn to a CSS pixel: the device's own ratio is held to it. */
+export type Sharpness = 1 | 2 | 3;
 export const GRAPHICS_DEFAULT: GraphicsSettings = Object.freeze({ mode: 'auto', skin: null, sharpness: null, smoothing: null });
 
 /** What the page is started with. */
 export interface GraphicsInForce {
   readonly lightSkin: boolean;
   /** the most device pixels drawn to a CSS pixel (the device's own ratio, held to this) */
-  readonly sharpness: 1 | 2;
+  readonly sharpness: Sharpness;
   readonly smoothing: boolean;
 }
 
@@ -68,7 +72,7 @@ export function sanitizeGraphics(raw: unknown): GraphicsSettings {
   return {
     mode: (GRAPHICS_MODES as readonly unknown[]).includes(r.mode) ? (r.mode as GraphicsMode) : 'auto',
     skin: r.skin === 'light' || r.skin === 'full' ? r.skin : null,
-    sharpness: r.sharpness === 1 || r.sharpness === 2 ? r.sharpness : null,
+    sharpness: r.sharpness === 1 || r.sharpness === 2 || r.sharpness === 3 ? r.sharpness : null,
     smoothing: typeof r.smoothing === 'boolean' ? r.smoothing : null,
   };
 }

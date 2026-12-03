@@ -118,6 +118,17 @@ export class BodyCrease {
     l.normal.needsUpdate = true;
   }
 
+  /**
+   * Her facing as her shapes alone give it, where an answer is laid on `mesh` now: the vertices it moved and their normals
+   * before it (null where none is laid). For what reads her facing coarser than her own skin is drawn (the game skins:
+   * a fold's repair is a few of her triangles' turn, which a skin laid over them reads as specks).
+   */
+  laidNormals(mesh: THREE.Mesh): { readonly vertices: Uint32Array; readonly normal: Float32Array } | null {
+    const l = this.laid;
+    if (!l || l.mesh !== mesh || mesh.geometry.getAttribute('normal') !== l.normal) return null;
+    return { vertices: l.vertices, normal: l.oldNormal };
+  }
+
   /** Her body as summed now; lays the kept answer if one was worked out for this very shape (false when none was). */
   relay(mesh: THREE.Mesh, fieldsKey: string, base: Float32Array, baseNormal: Float32Array): boolean {
     this.current = { mesh, fieldsKey, base, baseNormal };

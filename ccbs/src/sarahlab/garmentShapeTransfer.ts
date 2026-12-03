@@ -70,6 +70,27 @@ export class GarmentShapeTransfer {
     return binding;
   }
 
+  /**
+   * A GARMENT THAT SAYS WHERE ON HER SKIN EACH OF ITS POINTS LIES (a modelled set's file: `_hertri`, `_herbary`, the three
+   * points of her skin under each of its points and its share of each, as it was fitted -- `scripts/newFemale/fitGarment.mts`),
+   * bound there and not to the nearest of her rest skin. Its rest is her file's rest under that very place and its place
+   * off her: her fields read there bring it back to where it was fitted, and its weights (`modelledWeights.ts`) are read
+   * there too. Bound by the nearest instead, a point of her tee set's tee over her navel was given the field of the side of
+   * her navel's hollow at her file's rest and stood 8 to 10 mm into her skin at 0%, her skin through it (MEASURED in the
+   * room 2026-12-01). Bound once: a later call changes nothing.
+   */
+  bindAt(mesh: THREE.Mesh, tri: ArrayLike<number>, bary: ArrayLike<number>): void {
+    if (this.garments.has(mesh)) return;
+    const n = Math.floor(tri.length / 3), binding: BoundGarment = { tri: new Uint32Array(n * 3), bary: new Float32Array(n * 3), valid: new Uint8Array(n), sources: new Map(), outputs: new Map() };
+    const most = this.rest.length / 3;
+    for (let v = 0; v < n; v++) {
+      let ok = true;
+      for (let c = 0; c < 3; c++) { const t = Math.round(tri[v * 3 + c]); if (!(t >= 0 && t < most)) ok = false; binding.tri[v * 3 + c] = ok ? t : 0; binding.bary[v * 3 + c] = bary[v * 3 + c]; }
+      binding.valid[v] = ok ? 1 : 0;
+    }
+    this.garments.set(mesh, binding);
+  }
+
   /** One of her skin's fields laid out a value a point of her (`dense`, `denseNormal`), to be read at a garment's points. */
   private spread(field: Field): void {
     this.dense.fill(0); this.denseNormal.fill(0);

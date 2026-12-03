@@ -335,6 +335,23 @@ function standIn<T extends THREE.Points | THREE.Mesh>(object: T, mesh: THREE.Mes
   return object;
 }
 
+/** A skinned stand-in: `geometry` on `mesh`'s own skeleton and bind, where `mesh` stands, with its morph weights as they are now. */
+function skinnedStandIn(geometry: THREE.BufferGeometry, material: THREE.Material, mesh: THREE.SkinnedMesh): THREE.SkinnedMesh {
+  const s = new THREE.SkinnedMesh(geometry, material);
+  s.bind(mesh.skeleton, mesh.bindMatrix);
+  mesh.updateMatrixWorld(true);
+  s.matrixAutoUpdate = false;
+  s.matrixWorldAutoUpdate = false;
+  s.matrix.copy(mesh.matrixWorld);
+  s.matrixWorld.copy(mesh.matrixWorld);
+  s.frustumCulled = false;
+  // (its bounds the mesh's own, not worked out afresh over its bones for the draw's sort)
+  s.boundingSphere = mesh.boundingSphere?.clone() ?? new THREE.Sphere(new THREE.Vector3(), 1e6);
+  if (mesh.morphTargetInfluences) s.morphTargetInfluences = mesh.morphTargetInfluences.slice();
+  if (mesh.morphTargetDictionary) s.morphTargetDictionary = { ...mesh.morphTargetDictionary };
+  return s;
+}
+
 /** Draw `object` alone into `target` (cleared to transparent black) and read it back; the renderer's own state is put back. */
 function drawAndRead<T extends Float32Array | Uint8Array>(renderer: THREE.WebGLRenderer, object: THREE.Object3D, camera: THREE.Camera, target: THREE.WebGLRenderTarget, out: T): T {
   const scene = new THREE.Scene();
@@ -491,7 +508,7 @@ export interface UvBake {
  *    the room's), it is the room's normal -- her own normal map where nothing else acts, and on top of it whatever the
  *    patches did to the light (the leggings laying her pores flat, the tee's nipples and navel). Needs a normal map.
  */
-export type UvChannel = 'albedo' | 'surface' | 'normal';
+export type UvChannel = 'albedo' | 'surface' | 'normal' | 'cover';
 
 export interface UvBakeOptions {
   readonly channel: UvChannel;
@@ -501,11 +518,53 @@ export interface UvBakeOptions {
   readonly matrix?: THREE.Matrix4;
   /** Which triangles to draw, as an index list (three a triangle); all of them by default. */
   readonly triangles?: ArrayLike<number>;
+  /**
+   * The texture coordinates to lay the triangles out by: an attribute of the mesh's geometry (`uv` or its map's channel by
+   * default). The game skins' look is baked so: her skin drawn in THEIR picture's layout (gameSkin/dress.ts).
+   */
+  readonly uvName?: string;
+  /**
+   * Drawn as she stands now, her bones carrying it (a skinned stand-in on her own skeleton), not at rest: what her program
+   * works out from where she is posed -- a drawn top's sleeves, a bottom's legs, carried by her bones each frame -- is
+   * then worked out as it is drawn on her (the game skins' look: gameSkin/dress.ts).
+   */
+  readonly skinned?: boolean;
+  /**
+   * A fabric's weave read as its MEAN COLOUR (`BAKE_WEAVE`): the game skins' and the cloth files' pictures. A knit's loops
+   * are a millimetre or so apart, finer than the game skin's picture's own pixel (0.8 mm on the 20k, 1.6 on the 8k), and
+   * read there -- at its middle, or averaged over the pixel -- they came out in wavy stripes about a centimetre apart down
+   * her leggings (moiré: MEASURED 2026-11-30 in the room, the 20k close on her thigh beside her full skin's fine knit;
+   * averaged over the pixel, 2 x 2 reads, the same stripes). They are in the knit picture's own smaller mipmaps (each a
+   * 2 x 2 box of the one above, which turns a pattern this fine into broad bands): so a game picture takes the weave at
+   * its smallest, its colour all but even.
+   */
+  readonly weave?: boolean;
+}
+
+/**
+ * The weave as a game picture reads it (GAME TUNING): `taps` × `taps` reads across each pixel, each `bias` levels of its
+ * picture's mipmaps coarser than the pixel alone would read it -- far enough for its smallest, its mean colour.
+ */
+export const BAKE_WEAVE = Object.freeze({ taps: 1, bias: 8 });
+/** A fragment shader's fabric weave reads (fabricMaterial.ts `fabricMap<n>`) read as a game picture reads them (`BAKE_WEAVE`); a shader with none is as it was. */
+export function averagedWeave(fragment: string): string {
+  if (!/texture2D\(fabricMap\d+,/.test(fragment)) return fragment;
+  const n = BAKE_WEAVE.taps, taps: string[] = [];
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) taps.push(`texture2D(m, c + dx * ${((i + 0.5) / n - 0.5).toFixed(4)} + dy * ${((j + 0.5) / n - 0.5).toFixed(4)}, ${BAKE_WEAVE.bias.toFixed(2)})`);
+  const helper = `vec4 fabricBakeWeave(sampler2D m, vec2 c) {\n  vec2 dx = dFdx(c), dy = dFdy(c);\n  return (${taps.join(' + ')}) * ${(1 / (n * n)).toFixed(6)};\n}\n`;
+  return fragment.replace(/texture2D\(fabricMap(\d+), /g, 'fabricBakeWeave(fabricMap$1, ').replace('void main() {', `${helper}void main() {`);
 }
 
 const UV_TAIL: Record<UvChannel, string> = {
   albedo: 'gl_FragColor = vec4(sRGBTransferOETF(vec4(clamp(diffuseColor.rgb, 0.0, 1.0), 1.0)).rgb, 1.0);',
   surface: 'gl_FragColor = vec4(1.0, clamp(roughnessFactor, 0.0, 1.0), clamp(metalnessFactor, 0.0, 1.0), 1.0);',
+  // (what her paint covers -- the fabric's program's `fabricMatte`, fabricMaterial.ts: her skin's normal map flattened and its
+  // roughness the fabric's there -- and the roughness it arrived at; on a program with no paint, none)
+  cover: `#ifdef ${'FABRIC_COVER_BAKE'}
+    gl_FragColor = vec4(clamp(fabricMatte, 0.0, 1.0), clamp(roughnessFactor, 0.0, 1.0), 0.0, 1.0);
+  #else
+    gl_FragColor = vec4(0.0, clamp(roughnessFactor, 0.0, 1.0), 0.0, 1.0);
+  #endif`,
   normal: `{
     vec3 storyM = inverse(tbn) * normal;
     storyM.xy /= mix(vec2(1.0), normalScale, step(vec2(1e-4), abs(normalScale)));
@@ -522,7 +581,7 @@ const ORIENTED_FRAME_FIX = 'float storyO = dot( cross( q0, q1 ), N ) < 0.0 ? - 1
 
 /** A material's map for a channel: its colour map, its roughness map, its normal map. */
 function mapFor(material: THREE.MeshStandardMaterial, channel: UvChannel): THREE.Texture | null {
-  return (channel === 'albedo' ? material.map : channel === 'surface' ? material.roughnessMap ?? material.metalnessMap ?? material.map : material.normalMap) ?? null;
+  return (channel === 'albedo' ? material.map : channel === 'surface' || channel === 'cover' ? material.roughnessMap ?? material.metalnessMap ?? material.map : material.normalMap) ?? null;
 }
 
 /**
@@ -542,7 +601,7 @@ export function bakeUV(renderer: THREE.WebGLRenderer, mesh: THREE.Mesh, size: nu
   const original = singleMaterial(mesh), standard = original as THREE.MeshStandardMaterial;
   if (options.channel === 'normal' && (!standard.normalMap || standard.normalMapType !== THREE.TangentSpaceNormalMap)) throw new Error(`story bake: ${mesh.name} has no tangent-space normal map to bake a normal into`);
   const channel = mapFor(standard, options.channel)?.channel ?? 0;
-  const uvName = channel === 0 ? 'uv' : `uv${channel}`;
+  const uvName = options.uvName ?? (channel === 0 ? 'uv' : `uv${channel}`);
   const uv = mesh.geometry.getAttribute(uvName);
   if (!uv) throw new Error(`story bake: ${mesh.name} has no ${uvName} to bake over`);
   const triangles = Uint32Array.from(options.triangles ?? allTriangles(mesh));
@@ -554,13 +613,17 @@ export function bakeUV(renderer: THREE.WebGLRenderer, mesh: THREE.Mesh, size: nu
   }
   const geometry = sharedGeometry(mesh.geometry, new THREE.BufferAttribute(triangles, 1));
   const matrix = options.matrix ?? restSkinMatrix(mesh as THREE.SkinnedMesh).matrix;
-  const material = captureMaterial(original, `uv-${options.channel}-${uvName}`, (shader) => {
-    shader.vertexShader = atEndOfMain(shader.vertexShader, `gl_Position = vec4(${uvName} * 2.0 - 1.0, 0.0, 1.0);`);
+  const material = captureMaterial(original, `uv-${options.channel}-${uvName}${options.weave ? '-weave' : ''}`, (shader) => {
+    // (an attribute of its own, not one three declares for its maps, is declared here)
+    const own = !/^uv\d?$/.test(uvName);
+    shader.vertexShader = atEndOfMain((own ? `attribute vec2 ${uvName};\n` : '') + shader.vertexShader, `gl_Position = vec4(${uvName} * 2.0 - 1.0, 0.0, 1.0);`);
     const frame = THREE.ShaderChunk.normalmap_pars_fragment;
     if (!frame.includes(ORIENTED_FRAME)) throw new Error('story bake: three\'s getTangentFrame is not the one this was written against');
-    shader.fragmentShader = atEndOfMain(shader.fragmentShader.replace('#include <normalmap_pars_fragment>', () => frame.replace(ORIENTED_FRAME, ORIENTED_FRAME_FIX)), UV_TAIL[options.channel]);
+    const cover = options.channel === 'cover' && /float fabricMatte\b/.test(shader.fragmentShader) ? '#define FABRIC_COVER_BAKE 1\n' : '';
+    shader.fragmentShader = cover + atEndOfMain(shader.fragmentShader.replace('#include <normalmap_pars_fragment>', () => frame.replace(ORIENTED_FRAME, ORIENTED_FRAME_FIX)), UV_TAIL[options.channel]);
+    if (options.weave) shader.fragmentShader = averagedWeave(shader.fragmentShader);
   }, {}, THREE.DoubleSide);
-  const flat = standIn(new THREE.Mesh(geometry, material), mesh, matrix);
+  const flat = options.skinned && (mesh as THREE.SkinnedMesh).isSkinnedMesh ? skinnedStandIn(geometry, material, mesh as THREE.SkinnedMesh) : standIn(new THREE.Mesh(geometry, material), mesh, matrix);
   const target = new THREE.WebGLRenderTarget(size, size, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
   try {
     const raw = drawAndRead(renderer, flat, viewCamera, target, new Uint8Array(size * size * 4));

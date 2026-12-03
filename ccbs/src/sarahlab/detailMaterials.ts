@@ -38,23 +38,30 @@ export interface DetailMaterial {
    * direct body paint would naturally show everything". Starting values, to be tuned like the rest.
    */
   readonly vulva: number;
+  /**
+   * How much of the shape of the body's trunk shows through -- his abs, the line between his pecs and under them
+   * (percent, before thickness and structure adjust it; `bodySmoothing.ts`). Joshua, 2026-11-29: "smoother his chest area
+   * to not see the muscles/abs… per fabric which can show more of less with manual override". Starting values (GAME
+   * TUNING), to be tuned like the rest: a tee bridges most of it, paint and sheer nylon very little.
+   */
+  readonly body: number;
   readonly note: string;
 }
 
 /** His sheet's rows, in his order. */
 export const DETAIL_MATERIALS: readonly DetailMaterial[] = Object.freeze(([
-  ['fineJersey', 'Fine jersey', 0.45, 0.1, 45, 80, 30, 'Soft tee; medium default target'],
-  ['athleticKnit', 'Athletic knit', 0.35, 0.25, 50, 85, 55, 'Stretch knit; sports-style material'],
-  ['chunkySweater', 'Chunky sweater', 0.85, 0.2, 15, 45, 5, 'Thicker knit; details mostly bridged'],
-  ['ribbedKnit', 'Ribbed knit', 0.55, 0.2, 35, 72, 25, 'Ribbed material can accent surface'],
-  ['sheerNylon', 'Sheer nylon', 0.1, 0, 85, 95, 90, 'Opacity independently adjustable'],
-  ['swimsuit', 'Swimsuit / bikini', 0.18, 0.1, 85, 95, 75, 'Thin unpadded swimwear'],
-  ['sportsBra', 'Sports bra', 0.5, 0.55, 50, 95, 40, 'Intermediate support / structure'],
-  ['structuredBra', 'Structured bra', 0.7, 0.95, 0, 100, 10, 'Padding / lining; nipples hidden'],
-  ['paintMedium', 'Body paint medium', 0.45, 0.2, 45, 80, 85, 'The earlier default'],
-  ['paintThin', 'Body paint thin', 0.2, 0, 70, 95, 95, 'The earlier thin preset'],
-  ['paintThick', 'Body paint thick', 0.85, 0.4, 20, 50, 60, 'The earlier thick preset'],
-] as const).map(([id, name, thickness, structure, breast, navel, vulva, note]) => Object.freeze({ id, name, thickness, structure, breast, navel, vulva, note })));
+  ['fineJersey', 'Fine jersey', 0.45, 0.1, 45, 80, 30, 35, 'Soft tee; medium default target'],
+  ['athleticKnit', 'Athletic knit', 0.35, 0.25, 50, 85, 55, 50, 'Stretch knit; sports-style material'],
+  ['chunkySweater', 'Chunky sweater', 0.85, 0.2, 15, 45, 5, 5, 'Thicker knit; details mostly bridged'],
+  ['ribbedKnit', 'Ribbed knit', 0.55, 0.2, 35, 72, 25, 30, 'Ribbed material can accent surface'],
+  ['sheerNylon', 'Sheer nylon', 0.1, 0, 85, 95, 90, 90, 'Opacity independently adjustable'],
+  ['swimsuit', 'Swimsuit / bikini', 0.18, 0.1, 85, 95, 75, 85, 'Thin unpadded swimwear'],
+  ['sportsBra', 'Sports bra', 0.5, 0.55, 50, 95, 40, 55, 'Intermediate support / structure'],
+  ['structuredBra', 'Structured bra', 0.7, 0.95, 0, 100, 10, 30, 'Padding / lining; nipples hidden'],
+  ['paintMedium', 'Body paint medium', 0.45, 0.2, 45, 80, 85, 70, 'The earlier default'],
+  ['paintThin', 'Body paint thin', 0.2, 0, 70, 95, 95, 95, 'The earlier thin preset'],
+  ['paintThick', 'Body paint thick', 0.85, 0.4, 20, 50, 60, 40, 'The earlier thick preset'],
+] as const).map(([id, name, thickness, structure, breast, navel, vulva, body, note]) => Object.freeze({ id, name, thickness, structure, breast, navel, vulva, body, note })));
 
 export const detailMaterial = (id: string): DetailMaterial | undefined => DETAIL_MATERIALS.find((m) => m.id === id);
 
@@ -75,6 +82,8 @@ export const DETAIL_FORMULA = Object.freeze({
   navel: Object.freeze({ thickness: 10, structure: 12 }),
   /** (the vulva's: thickness and structure bridge it about as they do the breast) */
   vulva: Object.freeze({ thickness: 20, structure: 30 }),
+  /** (the trunk's: a thicker or stiffer cloth bridges more of it; GAME TUNING) */
+  body: Object.freeze({ thickness: 20, structure: 20 }),
 });
 
 /** Spreadsheet ROUND: half away from zero, after shedding float dust (0.55 - 0.2 is 0.35000000000000003). */
@@ -94,6 +103,13 @@ export function autoVulva(m: DetailMaterial): number {
 /** The vulva's default where nothing says otherwise (a stretch knit's). */
 export const DEFAULT_VULVA_KEEP = 0.55;
 
+/** A material row's BODY DETAIL, as a fraction (0 the trunk smooth under it, 1 all of its shape). */
+export function autoBody(m: DetailMaterial): number {
+  return percent(m.body, m, DETAIL_FORMULA.body) / 100;
+}
+/** BODY DETAIL's default where nothing says otherwise (a stretch knit's). */
+export const DEFAULT_BODY_KEEP = 0.5;
+
 export type DetailMode = 'auto' | 'override' | 'off';
 export interface LayerDetail {
   readonly mode: DetailMode;
@@ -103,6 +119,8 @@ export interface LayerDetail {
   readonly override: DetailKeep;
   /** OVERRIDE's vulva value (absent: the default). */
   readonly overrideVulva?: number;
+  /** OVERRIDE's body value (absent: the default). */
+  readonly overrideBody?: number;
 }
 export const DEFAULT_LAYER_DETAIL: LayerDetail = Object.freeze({ mode: 'auto', material: null, override: DEFAULT_KEEP });
 
@@ -123,4 +141,12 @@ export function resolveVulva(d: LayerDetail, family: FabricFamilyId | null, cons
   if (d.mode === 'override') return d.overrideVulva ?? DEFAULT_VULVA_KEEP;
   const m = detailMaterial(d.material ?? construction ?? (family ? FAMILY_MATERIAL[family] : 'paintMedium')) ?? detailMaterial('paintMedium')!;
   return autoVulva(m);
+}
+
+/** A layer's BODY DETAIL, as `resolveDetail` decides the breast's and navel's. */
+export function resolveBody(d: LayerDetail, family: FabricFamilyId | null, construction: string | undefined): number {
+  if (d.mode === 'off') return 1;
+  if (d.mode === 'override') return d.overrideBody ?? DEFAULT_BODY_KEEP;
+  const m = detailMaterial(d.material ?? construction ?? (family ? FAMILY_MATERIAL[family] : 'paintMedium')) ?? detailMaterial('paintMedium')!;
+  return autoBody(m);
 }
