@@ -9,6 +9,8 @@
 //      the second is pasted (the fault he found: the OpenAI key gone once he left to copy the Claude one).
 //   2. What's saved is locked: no text of the key in it, its lock not extractable.
 //   3. Forget (one) and Forget keys now take it off the device; only its own database is opened.
+//   4. 🔐 THE KEYS SCREEN'S PIN (ai/keyPin.ts): made with its rules, kept as a salted hash, asked for as chosen
+//      (Always / After 15 minutes / Never), wrong tries and their waits (kept through a reload), Forgot PIN.
 // ------------------------------------------------------------
 import assert from 'node:assert/strict';
 
@@ -121,6 +123,97 @@ await test('Forget pressed while it is still being saved: it does not come back'
   await (r as { saved: Promise<boolean> }).saved;
   const k2 = await page();
   assert.equal(k2.hasKey('claude'), false);
+});
+
+// ============================================================
+// 🔐 THE KEYS SCREEN'S PIN (src/ai/keyPin.ts)
+// ============================================================
+let pinLoads = 0;
+/** The PIN module afresh (the page loaded again), its record read back. */
+async function pinPage() {
+  const m = await import(`../src/ai/keyPin.ts?load=${++pinLoads}`);
+  await m.pinLoaded;
+  return m as typeof import('../src/ai/keyPin.ts');
+}
+const T0 = Date.UTC(2026, 11, 3, 23, 0, 0);
+
+await test('🔐 no PIN yet: made the first time -- 3 to 12 digits, typed twice, a hint without it', async () => {
+  const p = await pinPage();
+  assert.equal(p.pinStatus(T0), 'make');
+  assert.match((await p.makePin('12', '12', '', 'always') as { problem: string }).problem, /3 to 12 digits/);
+  assert.match((await p.makePin('1234567890123', '1234567890123', '', 'always') as { problem: string }).problem, /3 to 12 digits/);
+  assert.match((await p.makePin('12a4', '12a4', '', 'always') as { problem: string }).problem, /3 to 12 digits/);
+  assert.match((await p.makePin('1234', '1235', '', 'always') as { problem: string }).problem, /don’t match/);
+  assert.match((await p.makePin('07231923', '07231923', 'it is 07231923', 'always') as { problem: string }).problem, /can’t have the PIN/);
+  assert.equal(p.pinStatus(T0), 'make', 'nothing kept by a refusal');
+  assert.deepEqual(await p.makePin('07231923', '07231923', '  My favorite day ', 'always'), { ok: true });
+  assert.equal(p.pinStatus(T0), 'ask');
+  assert.equal(p.pinHint(), 'My favorite day');
+});
+
+await test('🔐 kept as a salted hash: its digits nowhere in what is saved', async () => {
+  const pin = vault()!.get('pin') as { salt: Uint8Array; hash: ArrayBuffer; hint: string };
+  assert.ok(pin && pin.salt.length === 16 && pin.hash.byteLength === 32);
+  assert.ok(!textOf(pin).includes('07231923') && !textOf(pin).includes('0723'), 'no digits of it');
+});
+
+await test('🔐 the page loaded again: asked for; a wrong PIN says the tries left; the right one opens it', async () => {
+  const p = await pinPage();
+  assert.equal(p.pinStatus(T0), 'ask');
+  assert.equal(p.pinHint(), 'My favorite day', '🫆 the hint read back');
+  const w = await p.tryPin('0000', T0);
+  assert.equal(w.ok, false);
+  assert.match((w as { problem: string }).problem, /Wrong PIN · 4 tries left/);
+  assert.deepEqual(await p.tryPin('07231923', T0), { ok: true });
+  assert.equal(p.pinTriesLeft(), 5, 'the wrong tries start afresh');
+});
+
+await test('🔐 when it is asked: Always (on close) · After 15 minutes · Never', async () => {
+  const p = await pinPage();
+  assert.equal(p.pinAsk(), 'always');
+  p.pinScreenClosed(T0);
+  assert.equal(p.pinStatus(T0 + 1000), 'ask', 'always: asked again as soon as it is opened again');
+  assert.equal(await p.setPinAsk('after15'), true);
+  assert.equal(p.pinStatus(T0 + 14 * 60e3), 'open', 'within 15 minutes of closing');
+  assert.equal(p.pinStatus(T0 + 16 * 60e3), 'ask', 'after 15 minutes');
+  const fresh = await pinPage();
+  assert.equal(fresh.pinAsk(), 'after15', 'kept');
+  assert.equal(fresh.pinStatus(T0 + 60e3), 'ask', 'PocketForge opened afresh: asked');
+  assert.equal(await fresh.setPinAsk('never'), true);
+  assert.equal(fresh.pinStatus(T0), 'open');
+  assert.equal((await pinPage()).pinStatus(T0), 'open', 'never: not asked after a reload either');
+  assert.equal(await fresh.setPinAsk('always'), true);
+});
+
+await test('🔐 five wrong tries: a wait (kept through a reload), then the right PIN opens it', async () => {
+  const p = await pinPage();
+  for (let i = 0; i < 4; i++) assert.equal((await p.tryPin('1111', T0)).ok, false);
+  const fifth = await p.tryPin('1111', T0) as { problem: string; wait?: number };
+  assert.equal(fifth.wait, 30);
+  assert.match(fifth.problem, /wait 30 s/);
+  const again = await pinPage();
+  assert.equal(again.pinWait(T0 + 1000), 29, 'kept through a reload');
+  const early = await again.tryPin('07231923', T0 + 5000) as { problem: string };
+  assert.match(early.problem, /Too many wrong tries: wait 25 s/, 'even the right one waits');
+  const sixth = await again.tryPin('2222', T0 + 31_000) as { wait?: number };
+  assert.equal(sixth.wait, 60, 'a longer wait each time');
+  assert.deepEqual(await again.tryPin('07231923', T0 + 92_000), { ok: true });
+  assert.equal(again.pinWait(T0 + 92_000), 0);
+  assert.equal(again.waitWords(90), '1 min 30 s');
+});
+
+await test('🔐 Forgot PIN (after the warning): both saved keys and the PIN erased; a new PIN is made', async () => {
+  const keys = await import('../src/ai/keys.ts');
+  await keys.keysLoaded;
+  assert.equal(await (keys.holdKey('openai', OPENAI_KEY) as { saved: Promise<boolean> }).saved, true);
+  assert.equal(await (keys.holdKey('claude', CLAUDE_KEY) as { saved: Promise<boolean> }).saved, true);
+  const p = await pinPage();
+  await p.forgotPin();
+  assert.deepEqual(keys.heldProviders(), []);
+  assert.deepEqual([...vault()!.keys()], ['lock'], 'no key and no PIN left on the device');
+  assert.equal(p.pinStatus(T0), 'make');
+  assert.equal((await pinPage()).pinStatus(T0), 'make');
+  assert.deepEqual((await page()).heldProviders(), []);
 });
 
 await test('only its own database is ever opened', () => {

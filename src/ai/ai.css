@@ -77,3 +77,14 @@
   .ai-card { padding: 8px; gap: 4px; }
   .ai-where, .ai-ready { padding: 6px 8px; }
 }
+
+/* 🔐 the keys screen's PIN (ai/pinScreen.ts) */
+.ai-pin-screen { gap: 8px; }
+.ai-pin { letter-spacing: 0.35em; font-size: 20px; text-align: center; }
+.ai-pin::placeholder { letter-spacing: normal; font-size: 15px; }
+.ai-pin-links { justify-content: space-between; flex-wrap: wrap; }
+.ai-pin-hint { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); font-size: 15px; }
+.ai-pin-warn .ai-row { margin-top: 8px; }
+.ai-pin-card .ai-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* (a box straight in the column keeps its height: .ai-input's flex: 1 is for a row) */
+.ai-pin-screen > .ai-input { flex: none; }

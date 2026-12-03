@@ -42,6 +42,8 @@ import {
 import { OPENAI_FALLBACK_MODEL, callProvider, loadModels, pickClaudeModel } from './providers';
 import { MODE_MAP, buildPrompt, changesIn, mergePrompt, plannerPrompt, retryPrompt, type AiMode, type Prompt, type PromptInput } from './prompt';
 import { readWithRetry, type AiAnswer, type ReadOptions } from './answer';
+import { pinLoaded, pinScreenClosed, pinStatus } from './keyPin';
+import { askPinScreen, makePinScreen, pinSettings } from './pinScreen';
 import './ai.css';
 
 export type { AiAnswer } from './answer';
@@ -410,7 +412,7 @@ interface Card {
  * 🤖 The Forge AI panel (the sheet's body): each provider's key, model and status, who answers, Forget keys now.
  * `dispose` empties the key boxes and stops listening (the sheet does it as it closes).
  */
-export function forgeAiPanel(): { el: HTMLElement; dispose: () => void } {
+export function forgeAiPanel(extra?: HTMLElement | null): { el: HTMLElement; dispose: () => void } {
   const say = (c: Card, text: string, bad = false) => { c.status.textContent = redact(text); c.status.className = `ai-status${bad ? ' bad' : ''}`; };
 
   const fillList = (c: Card, ids: string[]) => { c.list.replaceChildren(...ids.map((id) => h('option', { value: id }))); };
@@ -553,7 +555,8 @@ export function forgeAiPanel(): { el: HTMLElement; dispose: () => void } {
         refresh();
         toast('🗑 Keys forgotten: none is held or saved on this device now');
       } }, '🗑 Forget keys now')),
-    h('p', { class: 'ai-small' }, 'Nothing is sent until you ask Forge AI something, and nothing at all while a game is playing. What it answers is only ever read as changes: it never runs.'));
+    h('p', { class: 'ai-small' }, 'Nothing is sent until you ask Forge AI something, and nothing at all while a game is playing. What it answers is only ever read as changes: it never runs.'),
+    extra ?? null);
 
   const stop = onKeysChange(refresh);
   refresh();
@@ -565,6 +568,33 @@ export function forgeAiPanel(): { el: HTMLElement; dispose: () => void } {
 
 /** 🤖 Open the Forge AI sheet (its key boxes are emptied as it closes). Returns a way to close it. */
 export function openForgeAi(): () => void {
-  const panel = forgeAiPanel();
-  return sheet('🤖 Forge AI', panel.el, { wide: true, onClose: () => panel.dispose() });
+  // 🔐 the keys screen behind its PIN (ai/keyPin.ts): made the first time, asked for as he chose, or open
+  const box = h('div', { class: 'ai-gate', 'data-role': 'ai-gate' });
+  let panel: { el: HTMLElement; dispose: () => void } | null = null;
+  let stopAsk: (() => void) | null = null;
+  let unlocked = false, gone = false;
+  const clear = () => { panel?.dispose(); panel = null; stopAsk?.(); stopAsk = null; };
+  const showKeys = () => {
+    if (gone) return;
+    clear();
+    unlocked = true;
+    const st = pinStatus();
+    panel = forgeAiPanel(st === 'no-device' ? h('p', { class: 'ai-small', 'data-role': 'ai-pin-none' }, '🔐 This device won’t keep a PIN or keys (private browsing?): keys are held until PocketForge closes.')
+      : pinSettings(() => { clear(); box.replaceChildren(makePinScreen({ first: false, done: showKeys, cancel: showKeys })); }));
+    box.replaceChildren(panel.el);
+  };
+  const decide = () => {
+    if (gone) return;
+    clear();
+    unlocked = false;
+    const st = pinStatus();
+    if (st === 'unknown') { box.replaceChildren(h('p', { class: 'ai-small' }, 'Opening…')); void pinLoaded.then(decide); return; }
+    if (st === 'no-device' || st === 'open') { showKeys(); return; }
+    if (st === 'make') { box.replaceChildren(makePinScreen({ first: true, done: showKeys })); return; }
+    const ask = askPinScreen({ done: showKeys, erased: decide });
+    stopAsk = ask.stop;
+    box.replaceChildren(ask.el);
+  };
+  decide();
+  return sheet('🤖 Forge AI', box, { wide: true, onClose: () => { gone = true; clear(); if (unlocked) pinScreenClosed(); } });
 }

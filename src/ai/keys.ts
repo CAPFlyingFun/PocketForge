@@ -314,10 +314,34 @@ async function unsave(ps: readonly Provider[]): Promise<void> {
   try { for (const p of ps) await answer(() => store(db, 'readwrite').delete(p)); } finally { try { db.close(); } catch { /* fine */ } }
 }
 
+/** Whether this device keeps things in its database ('unknown' until the keys are read back as the page opens). */
+export type VaultState = 'unknown' | 'none' | 'ok';
+let vaultIs: VaultState = 'unknown';
+export function vaultState(): VaultState { return vaultIs; }
+
+/** 🔐 The keys screen's PIN, kept beside the keys (ai/keyPin.ts: a salted hash, never the digits). */
+const PIN_ID = 'pin';
+/** The PIN's record as it was saved (null: none, or no database here). */
+export async function readPinRecord(): Promise<unknown> {
+  const db = await vault();
+  if (!db) return null;
+  try { return (await answer(() => store(db, 'readonly').get(PIN_ID))) ?? null; } finally { try { db.close(); } catch { /* fine */ } }
+}
+/** The PIN's record saved (null: taken off the device). False: this device wouldn't. */
+export async function writePinRecord(rec: unknown): Promise<boolean> {
+  const db = await vault();
+  if (!db) return false;
+  try {
+    if (rec === null) { await answer(() => store(db, 'readwrite').delete(PIN_ID)); return true; }
+    return (await answer(() => store(db, 'readwrite').put(rec, PIN_ID))) !== null;
+  } finally { try { db.close(); } catch { /* fine */ } }
+}
+
 /** 📂 The keys saved on this device, read back into this module as it loads (before any game has run). */
 async function loadSaved(): Promise<void> {
-  if (!unlock) return;
+  if (!unlock || !lockUp) { vaultIs = 'none'; return; }
   const db = await vault();
+  vaultIs = db ? 'ok' : 'none';
   if (!db) return;
   try {
     const lock = await lockOf(db, false);
