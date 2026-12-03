@@ -1139,6 +1139,11 @@ export interface Project {
   idle?: IdleDef;
   /** 🦴 What he has told PocketForge about each skeleton: one book a rig layout (rigs.ts, the bone editor). */
   rigs?: RigBook[];
+  /**
+   * 🧍 People's poses and clips made with the Character Builder's Pose Builder inside PocketForge (Phase 6's people's
+   * extras): kept by ROLE, so each plays on any person -- the builder's own data (ccbs-poses.json's), as it reads them.
+   */
+  peoplePoses?: { poses: import('@ccbs/actor/poseLibrary').PoseSpec[]; clips: import('@ccbs/actor/poseClip').PoseClip[] };
 }
 
 /**
@@ -1154,4 +1159,68 @@ export interface RigBook {
   bones: number;
   /** 🏷 Friendly names, by the bone's name in the file (one not given: its name in the file). */
   names?: Record<string, string>;
+  /** 🧩 Bones posed together (Tail, Jaw, Leg 1…), his own and a person's ready set; posed as one in the animator. */
+  groups?: BoneGroup[];
+  /** ↔ Left and right pairs, by the bones' names in the file (found from their names or mirrored places, or set by hand). */
+  pairs?: [string, string][];
+  /** 🚧 How far each bone may turn about X, Y and Z, degrees from its rest, by its name in the file (none: free). */
+  limits?: Record<string, BoneLimit>;
+  /** 📍 Named points riding a bone (Hand, Mouth, Hat): where a held thing goes, where a game finds a part. */
+  points?: BonePoint[];
+  /** 🎬 Clips made in the animator: played by name on every model rigged this way (one named like the model's own plays in its place). */
+  clips?: BoneClip[];
+  /** 🧍 Poses kept (one moment, no timeline): the animator's own library for this layout. */
+  poses?: BonePose[];
+  /** The bone the hips' moves (BoneKey.hips) move: a person's pelvis, else the first bone with children (left out: that). */
+  hips?: string;
 }
+
+/** 🧩 A group of bones posed as one (the bone editor): turned together, or bent along as a chain. */
+export interface BoneGroup {
+  id: string;
+  name: string;
+  /** Its bones, by their names in the file, root first (a chain's order). */
+  bones: string[];
+  /** 🪢 Bent along as a chain: each bone takes a share of the turn, so a tail curls instead of swinging stiff. */
+  chain?: boolean;
+}
+
+/** 🚧 A bone's turns, degrees from its rest, about its own X, Y and Z: [least, most] (an axis left out: free). */
+export interface BoneLimit { x?: [number, number]; y?: [number, number]; z?: [number, number] }
+
+/** 📍 A named point riding a bone: `at` is the offset from where the bone starts, in the bone's own frame and units. */
+export interface BonePoint { name: string; bone: string; at: [number, number, number] }
+
+/** How a key eases into the next: 'smooth' (in and out), 'linear' (straight), 'hold' (stays until the next key). */
+export type BoneEase = 'smooth' | 'linear' | 'hold';
+
+/**
+ * 🎬 One key of a clip: each bone's turn from its REST, in degrees about its own X, Y and Z (Euler XYZ), by the bone's
+ * name in the file -- a bone left out is at rest; and the hips moved, in the MODEL's frame (x its right, y up, z its
+ * front, as loaded) in shares of the model's height.
+ */
+export interface BoneKey {
+  /** Seconds from the clip's start. */
+  t: number;
+  ease?: BoneEase;
+  turns: Record<string, [number, number, number]>;
+  hips?: [number, number, number];
+}
+
+/** 🎬 A clip made in the animator (Phase 6), kept in its rig layout's book. */
+export interface BoneClip {
+  name: string;
+  /** Seconds. */
+  length: number;
+  /** Loops (true), or plays once and holds its last pose. */
+  loop: boolean;
+  /** Its keys, by time. */
+  keys: BoneKey[];
+  /** 💪 Kept to these groups (their ids) or bones (their names): played over whatever else it plays (a wave over a walk). */
+  only?: string[];
+  /** 🔔 Named moments (Footstep, Hit) a game can act on. */
+  markers?: { t: number; name: string }[];
+}
+
+/** 🧍 A pose kept in the animator: one moment's turns and hips (as BoneKey's, with no time). */
+export interface BonePose { name: string; turns: Record<string, [number, number, number]>; hips?: [number, number, number] }
