@@ -46,6 +46,7 @@ import { patchHairMaterial, setHairColour } from '@ccbs/sarahlab/hairMaterial';
 import { HAIR_LENGTH_MORPH } from '@ccbs/sarahlab/hairStyles';
 import { layShape, unpackShape, unzipShape, type BakedShape } from './ccbsLive/bakedShape';
 import { unpackCloth } from './ccbsLive/frozenCloth';
+import { CreaseFix, layCrease, type CreaseBody } from './ccbsLive/creaseFix';
 import { builderSiteOf } from './modelBytes';
 import { HumanRig } from './vendor/ccbs/HumanRigView';
 import { measureHuman } from './vendor/ccbs/humanSkeleton';
@@ -143,6 +144,8 @@ interface PartLevels {
   /** For each DETAIL_LEVELS entry, the geometry to draw (null = not worked out). */
   levels: (THREE.BufferGeometry | null)[];
   triangles: number;
+  /** 🩹 Her rest shape for the builder's crease fix (her body file's skin only: creaseFix.ts), once. */
+  crease?: CreaseBody | null;
   /** Its shape keys (morph targets), kept on the CPU for baking a look's shapes (shapeLevels). */
   morph?: { dict: Record<string, number>; pos: THREE.BufferAttribute[]; nrm: THREE.BufferAttribute[] | null; relative: boolean; basePos: THREE.BufferAttribute; baseNrm: THREE.BufferAttribute | null };
 }
@@ -165,6 +168,8 @@ interface Source {
   shapeNames: string[];
   /** Its parts with a look's shapes baked in, by the shapes' key. */
   shaped: Map<string, PartLevels[]>;
+  /** 🩹 Which of its parts is a Character Builder body's skin (her breast and belly keys; the biggest), -1 none. */
+  creasePart?: number;
   /** 🐜 Its skeleton read as a bug's, by how many legs were asked for (null: none found). */
   anatomy?: Map<number, BugAnatomy | null>;
   /** 👣 A person's stride (one step cycle, model units) walking and running, from its legs. */
@@ -1780,6 +1785,36 @@ export function shapeWeights(look: ModelLook): Record<string, number> {
 /** How many baked sets of shapes a model keeps (GAME TUNING). */
 const SHAPED_KEPT = 6;
 
+/** 🩹 The builder's crease fix, one for the page (its worker made the first time her body is baked). */
+let creaseFixer: CreaseFix | null = null;
+const creaseFix = () => (creaseFixer ??= new CreaseFix());
+/** The crease fix's last answer (for a probe). */
+export const creaseFixLast = () => creaseFixer?.last ?? null;
+
+/** Which part of a model is a Character Builder body's skin: her breast and belly shape keys, the biggest such (-1 none). */
+function creasePartOf(src: Source): number {
+  if (src.creasePart !== undefined) return src.creasePart;
+  let best = -1;
+  src.parts.forEach((p, i) => {
+    const d = p.morph?.dict;
+    if (!d || d.breast100 === undefined || d.belly200 === undefined) return;
+    if (best < 0 || p.morph!.basePos.count > src.parts[best].morph!.basePos.count) best = i;
+  });
+  return (src.creasePart = best);
+}
+/** Her rest shape and triangles for the crease fix, read once (null: not a skin it can work on). */
+function creaseBodyOf(part: PartLevels): CreaseBody | null {
+  if (part.crease !== undefined) return part.crease;
+  const m = part.morph, g = part.levels[0];
+  if (!m || !m.baseNrm || !g?.index) return (part.crease = null);
+  const n = m.basePos.count, base = new Float32Array(3 * n), baseNormal = new Float32Array(3 * n);
+  for (let v = 0; v < n; v++) {
+    base[3 * v] = m.basePos.getX(v); base[3 * v + 1] = m.basePos.getY(v); base[3 * v + 2] = m.basePos.getZ(v);
+    baseNormal[3 * v] = m.baseNrm.getX(v); baseNormal[3 * v + 1] = m.baseNrm.getY(v); baseNormal[3 * v + 2] = m.baseNrm.getZ(v);
+  }
+  return (part.crease = { base, baseNormal, index: Uint32Array.from(g.index.array as ArrayLike<number>) });
+}
+
 /** Everything an object holds on the graphics chip given back: its meshes' points, materials and their pictures. */
 function disposeDeep(o: THREE.Object3D) {
   o.traverse((n) => {
@@ -1810,7 +1845,10 @@ function shapeLevels(src: Source, weights: Record<string, number>, baked: { id: 
   const have = src.shaped.get(key);
   if (have) return have;
   const made = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
-  const parts = src.parts.map((part) => {
+  // 🩹 her skin's crease, smoothed as the builder smooths it once the bake is drawn (creaseFix.ts)
+  const skin = creasePartOf(src);
+  const creaseJobs: { at: number; pos: Float32Array; nrm: Float32Array; body: CreaseBody }[] = [];
+  const parts = src.parts.map((part, at) => {
     const m = part.morph;
     const list = m ? used.filter(([n]) => m.dict[n] !== undefined) : [];
     // (her baked shape goes on the body it was read off: the one with exactly the file's points)
@@ -1824,6 +1862,7 @@ function shapeLevels(src: Source, weights: Record<string, number>, baked: { id: 
     }
     // her shape as the room had her, then the shape keys over it (as the room lays its morphs over her shaped points)
     if (mine) layShape(mine, pos, nrm);
+    if (at === skin && nrm) { const body = creaseBodyOf(part); if (body) creaseJobs.push({ at, pos, nrm, body }); }
     for (const [name, w] of list) {
       const k = m.dict[name];
       const dp = m.pos[k], dn = m.nrm?.[k];
@@ -1859,6 +1898,29 @@ function shapeLevels(src: Source, weights: Record<string, number>, baked: { id: 
     return { ...part, levels: part.levels.map(bake) };
   });
   src.shaped.set(key, parts);
+  for (const c of creaseJobs) {
+    creaseFix().ask(c.body, {
+      pos: c.pos, nrm: c.nrm,
+      stillWanted: () => src.shaped.get(key) === parts,
+      apply: (result) => {
+        layCrease(result, c.pos, c.nrm);
+        // (every detail level of her skin made from these points: written again from them)
+        for (const g of new Set(parts[c.at].levels)) {
+          if (!g || g === src.parts[c.at].levels[0]) continue;
+          const order = (g.userData.order ?? (made.size ? [...made].find(([, out]) => out === g)?.[0]?.userData.order : undefined)) as Uint32Array | undefined;
+          const pa = g.getAttribute('position') as THREE.BufferAttribute, na = g.getAttribute('normal') as THREE.BufferAttribute | undefined;
+          const p = pa.array as Float32Array, q = na?.array as Float32Array | undefined;
+          for (let i = 0; i < pa.count; i++) {
+            const v = order ? order[i] : i;
+            p[3 * i] = c.pos[3 * v]; p[3 * i + 1] = c.pos[3 * v + 1]; p[3 * i + 2] = c.pos[3 * v + 2];
+            if (q) { q[3 * i] = c.nrm[3 * v]; q[3 * i + 1] = c.nrm[3 * v + 1]; q[3 * i + 2] = c.nrm[3 * v + 2]; }
+          }
+          pa.needsUpdate = true;
+          if (na) na.needsUpdate = true;
+        }
+      },
+    });
+  }
   // (a belly grown a step at a time makes many: the oldest ones go, but for the model's own)
   if (src.shaped.size > SHAPED_KEPT) {
     const oldest = src.shaped.keys().next().value as string;
