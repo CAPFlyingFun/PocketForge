@@ -54,6 +54,8 @@ export const state = {
   roomId: '' as string,
   /** 🖼 The UI tool: the piece selected (its owner: 'room' or an object's id), where ＋ puts a new one, the notch shown. */
   uiSel: null as { owner: string; id: string } | null,
+  /** 🎥 The 3D camera picked in the room being edited (its id: the room's 🎥 Cameras), its settings in the inspector. */
+  cam3dSel: null as string | null,
   uiAddTo: 'screen' as 'screen' | 'room' | 'follow',
   uiSafe: false,
   /** 📱 The UI previewed held the other way (sideways for an upright game): moving a piece then sets its place for that way. */

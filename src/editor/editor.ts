@@ -53,7 +53,9 @@ import { LESSONS, startLesson } from '../tutorial/lessons';
 import { BLOCKS } from '../blocks';
 import { blockHelp } from '../blockHelp';
 import { roomMusicSheet } from './soundsPanel';
-import { is3dViewOpen, toggle3dView } from './scene3dView';
+import { is3dViewOpen, lookThrough, throughId, toggle3dView } from './scene3dView';
+import { cameraPanel } from './cameraPanel';
+import { CAMERA3D_KINDS, newCamera3d } from '../camera3d';
 import { sayBox } from './sayBox';
 import { hereNow, readingOps, sayNow } from './sayHere';
 import { checkHere, runOps } from './opsRun';
@@ -65,7 +67,7 @@ import { nodeSection, sectionOfCard, setNodeSection, showNodeCard, subStrip, typ
 import { GROUNDS } from '../terrain';
 import { canRedo, canUndo, historyCounts, historyReset, onHistory } from './history';
 import { newRoomName, roomsOf } from '../rooms';
-import type { Room, Transition, TransitionKind } from '../types';
+import type { Camera3D, Room, Transition, TransitionKind } from '../types';
 
 /**
  * 📸 A whole project swapped in (a sample, a template, a file, a new one): the one before is kept as a snapshot
@@ -288,7 +290,7 @@ export function startEditor(root: HTMLElement) {
   }
   function findInInspector() {
     const q = inspQuery.trim().toLowerCase();
-    const root = roomPicked ? roomInsp : right;
+    const root = roomPicked || camPicked() ? roomInsp : right;
     const parts = [...root.querySelectorAll<HTMLElement>('.card, .tile5')];
     let found = 0;
     for (const el of parts) {
@@ -428,10 +430,66 @@ export function startEditor(root: HTMLElement) {
   editorHooks.playProject = (p) => play(p);
   window.addEventListener('resize', () => { markShell(); drawTree(); requestAnimationFrame(() => fitStage()); });
 
+  // ---------- 🎥 a room's 3D cameras (camera3d.ts, cameraPanel.ts) ----------
+  /** (the node picked as the camera was: picking another one -- in 📁 Library -- unpicks the camera) */
+  let camPickedObj: string | null = null;
+  /** The camera picked, in the room being edited. */
+  const camPicked = () => (state.cam3dSel ? editRoom().cameras3d?.find((c) => c.id === state.cam3dSel) ?? null : null);
+  function pickCamera(id: string, settings = false) {
+    const again = state.cam3dSel === id;
+    roomPicked = false;
+    state.cam3dSel = id;
+    state.selectedInstanceId = null; state.selectedIds = [];
+    if (state.tool === 'ui') { state.tool = 'move'; state.uiSel = null; }
+    if (state.tab === 'game') state.tab = 'object';
+    if (env === 'events') setEnv('room');
+    camPickedObj = state.selectedObjectId;
+    changed('selection');
+    if (again || settings) settingsUp(); else pingInsp();
+  }
+  /** 🎥 ＋ a camera: its kind picked, then placed (a static one at the room's south edge, looking in). */
+  function addCamera() {
+    const room = editRoom(), p = state.project;
+    const RW = Math.max(p.settings.width, room.width ?? 0), RH = Math.max(p.settings.height, room.height ?? 0);
+    // (what a camera on a node is on: the player's, or the node picked, or the first)
+    const node = p.objects.some((o) => o.playable) ? '@player' : selectedObject()?.name ?? p.objects[0]?.name;
+    tiles5('🎥 Add a 3D camera', [{ tiles: CAMERA3D_KINDS.map((k) => ({ icon: k.icon, label: k.label, sub: k.about.split(':')[0].split(',')[0], attrs: { 'data-role': `add-camera-${k.kind}` }, act: () => {
+      const cam = newCamera3d(room, k.kind, uid(), RW, RH, node);
+      (room.cameras3d ??= []).push(cam);
+      if (!room.view3d?.on) toast('🎥 Added · this room plays flat: 🧊 Play this room in 3D (in its settings) to see by it', 3200);
+      setOpen('room5:cams', true);
+      changed('scene');
+      pickCamera(cam.id, true);
+    } })) }]);
+  }
+  function drawCamInsp(cam: Camera3D) {
+    const room = editRoom();
+    mount(roomInsp, cameraPanel(room, cam, {
+      changed: (whole) => { changed(whole ? 'inspector' : 'scene'); if (whole) drawTree5(); },
+      lookThrough: (id) => { lookThrough(id); if (env !== '3d') setEnv('3d'); if (upright()) openDock('insp'); },
+      duplicate: () => {
+        const list = room.cameras3d ?? [];
+        const copy: Camera3D = { ...structuredClone(cam), id: uid(), name: `${cam.name} copy` };
+        if (copy.kind === 'static' && copy.look !== 'ride') { copy.x = (copy.x ?? 0) + 40; copy.y = (copy.y ?? 0) - 40; }
+        list.splice(list.indexOf(cam) + 1, 0, copy);
+        changed('scene'); pickCamera(copy.id, true);
+      },
+      remove: () => {
+        room.cameras3d = (room.cameras3d ?? []).filter((c) => c !== cam);
+        if (!room.cameras3d.length) delete room.cameras3d;
+        if (room.startCamera3d === cam.id) delete room.startCamera3d;
+        if (throughId() === cam.id) lookThrough(null);
+        state.cam3dSel = null;
+        changed('all');
+      },
+    }));
+  }
+
   // ---------- 🌳 picking (one rule: tap once to pick it, again for its settings) ----------
   function pickRoom(settings = false, quiet = false) {
     const again = roomPicked && !quiet;
     roomPicked = true;
+    state.cam3dSel = null;
     state.selectedInstanceId = null; state.selectedIds = [];
     if (state.tool === 'ui') { state.tool = 'move'; state.uiSel = null; }
     if (state.tab === 'game') state.tab = 'object';
@@ -441,6 +499,7 @@ export function startEditor(root: HTMLElement) {
   }
   const treeHooks: TreeHooks = {
     game: () => {
+      state.cam3dSel = null;
       const again = state.tab === 'game' && !roomPicked;
       roomPicked = false; state.tab = 'game';
       if (env === 'events') setEnv('room');
@@ -452,6 +511,7 @@ export function startEditor(root: HTMLElement) {
     copy: (id) => {
       const inst = editRoom().scene.find((i) => i.id === id);
       if (!inst) return;
+      state.cam3dSel = null;
       const again = !roomPicked && state.tab !== 'game' && state.selectedInstanceId === id;
       roomPicked = false;
       if (state.tab === 'game') state.tab = 'object';
@@ -461,6 +521,7 @@ export function startEditor(root: HTMLElement) {
       if (again) settingsUp(); else pingInsp();
     },
     node: (id) => {
+      state.cam3dSel = null;
       const again = !roomPicked && state.tab !== 'game' && state.selectedObjectId === id && !state.selectedInstanceId;
       roomPicked = false;
       if (state.tab === 'game') state.tab = 'object';
@@ -470,6 +531,7 @@ export function startEditor(root: HTMLElement) {
       if (again) settingsUp(); else pingInsp();
     },
     ui: (id, owner = 'room') => {
+      state.cam3dSel = null;
       const again = state.tool === 'ui' && state.uiSel?.owner === owner && state.uiSel.id === id;
       roomPicked = false;
       state.tool = 'ui'; state.tab = 'object'; state.uiSel = { owner, id };
@@ -486,9 +548,13 @@ export function startEditor(root: HTMLElement) {
       changed('selection');
     },
     background: () => { const r = editRoom(); pickColour(r.background ?? state.project.settings.background, (c) => { r.background = c; changed('scene'); }); },
+    camera: (id) => pickCamera(id),
+    addCamera: () => addCamera(),
   };
   // (a copy tapped again in the room: its settings; empty room tapped: the room picked)
   scene.onRetap = () => settingsUp();
+  // (🎥 a camera's 🎥 tapped in the room: picked -- again, its settings)
+  scene.onCamPick = (id) => pickCamera(id);
   // (quietly: a double tap on empty room fits the view, it doesn't open the room's settings)
   scene.onEmptyTap = () => { if (!state.viewPan) pickRoom(false, true); };
 
@@ -1096,14 +1162,17 @@ export function startEditor(root: HTMLElement) {
     syncEnv();
     // (another copy, a piece of UI or the game picked: the room no longer is)
     if (roomPicked && (state.selectedInstanceId || (state.tool === 'ui' && state.uiSel) || state.tab === 'game')) roomPicked = false;
+    // (🎥 the same for a camera: or another node picked, or it isn't in this room)
+    if (state.cam3dSel && (roomPicked || state.selectedInstanceId || (state.tool === 'ui' && state.uiSel) || state.tab === 'game' || state.selectedObjectId !== camPickedObj || !camPicked())) state.cam3dSel = null;
     if (what === 'all') scene.refreshImages();
     renderTop();
     if (what !== 'inspector') { renderLeft(); renderToolbar(); }
     drawTree5();
     stage.draw();
     if (what === 'all' || what === 'inspector' || what === 'selection' || (roomPicked && what === 'scene')) {
-      right.hidden = roomPicked; roomInsp.hidden = !roomPicked;
-      if (roomPicked) drawRoomInsp(); else renderInspector(right);
+      const cam = camPicked();
+      right.hidden = roomPicked || !!cam; roomInsp.hidden = !(roomPicked || cam);
+      if (roomPicked) drawRoomInsp(); else if (cam) drawCamInsp(cam); else renderInspector(right);
       if (inspQuery) findInInspector();
     }
     if (scrollToCard) {
@@ -1117,7 +1186,8 @@ export function startEditor(root: HTMLElement) {
       const inst = room.scene.find((i) => i.id === state.selectedInstanceId);
       const piece = state.tool === 'ui' ? uiSelected(state.project, room, state.uiSel)?.node : undefined;
       const icon = o && o.sprite.shape === 'emoji' ? (o.sprite.emoji || '') + ' ' : '';
-      const what5 = roomPicked ? `🚪 ${room.name}` : state.tab === 'game' ? '🎮 the game' : piece ? `🖼 ${piece.name}` : inst && o ? `${icon}${inst.name ?? o.name}` : o ? `${icon}every ${o.name}` : 'nothing picked';
+      const cam5 = camPicked();
+      const what5 = roomPicked ? `🚪 ${room.name}` : cam5 ? `🎥 ${cam5.name}` : state.tab === 'game' ? '🎮 the game' : piece ? `🖼 ${piece.name}` : inst && o ? `${icon}${inst.name ?? o.name}` : o ? `${icon}every ${o.name}` : 'nothing picked';
       inspName.textContent = what5;
       dockSub.insp.textContent = what5;
       dockSub.tree.textContent = `🚪 ${room.name} · ${room.scene.length + (room.ui?.length ?? 0)} in it`;

@@ -1005,6 +1005,8 @@ function renameObjectReferences(oldName: string, newName: string) {
       }
     }
   }
+  // (🎥 the rooms' 3D cameras on it)
+  for (const r of roomsOf(state.project)) for (const c of r.cameras3d ?? []) if (c.node === oldName) c.node = newName;
   // (🧲 behaviour settings that name it: "Can't be put on: Rock, Tower", "Taken by")
   renameNodeInBehaviours(state.project, oldName, newName);
   renameNodeInMechanics(state.project, oldName, newName);
@@ -1460,7 +1462,14 @@ function renderBlock(obj: ObjectDef, ev: EventDef, ei: number, action: Action, a
           changed('scene'); // autosave without redrawing this panel (so the keyboard stays open)
         };
         let input: HTMLElement;
-        if (p.key === 'point' && POINT_OWNER[action.block]) {
+        if (p.key === 'camera3d') {
+          // 🎥 a 3D camera's name: the rooms' cameras (🎥 Cameras in the room's tree)
+          const names = [...new Set(roomsOf(state.project).flatMap((r) => (r.cameras3d ?? []).map((c) => c.name)))];
+          input = h('select', { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
+            h('option', { value: '', selected: !val }, names.length ? '(pick)' : '(add one: 🎥 Cameras in the room)'),
+            val && !names.includes(val) ? h('option', { value: val, selected: true }, `${val} (not in a room)`) : null,
+            names.map((n) => h('option', { value: n, selected: n === val }, `🎥 ${n}`)));
+        } else if (p.key === 'point' && POINT_OWNER[action.block]) {
           // 📍 a point's name: this node's points, or those of the node in the block's own Node box (pointBlocks.ts)
           const owner = POINT_OWNER[action.block] === 'self' ? obj : state.project.objects.find((o) => o.name === String(action.args.object ?? ''));
           const names = pointChoices(owner);

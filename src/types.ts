@@ -680,6 +680,11 @@ export interface Room {
   terrain?: Terrain;
   /** 🎬 Played in 3D (on), and its 3D camera: yaw, pitch, distance (room pixels), wall (a solid tile's height in cells), fov. */
   view3d?: { on?: boolean; yaw?: number; pitch?: number; distance?: number; wall?: number; fov?: number };
+  /** 🎥 Its 3D cameras (camera3d.ts), placed in it: the one it starts on is `startCamera3d` (left out: the first). With
+   *  none, a room in 3D is seen by `view3d`'s orbit round what its camera follows, as it always was. */
+  cameras3d?: Camera3D[];
+  /** 🎥 The id of the 3D camera it starts on (left out: its first). */
+  startCamera3d?: string;
   /** 🎥 The camera angle its live 3D models are seen from (0 side … 90 top-down), over the game's (its 3D view);
    *  the models that follow (ModelLook.inheritView) take it. Left out: the game's (views.ts). */
   viewAngle?: number;
@@ -1057,6 +1062,51 @@ export interface PathDef {
   points: { x: number; y: number }[];
   closed?: boolean;
 }
+/**
+ * 🎥 A 3D camera placed in a room (camera3d.ts works out where it is and where it looks, each frame). Room pixels for
+ * places and lengths -- x across, y into the room, z up -- and degrees for turns.
+ *   📍 'static':  stands in the room at x, y, z; its `look`: 'fixed' (its own yaw / pitch / roll), 'track' (turns to look
+ *                 at `node`), or 'ride' (rides along with `node`: `ox` / `oy` / `oz` from it, turned as it turns).
+ *   🧍 'third':   behind and above `node`, turning with it (`distance` behind, `height` over its feet; `yaw` round it).
+ *   👁 'first':   at `node`'s eyes (`eye`: a share of its height; `ox` / `oy` / `oz` from there), looking where it faces
+ *                 (`yaw` / `pitch` from there). Its own picture hidden, unless `keep`.
+ *   🔄 'orbit':   round `node` (or the room's middle) by `yaw`, `pitch` and `distance` -- the room's own 3D camera's way.
+ */
+export interface Camera3D {
+  id: string;
+  name: string;
+  kind: 'static' | 'third' | 'first' | 'orbit';
+  /** 📍 Where it stands (static). */
+  x?: number;
+  y?: number;
+  z?: number;
+  /** Its turn round (0 looks north, into the room; 90 east), its tilt down, its roll. Riding, third or first person: from
+   *  where the node faces. */
+  yaw?: number;
+  pitch?: number;
+  roll?: number;
+  /** A node's name ('@player': the one the player controls). */
+  node?: string;
+  /** 📍 Static: its own angle, turned to look at the node, or riding along with it. */
+  look?: 'fixed' | 'track' | 'ride';
+  /** From the node, in its own frame: right, forward, up. */
+  ox?: number;
+  oy?: number;
+  oz?: number;
+  /** 🧍 / 🔄 How far from the node. */
+  distance?: number;
+  /** 🧍 How high over the node's feet. */
+  height?: number;
+  /** 👁 Its eyes, as a share of the node's height. */
+  eye?: number;
+  /** 👁 Its own picture kept (left out: hidden, so it isn't in front of the lens). */
+  keep?: boolean;
+  /** 0 snaps to where it should be, 0.95 drifts after it. */
+  smooth?: number;
+  /** Lens: field of view (degrees). */
+  fov?: number;
+}
+
 /** 🎥 A room's camera. */
 export interface RoomCamera {
   /** An object's name: the camera keeps its first copy in the middle (left out: the camera stays put at x, y). */

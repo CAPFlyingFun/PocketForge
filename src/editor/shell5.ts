@@ -17,6 +17,7 @@ import { changed, editRoom, state } from './state';
 import { isOpen, setOpen } from './folds';
 import { nodeIcon } from './roomStage';
 import { roomsOf } from '../rooms';
+import { kindOf, startCamera } from '../camera3d';
 
 // ---------- sheets of tiles ----------
 /** One tile: its picture, its word, a line under it, what a tap does. */
@@ -80,6 +81,10 @@ export interface TreeHooks {
   tool(t: Tool, path?: string): void;
   /** 🎨 The room's background colour. */
   background(): void;
+  /** 🎥 A 3D camera picked (its settings in the inspector). */
+  camera(id: string): void;
+  /** 🎥 ＋ a 3D camera. */
+  addCamera(): void;
 }
 
 /** (one row of the tree) */
@@ -161,7 +166,7 @@ export function drawRoomTree(box: HTMLElement, hooks: TreeHooks) {
       const copyRow = (i: (typeof list)[number], depth: number, n: number) => row({
         depth, icon: nodeIcon(o), label: i.name ?? (list.length > 1 ? `${o.name} ${n}` : o.name), sub: list.length > 1 ? '' : (i.name ? o.name : ''),
         on: state.tab !== 'game' && !hooks.roomPicked() && (state.selectedInstanceId === i.id || state.selectedIds.includes(i.id)),
-        soft: state.tab !== 'game' && !hooks.roomPicked() && !state.selectedInstanceId && state.selectedObjectId === o.id,
+        soft: state.tab !== 'game' && !hooks.roomPicked() && !state.cam3dSel && !state.selectedInstanceId && state.selectedObjectId === o.id,
         tap: () => hooks.copy(i.id),
         lock: { on: !!i.locked, flip: () => { if (i.locked) delete i.locked; else i.locked = true; changed('scene'); } },
       });
@@ -171,6 +176,16 @@ export function drawRoomTree(box: HTMLElement, hooks: TreeHooks) {
         on: state.tab !== 'game' && !hooks.roomPicked() && state.selectedObjectId === o.id && !state.selectedInstanceId, tap: () => hooks.node(o.id) });
       if (f.open) list.forEach((i, k) => copyRow(i, 3, k + 1));
     }
+  }
+
+  // 🎥 its 3D cameras (camera3d.ts): the one it starts on marked ⭐
+  const cams = room.cameras3d ?? [];
+  const fCams = fold('cams', true);
+  row({ depth: 1, group: true, icon: '🎥', label: 'Cameras', sub: cams.length ? String(cams.length) : '3D', fold: fCams, attrs: { 'data-role': 'tree-cameras' } });
+  if (fCams.open) {
+    row({ depth: 2, hint: true, icon: '＋', label: cams.length ? 'Add a camera' : 'Add a 3D camera', tap: hooks.addCamera, attrs: { 'data-role': 'tree-add-camera' } });
+    const first = startCamera(room)?.id;
+    for (const c of cams) row({ depth: 2, icon: kindOf(c.kind).icon, label: c.name, sub: `${first === c.id ? '⭐ ' : ''}${kindOf(c.kind).label}`, on: state.cam3dSel === c.id, tap: () => hooks.camera(c.id), attrs: { 'data-role': 'tree-camera' } });
   }
 
   // the room's layers: ▦ tiles, 🛤 paths, ⛰ terrain, 🎨 background

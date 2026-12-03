@@ -17,7 +17,8 @@ import { TILE_SIZE, cellKey, cellsInBox, cellsInCircle, cellsInPolygon, drawGrid
 import { TERRAIN_CELL, dab, drawTerrain2D, terrainHeight } from '../terrain';
 import { uid } from '../sample';
 import { changed, editRoom, pickedIds, selectedObject, state } from './state';
-import type { Instance, ObjectDef, UiNode } from '../types';
+import type { Camera3D, Instance, ObjectDef, UiNode } from '../types';
+import { CAM3D_DEFAULT, camNum } from '../camera3d';
 import { DrawApi } from '../drawApi';
 import { drawUi, type LivePiece, type UiBox } from '../uiNodes';
 import { toShape } from '../shapes';
@@ -65,6 +66,8 @@ export class SceneView {
   /** 🧱 Painting tiles (a finger down with the Tiles tool), 🛤 a path's point being dragged. */
   private painting = false;
   private pointDrag: { path: string; i: number; x: number; y: number; moved: boolean; timer: number } | null = null;
+  /** 🎥 a 3D camera's 🎥 being dragged (a static one: where it stands) */
+  private camDrag: { id: string; dx: number; dy: number; x: number; y: number; moved: boolean; again: boolean; free: boolean } | null = null;
   /** 🛤 A finger down on empty space with the Path tool: a drag moves the view, a tap adds a point (up()). */
   private pathTap: { x: number; y: number } | null = null;
   /** What the view fits (the room and everything in it, outside it too): kept still while something is dragged. */
@@ -511,6 +514,17 @@ export class SceneView {
     }
     if (state.tool === 'path') { this.pathDown(e, pt); this.canvas.setPointerCapture(e.pointerId); return; }
     if (state.tool === 'ui' && this.uiDown(e, pt)) return;
+    // 🎥 a 3D camera's 🎥: picked (again: its settings); a static one dragged to where it stands
+    if (state.tool === 'move' || state.tool === 'scale') {
+      const cam = this.cameraAt(pt);
+      if (cam) {
+        const again = state.cam3dSel === cam.c.id;
+        if (!again) this.onCamPick?.(cam.c.id);
+        this.camDrag = { id: cam.c.id, dx: pt.x - cam.x, dy: pt.y - cam.y, x: e.clientX, y: e.clientY, moved: false, again, free: cam.free };
+        this.canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
     // The picked copy's handles (with ✋ Move or ⤢ Scale; not on a 🔒 locked one): 🔄 its turn handle over it, and its
     // four corners to size it (not on a copy turned of its own: its size is in 🔹 This copy › Size)
     const sel = editRoom().scene.find((i) => i.id === state.selectedInstanceId);
@@ -649,8 +663,89 @@ export class SceneView {
   onRetap: (() => void) | null = null;
   /** (v2.4) Empty room tapped with 👆 Select: the room itself picked. */
   onEmptyTap: (() => void) | null = null;
+  /** 🎥 A 3D camera's 🎥 tapped in the room: picked (again: its settings). */
+  onCamPick: ((id: string) => void) | null = null;
+
+  /** 🎥 Where a camera's 🎥 is drawn in the room: a static one where it stands (free to drag); one on a node by that
+   *  node's first copy here (the `k`th of them there). Null: its node isn't in this room. */
+  private camSpot(c: Camera3D, k: number): { x: number; y: number; free: boolean } | null {
+    const room = editRoom(), p = state.project;
+    if (c.kind === 'static' && c.look !== 'ride') {
+      const RW = Math.max(p.settings.width, room.width ?? 0), RH = Math.max(p.settings.height, room.height ?? 0);
+      return { x: c.x ?? RW / 2, y: c.y ?? RH / 2, free: true };
+    }
+    const at = this.camNode(c.node);
+    return at ? { x: at.x + at.w + 16 / this.scale, y: at.y - (10 + 38 * k) / this.scale, free: false } : null;
+  }
+  /** (a node a camera is on, as placed here: '@player' the first playable one's copy) */
+  private camNode(node: string | undefined): { x: number; y: number; w: number; h: number } | null {
+    if (!node) return null;
+    const room = editRoom(), p = state.project;
+    const obj = node === '@player' ? p.objects.find((o) => o.playable && room.scene.some((i) => i.objectId === o.id)) : p.objects.find((o) => o.name === node);
+    const inst = obj && room.scene.find((i) => i.objectId === obj.id);
+    if (!obj || !inst) return null;
+    const { w, h } = sizeOf(inst, obj);
+    return { x: inst.x, y: inst.y, w, h };
+  }
+  /** 🎥 The camera whose 🎥 is under a finger. */
+  private cameraAt(pt: { x: number; y: number }): { c: Camera3D; free: boolean; x: number; y: number } | null {
+    const cams = editRoom().cameras3d ?? [];
+    const reach = 22 / this.scale;
+    let k = 0;
+    for (const c of cams) {
+      const at = this.camSpot(c, c.kind === 'static' && c.look !== 'ride' ? 0 : k++);
+      if (at && Math.hypot(pt.x - at.x, pt.y - at.y) < reach) return { c, ...at };
+    }
+    return null;
+  }
+  /** 🎥 The room's 3D cameras: a static one where it stands, with the way it looks (or a line to what it tracks); one
+   *  on a node beside that node. The one picked brighter. */
+  private drawCameras(ctx: CanvasRenderingContext2D) {
+    const cams = editRoom().cameras3d ?? [];
+    const sc = this.scale;
+    let k = 0;
+    for (const c of cams) {
+      const at = this.camSpot(c, c.kind === 'static' && c.look !== 'ride' ? 0 : k++);
+      if (!at) continue;
+      const on = state.cam3dSel === c.id;
+      ctx.save();
+      if (at.free && (c.look ?? 'fixed') === 'fixed') {
+        // (its view on the floor: the way its yaw looks, as wide as its lens)
+        const yaw = (camNum(c, 'yaw') * Math.PI) / 180, half = ((c.fov ?? CAM3D_DEFAULT.static.fov) * Math.PI) / 360, len = (on ? 90 : 60) / sc;
+        ctx.fillStyle = on ? 'rgba(255,176,32,0.28)' : 'rgba(255,176,32,0.14)';
+        ctx.beginPath(); ctx.moveTo(at.x, at.y);
+        ctx.lineTo(at.x + Math.sin(yaw - half) * len, at.y - Math.cos(yaw - half) * len);
+        ctx.lineTo(at.x + Math.sin(yaw + half) * len, at.y - Math.cos(yaw + half) * len);
+        ctx.closePath(); ctx.fill();
+      }
+      if (at.free && c.look === 'track') {
+        const n = this.camNode(c.node);
+        if (n) { ctx.strokeStyle = on ? '#ffb020' : 'rgba(255,176,32,0.5)'; ctx.lineWidth = 1.5 / sc; ctx.setLineDash([6 / sc, 4 / sc]); ctx.beginPath(); ctx.moveTo(at.x, at.y); ctx.lineTo(n.x + n.w / 2, n.y + n.h / 2); ctx.stroke(); ctx.setLineDash([]); }
+      }
+      const r = (on ? 17 : 14) / sc;
+      ctx.fillStyle = on ? 'rgba(77,163,255,0.85)' : 'rgba(20,22,28,0.75)';
+      ctx.strokeStyle = on ? '#ffffff' : '#ffb020'; ctx.lineWidth = (on ? 2.5 : 1.5) / sc;
+      ctx.beginPath(); ctx.arc(at.x, at.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.font = `${(on ? 18 : 15) / sc}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('🎥', at.x, at.y + 1 / sc);
+      // (its name: under a static one; beside one on a node, whose 🎥s stack up over it)
+      ctx.font = `${11 / sc}px system-ui, sans-serif`;
+      ctx.fillStyle = on ? '#ffffff' : '#ffcf70';
+      if (at.free) { ctx.textBaseline = 'top'; ctx.fillText(c.name, at.x, at.y + r + 2 / sc); }
+      else { ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(c.name, at.x + r + 4 / sc, at.y); }
+      ctx.restore();
+    }
+  }
 
   private move(e: PointerEvent) {
+    if (this.camDrag) {
+      const d = this.camDrag;
+      if (!d.free || (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6)) return;
+      d.moved = true;
+      const cam = editRoom().cameras3d?.find((c) => c.id === d.id), pt = this.toScene(e);
+      if (cam) { cam.x = this.snap(pt.x - d.dx); cam.y = this.snap(pt.y - d.dy); this.draw(); }
+      return;
+    }
     if (this.uiDrag) { this.uiMove(this.toScene(e)); return; }
     if (this.painting) { this.paint(this.toScene(e)); return; }
     if (this.shapeDrag) { const q = this.toScene(e); this.shapeDrag.bx = q.x; this.shapeDrag.by = q.y; this.draw(); return; }
@@ -765,6 +860,7 @@ export class SceneView {
   onDrawn: (() => void) | null = null;
 
   private up() {
+    if (this.camDrag) { const d = this.camDrag; this.camDrag = null; if (d.moved) { changed('scene'); changed('inspector'); } else if (d.again) this.onCamPick?.(d.id); return; }
     // (a piece resized: its panel too -- a text's size follows its box)
     if (this.uiDrag) { const sized = this.uiDrag.mode === 'size'; this.uiDrag = null; changed(sized ? 'all' : 'scene'); return; }
     if (this.painting) { this.painting = false; this.paintFrom = null; changed('scene'); return; }
@@ -1065,6 +1161,9 @@ export class SceneView {
       ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
       ctx.fillText(`🛤 ${path.name}`, path.points[0].x + 8 / this.scale, path.points[0].y - 6 / this.scale);
     }
+
+    // 🎥 the room's 3D cameras
+    this.drawCameras(ctx);
 
     // 🖼 the UI, as the game will draw it (with preview values)
     this.drawSceneUi(ctx);

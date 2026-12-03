@@ -25,6 +25,7 @@ import { GridBoard, type PieceSpot, type CellState } from './grids';
 import { toShape, turnShape as turnShapeOf, flipShape as flipShapeOf, STARTER_SHAPES, type Shape } from './shapes';
 import { Particles } from './particles';
 import { Scene3D, view3dOf, type Item3D } from './scene3d';
+import { cameraPose, camNum, easePose, poseYaw, startCamera, type Cam3DPose } from './camera3d';
 import { drawTerrain2D, groundKind, terrainHeight } from './terrain';
 import { TILE_SIZE, cellKey, drawGridLines, drawTiles, findPath, groundAt, moveAgainstTiles, tileAt, tileDefs, tileHeight } from './tiles';
 import type { TileDef } from './types';
@@ -1505,6 +1506,14 @@ export class Game {
     set pitch(v: number) { game.cam3d.pitch = Math.max(5, Math.min(89, Number(v) || 40)); },
     get distance() { return game.cam3d.distance ?? view3dOf(game.rooms[game.roomIndex]).distance; },
     set distance(v: number) { game.cam3d.distance = Math.max(50, Number(v) || 500); },
+    /** 🎥 In a 3D room: the 3D camera in use, by its name (🎥 Cameras in the room's tree; '' the room's own orbit). */
+    use: (name: string) => {
+      const cams = game.rooms[game.roomIndex]?.cameras3d ?? [];
+      const c = cams.find((x) => x.name === String(name)) ?? cams.find((x) => x.name.toLowerCase() === String(name).trim().toLowerCase());
+      if (!c) { if (String(name).trim()) game.warnOnce(`🎥 There's no 3D camera named "${name}" in this room`); return; }
+      if (game.cam3dUse !== c.id) { game.cam3dUse = c.id; game.snap3d(); }
+    },
+    get camera3d() { const c = game.rooms[game.roomIndex]?.cameras3d?.find((x) => x.id === game.cam3dUse); return c?.name ?? ''; },
     /** 🧭 'north' (north up) or 'node' (turned so what it follows points up). */
     get turn() { return game.cam.turn; },
     set turn(v: 'north' | 'node') { game.cam.turn = v === 'node' ? 'node' : 'north'; },
@@ -3928,6 +3937,8 @@ export class Game {
     const room = this.rooms[index];
     this.particles.clear(); this.marks.length = 0; this.fading = [];
     this.cam3d = {};
+    // 🎥 the room's own 3D camera to start on (camera3d.ts), snapped to where it should be
+    this.cam3dUse = startCamera(room)?.id ?? null; this.cam3dPose = null;
     // 🎱 a new room, a new physics world (a carried copy's body goes into it at the next step); ⚔️ no battle going on
     this.physics?.dispose(); this.physics = null;
     this.battle = null; this.shots = []; this.turnDone = false;
@@ -5102,6 +5113,27 @@ export class Game {
   groundKind(x: number, y: number) { return groundKind(this.rooms[this.roomIndex]?.terrain, x, y); }
   /** 🎬 The 3D camera's turn, tilt and distance as the game has changed them (game.camera.yaw / pitch / distance). */
   cam3d: { yaw?: number; pitch?: number; distance?: number } = {};
+  /** 🎥 The room's 3D camera in use (its id: camera3d.ts; null: the room's own orbit), and where it was last frame. */
+  cam3dUse: string | null = null;
+  private cam3dPose: Cam3DPose | null = null;
+  /** (a camera switched to: straight there, not eased from the last) */
+  snap3d() { this.cam3dPose = null; }
+  /** (where each copy faced last, while it stands still: a 3D camera behind it or at its eyes keeps that way) */
+  private faced = new Map<number, number>();
+  /** 🎥 Which way a copy faces, for a 3D camera on it (degrees: 0 east, 90 north): its angle if it's turned, else the
+   *  way it last moved. */
+  private facingOf(inst: GameInstance): number {
+    if (inst.angleUsed) return inst.angle;
+    const dx = inst.x - inst.xprevious, dy = inst.y - inst.yprevious;
+    if (Math.abs(dx) + Math.abs(dy) > 0.01) { const a = (Math.atan2(-dy, dx) * 180) / Math.PI; this.faced.set(inst.id, a); return a; }
+    return this.faced.get(inst.id) ?? (inst.flipX ? 180 : 0);
+  }
+  /** 🎥 The copy a 3D camera is on: '@player' the one the player controls; a node's name its first copy. */
+  private cam3dOn(name: string | undefined): GameInstance | null {
+    if (!name) return null;
+    if (name === '@player') return this.controlled;
+    return this.instances.find((i) => i.alive && i.obj.name === name) ?? null;
+  }
   /** (in a 3D room: how high it's drawn -- one that walks its own heights where it is; the rest on the ground under them, and their own z above it) */
   private zDrawn(inst: GameInstance) { return inst.obj.solidTiles ? inst.z : inst.z + this.groundAt(inst.cx, inst.cy); }
   /** 🔍 The most screen pixels a CSS pixel a room in 3D and its live models draw at: 3, or 2 while the quality is low. */
@@ -5117,16 +5149,32 @@ export class Game {
     s3.canvas.hidden = false;
     this.canvas.classList.add('over3d');
     const view = { ...view3dOf(room), ...this.cam3d };
-    // what it looks at: what the camera follows, or the middle of what the camera shows
-    const f = this.cam.follow && this.cam.follow.alive ? this.cam.follow : null;
-    const tx = f ? f.cx : this.cam.x + this.viewW / this.cam.zoom / 2, ty = f ? f.cy : this.cam.y + this.viewH / this.cam.zoom / 2;
-    // (smoothly after what it follows; straight there in a new room)
-    const k = this.s3dRoom !== this.roomIndex ? 1 : f ? 1 - Math.pow(this.cam.smooth, this.realDt * 60) : 1;
-    this.s3dRoom = this.roomIndex;
-    s3.target.x += (tx - s3.target.x) * k;
-    s3.target.z += (ty - s3.target.z) * k;
     s3.setRoom(room, this.width, this.height, room?.background ?? this.project.settings.background, this.tiles, this.images, view);
-    s3.aim({ ...view, distance: view.distance / this.cam.zoom }, this.cam.sx, this.cam.sy);
+    // 🎥 the room's 3D camera in use (camera3d.ts): where it is and where it looks, eased after it by its smooth
+    const cam3 = this.cam3dUse ? room?.cameras3d?.find((c) => c.id === this.cam3dUse) ?? null : null;
+    let hidden = -1;
+    if (cam3) {
+      const on = this.cam3dOn(cam3.node);
+      const want = cameraPose(cam3, on ? { x: on.cx, y: on.cy, z: this.zDrawn(on), h: on.h, facing: this.facingOf(on) } : null, { x: this.width / 2, y: this.height / 2 });
+      const k = !this.cam3dPose || this.s3dRoom !== this.roomIndex ? 1 : 1 - Math.pow(Math.max(0, Math.min(0.98, camNum(cam3, 'smooth'))), this.realDt * 60);
+      this.cam3dPose = this.cam3dPose && k < 1 ? easePose(this.cam3dPose, want, k) : want;
+      this.s3dRoom = this.roomIndex;
+      s3.place(this.cam3dPose, this.cam.sx, this.cam.sy);
+      // (a live model's picture is turned as this camera sees it; 👁 at its own eyes, its own picture isn't drawn)
+      view.yaw = poseYaw(this.cam3dPose);
+      if (cam3.kind === 'first' && !cam3.keep && on) hidden = on.id;
+    } else {
+      // what it looks at: what the camera follows, or the middle of what the camera shows
+      const f = this.cam.follow && this.cam.follow.alive ? this.cam.follow : null;
+      const tx = f ? f.cx : this.cam.x + this.viewW / this.cam.zoom / 2, ty = f ? f.cy : this.cam.y + this.viewH / this.cam.zoom / 2;
+      // (smoothly after what it follows; straight there in a new room)
+      const k = this.s3dRoom !== this.roomIndex ? 1 : f ? 1 - Math.pow(this.cam.smooth, this.realDt * 60) : 1;
+      this.s3dRoom = this.roomIndex;
+      s3.target.x += (tx - s3.target.x) * k;
+      s3.target.y = 0;
+      s3.target.z += (ty - s3.target.z) * k;
+      s3.aim({ ...view, distance: view.distance / this.cam.zoom }, this.cam.sx, this.cam.sy);
+    }
     // live 3D models: their pictures this frame, turned as the camera sees them
     let cells: Map<number, Cell> | null = null;
     if (this.live) {
@@ -5134,7 +5182,7 @@ export class Game {
       // (its picture at the screen's sharpness: 2 to 3 pixels a game pixel)
       const cellRatio = Math.max(2, Math.min(this.sharpest(), dpr));
       for (const inst of this.instances) {
-        if (!inst.visible || !inst.isModel || !inst.alive || this.onScreen(inst)) continue;
+        if (!inst.visible || !inst.isModel || !inst.alive || this.onScreen(inst) || inst.id === hidden) continue;
         const dx = inst.x - inst.xprevious, dy = inst.y - inst.yprevious;
         if (Math.abs(dx) + Math.abs(dy) > 0.01) inst.modelDir = (Math.atan2(-dy, dx) * 180) / Math.PI;
         const pace = this.dt > 0 ? Math.hypot(dx, dy) / this.dt / Math.max(1, inst.h) : 0;
@@ -5150,7 +5198,7 @@ export class Game {
     }
     const items: Item3D[] = [];
     for (const inst of this.instances) {
-      if (!inst.visible || !inst.alive || this.onScreen(inst)) continue;
+      if (!inst.visible || !inst.alive || this.onScreen(inst) || inst.id === hidden) continue;
       if (inst.isModel) {
         const cell = cells?.get(inst.id);
         if (!cell || !this.live) continue;

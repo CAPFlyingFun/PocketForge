@@ -874,6 +874,12 @@ game.camera.pitch = ${a.pitch};` : ''}`,
     params: [{ key: 'zoom', label: 'Zoom (1 the screen; 2 twice as close)', kind: 'expr', default: 1 }],
     toCode: (a) => `game.camera.zoom = ${ex(a.zoom, '1')};`,
   },
+  {
+    // 🎥 a 3D room's cameras (camera3d.ts; the room's tree › 🎥 Cameras)
+    id: 'useCamera3d', category: 'Camera', label: '🎥 Use 3D camera {camera3d}',
+    params: [{ key: 'camera3d', label: '3D camera (its name: 🎥 Cameras in the room)', kind: 'text', default: 'Camera 1' }],
+    toCode: (a) => `game.camera.use(${str(a.camera3d ?? '')});`,
+  },
   // ---- 🔊 sounds and music (Game tab › 🔊 Sounds) ----
   {
     id: 'playSound', category: 'Sound', label: 'Play sound {sound}',

@@ -5,6 +5,8 @@
 // and tilt, pinch or the mouse wheel to come closer, two fingers to move. It
 // starts where the room's 3D camera is (Room ⋯ › 🎬 3D…); ✔ Keep this view
 // saves where you've turned it to as the room's camera.
+// 🎥 LOOK THROUGH (camera3d.ts): the room seen by one of its 3D cameras, its nodes where they're placed (a node faces
+// east, or its copy's own turn), as its settings change; a drag goes back to looking round.
 // ------------------------------------------------------------
 import { drawSprite } from '../runtime';
 import { Scene3D, view3dOf, type Item3D, type View3D } from '../scene3d';
@@ -12,10 +14,42 @@ import { groundAt, tileDefs } from '../tiles';
 import { terrainHeight } from '../terrain';
 import { h, toast } from '../ui';
 import { changed, editRoom, state } from './state';
+import { cameraPose, kindOf, type Cam3DSubject } from '../camera3d';
+import type { Room } from '../types';
 
-let open: { s3: Scene3D; el: HTMLElement; view: View3D; raf: number } | null = null;
+let open: { s3: Scene3D; el: HTMLElement; view: View3D; raf: number; bar: HTMLElement } | null = null;
+/** 🎥 The camera the view is seen through (its id), or null: looking round. */
+let through: string | null = null;
 
 export const is3dViewOpen = () => !!open;
+/** 🎥 The camera the 3D view is seen through, if any. */
+export const throughId = () => through;
+/** 🎥 See the 3D view through a camera of the room being edited (null: look round again). */
+export function lookThrough(id: string | null) { through = id; showBar(); }
+
+/** What a camera is on, in the editor: its node's copy here ('@player': the first playable one's), as placed. */
+function subjectOf(room: Room, node: string | undefined, wall: number): { s: Cam3DSubject; id: string } | null {
+  if (!node) return null;
+  const p = state.project;
+  const obj = node === '@player' ? p.objects.find((o) => o.playable && room.scene.some((i) => i.objectId === o.id)) : p.objects.find((o) => o.name === node);
+  const inst = obj && room.scene.find((i) => i.objectId === obj.id);
+  if (!obj || !inst) return null;
+  const w = obj.sprite.w * (inst.sx ?? 1), h = obj.sprite.h * (inst.sy ?? 1);
+  const x = inst.x + w / 2, y = inst.y + h / 2;
+  const z = Math.max(terrainHeight(room.terrain, x, y), groundAt(room.tiles, tileDefs(p.tiles), x, y, wall));
+  return { s: { x, y, z, h, facing: inst.own?.angle ?? 0 }, id: inst.id };
+}
+/** (the bar under the view: looking round, or through a camera) */
+function showBar() {
+  if (!open) return;
+  const cam = through ? editRoom().cameras3d?.find((c) => c.id === through) : undefined;
+  if (through && !cam) through = null;
+  open.bar.replaceChildren(...(cam
+    ? [h('span', null, `🎥 Through ${kindOf(cam.kind).icon} ${cam.name} · its settings change it as you go`),
+      h('button', { class: 'btn small', 'data-role': 'through-off', onclick: () => lookThrough(null) }, '✕ Look round')]
+    : [h('span', null, 'Drag to turn · pinch / wheel to come closer · two fingers to move')]));
+  open.el.classList.toggle('through', !!cam);
+}
 
 /** Open (or close) the 3D view over the scene. */
 export function toggle3dView(wrap: HTMLElement, images: Map<string, HTMLImageElement>, after: () => void) {
@@ -32,16 +66,18 @@ export function toggle3dView(wrap: HTMLElement, images: Map<string, HTMLImageEle
     room.view3d = { ...(room.view3d ?? {}), yaw: Math.round(view.yaw), pitch: Math.round(view.pitch), distance: Math.round(view.distance) };
     changed('scene'); toast('This view is the room’s 3D camera 🎬', 1500);
   } }, '✔ Keep this view');
-  const hint = h('div', { class: 'scene3d-hint' }, 'Drag to turn · pinch / wheel to come closer · two fingers to move', keep);
+  const bar = h('span', { class: 'scene3d-say' });
+  const hint = h('div', { class: 'scene3d-hint' }, bar, keep);
   const el = h('div', { class: 'scene3d-wrap' }, s3.canvas, hint);
   wrap.append(el);
-  open = { s3, el, view, raf: 0 };
+  open = { s3, el, view, raf: 0, bar };
+  showBar();
 
   // ---- turning round, closer, moving ----
   const fingers = new Map<number, { x: number; y: number }>();
   let last: { x: number; y: number } | null = null, pinch: { d: number; dist: number; mx: number; my: number } | null = null;
   s3.canvas.style.touchAction = 'none';
-  s3.canvas.addEventListener('pointerdown', (e) => { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); s3.canvas.setPointerCapture(e.pointerId); last = { x: e.clientX, y: e.clientY };
+  s3.canvas.addEventListener('pointerdown', (e) => { if (through) lookThrough(null); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); s3.canvas.setPointerCapture(e.pointerId); last = { x: e.clientX, y: e.clientY };
     if (fingers.size === 2) { const [a, b] = [...fingers.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, dist: view.distance, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; } });
   s3.canvas.addEventListener('pointermove', (e) => {
     if (!fingers.has(e.pointerId)) return;
@@ -74,9 +110,21 @@ export function toggle3dView(wrap: HTMLElement, images: Map<string, HTMLImageEle
     const w = Math.max(proj.settings.width, r.width ?? 0), hh = Math.max(proj.settings.height, r.height ?? 0);
     const v = { ...view3dOf(r), yaw: view.yaw, pitch: view.pitch, distance: view.distance };
     s3.setRoom(r, w, hh, r.background ?? proj.settings.background, tileDefs(proj.tiles), images, v);
-    s3.aim(v);
+    // 🎥 through one of its cameras, or looking round
+    const cam = through ? r.cameras3d?.find((c) => c.id === through) : undefined;
+    let hide = '';
+    if (cam) {
+      const on = subjectOf(r, cam.node, v.wall);
+      s3.place(cameraPose(cam, on?.s ?? null, { x: w / 2, y: hh / 2 }));
+      if (cam.kind === 'first' && !cam.keep && on) hide = on.id;
+    } else {
+      if (through) showBar();
+      s3.target.y = 0;
+      s3.aim(v);
+    }
     const items: Item3D[] = [];
     for (const inst of r.scene) {
+      if (inst.id === hide) continue;
       const obj = proj.objects.find((o) => o.id === inst.objectId);
       if (!obj) continue;
       const sw = obj.sprite.w * (inst.sx ?? 1), sh = obj.sprite.h * (inst.sy ?? 1);
@@ -95,6 +143,7 @@ export function toggle3dView(wrap: HTMLElement, images: Map<string, HTMLImageEle
 }
 
 export function close3dView() {
+  through = null;
   if (!open) return;
   cancelAnimationFrame(open.raf);
   open.el.remove();

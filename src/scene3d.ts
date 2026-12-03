@@ -217,6 +217,21 @@ export class Scene3D {
   }
 
   /**
+   * 🎥 The camera put where a room's 3D camera has it (camera3d.ts cameraPose): at a place, looking at a point (its
+   * target -- the standing cards turn to the camera by it), rolled and with its lens.
+   */
+  place(p: { px: number; py: number; pz: number; tx: number; ty: number; tz: number; roll: number; fov: number }, shakeX = 0, shakeY = 0) {
+    this.camera.fov = p.fov;
+    this.camera.up.set(0, 1, 0);
+    this.camera.position.set(p.px + shakeX, p.py + shakeY, p.pz);
+    // (straight up or down: the target nudged, so lookAt has a way round)
+    const flat = Math.hypot(p.tx - p.px, p.tz - p.pz) < 0.01;
+    this.target.set(p.tx + (flat ? 0.01 : 0), p.ty, p.tz);
+    this.camera.lookAt(this.target.x + shakeX, this.target.y + shakeY, this.target.z);
+    if (p.roll) this.camera.rotateZ((-p.roll * Math.PI) / 180);
+  }
+
+  /**
    * 🔍 Sharpest it draws: the screen's own pixels, up to this many a CSS pixel -- 3 on a phone that has them (an iPhone
    * does; Joshua, 2026-12-02: "iPhone (at least mine can do x3)… so we can have sharper visual games"; it was 2), 2 while
    * the game's automatic quality is low. GAME TUNING.
