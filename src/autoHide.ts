@@ -144,10 +144,29 @@ function keep(fit: () => void): () => void {
   return () => { fits.delete(fit); };
 }
 
-/** The page kept the screen's whole height: --app-h on <html> (style.css), and .pf-tall while it is set. */
+/** A text box being typed in (the keyboard up): the page left where the phone put it. */
+function typing(): boolean {
+  const a = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
+  if (!a) return false;
+  if (a.isContentEditable || a.tagName === 'TEXTAREA') return true;
+  return a.tagName === 'INPUT' && !/^(checkbox|radio|range|button|submit|color|file)$/i.test((a as HTMLInputElement).type);
+}
+/** The page put back at its top: an iPhone can leave it shifted up after a turn, the keyboard, or coming back (Joshua,
+ *  2026-12-03: "it shifted the whole thing up sometimes") -- the editor and a game never scroll the page itself. */
+function unshift() {
+  if (typing()) return;
+  if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
+  const se = document.scrollingElement as HTMLElement | null;
+  if (se && (se.scrollTop || se.scrollLeft)) { se.scrollTop = 0; se.scrollLeft = 0; }
+}
+
+/** The page kept the screen's whole height: --app-h on <html> (style.css), and .pf-tall while it is set; and kept at its top. */
 export function keepPageHeight(): () => void {
   let was = '';
-  return keep(() => {
+  const onScroll = () => { if (window.scrollY || window.scrollX) requestAnimationFrame(unshift); };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  const unkeep = keep(() => {
+    unshift();
     const h = fullScreenHeight();
     const v = h ? `${h}px` : '';
     if (v === was) return;
@@ -156,6 +175,7 @@ export function keepPageHeight(): () => void {
     if (v) root.style.setProperty('--app-h', v); else root.style.removeProperty('--app-h');
     root.classList.toggle('pf-tall', !!v);
   });
+  return () => { unkeep(); window.removeEventListener('scroll', onScroll); };
 }
 
 /** Keeps a fixed, full-screen element (a game's overlay or canvas) the screen's whole height. */

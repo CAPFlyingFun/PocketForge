@@ -228,6 +228,8 @@ interface Live {
   /** ✋ Her hand to a kick and her look down at it (a person: its rig), and the shapes its belly was measured on. */
   touch?: KickTouch;
   touchShape?: THREE.BufferGeometry;
+  /** Her body (the skinned mesh her hand's skin and her belly's are read from). */
+  touchBody?: THREE.SkinnedMesh;
   /** 🧊 A baked character on this copy (bakedFor): her body's own pictures (her bare skin), what is worn now, her hair. */
   baked?: BakedOn;
 }
@@ -316,7 +318,13 @@ export class LiveModels {
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.autoClear = false;
     this.scene.add(this.hemi, this.sun);
+    // 📱 a phone short of memory can take the 3D drawing away, and give it back: said in the game's log, so a model that
+    // stops showing for a while says why (three.js keeps what it needs and draws it all again once it's back)
+    this.canvas.addEventListener('webglcontextlost', () => { this.lostTimes++; this.log(`🧊 The phone took back the 3D drawing (short of memory, ×${this.lostTimes}): 3D models are hidden until it gives it back`); });
+    this.canvas.addEventListener('webglcontextrestored', () => this.log('🧊 3D drawing back: 3D models show again'));
   }
+  /** How many times the phone took the 3D drawing away since PocketForge opened. */
+  lostTimes = 0;
 
   /** Start loading a model (safe to call again; it loads once). */
   load(look: ModelLook): Promise<Source> {
@@ -944,6 +952,7 @@ export class LiveModels {
     let body: THREE.Mesh | null = null;
     for (const m of live.meshes) if ((m as THREE.SkinnedMesh).isSkinnedMesh && (!body || m.geometry.attributes.position.count > body.geometry.attributes.position.count)) body = m;
     const g = (body as THREE.Mesh | null)?.geometry;
+    live.touchBody = (body as THREE.SkinnedMesh | null) ?? undefined;
     if (g && live.touchShape !== g) {
       const a = g.attributes;
       if (a.skinIndex && a.skinWeight) live.touch.shape(a.position as THREE.BufferAttribute, a.skinIndex as THREE.BufferAttribute, a.skinWeight as THREE.BufferAttribute);
@@ -1325,6 +1334,11 @@ export class LiveModels {
       // ✋ her hand on her belly where her baby kicked, her head down to it (her live body's)
       if (live.touch) turns = live.touch.pose(turns);
       live.rig.apply(turns);
+      // ✋ her hand's skin measured against her belly's as she is drawn now: kept a few millimetres off it (kickTouch.ts)
+      if (live.touch?.touching && live.touchBody && live.touchBody.geometry === live.touchShape) {
+        live.pivot.updateMatrixWorld(true);
+        live.touch.fit(live.touchBody);
+      }
       return;
     }
     // 3) Neither: it stays as it was made (still models, props).

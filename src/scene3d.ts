@@ -303,6 +303,9 @@ export class Scene3D {
     this.cards.clear();
     for (const c of [...this.tilesGroup.children]) disposeDeep(c);
     this.renderer.dispose();
+    // (its WebGL context given back now, not when memory is next swept: a phone keeps only so many, and one too many
+    // takes the OLDEST away -- the live models' -- so after a few plays of a 3D room models stopped showing, 2026-12-03)
+    this.renderer.forceContextLoss();
   }
 }
 
