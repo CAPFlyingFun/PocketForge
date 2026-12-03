@@ -470,7 +470,7 @@ await test('📱 a Home Screen app on an iPhone reporting its screen a status ba
     g.window = { innerWidth: 932, innerHeight: 371 };
     assert.equal(fullScreenHeight(), 430, 'sideways');
     g.window = { innerWidth: 430, innerHeight: 932 };
-    assert.equal(fullScreenHeight(), null, 'reported right: left alone');
+    assert.equal(fullScreenHeight(), 932, 'reported right: the screen’s height all the same (2026-12-03: told right, laid short)');
     g.window = { innerWidth: 320, innerHeight: 873 };
     assert.equal(fullScreenHeight(), null, 'not the whole width (split view): left alone');
     // (the window told right, its page laid out short -- seen in the editor after a turn, 2026-12-03)
@@ -479,7 +479,7 @@ await test('📱 a Home Screen app on an iPhone reporting its screen a status ba
     Object.defineProperty(g, 'document', { value: { defaultView: g.window, documentElement: { clientHeight: 873 } }, configurable: true });
     assert.equal(fullScreenHeight(), 932, 'the page laid out short');
     g.document.documentElement.clientHeight = 932;
-    assert.equal(fullScreenHeight(), null, 'the page laid out right');
+    assert.equal(fullScreenHeight(), 932, 'the page laid out right: the same height');
     g.document.documentElement.clientHeight = 500;
     assert.equal(fullScreenHeight(), null, 'far shorter: something else (left alone)');
     if (savedDoc) Object.defineProperty(g, 'document', savedDoc); else delete g.document;

@@ -102,18 +102,40 @@ export function autoHide(bar: HTMLElement, opts: { keep?: () => boolean; after?:
 /** The most an iPhone's report is believed to fall short by (a status bar and a little): more is something else. */
 const SHORT_MOST = 120;
 
-/** The screen's full height, when an iPhone Home Screen app lays its page out shorter (otherwise null). */
+/** Opened from the Home Screen (iOS's own flag, or the app's display mode as the browser says it). */
+function homeScreenApp(): boolean {
+  if ((navigator as { standalone?: boolean }).standalone) return true;
+  try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches; } catch { return false; }
+}
+
+/**
+ * The screen's full height for an iPhone Home Screen app (otherwise null): its page is always the whole screen there
+ * (viewport-fit=cover, a see-through status bar), so it is given the screen's own height whatever the phone reports --
+ * a page told 932 and laid out 873 can't be caught by its numbers (Joshua, 2026-12-03, after 2.3.18: "the whole thing
+ * is still offset up"). Which way it is held is read by the window's WIDTH, which an iPhone tells right; its height is
+ * what it tells short.
+ */
 export function fullScreenHeight(): number | null {
-  if (!(navigator as { standalone?: boolean }).standalone) return null;
+  if (!homeScreenApp()) return null;
   const long = Math.max(screen.width, screen.height), short = Math.min(screen.width, screen.height);
-  const upright = window.innerHeight >= window.innerWidth;
-  const across = upright ? short : long, tall = upright ? long : short;
-  // (not the whole screen's width -- an iPad's split view: left as it is)
-  if (Math.abs(window.innerWidth - across) > 2) return null;
-  // (the window's height and the page's as laid out: either can be the short one -- the page's when it is this window's)
+  const w = window.innerWidth;
+  // (not the whole screen's width either way -- an iPad's split view: left as it is)
+  const tall = Math.abs(w - short) <= 2 ? long : Math.abs(w - long) <= 2 ? short : null;
+  if (tall === null) return null;
+  // (the window's height and the page's as laid out -- the page's when it is this window's: far less is something else)
   const doc = typeof document !== 'undefined' && document.defaultView === window ? document.documentElement?.clientHeight ?? 0 : 0;
   const laid = doc > 0 ? Math.min(window.innerHeight, doc) : window.innerHeight;
-  return tall > laid + 1 && tall - laid <= SHORT_MOST ? tall : null;
+  return tall - laid <= SHORT_MOST ? tall : null;
+}
+
+/** 📱 What the phone tells of its screen now, in a line (Help: so a screenshot of it says what an iPhone did). */
+export function screenLine(): string {
+  const vv = window.visualViewport;
+  const doc = document.documentElement;
+  const kept = getComputedStyle(doc).getPropertyValue('--app-h').trim();
+  return `📱 window ${window.innerWidth}×${window.innerHeight} · page ${doc.clientHeight} · screen ${screen.width}×${screen.height}`
+    + `${vv ? ` · seen ${Math.round(vv.height)}${vv.offsetTop ? ` @${Math.round(vv.offsetTop)}` : ''}` : ''}${window.scrollY ? ` · scrolled ${Math.round(window.scrollY)}` : ''}`
+    + ` · ${homeScreenApp() ? 'app' : 'browser'}${kept ? ` · kept ${kept}` : ''}`;
 }
 
 /** What is kept the screen's height, each told again whenever the screen may have changed. */
