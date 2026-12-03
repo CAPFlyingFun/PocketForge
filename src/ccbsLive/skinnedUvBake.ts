@@ -115,7 +115,38 @@ export function bakeSkinnedUV(renderer: THREE.WebGLRenderer, skin: THREE.Skinned
   geometry.setAttribute('bakeUv', uv);
   geometry.setIndex(new THREE.BufferAttribute(triangles, 1));
 
-  const material = bakeMaterial(original, `uv-${channel}`, (shader) => {
+  const material = flatMaterial(original, channel, upperLids);
+
+  // THE CHANGE FROM THE BUILDER'S VERSION: a skinned stand-in on her own skeleton, standing exactly where she does.
+  const flat = new THREE.SkinnedMesh(geometry, material);
+  flat.bind(skin.skeleton, skin.bindMatrix);
+  flat.bindMode = skin.bindMode;
+  flat.matrixAutoUpdate = false;
+  flat.matrixWorldAutoUpdate = false;
+  flat.matrix.copy(skin.matrixWorld);
+  flat.matrixWorld.copy(skin.matrixWorld);
+  flat.frustumCulled = false;
+  if (skin.morphTargetInfluences) flat.morphTargetInfluences = skin.morphTargetInfluences.slice();
+  if (skin.morphTargetDictionary) flat.morphTargetDictionary = { ...skin.morphTargetDictionary };
+
+  let raw: Uint8Array;
+  try { raw = drawFlat(renderer, flat, size, camera); } finally {
+    material.dispose();
+    // (the stand-in's geometry is emptied of HER attributes first, so freeing it frees only its own triangle list)
+    geometry.attributes = {};
+    geometry.morphAttributes = {};
+    geometry.dispose();
+  }
+  let coveredCount = 0;
+  for (let i = 3; i < raw.length; i += 4) if (raw[i] > 0) coveredCount++;
+  // Run the islands out over the gaps between them (the builder's own `dilate`), all the way: a far-away, blurred
+  // read of the picture then never mixes in the empty black between islands.
+  return { size, rgba: dilate(raw, size, size, size), coveredCount };
+}
+
+/** A throw-away copy of a material that draws its triangles flat in a texture layout (`bakeUv`) and keeps `channel`. */
+function flatMaterial(original: THREE.Material, channel: UvChannel, upperLids: number): THREE.Material {
+  return bakeMaterial(original, `uv-${channel}`, (shader) => {
     // HER FACE AT THE MOMENT BAKED (GDM's heroineLook.ts `bakedFace`): the builder's face layer hands its uniforms to the
     // shader (faceRig.ts: `Object.assign(shader.uniforms, uniforms)`), and the room changes them every frame (her eyes
     // wander, she blinks). This copy gets ITS OWN: eyes straight ahead, mouth closed, upper lids as the look asks. The
@@ -137,19 +168,10 @@ export function bakeSkinnedUV(renderer: THREE.WebGLRenderer, skin: THREE.Skinned
     const fragment = shader.fragmentShader.replace('#include <normalmap_pars_fragment>', () => frame.replace(ORIENTED_FRAME, ORIENTED_FRAME_FIX));
     shader.fragmentShader = atEndOfMain(fragment, UV_TAIL[channel]);
   });
+}
 
-  // THE CHANGE FROM THE BUILDER'S VERSION: a skinned stand-in on her own skeleton, standing exactly where she does.
-  const flat = new THREE.SkinnedMesh(geometry, material);
-  flat.bind(skin.skeleton, skin.bindMatrix);
-  flat.bindMode = skin.bindMode;
-  flat.matrixAutoUpdate = false;
-  flat.matrixWorldAutoUpdate = false;
-  flat.matrix.copy(skin.matrixWorld);
-  flat.matrixWorld.copy(skin.matrixWorld);
-  flat.frustumCulled = false;
-  if (skin.morphTargetInfluences) flat.morphTargetInfluences = skin.morphTargetInfluences.slice();
-  if (skin.morphTargetDictionary) flat.morphTargetDictionary = { ...skin.morphTargetDictionary };
-
+/** One stand-in drawn flat into a size x size picture, read back (RGBA, alpha 0 where nothing was drawn). */
+function drawFlat(renderer: THREE.WebGLRenderer, flat: THREE.Object3D, size: number, camera: THREE.Camera): Uint8Array {
   const target = new THREE.WebGLRenderTarget(size, size, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
   const scene = new THREE.Scene();
   scene.add(flat);
@@ -168,15 +190,92 @@ export function bakeSkinnedUV(renderer: THREE.WebGLRenderer, skin: THREE.Skinned
     renderer.autoClear = was.autoClear;
     scene.remove(flat);
     target.dispose();
+  }
+  return raw;
+}
+
+/** A cloth's picture: its colour (or shine) run out everywhere, and `alpha` 255 where the cloth is and 0 where it is not. */
+export interface ClothPicture extends UvPicture {
+  /** One byte a texel: 255 where the cloth is drawn, 0 where its own material leaves it out (a cut edge, what is hidden
+   * under another cloth); the gaps between its islands take the nearest island's answer. */
+  readonly alpha: Uint8Array;
+}
+
+// (the stand-in's corners at their place in the layout, every texel a triangle covers written: where its islands are)
+const COVER_VERTEX = 'attribute vec2 bakeUv;\nvoid main() { gl_Position = vec4(bakeUv * 2.0 - 1.0, 0.0, 1.0); }';
+const COVER_FRAGMENT = 'void main() { gl_FragColor = vec4(1.0); }';
+
+/**
+ * 🧊 A CLOTH (the room's tee or skirt: a plain mesh, drawn in the room's space) READ BACK AS A PICTURE IN A LAYOUT OF
+ * ITS OWN (`layout`, two numbers a point; `triangles` the ones it draws). Its own material does the drawing, so its
+ * fabric, its colour and its cut edges are the builder's; a texel its material leaves out (a cut, a part hidden under
+ * another cloth) is kept as see-through in `alpha`, and everything is run out over it and the gaps, so a blurred read at
+ * a cut's edge never mixes in black.
+ */
+export function bakeMeshUV(renderer: THREE.WebGLRenderer, mesh: THREE.Mesh, size: number, camera: THREE.Camera, channel: UvChannel, triangles: ArrayLike<number>, layout: Float32Array, from?: Uint32Array): ClothPicture {
+  const original = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+  const uv = new THREE.BufferAttribute(layout, 2);
+  const list = Uint32Array.from(triangles);
+  for (let t = 0; t + 2 < list.length; t += 3) {
+    const a = list[t], b = list[t + 1], c = list[t + 2];
+    const area = (uv.getX(b) - uv.getX(a)) * (uv.getY(c) - uv.getY(a)) - (uv.getY(b) - uv.getY(a)) * (uv.getX(c) - uv.getX(a));
+    if (area < 0) { list[t + 1] = c; list[t + 2] = b; }
+  }
+  // (its points, or copies of them gathered by `from`: a layout may give a point two places, either side of a seam)
+  const geometry = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(mesh.geometry.attributes)) geometry.setAttribute(name, from ? gather(attribute as THREE.BufferAttribute, from) : attribute);
+  geometry.setAttribute('bakeUv', uv);
+  geometry.setIndex(new THREE.BufferAttribute(list, 1));
+  const material = flatMaterial(original, channel, 0);
+  const cover = new THREE.ShaderMaterial({ vertexShader: COVER_VERTEX, fragmentShader: COVER_FRAGMENT, side: THREE.DoubleSide, depthTest: false, depthWrite: false });
+  const stand = (m: THREE.Material) => {
+    const flat = new THREE.Mesh(geometry, m);
+    flat.matrixAutoUpdate = false;
+    flat.matrixWorldAutoUpdate = false;
+    flat.matrix.copy(mesh.matrixWorld);
+    flat.matrixWorld.copy(mesh.matrixWorld);
+    flat.frustumCulled = false;
+    return flat;
+  };
+  let raw: Uint8Array, covered: Uint8Array;
+  try {
+    raw = drawFlat(renderer, stand(material), size, camera);
+    covered = drawFlat(renderer, stand(cover), size, camera);
+  } finally {
     material.dispose();
-    // (the stand-in's geometry is emptied of HER attributes first, so freeing it frees only its own triangle list)
+    cover.dispose();
     geometry.attributes = {};
-    geometry.morphAttributes = {};
     geometry.dispose();
   }
+  return clothPicture(raw, covered, size);
+}
+
+/** An attribute's values for each of `from`'s points, in a fresh attribute of the same kind. */
+function gather(a: THREE.BufferAttribute, from: Uint32Array): THREE.BufferAttribute {
+  const size = a.itemSize, Kind = (a.array as unknown as { constructor: new (n: number) => THREE.TypedArray }).constructor;
+  const out = new Kind(from.length * size);
+  for (let i = 0; i < from.length; i++) for (let k = 0; k < size; k++) out[i * size + k] = a.getComponent(from[i], k);
+  return new THREE.BufferAttribute(out, size, a.normalized);
+}
+
+/**
+ * The picture from its two drawings (pure: `bakeMeshUV`'s last step, tested on its own): `drawn` by the cloth's material
+ * (alpha 0 where it left a texel out), `covered` by its triangles alone. Its colour is run out from what was drawn over
+ * everything else; its alpha is 255 where drawn, 0 where covered and left out, and in the gaps the nearest island's.
+ */
+export function clothPicture(drawn: Uint8Array, covered: Uint8Array, size: number): ClothPicture {
   let coveredCount = 0;
-  for (let i = 3; i < raw.length; i += 4) if (raw[i] > 0) coveredCount++;
-  // Run the islands out over the gaps between them (the builder's own `dilate`), all the way: a far-away, blurred
-  // read of the picture then never mixes in the empty black between islands.
-  return { size, rgba: dilate(raw, size, size, size), coveredCount };
+  for (let i = 3; i < drawn.length; i += 4) if (drawn[i] > 0) coveredCount++;
+  const rgba = dilate(drawn, size, size, size);
+  // (the mask in a picture of its own, its islands where the triangles are, run out over the gaps)
+  const mask = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    const v = drawn[i * 4 + 3] > 0 ? 255 : 0;
+    mask[i * 4] = mask[i * 4 + 1] = mask[i * 4 + 2] = v;
+    mask[i * 4 + 3] = covered[i * 4 + 3] > 0 || v ? 255 : 0;
+  }
+  const run = dilate(mask, size, size, size);
+  const alpha = new Uint8Array(size * size);
+  for (let i = 0; i < size * size; i++) alpha[i] = run[i * 4] >= 128 ? 255 : 0;
+  return { size, rgba, coveredCount, alpha };
 }

@@ -19,19 +19,24 @@
 //
 // WHAT A BAKE FREEZES (as GDM's): her painted edges are drawn for the belly she was baked at; a new belly stretches the
 // picture with her skin, but a line the builder would have drawn again (a waistband under her bump) stays where it was.
-// Bake her again after a big change. Her face's shapes, her build (height, limbs) and her cloth tee or skirt (cloth, not
-// paint: Phase 5) are not in a bake.
+// Bake her again after a big change. Her build (height, limbs) is not in a bake. Her shape (her face's sliders too) is
+// (bakedShape.ts), and her cloth tee and her smooth skirt, settled and frozen on her bones (frozenCloth.ts).
 // ------------------------------------------------------------
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { assetUrl } from '@ccbs/assets/assets';
-import { MALE_BASE_MODEL, SARAH_V2_BODY_MODEL } from '@ccbs/sarahlab/sarahLabTool';
-import { bakeSkinnedUV } from './skinnedUvBake';
+import { MALE_BASE_MODEL, OUTFITS, outfitNamed, SARAH_V2_BODY_MODEL } from '@ccbs/sarahlab/sarahLabTool';
+import { readSkirtRecord } from '@ccbs/sarahlab/skirt/skirtDraft';
+import { bakeMeshUV, bakeSkinnedUV } from './skinnedUvBake';
+import { clothWeights, islandsOf, neighboursOf, packCloth, packLayout, unrollLayout, unskin, type BodyPoints } from './frozenCloth';
+import { readBindJoints } from '../vendor/ccbs/HumanRigView';
+import { measureHuman } from '../vendor/ccbs/humanSkeleton';
 import { headOf, type CharacterBook } from '@ccbs/sarahlab/characterSaves';
 import { hairStyle, HAIR_STYLE_NONE } from '@ccbs/sarahlab/hairStyles';
 import { LOW_SLIP_ATTRIBUTE } from '@ccbs/sarahlab/fabricMaterial';
 import { packShape, shapeOver, zipShape } from './bakedShape';
+import { CLOTH_SETTLE_MOST, CLOTH_SETTLE_SECONDS } from './clothSettle';
 import { openCcbsRoom, ROOM_UNITS, SARAH_LAB_FIELD } from './ccbsRoom';
 
 /** The colour picture's size (a side), and her shine's: what the eye reads, and far less for shine. GAME TUNING. */
@@ -66,7 +71,23 @@ export interface BakeResult {
   /** HER SHAPE as the room had it over the body file's own (bakedShape.ts), and how many of her points it moves. */
   readonly shape: Blob | null;
   readonly shapeMoved: number;
+  /** HER CLOTH (her tee, her skirt), settled in the room and frozen on her bones (frozenCloth.ts). */
+  readonly cloth: readonly FrozenPiece[];
 }
+
+/** A cloth of hers, frozen: its mesh on her bones (PFC1, gzipped), its colour, and its shine with where it is in red. */
+export interface FrozenPiece {
+  readonly name: string;
+  readonly mesh: Blob;
+  readonly albedo: Blob;
+  readonly surface: Blob;
+  readonly points: number;
+  readonly triangles: number;
+}
+
+/** A frozen cloth's two pictures, a side: a texel to about 0.8 mm of it (GAME TUNING), from 128 to 1024 (the size a
+ * picture is drawn at, live3d.ts PICTURE_MOST). The tee and a skirt are 1024; the dome over her navel 128. */
+const CLOTH_TEXEL_M = 0.0008, CLOTH_PICTURE_LEAST = 128, CLOTH_PICTURE_MOST = 1024;
 
 /**
  * THE BODY FILE'S OWN TRIANGLES AND TEXTURE LAYOUT (GDM's bake, "checking against the body file"): the room draws a
@@ -99,7 +120,7 @@ function threes(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | un
 }
 
 /** RGBA bytes (row 0 first, as glTF stores a picture) as a WebP picture, every texel opaque. */
-async function toWebp(rgba: Uint8Array, size: number, quality: number): Promise<Blob> {
+async function toWebp(rgba: Uint8Array, size: number, quality: number, type = 'image/webp'): Promise<Blob> {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const g = canvas.getContext('2d');
@@ -107,7 +128,7 @@ async function toWebp(rgba: Uint8Array, size: number, quality: number): Promise<
   const opaque = new Uint8ClampedArray(rgba);
   for (let i = 3; i < opaque.length; i += 4) opaque[i] = 255;
   g.putImageData(new ImageData(opaque, size, size), 0, 0);
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/webp', quality));
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, type, quality));
   canvas.width = canvas.height = 1;
   if (!blob) throw new Error('the picture could not be written');
   return blob;
@@ -161,6 +182,8 @@ async function slipSettled(step: (dt: number) => void, body: THREE.SkinnedMesh):
 export async function bakeCharacter(o: {
   renderer: THREE.WebGLRenderer; book: CharacterBook; name: string; outfit?: string;
   belly?: number; bust?: number; lightSkin?: boolean; onProgress?: (stage: string) => void;
+  /** Seconds her cloth hangs before it is frozen (CLOTH_SETTLE_SECONDS). */
+  settle?: number;
 }): Promise<BakeResult> {
   const say = (s: string) => o.onProgress?.(s);
   let covered = 0;
@@ -197,13 +220,23 @@ export async function bakeCharacter(o: {
       }
     }
     for (const n of pieces) notPieces.delete(n);
-    // what of hers isn't on her skin: her cloth tee, her skirt (not skinned: the room's cloth)
-    const cloth = room.scene.children.some((c) => (c as THREE.Mesh).isMesh && !(c as THREE.SkinnedMesh).isSkinnedMesh && c.visible);
+    // what of hers isn't on her skin: her cloth tee, her skirt (the room's cloth, drawn as plain meshes in its space)
+    // (her skirt only while it lies on her: the smooth pencil, FIT 0 -- Joshua, 2026-12-02: "only do one skirt and that's
+    // the black smooth one, all the others need work and a gap between the skirt and shirt at an angle")
+    const skirtOn = skirtFitOf(mine.saved, o.outfit) <= SKIRT_FREEZES_AT;
+    const clothMeshes = clothIn(room.scene).filter((m) => skirtOn || !isSkirt(m));
+    const skirtLeft = !skirtOn && clothIn(room.scene).some(isSkirt);
     say('reading her body file');
     const file = await bodyFile(mine.male);
     if (file.points !== body.geometry.getAttribute('position').count) throw new Error(`her body in the room has ${body.geometry.getAttribute('position').count} points and its file ${file.points}: the builder changed her body`);
     // (her springs and anything that landed late settled; she stands as the room stands her)
     for (let k = 0; k < 30; k++) room.step(1 / 30);
+    // HER CLOTH HANGS a moment longer before it is frozen (the room's own cloth, stepped with her)
+    if (clothMeshes.length) {
+      say('letting her cloth settle');
+      const seconds = Math.max(0, Math.min(CLOTH_SETTLE_MOST, o.settle ?? CLOTH_SETTLE_SECONDS));
+      for (let k = 0; k < Math.round(seconds * 30); k++) room.step(1 / 30);
+    }
     // HER WAISTBAND AND HER SHIRT'S HEM WHERE SHE IS: her skin's slip about her hips is worked out a little each frame,
     // a share of the time since the last (the builder's `layLowSlip`), and pictured before it lands a drawn bottom's
     // waistband and a painted shirt's hem lie on her REST skin, torn (the builder's own bakes wait for it:
@@ -227,6 +260,17 @@ export async function bakeCharacter(o: {
     const surface = bakeSkinnedUV(o.renderer, body, BAKE_SIZE.surface, camera, 'surface', file.triangles, file.layout);
     say('writing her pictures');
     const [albedoBlob, surfaceBlob] = await Promise.all([toWebp(albedo.rgba, albedo.size, QUALITY.albedo), toWebp(surface.rgba, surface.size, QUALITY.surface)]);
+    // her cloth, frozen where it hangs
+    const cloth: FrozenPiece[] = [];
+    if (clothMeshes.length) {
+      say('freezing her cloth');
+      room.scene.updateMatrixWorld(true);
+      const points = bodyPoints(body);
+      for (const m of clothMeshes) {
+        const piece = await freezeOne(o.renderer, m, body, points, camera);
+        if (piece) cloth.push(piece);
+      }
+    }
     // her hair: the style her save wears, as the builder would put it on
     const head = headOf(mine.body, mine.male);
     const style = head.hair.style !== HAIR_STYLE_NONE ? hairStyle(head.hair.style, mine.male) : undefined;
@@ -236,12 +280,128 @@ export async function bakeCharacter(o: {
       male: mine.male,
       belly: o.belly ?? mine.belly, bust: o.bust ?? mine.bust, body: mine.controls, pregnant: mine.pregnant,
       pieces: [...pieces], notPieces: [...notPieces],
-      left: cloth ? 'her cloth top or skirt (cloth, not paint: it comes with cloth on the plain body, later)' : '',
+      left: [
+        skirtLeft ? 'her skirt (only the smooth pencil skirt freezes for now: the others are being worked on in the builder)' : '',
+        clothMeshes.length && !cloth.length ? 'her cloth top (it could not be frozen)' : '',
+      ].filter(Boolean).join('; '),
       message: room.message().startsWith('Loaded') ? '' : room.message(),
       covered,
       shape, shapeMoved: shaped.index.length,
+      cloth,
     };
   } finally {
     room.dispose();
   }
+}
+
+// ============================================================ her cloth, frozen
+
+/** A skirt is frozen only at this FIT or under (0: the smooth one, a shell on her; GAME TUNING, his word). */
+const SKIRT_FREEZES_AT = 0.001;
+/** The room's skirt mesh (clothSkirt.ts). */
+const isSkirt = (m: THREE.Mesh) => m.name === 'cloth-skirt' || m.geometry.getAttribute('skirtHidden') !== undefined;
+
+/** Her skirt's FIT as she wears it: her save's own numbers, or her outfit's (1, cloth from her hips, when it says none). */
+function skirtFitOf(saved: { clothes?: unknown } | undefined, outfit?: string): number {
+  const clothes = (saved?.clothes ?? null) as { outfit?: string; skirt?: unknown } | null;
+  const name = outfit ?? clothes?.outfit;
+  const record = clothes && (outfit === undefined || outfit === clothes.outfit) ? readSkirtRecord(clothes.skirt) : null;
+  const fit = record?.settings.fit ?? OUTFITS[outfitNamed(name)]?.skirt?.fit;
+  return Number.isFinite(fit) ? fit! : 1;
+}
+
+/** The room's plain meshes with a fabric that are her PAINT, not cloth: a drawn top's sheet across her cleavage
+ * (cleavageBridge.ts), baked into her skin (skinnedUvBake.ts keeps her cleavage painted). */
+const NOT_CLOTH = new Set(['cleavageBridge']);
+
+/** The room's cloth on her: its plain (unskinned) meshes that carry a fabric (a tee, a skirt, the dome over her navel). */
+function clothIn(scene: THREE.Object3D): THREE.Mesh[] {
+  const out: THREE.Mesh[] = [];
+  scene.traverseVisible((c) => {
+    const m = c as THREE.Mesh;
+    if (!m.isMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || NOT_CLOTH.has(m.name) || !m.geometry.index || !m.geometry.getAttribute('normal')) return;
+    if (m.geometry.getAttribute('fabricRest')) out.push(m);
+  });
+  return out;
+}
+
+/** Her points where they stand in the room, with her bones' weights, for her cloth to be bound to. */
+function bodyPoints(body: THREE.SkinnedMesh): BodyPoints {
+  const g = body.geometry, n = g.getAttribute('position').count;
+  const world = new Float32Array(n * 3), v = new THREE.Vector3();
+  for (let i = 0; i < n; i++) { body.getVertexPosition(i, v); v.applyMatrix4(body.matrixWorld); world[i * 3] = v.x; world[i * 3 + 1] = v.y; world[i * 3 + 2] = v.z; }
+  const si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
+  const skinIndex = new Uint16Array(n * 4), skinWeight = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { skinIndex[i * 4 + k] = si.getComponent(i, k); skinWeight[i * 4 + k] = sw.getComponent(i, k); }
+  // her arms' bones: from each shoulder down (the builder's own reading of a human skeleton)
+  const bones = body.skeleton.bones, armBones = new Set<number>();
+  try {
+    const j = measureHuman(readBindJoints(body)).joints;
+    const shoulders = new Set([bones[j.shoulderL], bones[j.shoulderR]]);
+    bones.forEach((b, i) => { for (let at: THREE.Object3D | null = b; at; at = at.parent) if (shoulders.has(at as THREE.Bone)) { armBones.add(i); break; } });
+  } catch { /* (no arms found: every bone may carry her cloth) */ }
+  return { world, skinIndex, skinWeight, bones: bones.length, armBones };
+}
+
+/** One cloth: its own layout, its points bound to her bones and taken back to her bind, its look drawn into pictures. */
+async function freezeOne(renderer: THREE.WebGLRenderer, mesh: THREE.Mesh, body: THREE.SkinnedMesh, points: BodyPoints, camera: THREE.Camera): Promise<FrozenPiece | null> {
+  const g = mesh.geometry, idx = g.index!;
+  // the triangles it draws now (a cut tee draws a part of its list)
+  const start = g.drawRange.start, count = Math.min(g.drawRange.count, idx.count - start);
+  if (count < 3) return null;
+  const at = new Map<number, number>(), kept: number[] = [];
+  const list = Array.from({ length: count - (count % 3) }, (_, k) => {
+    const v = idx.getX(start + k);
+    let i = at.get(v);
+    if (i === undefined) { i = kept.length; kept.push(v); at.set(v, i); }
+    return i;
+  });
+  // its layout: its own (the tee's pattern), or unrolled round its axis (the skirt has none)
+  const uvA = g.getAttribute('uv');
+  let raw: Float32Array, from: Uint32Array, index: Uint32Array;
+  if (uvA) {
+    raw = new Float32Array(kept.length * 2);
+    kept.forEach((v, i) => { raw[i * 2] = uvA.getX(v); raw[i * 2 + 1] = uvA.getY(v); });
+    from = Uint32Array.from(kept); index = Uint32Array.from(list);
+  } else {
+    const rest = g.getAttribute('fabricRest')!, r = new Float32Array(kept.length * 3);
+    kept.forEach((v, i) => { r[i * 3] = rest.getX(v); r[i * 3 + 1] = rest.getY(v); r[i * 3 + 2] = rest.getZ(v); });
+    const un = unrollLayout(r, list);
+    raw = un.uv; from = un.from.map((k) => kept[k]); index = un.index;
+  }
+  const layout = packLayout(raw, index);
+  // where it hangs, in the room
+  mesh.updateMatrixWorld(true);
+  const n = from.length, world = new Float32Array(n * 3), normal = new Float32Array(n * 3);
+  const pos = g.getAttribute('position'), nrm = g.getAttribute('normal'), p = new THREE.Vector3();
+  const turn = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
+  for (let i = 0; i < n; i++) {
+    p.fromBufferAttribute(pos, from[i]).applyMatrix4(mesh.matrixWorld); world.set([p.x, p.y, p.z], i * 3);
+    p.fromBufferAttribute(nrm, from[i]).applyMatrix3(turn).normalize(); normal.set([p.x, p.y, p.z], i * 3);
+  }
+  // on her bones, and back to her bind
+  const { skinIndex, skinWeight } = clothWeights(world, islandsOf(n, index), neighboursOf(world, index), points, ROOM_UNITS);
+  const bones = body.skeleton.bones.map((b, i) => new THREE.Matrix4().multiplyMatrices(b.matrixWorld, body.skeleton.boneInverses[i]));
+  const bound = unskin(world, normal, skinIndex, skinWeight, bones, body.bindMatrix, body.matrixWorld, body.bindMode === THREE.AttachedBindMode);
+  // its look, drawn flat by its own material; where it is (its cut edges, what another cloth hides) in its shine's red
+  let area = 0;
+  for (let t = 0; t < index.length; t += 3) {
+    const a = index[t] * 3, b = index[t + 1] * 3, c = index[t + 2] * 3;
+    const ux = world[b] - world[a], uy = world[b + 1] - world[a + 1], uz = world[b + 2] - world[a + 2];
+    const vx = world[c] - world[a], vy = world[c + 1] - world[a + 1], vz = world[c + 2] - world[a + 2];
+    area += 0.5 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+  }
+  const side = Math.sqrt(area) / ROOM_UNITS / CLOTH_TEXEL_M;
+  const size = Math.max(CLOTH_PICTURE_LEAST, Math.min(CLOTH_PICTURE_MOST, 2 ** Math.ceil(Math.log2(Math.max(1, side)))));
+  const albedo = bakeMeshUV(renderer, mesh, size, camera, 'albedo', index, layout, from);
+  if (!albedo.coveredCount) return null;
+  const surface = bakeMeshUV(renderer, mesh, size, camera, 'surface', index, layout, from);
+  for (let i = 0; i < albedo.alpha.length; i++) surface.rgba[i * 4] = albedo.alpha[i];
+  const [albedoBlob, surfaceBlob, meshBlob] = await Promise.all([
+    toWebp(albedo.rgba, albedo.size, QUALITY.albedo),
+    // (lossless: its red is the cloth's edge, and a lossy picture keeps colour at half its size)
+    toWebp(surface.rgba, surface.size, 1, 'image/png'),
+    zipShape(packCloth({ positions: bound.positions, normals: bound.normals, uv: layout, skinIndex, skinWeight, index })),
+  ]);
+  return { name: mesh.name || 'cloth', mesh: meshBlob, albedo: albedoBlob, surface: surfaceBlob, points: n, triangles: index.length / 3 };
 }

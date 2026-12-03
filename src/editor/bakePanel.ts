@@ -18,6 +18,7 @@ import { PLAIN_CONTROL_KEYS } from '../ccbsControls';
 import { uid } from '../sample';
 import { h, toast } from '../ui';
 import { changed, state } from './state';
+import { CLOTH_SETTLE_MOST, CLOTH_SETTLE_SECONDS } from '../ccbsLive/clothSettle';
 
 /** A file's bytes as a data: address (a project keeps its pictures so). */
 function dataUrl(b: Blob): Promise<string> {
@@ -25,13 +26,13 @@ function dataUrl(b: Blob): Promise<string> {
 }
 
 /** Where the bake comes from: her save (as worn now), her name in it, the built-in outfit she wears, her belly and bust. */
-export interface BakeFrom { book: unknown; name: string; outfit?: string; belly?: number; bust?: number }
+export interface BakeFrom { book: unknown; name: string; outfit?: string; belly?: number; bust?: number; settle?: number }
 
 /** A project picture (or shape) no look uses any more: taken out. */
 export function dropUnused(ids: (string | undefined)[]) {
   const p = state.project;
   const used = new Set<string>();
-  for (const o of p.objects) { const b = o.sprite.model?.baked; if (b) { used.add(b.albedo); if (b.surface) used.add(b.surface); if (b.shape) used.add(b.shape); } }
+  for (const o of p.objects) { const b = o.sprite.model?.baked; if (b) { used.add(b.albedo); if (b.surface) used.add(b.surface); if (b.shape) used.add(b.shape); for (const c of b.cloth ?? []) { used.add(c.mesh); used.add(c.albedo); used.add(c.surface); } } }
   p.assets = p.assets.filter((a) => !ids.includes(a.id) || used.has(a.id));
 }
 
@@ -58,11 +59,23 @@ export async function bakeInto(obj: ObjectDef, studio: LiveModels, from: BakeFro
   // her shape as the room had it (her pictures are drawn on it)
   const shape: Asset | null = r.shape ? { id: uid(), name: `${name} · baked shape`, mime: r.shape.type || 'application/octet-stream', dataUrl: await dataUrl(r.shape) } : null;
   if (shape) state.project.assets.push(shape);
+  // her cloth, frozen where it hung: its mesh and its two pictures
+  const cloth: NonNullable<BakedLook['cloth']> = [];
+  for (const c of r.cloth) {
+    const parts: Asset[] = [
+      { id: uid(), name: `${name} · frozen ${c.name}`, mime: c.mesh.type || 'application/octet-stream', dataUrl: await dataUrl(c.mesh) },
+      { id: uid(), name: `${name} · frozen ${c.name} colour`, mime: 'image/webp', dataUrl: await dataUrl(c.albedo) },
+      { id: uid(), name: `${name} · frozen ${c.name} shine`, mime: 'image/png', dataUrl: await dataUrl(c.surface) },
+    ];
+    state.project.assets.push(...parts);
+    cloth.push({ name: c.name, mesh: parts[0].id, albedo: parts[1].id, surface: parts[2].id });
+  }
   const preset = MODEL_PRESETS.find((pr) => pr.key === (r.male ? 'ccbs-male' : 'ccbs-female'))!;
   const baked: BakedLook = {
     book: JSON.parse(JSON.stringify(from.book)), name, ...(from.outfit ? { outfit: from.outfit } : {}),
     albedo: albedo.id, surface: surface.id, ...(shape ? { shape: shape.id } : {}), hair: r.hair, pieces: r.pieces, notPieces: r.notPieces,
     belly: Math.round(r.belly), bakedAt: new Date().toISOString(), ...(r.left ? { left: r.left } : {}),
+    ...(cloth.length ? { cloth, settle: from.settle ?? CLOTH_SETTLE_SECONDS } : {}),
     ...(old.baked?.layers ? { layers: old.baked.layers } : {}),
   };
   const plain = new Set<string>(PLAIN_CONTROL_KEYS.filter((k) => k !== 'breastSize'));   // (her bust's size is `bust`)
@@ -83,10 +96,10 @@ export async function bakeInto(obj: ObjectDef, studio: LiveModels, from: BakeFro
   };
   obj.sprite.model = look;
   obj.sprite.shape = 'model';
-  if (was) dropUnused([was.albedo, was.surface, was.shape]);
+  if (was) dropUnused([was.albedo, was.surface, was.shape, ...(was.cloth ?? []).flatMap((c) => [c.mesh, c.albedo, c.surface])]);
   changed('all');
-  const kb = Math.round((albedo.dataUrl.length + surface.dataUrl.length + (shape?.dataUrl.length ?? 0)) * 0.75 / 1024);
-  say(`Baked in ${Math.round((performance.now() - began) / 1000)} s · her pictures ${kb} KB in the project${r.message ? ` · ⚠️ ${r.message}` : ''}`);
+  const kb = Math.round(state.project.assets.filter((a) => [albedo.id, surface.id, shape?.id, ...cloth.flatMap((c) => [c.mesh, c.albedo, c.surface])].includes(a.id)).reduce((s, a) => s + a.dataUrl.length, 0) * 0.75 / 1024);
+  say(`Baked in ${Math.round((performance.now() - began) / 1000)} s${cloth.length ? ` · ${cloth.length === 1 ? 'her cloth' : `${cloth.length} pieces of cloth`} frozen` : ''} · ${kb} KB in the project${r.message ? ` · ⚠️ ${r.message}` : ''}`);
   toast(`🧊 ${name} baked onto her full body${r.left ? ` (not in a bake yet: ${r.left})` : ''}`, 5000);
   return true;
 }
@@ -95,12 +108,13 @@ export async function bakeInto(obj: ObjectDef, studio: LiveModels, from: BakeFro
 export function bakeCard(obj: ObjectDef, studio: () => LiveModels, from: () => Promise<BakeFrom>): HTMLElement {
   const line = h('span', { class: 'hint tiny', 'data-role': 'bake-state' }, '');
   const say = (s: string) => { line.textContent = s; };
+  const settle = settleRow(CLOTH_SETTLE_SECONDS);
   const go = h('button', {
     class: 'btn', 'data-role': 'bake-go',
     onclick: async () => {
       (go as HTMLButtonElement).disabled = true;
       say('starting…');
-      const ok = await bakeInto(obj, studio(), await from(), say);
+      const ok = await bakeInto(obj, studio(), { ...(await from()), settle: settle.seconds() }, say);
       (go as HTMLButtonElement).disabled = false;
       if (ok) changed('all');
     },
@@ -108,8 +122,26 @@ export function bakeCard(obj: ObjectDef, studio: () => LiveModels, from: () => P
   return h('div', { class: 'card bake-card', 'data-role': 'bake' },
     h('b', null, '🧊 Bake her onto her full body (light, fast)'),
     h('p', { class: 'hint tiny' }, 'Her skin, face and painted clothes become one picture on the Character Builder’s full body, and her hair its own piece. Then she draws as a plain 3D model: many at once, and 🫀 Live body works (kicks, her hand to them). The builder’s room opens once, out of sight — give it a little while.'),
-    h('p', { class: 'hint tiny' }, 'A bake keeps her painted edges where they are at this belly (bake her again after a big change); her shape is kept as the builder has it at this belly (her face’s sliders too); her build (height, limbs) and a cloth top or skirt aren’t in a bake.'),
+    h('p', { class: 'hint tiny' }, 'A bake keeps her painted edges where they are at this belly (bake her again after a big change); her shape is kept as the builder has it at this belly (her face’s sliders too); her build (height, limbs) isn’t in a bake.'),
+    settle.row,
     go, line);
+}
+
+/** The room's names for its cloth, in words. */
+const CLOTH_WORDS: Record<string, string> = { 'sarah-procedural-garment': 'tee', 'sarah-procedural-garment-navel': 'tee at her navel', 'cloth-skirt': 'skirt' };
+
+/** SETTLE: how long her cloth hangs in the builder's room before it is frozen (ccbsLive/bakeLook.ts CLOTH_SETTLE_SECONDS). */
+function settleRow(start: number): { row: HTMLElement; seconds: () => number } {
+  let seconds = start;
+  const out = h('span', { class: 'hint tiny' }, ` ${seconds} s`);
+  const row = h('label', { class: 'row bake-settle' },
+    h('span', { class: 'hint tiny' }, 'Cloth settles'),
+    h('input', {
+      type: 'range', min: 0.5, max: CLOTH_SETTLE_MOST, step: 0.5, value: seconds, 'data-role': 'bake-settle',
+      oninput: (e: Event) => { seconds = Number((e.target as HTMLInputElement).value); out.textContent = ` ${seconds} s`; },
+    }), out,
+    h('span', { class: 'hint tiny' }, ' then freezes (a cloth tee or skirt)'));
+  return { row, seconds: () => seconds };
 }
 
 /** 🧊 A baked body's card: where she came from, her layers, bake her again, or make her live again. */
@@ -117,7 +149,7 @@ export function bakedCard(obj: ObjectDef, studio: () => LiveModels, makeLive: (f
   const look = obj.sprite.model!, bk = look.baked!;
   const line = h('span', { class: 'hint tiny', 'data-role': 'bake-state' }, '');
   const say = (s: string) => { line.textContent = s; };
-  const layer = (key: 'skin' | 'hair' | 'pieces', words: string, there: boolean) => there ? h('label', { class: 'check' },
+  const layer = (key: 'skin' | 'hair' | 'pieces' | 'cloth', words: string, there: boolean) => there ? h('label', { class: 'check' },
     h('input', {
       type: 'checkbox', checked: bk.layers?.[key] !== false, 'data-role': `bake-layer-${key}`,
       onchange: (e: Event) => {
@@ -129,11 +161,12 @@ export function bakedCard(obj: ObjectDef, studio: () => LiveModels, makeLive: (f
       },
     }), ` ${words}`) : null;
   const when = (() => { try { return new Date(bk.bakedAt).toLocaleDateString(); } catch { return ''; } })();
+  const settle = settleRow(bk.settle ?? CLOTH_SETTLE_SECONDS);
   const again = h('button', {
     class: 'btn small', 'data-role': 'bake-again',
     onclick: async () => {
       (again as HTMLButtonElement).disabled = true;
-      await bakeInto(obj, studio(), { book: bk.book, name: bk.name, outfit: bk.outfit, belly: look.belly, bust: look.bust }, say);
+      await bakeInto(obj, studio(), { book: bk.book, name: bk.name, outfit: bk.outfit, belly: look.belly, bust: look.bust, settle: settle.seconds() }, say);
       (again as HTMLButtonElement).disabled = false;
     },
   }, '🧊 Bake again');
@@ -143,8 +176,10 @@ export function bakedCard(obj: ObjectDef, studio: () => LiveModels, makeLive: (f
     layer('skin', 'Her skin: clothes, face and colour (off: the body’s own skin)', true),
     layer('hair', `Her hair${bk.hair ? '' : ' (none)'}`, !!bk.hair),
     layer('pieces', `The body’s own pieces she wears (${bk.pieces.join(', ')})`, bk.pieces.length > 0),
+    layer('cloth', `Her cloth, frozen (${(bk.cloth ?? []).map((c) => CLOTH_WORDS[c.name] ?? c.name).join(', ')})`, (bk.cloth?.length ?? 0) > 0),
     bk.left ? h('p', { class: 'hint tiny' }, `Not in the bake: ${bk.left}.`) : null,
-    h('p', { class: 'hint tiny' }, 'Her painted edges and her shape are as the builder had her at the belly she was baked at; bake her again after a big change.'),
+    h('p', { class: 'hint tiny' }, 'Her painted edges, her shape and her frozen cloth are as the builder had her at the belly she was baked at; bake her again after a big change.'),
+    settle.row,
     h('div', { class: 'row-buttons' },
       again,
       h('button', { class: 'btn small', 'data-role': 'bake-live', onclick: () => makeLive(bk) }, '🧍 Make her live again')),

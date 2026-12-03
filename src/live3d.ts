@@ -41,6 +41,7 @@ import { madeClips } from './madeMoves';
 import { patchHairMaterial, setHairColour } from '@ccbs/sarahlab/hairMaterial';
 import { HAIR_LENGTH_MORPH } from '@ccbs/sarahlab/hairStyles';
 import { layShape, unpackShape, unzipShape, type BakedShape } from './ccbsLive/bakedShape';
+import { unpackCloth } from './ccbsLive/frozenCloth';
 import { builderSiteOf } from './modelBytes';
 import { HumanRig } from './vendor/ccbs/HumanRigView';
 import { measureHuman } from './vendor/ccbs/humanSkeleton';
@@ -202,6 +203,9 @@ interface BakedOn {
   shown: string;
   hair: THREE.SkinnedMesh[];
   hairKey: string;
+  /** Her frozen cloth on her bones (ccbsLive/frozenCloth.ts), and what it was made for. */
+  cloth: THREE.SkinnedMesh[];
+  clothKey: string;
 }
 
 /** A live body's kicks as one copy's skin shader reads them, and its mesh's units to her rest frame (metres) and back. */
@@ -814,7 +818,7 @@ export class LiveModels {
    */
   private bakedFor(item: LiveDraw, live: Live) {
     const bk = item.look.baked;
-    const st = (live.baked ??= { body: null, own: null, shown: '', hair: [], hairKey: '' });
+    const st = (live.baked ??= { body: null, own: null, shown: '', hair: [], hairKey: '', cloth: [], clothKey: '' });
     if (!st.body) {
       for (const m of live.meshes) {
         const std = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
@@ -881,6 +885,54 @@ export class LiveModels {
       }
       // (still loading: tried again next frame)
     }
+    // her cloth, frozen on her bones (her kicks move it as they move her belly)
+    const pieces = bk?.cloth && layers.cloth !== false ? bk.cloth : [];
+    const ckey = pieces.map((c) => c.mesh).join(',') + (pieces.length && live.kick ? '|kick' : '');
+    if (st.clothKey !== ckey) {
+      for (const old of st.cloth) { old.removeFromParent(); for (const m of Array.isArray(old.material) ? old.material : [old.material]) m.dispose(); }
+      st.cloth = [];
+      const body = st.body as THREE.SkinnedMesh | null;
+      const parts = pieces.map((c) => ({ geo: this.clothNow(item.look, c.mesh), map: this.pictureNow(item.look, c.albedo, true), surface: this.pictureNow(item.look, c.surface, false) }));
+      if (!pieces.length) st.clothKey = ckey;
+      else if (body?.isSkinnedMesh && body.parent && parts.every((p) => p.geo && p.map && p.surface)) {
+        for (const p of parts) {
+          const mat = frozenClothMaterial(p.map!, p.surface!);
+          if (live.kick) patchKicks(mat, live.kick);
+          const cm = new THREE.SkinnedMesh(p.geo!, mat);
+          cm.position.copy(body.position); cm.quaternion.copy(body.quaternion); cm.scale.copy(body.scale);
+          cm.bindMode = body.bindMode;
+          cm.bind(body.skeleton, body.bindMatrix);
+          cm.frustumCulled = false;
+          body.parent.add(cm);
+          st.cloth.push(cm);
+        }
+        st.clothKey = ckey;
+      }
+      // (still loading: tried again next frame)
+    }
+  }
+
+  private clothGeos = new Map<string, { geo: THREE.BufferGeometry | null; failed: boolean }>();
+  /** A frozen cloth's mesh (a project asset: frozenCloth.ts), read once, or null while it loads. */
+  private clothNow(look: ModelLook, id: string): THREE.BufferGeometry | null {
+    let got = this.clothGeos.get(id);
+    if (!got) {
+      const made: { geo: THREE.BufferGeometry | null; failed: boolean } = { geo: null, failed: false };
+      got = made;
+      this.clothGeos.set(id, made);
+      void this.getBytes(look, id).then(async (bytes) => {
+        const c = unpackCloth(await unzipShape(bytes));
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(c.positions, 3));
+        g.setAttribute('normal', new THREE.BufferAttribute(c.normals, 3));
+        g.setAttribute('uv', new THREE.BufferAttribute(c.uv, 2));
+        g.setAttribute('skinIndex', new THREE.BufferAttribute(c.skinIndex, 4));
+        g.setAttribute('skinWeight', new THREE.BufferAttribute(c.skinWeight, 4));
+        g.setIndex(new THREE.BufferAttribute(c.index, 1));
+        made.geo = g;
+      }).catch((err: unknown) => { made.failed = true; this.log(`her frozen cloth didn't load: ${(err as Error)?.message ?? err}`); });
+    }
+    return got.geo;
   }
 
   /**
@@ -888,9 +940,9 @@ export class LiveModels {
    * drawer's graphics, she is dressed, her skin baked into pictures, the room let go. `lightSkin`: the phone's light
    * skin (less memory; its triangles cover the same texture layout).
    */
-  async bakeCharacter(o: { book: unknown; name: string; outfit?: string; belly?: number; bust?: number; lightSkin?: boolean; onProgress?: (stage: string) => void }) {
+  async bakeCharacter(o: { book: unknown; name: string; outfit?: string; belly?: number; bust?: number; lightSkin?: boolean; settle?: number; onProgress?: (stage: string) => void }) {
     const m = await import('./ccbsLive/bakeLook');
-    return m.bakeCharacter({ renderer: this.renderer, book: o.book as never, name: o.name, outfit: o.outfit, belly: o.belly, bust: o.bust, lightSkin: o.lightSkin, onProgress: o.onProgress });
+    return m.bakeCharacter({ renderer: this.renderer, book: o.book as never, name: o.name, outfit: o.outfit, belly: o.belly, bust: o.bust, lightSkin: o.lightSkin, settle: o.settle, onProgress: o.onProgress });
   }
 
   /** 🫀 A copy's live body: 'off', 'opening', 'busy' (two are running already), 'ready', or why it couldn't open; and its kicks now. */
@@ -911,7 +963,7 @@ export class LiveModels {
   }
 
   private drop(live: Live) {
-    for (const h of live.baked?.hair ?? []) for (const m of Array.isArray(h.material) ? h.material : [h.material]) m.dispose();
+    for (const h of [...(live.baked?.hair ?? []), ...(live.baked?.cloth ?? [])]) for (const m of Array.isArray(h.material) ? h.material : [h.material]) m.dispose();
     this.scene.remove(live.pivot);
     live.mixer?.stopAllAction();
     live.rig?.dispose();
@@ -1310,6 +1362,20 @@ const KICK_COUNT = 3;
  * builder's own smooth bump round each kick (softBody.ts), worked in her rest frame (metres) and turned back to her
  * mesh's units. (GDM's skinBreath.ts, the kicks' part.)
  */
+/**
+ * 🧊 A frozen cloth's material: its baked colour, its shine (green roughness, blue metalness) and, in that picture's red,
+ * where the cloth is -- its cut edges and what another cloth hid, drawn on a smooth line (below a half: not there). Both
+ * sides drawn (a sleeve or a hem seen from inside).
+ */
+function frozenClothMaterial(map: THREE.Texture, surface: THREE.Texture): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ map, roughnessMap: surface, metalnessMap: surface, roughness: 1, metalness: 1, side: THREE.DoubleSide, alphaTest: 0.5 });
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', 'diffuseColor.a = texture2D( roughnessMap, vRoughnessMapUv ).r;\n#include <alphatest_fragment>');
+  };
+  mat.customProgramCacheKey = () => 'pf-frozen-cloth-v1';
+  return mat;
+}
+
 function patchKicks(material: THREE.Material, kick: KickUniforms): THREE.Material {
   const before = material.onBeforeCompile, key = material.customProgramCacheKey;
   material.onBeforeCompile = function (shader, renderer) {

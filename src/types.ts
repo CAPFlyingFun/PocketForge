@@ -95,7 +95,14 @@ export interface BakedLook {
   bakedAt: string;
   left?: string;
   /** Layers shown (each on unless false): her baked skin (clothes and face), her hair, the body file's pieces. */
-  layers?: { skin?: boolean; hair?: boolean; pieces?: boolean };
+  layers?: { skin?: boolean; hair?: boolean; pieces?: boolean; cloth?: boolean };
+  /**
+   * Her cloth tee and skirt, settled in the builder's room for `settle` seconds and frozen on her bones
+   * (ccbsLive/frozenCloth.ts): each its mesh (PFC1, gzipped), its colour, and its shine with where it is in red -- project
+   * assets.
+   */
+  cloth?: { name: string; mesh: string; albedo: string; surface: string }[];
+  settle?: number;
 }
 
 export interface ModelLook {
