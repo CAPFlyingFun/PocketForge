@@ -96,7 +96,7 @@ if (global.phase === 'pour' && held && global.balls > 0 && self.vars.wait <= 0) 
     // 🎮 the rounds: pour, then fight, then pour again
     shape('controller', 'Controller', 'none', 32, 32, '#ffffff', {
       events: [
-        ev('create', [b('message', { text: '🫗 Hold above the field to pour!', seconds: 2.5 })]),
+        ev('create', [b('message', { text: '🫗 Hold up top to pour!', seconds: 2.5 })]),
         ev('step', [code(`
 // 📋 what's going on, at the top
 game.hud = global.phase === 'pour' ? \`🫗 \${global.balls} balls · ⚡ \${global.power} power · wave \${global.wave + 1}\` : \`⚔️ wave \${global.wave} · ⚡ \${global.power} power · round \${game.round}\`;
@@ -126,7 +126,7 @@ game.message('🫗 Pour again: ' + global.balls + ' balls', 1.6);
   for (let row = 0; row < 5; row++) for (let k = 0; k < 7; k++) {
     const x = 40 + k * 54 + (row % 2 ? 27 : 0);
     if (x > 365) continue;
-    pegs.push(at('peg', x - 6, 120 + row * 44));
+    pegs.push(at('peg', x - 6, 140 + row * 42));
   }
   p.rooms = [{
     id: uid(), name: 'Peg Knights',
@@ -134,7 +134,7 @@ game.message('🫗 Pour again: ' + global.balls + ' balls', 1.6);
       at('controller', 0, 0), at('director', 0, 0),
       at('field', 0, FIELD),
       at('wall', -20, 0), at('wall', 400, 0),
-      at('pour', 180, 72),
+      at('pour', 180, 90),
       ...pegs,
       at('gate2', 30, 360), at('gate3', 230, 360), at('gateSlide', 150, 420),
       at('bucket', 140, 500),

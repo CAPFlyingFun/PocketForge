@@ -106,6 +106,7 @@ export function startEditor(root: HTMLElement) {
       { label: '🔎 Where is…? (find a feature)', action: () => void import('../tutorial/finder').then((m) => m.openFinder()) },
       { label: '❓ How PocketForge works', action: () => showHelp() },
       { label: '🔄 Check for updates', action: () => void checkForUpdates() },
+      { label: '🧹 Clear the app’s saved files and reload (your games stay)', action: () => void clearAppFiles() },
       '-',
       { label: memoryLine(), action: () => {}, disabled: true },
       // (what the phone tells of its screen: a screenshot of it says what an iPhone did -- autoHide.ts)
@@ -1107,7 +1108,7 @@ export function startEditor(root: HTMLElement) {
       screenInfo.textContent = `${screenLine()} · layer ${Math.round(r.top)}…${Math.round(r.bottom)} · canvas ${canvas.clientWidth}×${canvas.clientHeight} · ${__PF_VERSION__}`;
     };
     const screenTimer = window.setInterval(showScreen, 1000);
-    const stop = () => { window.clearInterval(screenTimer); unhide(); unfit(); game.stop(); overlay.remove(); studio?.setLog((msg) => toast(msg, 4000)); if (playWatch.game === game) playWatch.game = null; editorHooks.stop = () => {}; };
+    const stop = () => { window.clearInterval(screenTimer); document.documentElement.classList.remove('pf-playing'); unhide(); unfit(); game.stop(); overlay.remove(); studio?.setLog((msg) => toast(msg, 4000)); if (playWatch.game === game) playWatch.game = null; editorHooks.stop = () => {}; };
     const bar = h('div', { class: 'play-bar' },
         h('button', { class: 'icon-btn big', onclick: () => game.restart(), 'aria-label': 'Restart' }, '↻'),
         // 🐞 debug: the numbers and boxes; ⏸ pause / ⏭ one frame while it's on
@@ -1126,6 +1127,9 @@ export function startEditor(root: HTMLElement) {
     );
     const overlay = h('div', { class: 'play-overlay' }, canvas, errors, screenInfo, bar);
     document.body.appendChild(overlay);
+    // (the page black behind a game while it plays: where an iPhone leaves the page short of the screen, the strip under
+    // the game is the page's own colour -- black, it is one with the game's letterbox bars)
+    document.documentElement.classList.add('pf-playing');
     // 🙈 the buttons fade a few seconds in (and after each use) -- back with three fingers, U, or the dot (autoHide.ts)
     const unhide = autoHide(bar, { keep: () => game.debug || game.paused || !!runningTutorial() });  // (🎓 a lesson's “tap ■”: they stay)
     // 📱 an iPhone Home Screen app reporting its screen a status bar short: the game the whole screen anyway
@@ -1285,6 +1289,22 @@ function transitionSheet(room: Room) {
  * 🔄 Help › Check for updates: the site's page asked for afresh (past the browser's copy) and the version inside it
  * set beside this one's. Newer: loaded again (the service worker takes the network first). Offline: says so.
  */
+/**
+ * 🧹 The copy of PocketForge kept on the device for offline use cleared, and the app loaded fresh from the site (Joshua,
+ * 2026-12-03: "I don't mind if you add a clear all cache from phone and start over"). Only the browser's saved app
+ * files go -- its service worker and its Cache Storage (the app's files, the Character Builder's files kept for live
+ * characters); your games, My Library, models and settings are kept elsewhere (IndexedDB, localStorage) and stay.
+ */
+async function clearAppFiles() {
+  if (!navigator.onLine) { alert('No signal: the app couldn’t be loaded again. Try with signal.'); return; }
+  if (!confirm('Clear PocketForge’s saved app files and load it fresh from the site?\n\nYour games, My Library, models and settings stay — only the copy of the app kept for offline use (and the Character Builder files kept for live characters) is cleared, and downloaded again.')) return;
+  saveNow();
+  try { await keepNow('away'); } catch { /* kept by the autosave */ }
+  try { for (const r of (await navigator.serviceWorker?.getRegistrations?.()) ?? []) await r.unregister(); } catch { /* none */ }
+  try { if (typeof caches !== 'undefined') for (const k of await caches.keys()) await caches.delete(k); } catch { /* none */ }
+  location.reload();
+}
+
 async function checkForUpdates() {
   toast('Checking for updates…', 1500);
   let page = '';
