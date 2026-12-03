@@ -49,7 +49,7 @@ export class SceneView {
   private offX = 0;
   private offY = 0;
   /** ✋ Copies being dragged (☑ all the ones picked together), each with where it started; the finger's start. */
-  private drag: { id: string; dx: number; dy: number; x0: number; y0: number; starts: { id: string; x: number; y: number }[]; moved: boolean } | null = null;
+  private drag: { id: string; dx: number; dy: number; x0: number; y0: number; starts: { id: string; x: number; y: number }[]; moved: boolean; again?: boolean } | null = null;
   /** ☑ A long press on a copy picks it together with the others (or takes it out). */
   private press: { timer: number; x: number; y: number } | null = null;
   /** 🔄 Its turn handle being dragged: round its middle. */
@@ -519,7 +519,10 @@ export class SceneView {
       const { w, h } = sizeOf(sel, selObj);
       const reach = 22 / this.scale; // (a finger's reach, in scene pixels)
       const t = this.turnHandle(sel, w, h);
-      if (Math.hypot(pt.x - t.x, pt.y - t.y) < reach) {
+      // (on the copy itself it's the copy -- to drag, or tapped again for its settings -- not its turn handle: on a
+      // phone a small copy's handle reached over its middle)
+      const onIt = pt.x > sel.x && pt.x < sel.x + w && pt.y > sel.y && pt.y < sel.y + h;
+      if (!onIt && Math.hypot(pt.x - t.x, pt.y - t.y) < reach) {
         const pv = pivotOf(selObj.sprite);
         this.turning = { id: sel.id, cx: sel.x + pv.x * w, cy: sel.y + pv.y * h };
         this.canvas.setPointerCapture(e.pointerId);
@@ -549,6 +552,8 @@ export class SceneView {
     if (hit && state.tool === 'move') {
       // (the ones picked before this press: a long press adds this one to them, or takes it out)
       const before = pickedIds();
+      // (the one copy picked already, tapped again: its settings -- v2.4's "tap again", onRetap)
+      const again = before.length === 1 && before[0] === hit.id && state.selectedInstanceId === hit.id;
       const together = state.selectedIds.length > 1 && state.selectedIds.includes(hit.id) && before.includes(hit.id);
       if (!together) state.selectedIds = [hit.id];
       state.selectedInstanceId = hit.id;
@@ -556,7 +561,7 @@ export class SceneView {
       // (✋ all the picked ones move together; 🔒 locked ones stay)
       const room = editRoom();
       const starts = pickedIds().map((id) => room.scene.find((i) => i.id === id)).filter((i): i is Instance => !!i && !i.locked).map((i) => ({ id: i.id, x: i.x, y: i.y }));
-      this.drag = { id: hit.id, dx: pt.x - hit.x, dy: pt.y - hit.y, x0: pt.x, y0: pt.y, starts, moved: false };
+      this.drag = { id: hit.id, dx: pt.x - hit.x, dy: pt.y - hit.y, x0: pt.x, y0: pt.y, starts, moved: false, again };
       // (☑ held still for a moment: picked together with the others, or taken out)
       this.press = { x: e.clientX, y: e.clientY, timer: window.setTimeout(() => this.longPress(hit.id, before), 480) };
       this.canvas.setPointerCapture(e.pointerId);
@@ -640,6 +645,10 @@ export class SceneView {
   }
   /** Told while a copy is being resized (the toolbar's size readout). */
   onSized: (() => void) | null = null;
+  /** (v2.4) The one copy picked, tapped again (not dragged): its settings. */
+  onRetap: (() => void) | null = null;
+  /** (v2.4) Empty room tapped with 👆 Select: the room itself picked. */
+  onEmptyTap: (() => void) | null = null;
 
   private move(e: PointerEvent) {
     if (this.uiDrag) { this.uiMove(this.toScene(e)); return; }
@@ -694,6 +703,7 @@ export class SceneView {
     this.press = null;
     if (this.drag?.moved) return;
     const room = editRoom();
+    if (this.drag) this.drag.again = false;
     const ids = before.includes(id) && before.length > 1 ? before.filter((x) => x !== id) : [...new Set([...before, id])];
     state.selectedIds = ids.filter((x) => room.scene.some((i) => i.id === x));
     state.selectedInstanceId = state.selectedIds.includes(id) ? id : state.selectedIds[state.selectedIds.length - 1] ?? null;
@@ -777,7 +787,11 @@ export class SceneView {
         const name = editRoom().paths?.find((q) => q.id === path)?.name ?? 'the path';
         toast(`🛤 ${name} · drag a point · tap the line to add · hold to remove`, 2600);
         changed('all');
-      } else if (tap && state.tool !== 'path' && !state.viewPan) { state.selectedInstanceId = null; if (state.tool === 'ui') state.uiSel = null; changed('selection'); }
+      } else if (tap && state.tool !== 'path' && !state.viewPan) {
+        state.selectedInstanceId = null; if (state.tool === 'ui') state.uiSel = null;
+        // (v2.4: empty room tapped with 👆 Select is the room itself, picked -- its own settings in 🔧 Inspector)
+        if (state.tool === 'move' && this.onEmptyTap) this.onEmptyTap(); else changed('selection');
+      }
       // (a tap while 🤚 moves the view changes nothing: said, so it's not a mystery why a point won't move)
       else if (tap && state.viewPan) toast('🤚 Only moving the view · tap 🤚 to edit again', 2600);
       return;
@@ -785,7 +799,7 @@ export class SceneView {
     this.endPress();
     if (this.sizing) { this.sizing = null; changed('scene'); }
     if (this.turning) { this.turning = null; changed('all'); }
-    if (this.drag) { const moved = this.drag.moved; this.drag = null; this.toldLocked = false; if (moved) changed('scene'); }
+    if (this.drag) { const moved = this.drag.moved, again = this.drag.again; this.drag = null; this.toldLocked = false; if (moved) changed('scene'); else if (again) this.onRetap?.(); }
   }
 
   /** Draw the room, then tell whatever floats over it (the copy's toolbar) to follow. */

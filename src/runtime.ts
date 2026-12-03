@@ -5604,7 +5604,9 @@ export class Game {
     return String(t).replace(/\{([\w$.]+)\}/g, (_, n: string) => {
       // ({global.range}: the game's; {Player_Ship1.hp}, {Ship.range}: another's -- any bit of code with a dot)
       if (n.includes('.')) { const v = this.uiVal(n, self, '', scope); return typeof v === 'number' ? String(Math.round(v * 100) / 100) : Array.isArray(v) ? v.join(' ') : String(v ?? ''); }
-      const v = scope && n in scope ? scope[n] : self && n in self.vars ? self.vars[n] : n in this.vars ? this.vars[n] : n === 'score' ? Math.floor(this.score) : n === 'lives' ? this.lives : n === 'health' ? this.health : n === 'room' ? this.room : '';
+      const v = scope && n in scope ? scope[n] : self && n in self.vars ? self.vars[n] : n in this.vars ? this.vars[n] : n === 'score' ? Math.floor(this.score) : n === 'lives' ? this.lives : n === 'health' ? this.health : n === 'room' ? this.room
+        // (⏱ {time}: the time in this room, as 1:05 -- the quick UI builder's Timer)
+        : n === 'time' ? (() => { const t = Math.max(0, Math.floor(this.roomTime)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; })() : '';
       return typeof v === 'number' ? String(Math.round(v * 100) / 100) : Array.isArray(v) ? v.join(' ') : String(v ?? '');
     });
   }

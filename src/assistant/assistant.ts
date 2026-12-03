@@ -384,7 +384,7 @@ class Assistant {
     // (where the top bar ends, and how tall the tabs are, held upright)
     const top = safe(() => document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0, 0);
     if (top > 0) this.root.style.setProperty('--fa-top', `${Math.round(top)}px`); else this.root.style.removeProperty('--fa-top');
-    const tabs = upright ? safe(() => document.querySelector('.portrait-tabs')?.getBoundingClientRect().height ?? 0, 0) : 0;
+    const tabs = upright ? safe(() => document.querySelector('.docktabs')?.getBoundingClientRect().height ?? 0, 0) : 0;
     this.root.style.setProperty('--fa-tabs', `${Math.round(tabs)}px`);
     // (minimised, it keeps clear of the room's tray of nodes and the picked copy's card along the bottom)
     const lift = s === 'min' ? this.bottomClear(tabs) : 0;

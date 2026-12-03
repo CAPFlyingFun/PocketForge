@@ -58,6 +58,8 @@ import { sayBox } from './sayBox';
 import { hereNow, readingOps, sayNow } from './sayHere';
 import { checkHere, runOps } from './opsRun';
 import { roomStage, deletePicked, duplicatePicked, lockPicked, nodeIcon } from './roomStage';
+import { dockGrip, drawRoomTree, tileSheet as tiles5, type TreeHooks } from './shell5';
+import { openUiAdd } from './uiQuick';
 import { openNodePopup } from './nodePopup';
 import { sectionOfCard, setNodeSection, showNodeCard, subStrip, type SubTab } from './cardNav';
 import { GROUNDS } from '../terrain';
@@ -93,27 +95,11 @@ export function startEditor(root: HTMLElement) {
   (window as any).pfEditor.scene = scene;
   scene.refreshImages();
 
-  // ---------- top bar ----------
+  // ---------- (a) the top bar (v2.4) ----------
   const nameEl = h('span', { class: 'project-name' });
   const netEl = h('span', { class: 'net' });
-  const fileBtn: HTMLButtonElement = h('button', { class: 'menu-btn', onclick: () => fileMenu(fileBtn) }, 'File');
-  const viewBtn: HTMLButtonElement = h('button', { class: 'menu-btn', onclick: () => viewMenu(viewBtn) }, 'View');
-  const helpBtn: HTMLButtonElement = h('button', {
-    class: 'menu-btn', onclick: () => menu(helpBtn, [
-      { label: '🎓 Academy — learn by making games', action: () => openAcademy() },
-      { label: '🏅 Your progress (optional XP, badges, coins)…', action: () => { void import('../progress/progressScreen').then((m) => m.openProgress()); } },
-      { label: '🧭 Forge assistant — ask it to build or find something (the 🧭 Forge button over the room)', action: () => void import('./assistantLink').then((m) => m.toggleAssistant()) },
-      { label: '🔎 Where is…? (find a feature)', action: () => void import('../tutorial/finder').then((m) => m.openFinder()) },
-      { label: '❓ How PocketForge works', action: () => showHelp() },
-      { label: '🔄 Check for updates', action: () => void checkForUpdates() },
-      { label: '🧹 Clear the app’s saved files and reload (your games stay)', action: () => void clearAppFiles() },
-      '-',
-      { label: memoryLine(), action: () => {}, disabled: true },
-      // (what the phone tells of its screen: a screenshot of it says what an iPhone did -- autoHide.ts)
-      { label: screenLine(), action: () => {}, disabled: true },
-      { label: `PocketForge ${__PF_VERSION__}`, action: () => {}, disabled: true },
-    ]),
-  }, 'Help');
+  // ☰ what File, View and Help held, as one sheet of tiles (v2.4; the class keeps the Academy's "File menu" pointer)
+  const menuBtn: HTMLButtonElement = h('button', { class: 'menu-btn menu5', 'aria-label': 'Menu', title: 'Your games, saving, export, checking, help', onclick: () => mainMenu() }, '☰');
   // ↶ ↷ undo / redo (up to 50 changes back; Ctrl/⌘+Z, Shift+Ctrl/⌘+Z or Ctrl+Y)
   const undoBtn = h('button', { class: 'icon-btn undo-btn', 'aria-label': 'Undo', title: 'Undo', onclick: () => { if (!undoRedo(-1)) toast('Nothing to undo', 1200); } }, '↶') as HTMLButtonElement;
   const redoBtn = h('button', { class: 'icon-btn undo-btn', 'aria-label': 'Redo', title: 'Redo', onclick: () => { if (!undoRedo(1)) toast('Nothing to redo', 1200); } }, '↷') as HTMLButtonElement;
@@ -145,242 +131,370 @@ export function startEditor(root: HTMLElement) {
     if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoRedo(-1); }
     else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); undoRedo(1); }
   });
-  // (the layout button: ⚖️ → 🔨 → 🧩; sideways only -- upright has its tabs)
-  const layoutBtn = h('button', { class: 'icon-btn undo-btn layout-btn', 'aria-label': 'Layout', onclick: () => setDocks(dockLayout === 'room' ? 'even' : dockLayout === 'even' ? 'build' : dockLayout === 'build' ? 'code' : 'room') }, '⚖️') as HTMLButtonElement;
-  const topbar = h('header', { class: 'topbar' },
-    // (🏠 a tap on the name opens Home: it looks just as it did)
-    h('span', { class: 'logo', role: 'button', tabindex: 0, title: '🏠 Home: your games', style: { cursor: 'pointer' }, onclick: () => openHome(),
-      onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openHome(); } } }, '⚒️ PocketForge'),
-    fileBtn, viewBtn, helpBtn,
-    h('span', { class: 'spacer' }),
+  const searchBtn = h('button', { class: 'icon-btn undo-btn search5', 'aria-label': 'Search everything', title: 'Search everything: settings, blocks, code, nodes, UI, rooms (/ or Ctrl/⌘+K)', onclick: () => openFinder() }, '🔍');
+  // 🗺 🧊 🧩 📦 WHAT YOU WORK ON (Godot's 2D · 3D · Script · AssetLib): the room, the room in 3D, the picked node's
+  // events big, and Packs (a screen of its own, over everything)
+  type Env = 'room' | '3d' | 'events';
+  const envBtn = (e: Env | 'packs', icon: string, label: string, title: string) => h('button', {
+    type: 'button', class: 'env5-b tool', 'data-env': e, title, 'aria-label': label,
+    onclick: () => { if (e === 'packs') void import('./libraryLink').then((m) => m.openPacks()); else setEnv(e === env && e !== 'room' ? 'room' : e); },
+  }, h('i', null, icon), h('span', null, label));
+  const envBar = h('nav', { class: 'env5', 'aria-label': 'What you work on' },
+    envBtn('room', '🗺', 'Room', 'The room: put things in and arrange them'),
+    envBtn('3d', '🧊', '3D', 'Look round the room in 3D'),
+    envBtn('events', '🧩', 'Events', 'The picked node’s events, big'),
+    envBtn('packs', '📦', 'Packs', 'Packs from PocketForge (mechanics and words), and My Library'));
+  const topbar = h('header', { class: 'topbar top5' },
+    menuBtn,
+    // (🏠 a tap on ⚒️ opens Home, as the name did; sideways it has the game's name beside it)
+    h('span', { class: 'logo logo5', role: 'button', tabindex: 0, title: '🏠 Home: your games', style: { cursor: 'pointer' }, onclick: () => openHome(),
+      onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openHome(); } } }, '⚒️'),
     nameEl,
+    envBar,
     h('span', { class: 'spacer' }),
     netEl,
-    h('button', { class: 'icon-btn undo-btn', 'aria-label': 'Search everything', title: 'Search everything: settings, blocks, code, nodes, UI, rooms (/ or Ctrl/⌘+K)', onclick: () => openFinder() }, '🔍'),
+    searchBtn,
     undoBtn, redoBtn,
-    layoutBtn,
     h('button', { class: 'btn play', 'data-tut': 'play', onclick: () => play() }, '▶ Play'),
   );
 
-  // ---------- panels ----------
-  const left = h('aside', { class: 'panel left' });
-  const right = h('aside', { class: 'panel right' });
+  // ---------- the parts ----------
+  const left = h('aside', { class: 'panel left' });   // (c) 📁 Library's own content (renderLeft)
+  const right = h('aside', { class: 'panel right' }); // (e) 🔧 Inspector's own content (renderInspector)
   const consoleEl = h('div', { class: 'console' });
-  const toolbar = h('div', { class: 'scene-toolbar' });
+  const toolbar = h('div', { class: 'scene-toolbar bar5' });
+  // (under the bar: the tool in use and its own controls -- ▦ the tiles to paint with, 🛤 the path, ＋ the node placed)
+  const toolRow = h('div', { class: 'tool-row5' });
   const sceneWrap = h('div', { class: 'scene-wrap' }, scene.canvas);
-  const center = h('main', { class: 'panel center' }, toolbar, sceneWrap, consoleEl);
-  // 📱 HELD UPRIGHT (GDevelop's mobile way): one screen at a time, by tabs at the bottom in thumb reach --
-  //   🚪 Room (the room, big, with the inspector as a sheet pulled up over it: peek / half / full),
-  //   📦 Assets, 🔷 Node (the picked node's settings, in sub-tabs), 🧩 Events (its events, big), ⚙️ Game.
-  // (v2.1, Joshua's mock-ups of 2026-12-01: 🔷 Node in the middle and biggest, the two beside it a step smaller, the
-  // ends smallest, all level with the bar; whichever is open in one blue circle. On 🚪 Room, 🔷 Node pops up the
-  // picked copy's settings (nodePopup.ts), and one of them opens the sheet over the room at its sub-tab.)
-  // Held sideways none of this shows: the docks are as they were. Which tab and how far the sheet is up are kept on
-  // this device.
-  type PtTab = 'room' | 'objects' | 'node' | 'events' | 'game';
-  type SheetAt = 'peek' | 'half' | 'full';
-  const UPRIGHT = 'pocketforge-upright';
-  const kept = (() => { try { return JSON.parse(localStorage.getItem(UPRIGHT) ?? '{}'); } catch { return {}; } })() as { tab?: PtTab; sheet?: SheetAt };
-  let ptTab: PtTab = kept.tab ?? 'room';
-  // (v1.13: it starts down -- the room, its tools and the picked copy's card show; a panel comes up when asked for)
-  let sheetAt: SheetAt = 'peek';
-  void kept.sheet;
-  const keepUpright = () => { try { localStorage.setItem(UPRIGHT, JSON.stringify({ tab: ptTab, sheet: sheetAt })); } catch { /* not kept */ } };
-  // (🧩 Events, tapped: the picked node's events, big; the other tabs: not)
-  const ptBtn = (t: PtTab, icon: string, label: string, size: 'end' | 'mid' | 'mid-big') => h('button', { class: `pt-tab pt-${size}`, type: 'button', 'data-pt': t, 'aria-label': label, onclick: () => tapTab(t) },
-    h('span', { class: 'pt-disc' }, h('span', { class: 'pt-ico' }, icon), h('span', { class: 'pt-lbl' }, label)));
-  const tabs = h('nav', { class: 'portrait-tabs', 'aria-label': 'Tabs' },
-    ptBtn('room', '🚪', 'Room', 'end'), ptBtn('objects', '📦', 'Assets', 'mid'), ptBtn('node', '🔷', 'Node', 'mid-big'), ptBtn('events', '🧩', 'Events', 'mid'), ptBtn('game', '⚙️', 'Game', 'end'));
-  /** A tab tapped: upright, its screen (🔷 Node on 🚪 Room: its pop-up); sideways, the 🎮 Room layout's drawers. */
-  function tapTab(t: PtTab) {
-    closeNodePopup();
-    if (!upright()) { sideTab(t); return; }
-    if (t === 'node') {
-      // (on 🚪 Room: the picked copy's settings pop up over the room -- tapped again, they go)
-      if (ptTab === 'room') { if (popupWas !== 'node') openNodePopup2(); return; }
-      state.eventsView = false;
-      if (state.tab === 'game') state.tab = 'object';
-      showTab('node'); changed('inspector');
-      return;
-    }
-    // (🚪 Room again with the sheet up: the sheet goes down, all the room shows)
-    if (t === 'room' && ptTab === 'room' && sheetAt !== 'peek') { setSheet('peek'); return; }
-    const was = state.eventsView; state.eventsView = t === 'events'; showTab(t); if (was !== state.eventsView) changed('inspector');
+  const center = h('main', { class: 'panel center' }, toolbar, toolRow, sceneWrap, consoleEl);
+  // 📱 HELD UPRIGHT the room has the screen, and 🌳 In this room, 📁 Library and 🔧 Inspector take turns in one dock
+  // under it, by three tabs (tapped again: the dock goes). Which one, and how tall, are kept on this device.
+  type Dock = 'tree' | 'lib' | 'insp';
+  const SHELL = 'pocketforge-shell5';
+  const shellKept = (() => { try { return JSON.parse(localStorage.getItem(SHELL) ?? '{}') ?? {}; } catch { return {}; } })() as { dock?: Dock | null; share?: number; left?: 'tree' | 'lib' };
+  let env: Env = 'room';
+  let dock: Dock | null = shellKept.dock ?? null;
+  let dockShare = typeof shellKept.share === 'number' ? Math.max(0.25, Math.min(0.82, shellKept.share)) : 0.42;
+  // (a phone held sideways has no height for 🌳 and 📁 one over the other: they take turns, by a button in each's head)
+  let leftTab: 'tree' | 'lib' = shellKept.left === 'lib' ? 'lib' : 'tree';
+  const keepShell = () => { try { localStorage.setItem(SHELL, JSON.stringify({ dock, share: dockShare, left: leftTab })); } catch { /* not kept */ } };
+  /** (two buttons, 🌳 Room · 📁 Library, the one shown lit: in each one's head, seen only on a phone held sideways) */
+  const swapTo = (now: 'tree' | 'lib') => h('span', { class: 'swap5' },
+    ...(['tree', 'lib'] as const).map((t) => h('button', { type: 'button', class: t === now ? 'on' : '', title: t === 'lib' ? '📁 Library: everything the game has' : '🌳 In this room', onclick: () => { leftTab = t; keepShell(); markShell(); } }, t === 'lib' ? '📁 Library' : '🌳 Room')));
+  /** 🚪 The room itself picked (its row in the tree, or a tap on empty room): 🔧 Inspector shows the room's own settings. */
+  let roomPicked = false;
+  const upright = () => window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches;
+  const grip = () => dockGrip(() => dockShare, (s, done) => {
+    dockShare = s; shell.style.setProperty('--dock-share', String(s));
+    if (done) { keepShell(); requestAnimationFrame(() => fitStage()); }
+  }, () => openDock(null));
+  const treeBody = h('div', { class: 'tree5' });
+  const pTree = h('section', { class: 'dockp', id: 'pTree', 'data-role': 'room-tree' }, grip(),
+    // (another room: 🚪 Room ⌄ on the bar over the room -- one place for it)
+    h('div', { class: 'dockp-head' }, h('b', null, '🌳 In this room'), swapTo('tree')),
+    treeBody);
+  const pLib = h('section', { class: 'dockp', id: 'pLib' }, grip(), left);
+  const inspName = h('small', { class: 'dockp-sub' });
+  const roomInsp = h('div', { class: 'room-insp5', hidden: true });
+  const pInsp = h('section', { class: 'dockp', id: 'pInsp' }, grip(), h('div', { class: 'dockp-head' }, h('b', null, '🔧 Inspector'), inspName), right, roomInsp);
+  const dockSub: Record<Dock, HTMLElement> = { tree: h('small'), lib: h('small'), insp: h('small') };
+  const dockTab = (d: Dock, icon: string, label: string) => h('button', { type: 'button', class: 'dock-tab', 'data-dock': d, 'aria-label': label, onclick: () => tapDock(d) },
+    h('i', null, icon), h('span', null, h('b', null, label), dockSub[d]));
+  const dockTabs = h('nav', { class: 'docktabs', 'aria-label': 'Panels' }, dockTab('tree', '🌳', 'In this room'), dockTab('lib', '📁', 'Library'), dockTab('insp', '🔧', 'Inspector'));
+  const shell = h('div', { class: 'shell5' }, center, pTree, pLib, pInsp, dockTabs);
+  shell.style.setProperty('--dock-share', String(dockShare));
+
+  /** Which part shows where: what you work on, the dock open (held upright), the tabs lit. */
+  function markShell() {
+    shell.dataset.env = env;
+    shell.dataset.dock = dock ?? '';
+    shell.dataset.left = leftTab;
+    envBar.querySelectorAll<HTMLElement>('[data-env]').forEach((b) => { const on = b.dataset.env === env; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    dockTabs.querySelectorAll<HTMLElement>('[data-dock]').forEach((b) => b.classList.toggle('on', b.dataset.dock === dock && !(env === 'events' && dock === 'insp')));
   }
-  /** Which tab is lit: the one open -- 🔷 Node while the picked copy's settings are up over the room (its pop-up or its sheet). */
-  function markTabs() {
-    let on: PtTab = ptTab;
-    // (as the editor starts too, before upright() is made: asked of the screen here)
-    if (!window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches) on = layout.classList.contains('assets-open') ? 'objects' : layout.classList.contains('events-full') ? 'events' : layout.classList.contains('drawer-open') ? (state.tab === 'game' ? 'game' : 'node') : 'room';
-    else if (ptTab === 'room' && (nodePopupClose || (sheetAt !== 'peek' && !inspSheet.classList.contains('none-picked')))) on = 'node';
-    tabs.querySelectorAll<HTMLElement>('.pt-tab').forEach((b) => { const yes = b.dataset.pt === on; b.classList.toggle('active', yes); if (yes) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-  }
-  // 🔷 the pop-up (nodePopup.ts): open, and what closes it
-  let nodePopupClose: (() => void) | null = null;
-  let popupWas: PtTab | '' = '';
-  function closeNodePopup() {
-    // (the same tap that closes it mustn't open it again: 🔷 Node tapped with it up just closes it)
-    popupWas = nodePopupClose ? 'node' : '';
-    nodePopupClose?.();
-    setTimeout(() => { popupWas = ''; }, 0);
-  }
-  function openNodePopup2() {
-    const o = selectedObject();
-    if (!o) { toast('Pick a copy in the room, or a node in 📦 Assets', 2200); return; }
-    const inst = editRoom().scene.find((i) => i.id === state.selectedInstanceId && i.objectId === o.id);
-    nodePopupClose = openNodePopup({
-      icon: o.sprite.shape === 'emoji' ? (o.sprite.emoji || '🔷') : '🔷',
-      name: inst?.name ?? o.name,
-      sub: inst ? `🔷 every ${o.name} · tap one to open it` : 'Tap one to open it',
-      above: tabs.getBoundingClientRect().height,
-      open: (card) => openPanel(card),
-      code: () => { state.tab = 'code'; state.eventsView = false; if (state.selectedInstanceId) { showTab('room'); setSheet('half'); } else showTab('node'); changed('inspector'); },
-      copy: inst ? {
-        locked: !!inst.locked,
-        duplicate: () => duplicatePicked(),
-        lock: () => lockPicked(),
-        camera: () => roomCameraSheet(editRoom()),
-        remove: () => { if (confirm(`Delete ${inst.name ?? `this ${o.name}`}?`)) deletePicked(); },
-      } : null,
-      onClose: () => { nodePopupClose = null; markTabs(); },
-    });
-    markTabs();
-  }
-  // the sheet's handle: what is selected, and a bar to pull it up or down (a tap: peek → half → full → peek)
-  const handleName = h('span', { class: 'sheet-name' });
-  const handle = h('div', { class: 'sheet-handle', role: 'button', 'aria-label': 'Pull the inspector up or down' }, h('span', { class: 'sheet-grip' }), handleName);
-  const drawerTitle = h('b', { class: 'drawer-title' });
-  const drawerHead = h('div', { class: 'drawer-head' }, drawerTitle, h('span', { class: 'spacer' }),
-    h('button', { class: 'icon-btn', 'aria-label': 'Close', title: 'Close', onclick: () => closeDrawers() }, '✕'));
-  const inspSheet = h('div', { class: 'insp-sheet' }, handle, drawerHead, right);
-  const layout = h('div', { class: 'layout' }, left, center, tabs, inspSheet);
-  function showTab(t: PtTab) {
-    ptTab = t;
-    for (const k of ['room', 'objects', 'node', 'events', 'game'] as PtTab[]) layout.classList.toggle('pt-' + k, k === t);
-    markTabs();
-    // the inspector's own tabs follow: ⚙️ Game shows the game's; the others an object's
-    const want = t === 'game' ? 'game' : state.tab === 'game' ? 'object' : state.tab;
-    if (want !== state.tab && window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches) { state.tab = want; changed('inspector'); }
-    keepUpright();
-  }
-  roomSheets.toRoom = () => { if (window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches) showTab('room'); };
-  function setSheet(at: SheetAt) {
-    sheetAt = at;
-    inspSheet.style.removeProperty('--sheet-px');
-    inspSheet.dataset.at = at;
-    keepUpright();
-    markTabs();
+  function openDock(d: Dock | null) {
+    dock = d; keepShell(); markShell();
     requestAnimationFrame(() => fitStage());
   }
-  // pull it: follows the finger, and lands on the nearest of peek / half / full
-  {
-    let y0 = 0, h0 = 0, moved = false, id = -1;
-    handle.addEventListener('pointerdown', (e) => { id = e.pointerId; y0 = e.clientY; h0 = inspSheet.getBoundingClientRect().height; moved = false; handle.setPointerCapture(id); });
-    handle.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== id) return;
-      const dy = e.clientY - y0;
-      if (Math.abs(dy) > 6) moved = true;
-      if (moved) inspSheet.style.setProperty('--sheet-px', `${Math.max(44, Math.min(layout.clientHeight - tabs.clientHeight - 60, h0 - dy))}px`);
-    });
-    const up = (e: PointerEvent) => {
-      if (e.pointerId !== id) return;
-      id = -1;
-      // (on 🔷 Node the handle is the tab's header, its name: nothing to pull)
-      if (ptTab !== 'room') return;
-      if (!moved) return setSheet(sheetAt === 'peek' ? 'half' : sheetAt === 'half' ? 'full' : 'peek');
-      const room = Math.max(1, layout.clientHeight - tabs.clientHeight);
-      const share = inspSheet.getBoundingClientRect().height / room;
-      setSheet(share < 0.3 ? 'peek' : share < 0.72 ? 'half' : 'full');
-    };
-    handle.addEventListener('pointerup', up);
-    handle.addEventListener('pointercancel', up);
+  function tapDock(d: Dock) {
+    // (🧩 Events has the inspector in the middle: 🔧 takes you back to the room, with it in the dock)
+    if (d === 'insp' && env === 'events') { setEnv('room'); openDock('insp'); return; }
+    openDock(dock === d ? null : d);
   }
-  setSheet(sheetAt);
-  showTab(ptTab);
-  // (turned: the rail sideways, the bar upright -- each lights its own; 📦 Assets' sub-tabs are upright's alone)
-  window.addEventListener('resize', () => { markTabs(); drawTree(); });
+  /** Held upright, a thing tapped again: its settings come up. */
+  function settingsUp() { if (upright() && (dock !== 'insp' || env === 'events')) { if (env === 'events') setEnv('room'); openDock('insp'); } }
+  /** Held upright, a thing picked: the 🔧 tab says so (a ring for a moment). */
+  function pingInsp() {
+    if (!upright() || dock === 'insp') return;
+    const t = dockTabs.querySelector('[data-dock="insp"]');
+    t?.classList.add('ping'); setTimeout(() => t?.classList.remove('ping'), 700);
+  }
+  function setEnv(e: Env) {
+    const was = env;
+    env = e;
+    if (was === '3d' && e !== '3d' && is3dViewOpen()) toggle3dView(sceneWrap, scene.pictures, renderToolbar);
+    if (e === '3d' && !is3dViewOpen()) toggle3dView(sceneWrap, scene.pictures, renderToolbar);
+    const ev = e === 'events';
+    if (ev) { if (state.tab === 'game') state.tab = 'object'; if (state.tool === 'ui') state.tool = 'move'; roomPicked = false; }
+    const evWas = state.eventsView;
+    state.eventsView = ev;
+    markShell();
+    if (evWas !== ev || was !== e) changed('inspector');
+    requestAnimationFrame(() => fitStage());
+  }
+  /** (the events opened or closed some other way -- a card's ⤢ Big, the events' own ‹: what you work on follows) */
+  function syncEnv() {
+    if (state.eventsView && env !== 'events') setEnv('events');
+    else if (!state.eventsView && env === 'events') setEnv('room');
+    else if (env === '3d' && !is3dViewOpen()) { env = 'room'; markShell(); }
+  }
+
+  // (what the rest of the editor, a lesson or a search asks for by the old tabs' names)
+  type PtTab = 'room' | 'objects' | 'node' | 'events' | 'game';
+  function showTab(t: PtTab) {
+    if (t === 'room') { if (env !== 'room') setEnv('room'); return; }
+    if (t === 'objects') { openDock('lib'); return; }
+    if (t === 'events') { setEnv('events'); return; }
+    roomPicked = false;
+    if (t === 'game') state.tab = 'game';
+    else if (state.tab === 'game') state.tab = 'object';
+    if (env === 'events') setEnv('room');
+    openDock('insp');
+    changed('inspector');
+  }
+  function setSheet(at: 'peek' | 'half' | 'full') {
+    if (!upright()) return;
+    if (at === 'peek') { openDock(null); return; }
+    dockShare = at === 'full' ? 0.72 : 0.42; shell.style.setProperty('--dock-share', String(dockShare));
+    openDock('insp');
+  }
+  roomSheets.toRoom = () => { if (env !== 'room') setEnv('room'); };
   // 🎓 what a tutorial may ask of the editor (tutorial/hooks.ts)
-  // (a lesson's "the inspector", or a search's card: all of a node's settings, not its events alone)
-  // (a lesson's or a search's "the inspector" -- showTab('events') with the events not shown big: all of a node's
-  // settings, its events among them -- is 🔷 Node at ☰ All now)
+  // (a lesson's or a search's "the inspector" -- showTab('events') with the events not shown big -- is all of a node's
+  // settings, its events among them)
   editorHooks.showTab = (t) => {
-    if (t === 'events' && !state.eventsView) { setNodeSection('all'); t = 'node'; changed('inspector'); }
-    else if (t === 'events' && state.eventsView) { state.eventsView = false; setNodeSection('all'); t = 'node'; changed('inspector'); }
+    if (t === 'events') { state.eventsView = false; setNodeSection('all'); showTab('node'); return; }
     showTab(t);
   };
-  editorHooks.showEvents = () => {
-    state.eventsView = true;
-    if (state.tab !== 'object') state.tab = 'object';
-    if (upright()) showTab('events');
-    changed('inspector');
-  };
-  editorHooks.leaveEvents = () => {
-    state.eventsView = false;
-    if (upright()) showTab('room');
-    changed('inspector');
-  };
+  editorHooks.showEvents = () => { if (state.tab === 'game') state.tab = 'object'; setEnv('events'); };
+  editorHooks.leaveEvents = () => setEnv('room');
   editorHooks.setSheet = setSheet;
-  editorHooks.tab = () => ptTab;
+  editorHooks.tab = () => (env === 'events' ? 'events' : dock === 'lib' ? 'objects' : dock === 'insp' ? (state.tab === 'game' ? 'game' : 'node') : 'room');
   editorHooks.play = () => play();
   editorHooks.playProject = (p) => play(p);
-  // 🖥 SIDEWAYS / DESKTOP LAYOUTS: ⚖️ Even (as it was), 🔨 Build (the room big, the inspector narrow),
-  // 🧩 Code (the inspector wide for events and code). Kept on this device.
-  // 🎮 ROOM (v1.13): the room fills the screen, the tools down the left, the nodes along the bottom, a toolbar by the
-  // copy you pick, and the panels slide in as drawers -- the start on a phone held sideways (bigger screens start Even).
-  type DockLayout = 'even' | 'build' | 'code' | 'room';
-  const DOCKS = 'pocketforge-docks2';
-  const phoneSideways = () => window.matchMedia('(orientation: landscape) and (max-height: 500px)').matches;
-  // (until a layout is picked, it follows the screen: 🎮 Room on a phone held sideways, ⚖️ Even on a bigger one --
-  // also after the phone is turned)
-  let layoutPicked = (() => { try { return !!localStorage.getItem(DOCKS); } catch { return false; } })();
-  let dockLayout: DockLayout = (() => { try { return (localStorage.getItem(DOCKS) as DockLayout) || (phoneSideways() ? 'room' : 'even'); } catch { return 'even'; } })();
-  window.addEventListener('resize', () => { const want = phoneSideways() ? 'room' : 'even'; if (!layoutPicked && want !== dockLayout) setDocks(want, false); });
-  function setDocks(l: DockLayout, picked = true) {
-    dockLayout = l;
-    for (const k of ['even', 'build', 'code', 'room']) layout.classList.toggle('docks-' + k, k === l);
-    layoutBtn.textContent = l === 'code' ? '🧩' : l === 'build' ? '🔨' : l === 'room' ? '🎮' : '⚖️';
-    layoutBtn.title = `Layout: ${l === 'code' ? '🧩 Code (wide inspector)' : l === 'build' ? '🔨 Build (big room)' : l === 'room' ? '🎮 Room (the room big, panels slide in)' : '⚖️ Even'} — tap to change`;
-    closeDrawers();
-    if (picked) { layoutPicked = true; try { localStorage.setItem(DOCKS, l); } catch { /* not kept */ } }
-  }
-  /** (🎮 Room layout: the panels are drawers -- the nodes from the left, the inspector from the right) */
-  function closeDrawers() { layout.classList.remove('drawer-open', 'assets-open'); fitStage(); markTabs(); }
-  const roomLayout = () => dockLayout === 'room' && !upright();
-  /**
-   * Sideways (the 🎮 Room layout): the tabs are a rail down the left, and open its drawers -- 📦 Assets from the left,
-   * 🔷 Node and ⚙️ Game from the right, 🧩 Events over everything; tapped again, a drawer goes.
-   */
-  function sideTab(t: PtTab) {
-    if (!roomLayout()) return;
-    if (state.eventsView && t !== 'events') { state.eventsView = false; changed('inspector'); }
-    if (t === 'room') closeDrawers();
-    else if (t === 'objects') {
-      const open = layout.classList.contains('assets-open');
-      layout.classList.remove('drawer-open'); layout.classList.toggle('assets-open', !open); fitStage();
-    } else if (t === 'node') {
-      if (layout.classList.contains('drawer-open') && state.tab !== 'game') { closeDrawers(); return; }
-      if (!selectedObject()) { toast('Pick a copy in the room, or a node in 📦 Assets', 2200); return; }
-      if (state.tab === 'game') state.tab = 'object';
-      openPanel();
-    } else if (t === 'events') {
-      if (!selectedObject()) { toast('Pick a copy in the room, or a node in 📦 Assets', 2200); return; }
-      editorHooks.showEvents();
-    } else if (t === 'game') {
-      if (layout.classList.contains('drawer-open') && state.tab === 'game') { closeDrawers(); return; }
-      state.tab = 'game'; layout.classList.remove('assets-open'); layout.classList.add('drawer-open'); drawerTitle.textContent = '⚙️ Game';
-      changed('inspector');
-    }
-    markTabs();
-  }
-  setDocks(dockLayout, layoutPicked);
+  window.addEventListener('resize', () => { markShell(); drawTree(); requestAnimationFrame(() => fitStage()); });
 
-  mount(root, topbar, layout);
+  // ---------- 🌳 picking (one rule: tap once to pick it, again for its settings) ----------
+  function pickRoom(settings = false, quiet = false) {
+    const again = roomPicked && !quiet;
+    roomPicked = true;
+    state.selectedInstanceId = null; state.selectedIds = [];
+    if (state.tool === 'ui') { state.tool = 'move'; state.uiSel = null; }
+    if (state.tab === 'game') state.tab = 'object';
+    if (env === 'events') setEnv('room');
+    changed('selection');
+    if (again || settings) settingsUp(); else pingInsp();
+  }
+  const treeHooks: TreeHooks = {
+    game: () => {
+      const again = state.tab === 'game' && !roomPicked;
+      roomPicked = false; state.tab = 'game';
+      if (env === 'events') setEnv('room');
+      changed('inspector');
+      if (again) settingsUp(); else pingInsp();
+    },
+    room: () => pickRoom(),
+    roomPicked: () => roomPicked,
+    copy: (id) => {
+      const inst = editRoom().scene.find((i) => i.id === id);
+      if (!inst) return;
+      const again = !roomPicked && state.tab !== 'game' && state.selectedInstanceId === id;
+      roomPicked = false;
+      if (state.tab === 'game') state.tab = 'object';
+      if (state.tool !== 'move' && state.tool !== 'scale') state.tool = 'move';
+      state.selectedObjectId = inst.objectId; state.selectedInstanceId = id; state.selectedIds = [id]; state.uiSel = null;
+      changed('selection');
+      if (again) settingsUp(); else pingInsp();
+    },
+    node: (id) => {
+      const again = !roomPicked && state.tab !== 'game' && state.selectedObjectId === id && !state.selectedInstanceId;
+      roomPicked = false;
+      if (state.tab === 'game') state.tab = 'object';
+      if (state.tool === 'ui') state.tool = 'move';
+      state.selectedObjectId = id; state.selectedInstanceId = null; state.selectedIds = []; state.openBlocks.clear();
+      changed('selection');
+      if (again) settingsUp(); else pingInsp();
+    },
+    ui: (id, owner = 'room') => {
+      const again = state.tool === 'ui' && state.uiSel?.owner === owner && state.uiSel.id === id;
+      roomPicked = false;
+      state.tool = 'ui'; state.tab = 'object'; state.uiSel = { owner, id };
+      if (owner !== 'room') state.selectedObjectId = owner;
+      if (env === 'events') setEnv('room');
+      changed('all');
+      if (again) settingsUp(); else pingInsp();
+    },
+    addUi: () => { roomPicked = false; if (env !== 'room') setEnv('room'); uiAdd(); },
+    tool: (t, path) => {
+      state.viewPan = false; state.tool = t;
+      if (t === 'path') state.pathId = path ?? '';
+      if (env !== 'room') setEnv('room');
+      changed('selection');
+    },
+    background: () => { const r = editRoom(); pickColour(r.background ?? state.project.settings.background, (c) => { r.background = c; changed('scene'); }); },
+  };
+  // (a copy tapped again in the room: its settings; empty room tapped: the room picked)
+  scene.onRetap = () => settingsUp();
+  // (quietly: a double tap on empty room fits the view, it doesn't open the room's settings)
+  scene.onEmptyTap = () => { if (!state.viewPan) pickRoom(false, true); };
+
+  // ---------- ☰ 🛠 🚪 💬: the sheets of tiles ----------
+  function mainMenu() {
+    const sample = (what: string, make: () => Project) => () => { if (confirm(`Load ${what}? ${keepNote()}`)) void keepAndSet(make()); };
+    tiles5(`⚒️ ${state.project.name || 'PocketForge'}`, [
+      { title: 'Your games', tiles: [
+        { icon: '🏠', label: 'Home', sub: 'your games', act: () => openHome() },
+        { icon: '📄', label: 'New game', sub: 'empty', act: () => { if (confirm(`Start a new empty project? ${keepNote()}`)) { void autoSnapshot('before a new project'); void newBlank().then((ok) => { if (ok) homeHooks.gameBasics(); }); } } },
+        { icon: '⚡', label: 'Quick Create', sub: 'a few questions', act: () => { void import('../create/quickCreate').then((m) => m.openQuickCreate({ open: (p) => { if (!homeStatus().available && !confirm(`Make “${p.name}” in place of this game? ${keepNote()}`)) return; void autoSnapshot('before a new project'); void newGame(p).then((ok) => { if (ok) toast(`${p.name}: tap ▶ Play`, 1800); }); } })); } },
+        { icon: '🧩', label: 'From a template', sub: 'tank, platformer…', act: () => openTemplates() },
+        { icon: '📂', label: 'Open .zip', act: openProject },
+        { icon: '💾', label: 'Save .zip', sub: 'to Downloads', act: () => void saveZip() },
+        { icon: '🎮', label: 'Export game', sub: 'web, .exe, .apk', act: () => openExport() },
+        { icon: '📸', label: 'Snapshots', sub: 'go back', act: () => openSnapshots() },
+        { icon: '📥', label: 'Offline copy', sub: 'PocketForge.html', act: () => { if (downloadEditorHtml()) toast('Saved PocketForge.html — open it from Files anytime'); else toast('Works in the built app (not dev mode).'); } },
+      ] },
+      { title: 'Bring in', tiles: [
+        { icon: '🧍', label: 'Live 3D models', sub: '.glb, CCBS bodies', act: () => { void import('./liveModelPanel').then((m) => m.openModelPicker(null)); } },
+        { icon: '🧍', label: 'Character Builder', act: () => { void import('./builderLink').then((m) => m.openBuilder()); } },
+        { icon: '🧊', label: '3D model', sub: '.glb → sprites', act: importModel },
+        { icon: '🎞', label: 'Sprite sheet', sub: '.zip (CCBS)', act: importSprite },
+      ] },
+      { title: 'Check', tiles: [
+        { icon: '🩺', label: 'Check my game', sub: 'problems, with fixes', act: () => { void import('./checkerLink').then((m) => m.openGameCheck()); } },
+        { icon: '🤖', label: 'Playtest', sub: 'played for you', act: () => { void import('./checkerLink').then((m) => m.openGamePlaytest()); } },
+      ] },
+      { title: 'Help & more', tiles: [
+        { icon: '🎓', label: 'Academy', sub: 'tutorials, lessons', act: () => openAcademy() },
+        { icon: '🔍', label: 'Search everything', act: () => openFinder() },
+        { icon: '🔎', label: 'Where is…?', sub: 'find a feature', act: () => { void import('../tutorial/finder').then((m) => m.openFinder()); } },
+        { icon: '🧭', label: 'Forge assistant', act: () => { void import('./assistantLink').then((m) => m.toggleAssistant()); } },
+        { icon: '🤖', label: 'Forge AI', sub: 'your own key', act: () => { void import('../ai/aiPanel').then((m) => m.openForgeAi()); } },
+        { icon: '📚', label: 'My Library', sub: 'mechanics, commands', act: () => { void import('./libraryLink').then((m) => m.openMyLibrary()); } },
+        { icon: '🗂', label: 'Say it’s words', sub: 'vocabulary packs', act: () => { void import('./sayPacks').then((m) => m.openSayPacks()); } },
+        { icon: '🎬', label: 'Show me', sub: 'record what you do', act: () => { void import('./recordLink').then((m) => m.toggleRecording()); } },
+        { icon: '🏅', label: 'Your progress', sub: 'XP and badges', act: () => { void import('../progress/progressScreen').then((m) => m.openProgress()); } },
+        { icon: '❓', label: 'How it works', act: () => showHelp() },
+        { icon: '🔄', label: 'Updates', act: () => void checkForUpdates() },
+        { icon: '🧹', label: 'Clear saved files', sub: 'your games stay', act: () => void clearAppFiles() },
+      ] },
+      { title: 'Samples', tiles: [
+        { icon: '🐜', label: 'Bug Catcher', act: sample('the Bug Catcher sample', bugCatcher) },
+        { icon: '🐜', label: 'Ant Bag Battle', act: sample('the Ant Bag Battle sample', antBag) },
+        { icon: '🧪', label: 'Feature demos', act: sample('the feature demos', featureDemos) },
+        { icon: '🐜', label: 'Ant Trail', act: sample('the Ant Trail sample', antTrail) },
+        { icon: '🐜', label: 'Ant Farm', act: sample('the Ant Farm', antFarm) },
+      ] },
+    ], null,
+    // (what the phone tells of its memory and screen, and the version: a screenshot of it says what an iPhone did)
+    h('div', { class: 'menu5-foot' }, h('div', null, memoryLine()), h('div', null, screenLine()), h('div', null, `PocketForge ${__PF_VERSION__} · ${navigator.onLine ? '● online' : '● offline'}`)));
+  }
+  async function saveZip() {
+    // (models kept only on this device go inside the zip, so it opens anywhere; downloadable ones stay links)
+    const { withModelsInside } = await import('../modelBytes');
+    endPreview();
+    try { saveProject(await withModelsInside(state.project, 'portable')); toast('Saved — check Files › Downloads 💾'); earn('game.exported', { id: currentGameId() ?? state.project.name }); }
+    catch (err) { alert('Could not save:\n' + (err as Error).message); }
+  }
+  /** 🛠 Tools: what a finger does in the room. */
+  function toolsSheet() {
+    const obj = selectedObject();
+    const use = (t: typeof state.tool) => () => { state.viewPan = false; state.tool = t; if (t === 'ui') state.tab = 'object'; roomPicked = false; changed('selection'); };
+    const on = (t: typeof state.tool) => state.tool === t && !state.viewPan;
+    tiles5('🛠 Tools', [
+      { title: 'Put things in', tiles: [
+        { icon: '＋', label: 'Place', sub: obj ? obj.name : 'pick a node first', on: on('place'), disabled: !obj, act: use('place'), attrs: { title: 'Place: tap the room to put copies of the picked node in' } },
+        { icon: '⤢', label: 'Size', sub: 'stretch a copy', on: on('scale'), act: use('scale'), attrs: { title: 'Size: drag a copy’s corner' } },
+        { icon: '🖼', label: 'UI', sub: 'score, health, buttons', on: on('ui'), hot: !(editRoom().ui ?? []).length, act: () => uiAdd(), attrs: { title: 'Design the UI: text, bars, panels, pictures' } },
+      ] },
+      { title: 'Shape the room', tiles: [
+        { icon: '▦', label: 'Tiles', sub: 'walls & floor', on: on('tiles'), act: use('tiles'), attrs: { title: 'Paint tiles (floors, walls)' } },
+        { icon: '〰', label: 'Paths', sub: 'a route to follow', on: on('path'), act: use('path'), attrs: { title: 'Draw paths to follow' } },
+        { icon: '⛰', label: 'Terrain', sub: 'shape & paint', on: on('terrain'), act: use('terrain'), attrs: { title: 'Shape and paint the ground' } },
+      ] },
+      { title: 'View', tiles: [
+        { icon: '🧲', label: 'Snap to grid', sub: state.snap ? 'on' : 'off', on: state.snap, act: () => { state.snap = !state.snap; renderToolbar(); stage.draw(); toast(state.snap ? '🧲 Snap on' : '🧲 Snap off', 1000); } },
+        { icon: '▦', label: 'Grid', sub: `${editRoom().tiles?.size ?? TILE_SIZE} px cells`, act: () => gridSheet() },
+        { icon: '📱', label: 'Preview', sub: state.preview ? state.preview.name : 'on a device', on: !!state.preview, act: () => { sheet('📱 Preview on a device', h('div', { class: 'field' }, previewPicker())); } },
+        { icon: '🎬', label: 'Show me', sub: 'record what you do', act: () => { void import('./recordLink').then((m) => m.toggleRecording()); } },
+      ] },
+    ]);
+  }
+  /** 🚪 Rooms: go to one, make one, the order. */
+  function roomsSheet() {
+    const p = state.project, rooms = roomsOf(p), room = editRoom(), at = rooms.indexOf(room);
+    const moveTo = (k: number) => { rooms.splice(at, 1); rooms.splice(k, 0, room); changed('all'); };
+    tiles5('🚪 Rooms', [
+      { title: 'Go to', tiles: rooms.map((r, i) => ({ icon: r.view3d?.on ? '🧊' : '🚪', label: `${i + 1}. ${r.name}`, sub: r.id === room.id ? 'you’re here' : `${r.scene.length} things`, on: r.id === room.id, act: () => goRoom(r.id) })) },
+      { title: 'Rooms', tiles: [
+        { icon: '＋', label: 'New room', act: () => { const r = { id: uid(), name: newRoomName(p), scene: [] }; rooms.splice(at + 1, 0, r); goRoom(r.id); } },
+        { icon: '⧉', label: 'Copy this one', sub: 'with all in it', act: copyRoom },
+        { icon: '🗂', label: 'All rooms', sub: 'side by side', act: () => openRoomsOverview() },
+        at > 0 && { icon: '⬆️', label: 'Move earlier', act: () => moveTo(at - 1) },
+        at < rooms.length - 1 && { icon: '⬇️', label: 'Move later', act: () => moveTo(at + 1) },
+        { icon: '🔧', label: 'This room’s settings', sub: 'in 🔧 Inspector', act: () => pickRoom(true) },
+      ] },
+    ]);
+  }
+  function goRoom(id: string) { state.roomId = id; state.selectedInstanceId = null; state.selectedIds = []; changed('all'); }
+  function copyRoom() {
+    const p = state.project, rooms = roomsOf(p), room = editRoom(), at = rooms.indexOf(room);
+    const r = { ...JSON.parse(JSON.stringify(room)), id: uid(), name: newRoomName(p, room.name.replace(/\s*\d+$/, '') || 'Room') };
+    for (const i of r.scene) i.id = uid();
+    rooms.splice(at + 1, 0, r); goRoom(r.id);
+  }
+  /** 🔧 The room's own settings, in the inspector (its row in the tree, or empty room tapped). */
+  function drawRoomInsp() {
+    const p = state.project, room = editRoom(), rooms = roomsOf(p), at = rooms.indexOf(room);
+    const tile = (icon: string, label: string, sub: string, act: () => void) => h('button', { type: 'button', class: 'tile5', onclick: act }, h('i', null, icon), h('span', { class: 'tile5-l' }, label), sub ? h('small', null, sub) : null);
+    mount(roomInsp,
+      h('div', { class: 'ih5' }, h('span', { class: 'ih5-ic' }, room.view3d?.on ? '🧊' : '🚪'),
+        h('div', null, h('h3', null, room.name), h('p', null, `room ${at + 1} of ${rooms.length} · ${room.width ?? p.settings.width} × ${room.height ?? p.settings.height}`))),
+      h('div', { class: 'sec5' }, 'This room'),
+      h('div', { class: 'tile-grid5' },
+        tile('✏️', 'Rename', '', () => { const n = prompt('Room name:', room.name)?.trim(); if (n && n !== room.name) { renameRoomReferences(room.name, n); room.name = n; changed('all'); } }),
+        tile('📐', 'Size & camera', room.width || room.height ? `${room.width ?? p.settings.width}×${room.height ?? p.settings.height}` : 'the game’s', () => roomCameraSheet(room)),
+        tile('🧊', '3D', room.view3d?.on ? 'plays in 3D' : 'off', () => room3dSheet(room)),
+        tile('🎬', 'Transition in', room.transition ? room.transition.kind : 'none', () => transitionSheet(room)),
+        tile('🎵', 'Music', room.music ? room.music : room.music === '' ? 'silence' : 'the game’s', () => roomMusicSheet(room.id)),
+        tile('🎨', 'Background', room.background ? 'its own' : 'the game’s', () => treeHooks.background()),
+        tile('▦', 'Grid', `${room.tiles?.size ?? TILE_SIZE} px cells`, () => gridSheet()),
+        // 🖥 the score, lives and goal at the top here: auto (none on a title screen) → shown → hidden → auto
+        tile('🖥', 'Score, lives & goal', room.hud === undefined ? 'auto' : room.hud ? 'shown here' : 'hidden here', () => {
+          if (room.hud === undefined) room.hud = true; else if (room.hud) room.hud = false; else delete room.hud;
+          toast(`🖥 Score, lives & goal in ${room.name}: ${room.hud === undefined ? 'auto — not on a title screen (the first room, with a button that goes on)' : room.hud ? 'shown' : 'hidden'}`, 3500);
+          changed('scene');
+        }),
+      ),
+      h('div', { class: 'acts5' },
+        h('button', { class: 'btn', onclick: copyRoom }, '⧉ Copy room'),
+        rooms.length > 1 ? h('button', { class: 'btn danger', onclick: () => { if (confirm(`Delete "${room.name}" and everything placed in it?`)) { rooms.splice(at, 1); roomPicked = false; goRoom(rooms[Math.max(0, at - 1)].id); } } }, '🗑 Delete room') : null));
+  }
+  /** 🖼 Add to the screen (uiQuick.ts): ready-made pieces and quick setups; ✋ Arrange: the UI tool on what's there. */
+  function uiAdd() { openUiAdd(() => { state.viewPan = false; state.tool = 'ui'; state.tab = 'object'; roomPicked = false; changed('selection'); }); }
+  /** 💬 Ask: Say it, or the Forge Assistant. */
+  function askSheet() {
+    tiles5('💬 Ask', [{ tiles: [
+      { icon: '💬', label: 'Say it', sub: '“make the bug chase the ant”', act: () => stage.toggleSay(true), attrs: { 'data-role': 'ask-say' } },
+      { icon: '🧭', label: 'Forge assistant', sub: 'build, find, fix', act: () => { void import('./assistantLink').then((m) => m.toggleAssistant()); }, attrs: { 'data-role': 'fab-assistant', 'data-tut': 'assistant' } },
+    ] }]);
+  }
+
+  mount(root, topbar, shell);
+  markShell();
 
   // ---------- redraw functions ----------
   function renderTop() {
     nameEl.textContent = state.project.name;
-    layout.classList.toggle('no-left', !state.showLeft);
-    layout.classList.toggle('no-right', !state.showRight);
   }
 
   let scrollToCard = '';
@@ -408,12 +522,12 @@ export function startEditor(root: HTMLElement) {
     const kinds: TreeKind[] = [
       { key: 'objects', title: '🔷 Nodes', open: true,
         items: p.objects.map((o) => ({ id: o.id, label: o.playable ? `${o.name} 🎮` : o.name, icon: objIcon(o), count: String(room.scene.filter((i) => i.objectId === o.id).length), active: o.id === state.selectedObjectId,
-          onTap: () => { state.selectedObjectId = o.id; state.selectedInstanceId = null; state.openBlocks.clear(); changed('selection'); } })),
+          onTap: () => treeHooks.node(o.id) })),
         extra: sel ? h('button', { class: 'icon-btn', title: `Move ${sel.name} to a folder`, 'aria-label': 'Move the selected node to a folder',
           onclick: () => pickFolder(p, 'objects', `📁 Move ${sel.name} to…`, folderOf(p, 'objects', sel.id), (f) => { setFolder(p, 'objects', sel.id, f); if (f) setOpen(`tree:objects:${f}`, true); changed('all'); }) }, '📁') : null },
       { key: 'rooms', title: '🚪 Rooms',
         items: rooms.map((r, i) => ({ id: r.id, label: `${i + 1}. ${r.name}`, icon: r.view3d?.on ? '🧊' : '🚪', count: String(r.scene.length), active: r.id === room.id,
-          onTap: () => { state.roomId = r.id; state.selectedInstanceId = null; changed('all'); } })) },
+          onTap: () => { if (r.id === room.id) pickRoom(); else goRoom(r.id); } })) },
       { key: 'sounds', title: '🔊 Sounds', items: p.assets.filter((a) => a.mime.startsWith('audio/')).map((a) => ({ id: a.id, label: a.name, icon: '🎵', onTap: () => toGame('🔊 Sounds & music') })) },
       { key: 'images', title: '🖼 Images', items: p.assets.filter((a) => a.mime.startsWith('image/')).map((a) => ({ id: a.id, label: a.name, icon: h('img', { class: 'obj-icon', src: a.dataUrl, alt: '', style: { objectFit: 'contain' } }),
         onTap: () => { const o = p.objects.find((x) => x.sprite.assetId === a.id); if (o) { state.selectedObjectId = o.id; changed('selection'); } else toast('No node uses this image yet'); } })) },
@@ -425,7 +539,8 @@ export function startEditor(root: HTMLElement) {
       { key: 'stories', title: '💬 Stories', items: (p.stories ?? []).map((st) => ({ id: st.id, label: st.name, icon: '💬', count: String(st.lines.length), onTap: () => toGame('💬 Stories') })) },
     ];
     // (upright, a sub-tab's kinds alone -- a search looks through all of them)
-    const one = upright() && !treeQuery;
+    // (v2.4: a sub-tab's kinds alone, sideways too -- a search looks through all of them)
+    const one = !treeQuery;
     const shown = one ? kinds.filter((k) => ASSET_KINDS[assetSection].includes(k.key)) : kinds;
     treeBox.replaceChildren(
       assetTree(p, shown, treeQuery, () => changed('all')),
@@ -437,13 +552,13 @@ export function startEditor(root: HTMLElement) {
     drawTree();
     const sel = selectedObject();
     mount(left,
-      h('div', { class: 'panel-head' }, h('span', null, 'Assets'), h('button', { class: 'icon-btn', 'data-tut': 'new-object', onclick: addObject, 'aria-label': 'New node', title: 'New node' }, '＋')),
+      h('div', { class: 'panel-head lib5-head' }, h('span', null, '📁 Library'), swapTo('lib'), h('span', { class: 'spacer' }), h('button', { class: 'icon-btn', 'data-tut': 'new-object', onclick: addObject, 'aria-label': 'New node', title: 'New node' }, '＋')),
       h('div', { class: 'tree-search' }, treeFind),
       subStrip(ASSET_SECTIONS, assetSection, (id) => { assetSection = id; try { localStorage.setItem('pocketforge-assets-section', id); } catch { /* fine */ } drawTree(); }, 'asset-sub'),
       treeBox,
       sel && h('div', { class: 'obj-actions' },
         // (🔷 held upright: from the node picked in the list to its settings)
-        h('button', { class: 'btn small node-open', type: 'button', onclick: () => { state.eventsView = false; if (state.tab === 'game') state.tab = 'object'; showTab('node'); changed('inspector'); } }, '🔷 Node'),
+        h('button', { class: 'btn small node-open', type: 'button', onclick: () => { state.eventsView = false; if (state.tab === 'game') state.tab = 'object'; showTab('node'); changed('inspector'); } }, '🔧 Settings'),
         h('button', { class: 'btn small', 'data-tut': 'copy-object', onclick: duplicateObject }, '⧉ Copy'),
         h('button', { class: 'btn small', 'data-role': 'node-where-used', title: 'Where this node is used', onclick: () => { void import('./whereUsedLink').then((m) => m.openUsed({ kind: 'node', id: sel.id })); } }, '🔎 Used'),
         h('button', { class: 'btn small danger', onclick: deleteObject }, '🗑 Delete'),
@@ -469,41 +584,6 @@ export function startEditor(root: HTMLElement) {
       box('H', 'sy'),
       h('button', { class: 'tool', title: 'Back to 100%', onclick: () => { delete inst.sx; delete inst.sy; changed('scene'); } }, '↺'),
     ];
-  }
-
-  /** 🚪 The room being edited, and the room menu: new, rename, copy, move, background, delete. */
-  function roomPicker(): HTMLElement[] {
-    const p = state.project;
-    const rooms = roomsOf(p);
-    const room = editRoom();
-    const pick = (id: string) => { state.roomId = id; state.selectedInstanceId = null; changed('all'); };
-    const select = h('select', { class: 'tool room-select', title: 'The room you’re editing (▶ Play starts here)', onchange: (e: Event) => pick((e.target as HTMLSelectElement).value) },
-      rooms.map((r, i) => h('option', { value: r.id, selected: r.id === room.id }, `🚪 ${i + 1}. ${r.name}`)));
-    const at = rooms.indexOf(room);
-    const moveTo = (k: number) => { rooms.splice(at, 1); rooms.splice(k, 0, room); changed('all'); };
-    const more = h('button', {
-      class: 'tool', title: 'Rooms', onclick: () => menu(more, [
-        { label: '＋ New room', action: () => { const r = { id: uid(), name: newRoomName(p), scene: [] }; rooms.splice(at + 1, 0, r); pick(r.id); } },
-        { label: '⧉ Copy this room', action: () => { const r = { ...JSON.parse(JSON.stringify(room)), id: uid(), name: newRoomName(p, room.name.replace(/\s*\d+$/, '') || 'Room') }; for (const i of r.scene) i.id = uid(); rooms.splice(at + 1, 0, r); pick(r.id); } },
-        { label: '🗂 All rooms…', action: () => openRoomsOverview() },
-        { label: '✏️ Rename…', action: () => { const n = prompt('Room name:', room.name)?.trim(); if (n && n !== room.name) { renameRoomReferences(room.name, n); room.name = n; changed('all'); } } },
-        { label: `📐 Size & camera…${room.width || room.height ? ` (${room.width ?? state.project.settings.width}×${room.height ?? state.project.settings.height})` : ''}`, action: () => roomCameraSheet(room) },
-        { label: `🧊 3D…${room.view3d?.on ? ' (plays in 3D)' : ''}`, action: () => room3dSheet(room) },
-        { label: '🎬 Transition into this room…', action: () => transitionSheet(room) },
-        { label: `🎵 Music…${room.music ? ' (' + room.music + ')' : room.music === '' ? ' (silence)' : ''}`, action: () => roomMusicSheet(room.id) },
-        { label: '🎨 Background colour…', action: () => pickColour(room.background ?? p.settings.background, (c) => { room.background = c; changed('scene'); }) },
-        // 🖥 the score, lives and goal at the top here: auto (none on a title screen) → shown → hidden → auto
-        { label: `🖥 Score, lives & goal here: ${room.hud === undefined ? 'auto (not on a title screen)' : room.hud ? 'shown' : 'hidden'}`, action: () => {
-          if (room.hud === undefined) room.hud = true; else if (room.hud) room.hud = false; else delete room.hud;
-          toast(`🖥 Score, lives & goal in ${room.name}: ${room.hud === undefined ? 'auto — not on a title screen (the first room, with a button that goes on)' : room.hud ? 'shown' : 'hidden'}`, 3500);
-          changed('scene');
-        } },
-        ...(at > 0 ? [{ label: '⬆️ Move earlier', action: () => moveTo(at - 1) }] : []),
-        ...(at < rooms.length - 1 ? [{ label: '⬇️ Move later', action: () => moveTo(at + 1) }] : []),
-        ...(rooms.length > 1 ? [{ label: '🗑 Delete this room', action: () => { if (confirm(`Delete "${room.name}" and everything placed in it?`)) { rooms.splice(at, 1); pick(rooms[Math.max(0, at - 1)].id); } } }] : []),
-      ]),
-    }, '⋯');
-    return [select, more];
   }
 
   /** 🖼 The UI tool: ＋ a piece (text, bar, panel, picture), where it goes, and the 📱 notch shown or not. */
@@ -543,7 +623,8 @@ export function startEditor(root: HTMLElement) {
 
   function uiControls(): HTMLElement[] {
     const obj = selectedObject();
-    const compact = heldUpright();
+    // (v2.4: ＋ a piece is the one ＋ UI ▾ menu at the front of the row, sideways too)
+    const compact = true;
     return [
       ...(compact ? [] : [
       h('button', { class: 'tool', onclick: () => addUiPiece('text', newUiNode) }, '＋ 🔤 Text'),
@@ -725,48 +806,50 @@ export function startEditor(root: HTMLElement) {
     ];
   }
 
+  /** (d) The bar over the room: 🚪 the room · 👆 Select · ✋ Pan · 🔍 zoom · ⛶ Fit; under it, the tool in use. */
   function renderToolbar() {
-    const obj = selectedObject();
+    const room = editRoom();
+    const select = state.tool === 'move' && !state.viewPan;
+    const toMove = () => { const was = state.tool; state.viewPan = false; state.tool = 'move'; if (was === 'ui') state.uiSel = null; changed('selection'); };
     mount(toolbar,
-      roomPicker(),
-      // (🖼 held upright: ＋ a UI piece first, where it's seen)
-      ...(state.tool === 'ui' && heldUpright() ? [uiAddMenu()] : []),
-      // (🧱 held upright: the tiles, the rubber and ＋ first too -- after the view's buttons they were off the screen)
-      ...(state.tool === 'tiles' && heldUpright() ? tileControls() : []),
-      ...viewControls(),
-      h('button', { class: 'tool tool-pick' + (state.tool === 'move' ? ' active' : ''), onclick: () => { state.viewPan = false; state.tool = 'move'; renderToolbar(); } }, '✋ Move'),
+      h('button', { class: 'tool room-select room5', title: 'The room you’re editing (▶ Play starts here): go to another, or make one', onclick: () => roomsSheet() },
+        h('span', { class: 'room5-n' }, `🚪 ${room.name} ⌄`)),
+      h('button', { class: 'tool mode5' + (select ? ' active' : ''), 'aria-pressed': String(select), title: 'Select: tap a thing to pick it, drag it to move it', onclick: toMove }, '👆 Select'),
       h('button', {
-        class: 'tool tool-pick' + (state.tool === 'place' ? ' active' : ''),
-        'data-tut': 'tool-place',
-        disabled: !obj,
-        onclick: () => { state.viewPan = false; state.tool = 'place'; renderToolbar(); },
-      }, `➕ Place ${obj ? obj.name : ''}`),
-      h('button', { class: 'tool tool-pick' + (state.tool === 'scale' ? ' active' : ''), onclick: () => { state.viewPan = false; state.tool = 'scale'; renderToolbar(); scene.draw(); } }, '⤢ Scale'),
-      h('button', { class: 'tool tool-pick' + (state.tool === 'tiles' ? ' active' : ''), title: 'Paint tiles (floors, walls)', onclick: () => { state.viewPan = false; state.tool = 'tiles'; renderToolbar(); scene.draw(); } }, '🧱 Tiles'),
-      h('button', { class: 'tool tool-pick' + (state.tool === 'path' ? ' active' : ''), title: 'Draw paths to follow', onclick: () => { state.viewPan = false; state.tool = 'path'; renderToolbar(); scene.draw(); } }, '🛤 Path'),
-      h('button', { class: 'tool tool-pick' + (state.tool === 'terrain' ? ' active' : ''), title: 'Shape and paint the ground', onclick: () => { state.viewPan = false; state.tool = 'terrain'; renderToolbar(); scene.draw(); } }, '⛰ Terrain'),
-      h('button', { class: 'tool tool-pick' + (state.tool === 'ui' ? ' active' : ''), title: 'Design the UI: text, bars, panels, pictures', onclick: () => { state.viewPan = false; state.tool = 'ui'; state.tab = 'object'; changed('all'); } }, '🖼 UI'),
-      h('button', { class: 'tool tool-pick' + (is3dViewOpen() ? ' active' : ''), title: 'Look round the room in 3D', onclick: () => toggle3dView(sceneWrap, scene.pictures, renderToolbar) }, '🎬 3D'),
-      ...scaleControls(),
-      ...(state.tool === 'tiles' && !heldUpright() ? tileControls() : []),
-      ...(state.tool === 'path' ? pathControls() : []),
-      ...(state.tool === 'terrain' ? terrainControls() : []),
-      ...(state.tool === 'ui' ? uiControls() : []),
-      h('button', {
-        class: 'tool tool-pick',
-        disabled: !state.selectedInstanceId,
-        title: 'Delete the picked copies',
-        onclick: () => deletePicked(),
-      }, '🗑'),
-      h('span', { class: 'spacer' }),
-      // (🎮 Room layout: these two are in the strip's ⋯ instead)
-      (() => { const pp = previewPicker(); pp.classList.add('room-hide'); return pp; })(),
-      h('button', { class: 'tool room-hide' + (state.snap ? ' active' : ''), onclick: () => { state.snap = !state.snap; renderToolbar(); } }, '▦ Snap'),
+        class: 'tool mode5 view-btn' + (state.viewPan ? ' active' : ''), 'aria-pressed': String(state.viewPan),
+        title: 'Pan: drag anywhere to look round the room (nothing in it moves)',
+        onclick: () => { state.viewPan = !state.viewPan; renderToolbar(); stage.draw(); if (state.viewPan) toast('✋ Drag anywhere to look round the room · 👆 Select to edit again', 2200); },
+      }, '✋ Pan'),
+      h('button', { class: 'tool view-btn zoom-btn' + (zoomPop ? ' active' : ''), title: 'Zoom the view', onclick: (e: Event) => toggleZoom(e.currentTarget as HTMLElement) },
+        '🔍 ', h('span', { class: 'zoom-label' }, `${Math.round(scene.zoom * 100)}%`)),
+      h('button', { class: 'tool view-btn', title: 'Fit: the whole room and everything in it, outside it too', onclick: () => scene.fitAll() }, '⛶ Fit'),
     );
+    renderToolRow();
+  }
+  /** Under the bar: the tool in use, its own controls and ✓ Done -- or, a node picked, ＋ Place it. */
+  function renderToolRow() {
+    const obj = selectedObject();
+    const t = state.tool;
+    const done = h('button', { class: 'tool done5', title: 'Done: back to 👆 Select', onclick: () => { const was = state.tool; state.viewPan = false; state.tool = 'move'; if (was === 'ui') state.uiSel = null; changed('selection'); } }, '✓ Done');
+    const lbl = (txt: string) => h('span', { class: 'row5-lbl' }, txt);
+    let parts: (HTMLElement | null | false)[] = [];
+    if (t === 'move') {
+      // (a node picked, no copy of it: put some in)
+      if (obj && !state.selectedInstanceId && !roomPicked && state.tab !== 'game')
+        parts = [h('button', { class: 'tool tool-pick place5', 'data-tut': 'tool-place', title: `Place ${obj.name}: tap the room to put copies in`, onclick: () => { state.viewPan = false; state.tool = 'place'; changed('selection'); } },
+          '＋ Place ', nodeIcon(obj), ` ${obj.name}`)];
+    } else if (t === 'place') parts = obj ? [h('span', { class: 'row5-lbl' }, '＋ Placing ', nodeIcon(obj), ` ${obj.name}: tap the room`), h('span', { class: 'spacer' }), done] : [lbl('＋ Pick a node in 📁 Library first'), h('span', { class: 'spacer' }), done];
+    else if (t === 'scale') parts = [lbl('⤢ Size'), ...scaleControls(), h('span', { class: 'spacer' }), done];
+    else if (t === 'tiles') parts = [lbl('▦'), ...tileControls(), h('span', { class: 'spacer' }), done];
+    else if (t === 'path') parts = [lbl('〰'), ...pathControls(), h('span', { class: 'spacer' }), done];
+    else if (t === 'terrain') parts = [lbl('⛰'), ...terrainControls(), h('span', { class: 'spacer' }), done];
+    else if (t === 'ui') parts = [h('button', { class: 'tool place5', 'data-role': 'ui-add', title: 'Add to the screen: score, health, buttons…', onclick: () => uiAdd() }, '＋ Add'), ...uiControls(), h('span', { class: 'spacer' }), done];
+    const shown = parts.filter(Boolean) as HTMLElement[];
+    mount(toolRow, ...shown);
+    toolRow.hidden = !shown.length;
   }
 
   // 🔍 SEARCH EVERYTHING: where each hit goes (search.ts)
-  const upright = () => window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches;
   /** (to a card of the inspector, opened, scrolled to: its title holds this) */
   const toCard = (scope: string, has: string) => requestAnimationFrame(() => {
     const t = [...right.querySelectorAll<HTMLElement>('.card > .section-title')].find((e) => (e.textContent ?? '').includes(has));
@@ -782,9 +865,10 @@ export function startEditor(root: HTMLElement) {
     t.scrollIntoView({ block: 'start', behavior: 'smooth' });
     card.classList.add('card-flash'); setTimeout(() => card.classList.remove('card-flash'), 1400);
   });
-  searchHooks.toGameCard = (has) => { try { localStorage.setItem('pocketforge-game-section', 'All'); } catch { /* fine */ } state.tab = 'game'; if (upright()) showTab('game'); changed('inspector'); toCard('game', has); };
-  searchHooks.toNodeCard = (id, has) => { state.selectedObjectId = id; state.tab = 'object'; state.eventsView = false; if (!has) setNodeSection('all'); if (upright()) showTab('node'); changed('all'); if (has) toCard(id, has); };
-  searchHooks.selectUi = (owner, id) => { state.tool = 'ui'; state.tab = 'object'; state.uiSel = { owner, id }; if (owner !== 'room') state.selectedObjectId = owner; if (upright()) showTab('room'); changed('all'); };
+  searchHooks.toGameCard = (has) => { try { localStorage.setItem('pocketforge-game-section', 'All'); } catch { /* fine */ } roomPicked = false; state.tab = 'game'; showTab('game'); changed('inspector'); toCard('game', has); };
+  searchHooks.toNodeCard = (id, has) => { roomPicked = false; state.selectedObjectId = id; state.tab = 'object'; state.eventsView = false; if (!has) setNodeSection('all'); showTab('node'); changed('all'); if (has) toCard(id, has); };
+  // (a piece of UI picked -- by a search, or tapped in the room: the 🖼 UI tool, the piece picked, its settings)
+  searchHooks.selectUi = (owner, id) => { roomPicked = false; state.tool = 'ui'; state.tab = 'object'; state.uiSel = { owner, id }; if (owner !== 'room') state.selectedObjectId = owner; if (env !== 'room') setEnv('room'); changed('all'); pingInsp(); };
   searchHooks.openRoom = (id) => { state.roomId = id; state.selectedInstanceId = null; changed('all'); };
   searchHooks.openBlockHelp = (id) => { const b = BLOCKS.find((x) => x.id === id); if (b) sheet(`🧩 ${b.label.replace(/\{(\w+)\}/g, '…')}`, h('div', null, h('p', null, blockHelp(id)?.help ?? ''), h('p', { class: 'hint tiny' }, `In the block picker: ${b.category}. Add it to an event with ＋ in an event.`))); };
   // 🎮 THE STAGE over the room (roomStage.ts): the tools, the nodes, the picked copy's toolbar and card
@@ -799,13 +883,10 @@ export function startEditor(root: HTMLElement) {
     if (card === 'Playable') card = 'Controls';
     // (the card's sub-tab open: 🎯 Collision → 🎯 Shape)
     if (card) setNodeSection(sectionOfCard(card));
-    // (upright: the half sheet over the room, the copy still in sight -- or, with no copy picked, the 🔷 Node tab)
-    if (upright()) { if (state.selectedInstanceId) { showTab('room'); setSheet('half'); } else showTab('node'); }
-    else if (roomLayout()) {
-      layout.classList.remove('assets-open'); layout.classList.add('drawer-open');
-      const inst = editRoom().scene.find((i) => i.id === state.selectedInstanceId);
-      drawerTitle.textContent = `${o?.name ?? 'Node'}${inst?.name ? ` · ${inst.name}` : ''}`;
-    }
+    // (🔧 the inspector: in the dock held upright, the room still in sight over it; sideways it's always there)
+    roomPicked = false;
+    if (env === 'events') setEnv('room');
+    if (upright()) openDock('insp');
     changed('inspector');
     if (!card || !o) return;
     // (a setting that isn't a card of its own: 🎮 Playable, in Name & look)
@@ -816,15 +897,18 @@ export function startEditor(root: HTMLElement) {
     scene,
     openPanel,
     openEvents: () => editorHooks.showEvents(),
-    openNodes: () => { if (upright()) showTab('objects'); else if (roomLayout()) { layout.classList.remove('drawer-open'); layout.classList.add('assets-open'); } },
+    openNodes: () => openDock('lib'),
+    openTools: () => toolsSheet(),
+    ask: () => askSheet(),
     openCamera: () => roomCameraSheet(editRoom()),
     addNode: () => addObject(),
     setTool: (t) => {
       // (a tool picked is a tool to use: 🤚 moving the view stops, or nothing it does would happen)
       state.viewPan = false;
       state.tool = t;
+      roomPicked = false;
       if (t === 'ui') { state.tab = 'object'; changed('all'); return; }
-      renderToolbar(); scene.draw(); stage.draw();
+      changed('selection');
     },
     // 💬 Say it over the room, and 🧭 the Forge Assistant (loaded the first time it's tapped)
     sayBox: () => sayBox({
@@ -837,15 +921,6 @@ export function startEditor(root: HTMLElement) {
       toAssistant: (text) => { void import('./assistantLink').then((m) => m.askAssistant(text)); },
     }),
     assistant: () => { void import('./assistantLink').then((m) => m.toggleAssistant()); },
-    moreTools: (anchor) => menu(anchor, [
-      { label: '🎬 Show me what you mean: record what you do…', action: () => { void import('./recordLink').then((m) => m.toggleRecording()); } },
-      { label: '⛰ Terrain: shape and paint the ground', action: () => { state.tool = 'terrain'; renderToolbar(); scene.draw(); stage.draw(); } },
-      { label: '🖼 UI: text, bars, panels, pictures', action: () => { state.tool = 'ui'; state.tab = 'object'; changed('all'); } },
-      { label: `🎬 Look round in 3D${is3dViewOpen() ? ' (on)' : ''}`, action: () => toggle3dView(sceneWrap, scene.pictures, renderToolbar) },
-      '-',
-      { label: `▦ Snap to the grid: ${state.snap ? 'on' : 'off'}`, action: () => { state.snap = !state.snap; renderToolbar(); stage.draw(); toast(state.snap ? '▦ Snap on' : '▦ Snap off', 1000); } },
-      { label: '📱 Preview on a device…', action: () => { const pp = previewPicker(); sheet('📱 Preview on a device', h('div', { class: 'field' }, pp)); } },
-    ]),
   });
   fitStage = () => stage.fit();
   // 📚 once the editor is up and quiet: My Library opened (its Say it commands, words and workflows go where they're
@@ -860,42 +935,40 @@ export function startEditor(root: HTMLElement) {
     if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable)) return;
     e.preventDefault(); openFinder();
   });
-  // ⚡ the events, big: over everything held sideways or on a bigger screen (upright, the 🧩 Events tab is them)
-  const syncEvents = () => layout.classList.toggle('events-full', state.eventsView && !upright());
-  window.addEventListener('resize', syncEvents);
   onChange((what) => {
-    syncEvents();
-    // (the drawer's title: the node and the copy it shows now -- another copy picked while it's open)
-    if (layout.classList.contains('drawer-open')) {
-      const o = selectedObject(), inst = editRoom().scene.find((i) => i.id === state.selectedInstanceId);
-      drawerTitle.textContent = state.tab === 'game' ? '⚙️ Game' : `${o?.name ?? 'Node'}${inst?.name && inst.objectId === o?.id ? ` · ${inst.name}` : ''}`;
-    }
+    // (🧩 the events opened or closed some other way: what you work on follows)
+    syncEnv();
+    // (another copy, a piece of UI or the game picked: the room no longer is)
+    if (roomPicked && (state.selectedInstanceId || (state.tool === 'ui' && state.uiSel) || state.tab === 'game')) roomPicked = false;
     if (what === 'all') scene.refreshImages();
     renderTop();
     if (what !== 'inspector') { renderLeft(); renderToolbar(); }
+    drawTree5();
     stage.draw();
-    // (🎮 Room layout: a node picked from the drawer of nodes -- the drawer goes, the room shows)
-    if (what === 'selection' && layout.classList.contains('assets-open') && !state.selectedInstanceId) layout.classList.remove('assets-open');
-    // (nothing picked: no drawer of its settings)
-    if ((what === 'selection' || what === 'all') && !selectedObject()) layout.classList.remove('drawer-open');
-    if (what === 'all' || what === 'inspector' || what === 'selection') renderInspector(right);
+    if (what === 'all' || what === 'inspector' || what === 'selection' || (roomPicked && what === 'scene')) {
+      right.hidden = roomPicked; roomInsp.hidden = !roomPicked;
+      if (roomPicked) drawRoomInsp(); else renderInspector(right);
+    }
     if (scrollToCard) {
       const t = [...right.querySelectorAll<HTMLElement>('.section-title')].find((e) => (e.textContent ?? '').trim() === scrollToCard);
       scrollToCard = '';
       requestAnimationFrame(() => t?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
     }
     {
-      const o = selectedObject();
-      const piece = state.tool === 'ui' ? uiSelected(state.project, editRoom(), state.uiSel)?.node : undefined;
-      handleName.textContent = piece ? `🖼 ${piece.name}` : o ? `${o.sprite.shape === 'emoji' ? (o.sprite.emoji || '') + ' ' : ''}${o.name}` : 'Nothing selected';
-      // (a piece of UI picked with the sheet down: up it comes, to show its settings)
-      if (what === 'selection' && piece && sheetAt === 'peek') setSheet('half');
-      // (on 🚪 Room the sheet is for what's picked in the room: nothing picked, no sheet)
-      inspSheet.classList.toggle('none-picked', !piece && !state.selectedInstanceId);
-      markTabs();
+      // (what each part holds now, on its tab and over the inspector)
+      const o = selectedObject(), room = editRoom();
+      const inst = room.scene.find((i) => i.id === state.selectedInstanceId);
+      const piece = state.tool === 'ui' ? uiSelected(state.project, room, state.uiSel)?.node : undefined;
+      const icon = o && o.sprite.shape === 'emoji' ? (o.sprite.emoji || '') + ' ' : '';
+      const what5 = roomPicked ? `🚪 ${room.name}` : state.tab === 'game' ? '🎮 the game' : piece ? `🖼 ${piece.name}` : inst && o ? `${icon}${inst.name ?? o.name}` : o ? `${icon}every ${o.name}` : 'nothing picked';
+      inspName.textContent = what5;
+      dockSub.insp.textContent = what5;
+      dockSub.tree.textContent = `🚪 ${room.name} · ${room.scene.length + (room.ui?.length ?? 0)} in it`;
+      dockSub.lib.textContent = `${state.project.objects.length} nodes · ${roomsOf(state.project).length} rooms`;
     }
     scene.draw();
   });
+  function drawTree5() { drawRoomTree(treeBody, treeHooks); }
   scene.onSized = () => renderToolbar();
   changed('all');
   // 🎓 a tutorial in progress on this project carries on where it was
@@ -969,60 +1042,7 @@ export function startEditor(root: HTMLElement) {
     changed('all');
   }
 
-  // ---------- menus ----------
-  function fileMenu(anchor: HTMLElement) {
-    menu(anchor, [
-      { label: '🏠 Home — your games, lessons, templates', action: () => openHome() },
-      { label: '🎓 Start a tutorial…', action: () => openAcademy() },
-      { label: '📸 Snapshots… (go back to an earlier version)', action: () => openSnapshots() },
-      { label: '📦 Packs from PocketForge (starter mechanics, more words; updates)…', action: () => { void import('./libraryLink').then((m) => m.openPacks()); } },
-      { label: '🩺 Check my game (problems, with fixes)…', action: () => { void import('./checkerLink').then((m) => m.openGameCheck()); } },
-      { label: '🤖 Playtest my game (played for you, offline)…', action: () => { void import('./checkerLink').then((m) => m.openGamePlaytest()); } },
-      { label: '🤖 Forge AI (optional, your own key)…', action: () => { void import('../ai/aiPanel').then((m) => m.openForgeAi()); } },
-      { label: '🎬 Show me what you mean (record a minute → a mechanic, command or workflow)', action: () => { void import('./recordLink').then((m) => m.toggleRecording()); } },
-      { label: '🗂 Say it’s words (vocabulary packs)…', action: () => { void import('./sayPacks').then((m) => m.openSayPacks()); } },
-      { label: '📚 My Library… (mechanics, Say it commands, workflows, packs)', action: () => { void import('./libraryLink').then((m) => m.openMyLibrary()); } },
-      { label: '📄 New project', action: () => { if (confirm(`Start a new empty project? ${keepNote()}`)) { void autoSnapshot('before a new project'); void newBlank().then((ok) => { if (ok) homeHooks.gameBasics(); }); } } },
-      { label: '⚡ Quick Create (a game from a few questions)…', action: () => { void import('../create/quickCreate').then((m) => m.openQuickCreate({ open: (p) => { if (!homeStatus().available && !confirm(`Make “${p.name}” in place of this game? ${keepNote()}`)) return; void autoSnapshot('before a new project'); void newGame(p).then((ok) => { if (ok) toast(`${p.name}: tap ▶ Play`, 1800); }); } })); } },
-      { label: '📂 Open project (.zip)…', action: openProject },
-      { label: '🧍 Live 3D models (any .glb, CCBS bodies)…', action: async () => { const m = await import('./liveModelPanel'); m.openModelPicker(null); } },
-      { label: '🧍 Character Builder (opens over PocketForge)…', action: async () => { const m = await import('./builderLink'); m.openBuilder(); } },
-      { label: '🧊 Import 3D model (.glb) → sprites…', action: importModel },
-      { label: '🧍 Import sprite sheet (.zip, e.g. from CCBS)…', action: importSprite },
-      { label: '💾 Save project (.zip)', action: async () => {
-        // (models kept only on this device go inside the zip, so it opens anywhere; downloadable ones stay links)
-        const { withModelsInside } = await import('../modelBytes');
-        endPreview();
-        try { saveProject(await withModelsInside(state.project, 'portable')); toast('Saved — check Files › Downloads 💾'); earn('game.exported', { id: currentGameId() ?? state.project.name }); }
-        catch (err) { alert('Could not save:\n' + (err as Error).message); }
-      } },
-      '-',
-      { label: '🎮 Export game… (web page, Windows .exe, Android .apk)', action: () => openExport() },
-      { label: '📥 Download PocketForge.html (offline copy)', action: () => { if (downloadEditorHtml()) toast('Saved PocketForge.html — open it from Files anytime'); else toast('Works in the built app (not dev mode).'); } },
-      '-',
-      { label: '🐜 Load sample: Bug Catcher', action: () => { if (confirm(`Load the Bug Catcher sample? ${keepNote()}`)) void keepAndSet(bugCatcher()); } },
-      { label: '🐜 Load sample: Ant Bag Battle (merge & defend)', action: () => { if (confirm(`Load the Ant Bag Battle sample? ${keepNote()}`)) void keepAndSet(antBag()); } },
-      { label: '🧪 Load sample: Feature demos (sounds, alarms, paths, parents, tiles, camera, 3D, stories)', action: () => { if (confirm(`Load the feature demos? ${keepNote()}`)) void keepAndSet(featureDemos()); } },
-      { label: '🧩 New from template… (tank, platformer, racer, tower defense, match-3, runner, twin-stick)', action: () => openTemplates() },
-      { label: '🐜 Load sample: Ant Trail (wander, carry, states, 🎮 a playable queen, flocking guards, smooth random)', action: () => { if (confirm(`Load the Ant Trail sample? ${keepNote()}`)) void keepAndSet(antTrail()); } },
-      { label: '🐜 Load sample: Ant Farm (3D ants walked by Bug motion, a queen raising workers)', action: () => { if (confirm(`Load the Ant Farm? ${keepNote()}`)) void keepAndSet(antFarm()); } },
-    ]);
-  }
-
-  function viewMenu(anchor: HTMLElement) {
-    menu(anchor, [
-      { label: (state.showLeft ? '✓ ' : '　') + 'Nodes panel', action: () => { state.showLeft = !state.showLeft; changed('selection'); } },
-      { label: (state.showRight ? '✓ ' : '　') + 'Inspector panel', action: () => { state.showRight = !state.showRight; changed('selection'); } },
-      { label: '⛶ Scene only', action: () => { state.showLeft = false; state.showRight = false; changed('selection'); } },
-      { label: '▤ Show everything', action: () => { state.showLeft = true; state.showRight = true; changed('selection'); } },
-      '-',
-      { label: (dockLayout === 'room' ? '✓ ' : '　') + '🎮 Room layout (the room big, panels slide in)', action: () => setDocks('room') },
-      { label: (dockLayout === 'even' ? '✓ ' : '　') + '⚖️ Even layout', action: () => setDocks('even') },
-      { label: (dockLayout === 'build' ? '✓ ' : '　') + '🔨 Build layout (big room)', action: () => setDocks('build') },
-      { label: (dockLayout === 'code' ? '✓ ' : '　') + '🧩 Code layout (wide inspector)', action: () => setDocks('code') },
-    ]);
-  }
-
+  // ---------- what ☰ opens (mainMenu, above) ----------
   async function importModel() {
     // No file-type filter: iPhone's picker greys out .glb files if we ask for them by type.
     const file = await pickFile('');

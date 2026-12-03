@@ -121,7 +121,7 @@ function onScreen(el: Element): boolean {
 export function reachable(el: Element | null): boolean {
   if (!el || !dom()) return false;
   // (the events shown big, held sideways, are over everything but sheets, menus and the play screen)
-  if (document.querySelector('.layout.events-full') && !el.closest('.insp-sheet, .sheet-backdrop, .menu-backdrop, .tut-card, .play-overlay')) return false;
+  if (document.querySelector('.shell5[data-env="events"]') && el.closest('.panel.center')) return false;
   const panel = el.closest('.panel, .sheet-backdrop, .menu-backdrop, .stage, .topbar, .tut-card');
   if (panel && !onScreen(panel)) return false;
   if (el.closest('.card.folded, .event.folded, .ev-group.folded')) return !!panel;
@@ -210,7 +210,7 @@ export function spotOn(name: string, which = 0): string | null {
   const canvas = document.querySelector(SEL.scene);
   if (!inst || !canvas || !scene?.screenBox) return null;
   // (the room hidden -- another tab held upright, or the events shown big over it: no ring)
-  if (!reachable(canvas) || (state.eventsView && !!document.querySelector('.events-full'))) return null;
+  if (!reachable(canvas) || (state.eventsView && !!document.querySelector('.shell5[data-env="events"]'))) return null;
   const box = scene.screenBox(inst.id);
   if (!box) return null;
   const cr = canvas.getBoundingClientRect();

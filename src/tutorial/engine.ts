@@ -317,7 +317,7 @@ class Runner {
     this.card.classList.toggle('top', at === 'top');
     this.card.classList.toggle('bottom', at === 'bottom');
     this.card.classList.toggle('in-play', playing);
-    const tabs = !playing ? document.querySelector('.portrait-tabs') : null;
+    const tabs = !playing ? document.querySelector('.docktabs') : null;
     const tabsH = tabs && visible(tabs) ? tabs.getBoundingClientRect().height : 0;
     this.card.style.bottom = at === 'bottom' && tabsH ? `${tabsH + 6}px` : '';
     // held sideways (a short, wide screen): half the width, on the side away from what it points at

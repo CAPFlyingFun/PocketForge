@@ -236,7 +236,7 @@ export function showMe(f: Feature) {
       const low = r.top + Math.min(r.height, innerHeight * 0.5) / 2 > innerHeight / 2;
       note.classList.toggle('top', low);
       note.classList.toggle('bottom', !low);
-      const tabs = document.querySelector('.portrait-tabs');
+      const tabs = document.querySelector('.docktabs');
       const th = tabs && tabs.getBoundingClientRect().height > 0 ? tabs.getBoundingClientRect().height : 0;
       note.style.bottom = !low && th ? `${th + 6}px` : '';
     }

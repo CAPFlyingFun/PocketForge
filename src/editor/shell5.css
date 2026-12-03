@@ -1,0 +1,230 @@
+/* editor/shell5.css — v2.4: the editor in five parts, like Godot (shell5.ts says which is which).
+   Held upright on a phone: the room has the screen; 🌳 In this room, 📁 Library and 🔧 Inspector take turns in one
+   dock under it, chosen by three tabs. Anything wider (a phone turned, a tablet, a computer): all five at once. */
+
+/* ---------- (a) the top bar ---------- */
+.top5 { gap: 6px; }
+.menu5 { font-size: 20px; padding: 4px 10px; line-height: 1; }
+.logo5 { margin-right: 2px; font-size: 16px; }
+.top5 .project-name { max-width: 22vw; margin-right: 6px; font-weight: 600; }
+.env5 { display: flex; gap: 2px; background: #121317; border: 1px solid var(--line); border-radius: 11px; padding: 2px; flex: none; }
+.env5 .env5-b { display: flex; align-items: center; gap: 5px; border: 0; background: none; border-radius: 8px; padding: 5px 9px; color: var(--dim); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.env5 .env5-b i { font-style: normal; font-size: 16px; line-height: 1; }
+.env5 .env5-b.on { background: var(--accent); color: #fff; }
+.top5 .btn.play { padding: 7px 12px; font-size: 14px; border-radius: 10px; }
+
+/* ---------- the five parts ---------- */
+.shell5 {
+  flex: 1; min-height: 0; position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-areas: "scene" "dock" "tabs";
+  padding: 0 var(--sr) 0 var(--sl);
+}
+.shell5 > .center { grid-area: scene; min-width: 0; border: 0; }
+
+/* (d) the bar over the room, and the tool row under it */
+.bar5 { gap: 5px; padding: 6px; align-items: center; scrollbar-width: none; }
+.bar5::-webkit-scrollbar { display: none; }
+.bar5 .tool { flex: 1 1 auto; text-align: center; padding: 7px 6px; font-size: 14px; border-radius: 10px; }
+.bar5 .room5 { flex: 1.3 1 auto; min-width: 0; max-width: 46%; display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
+.room5-n { display: block; }
+.room5-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tool-row5 { display: flex; gap: 5px; align-items: center; padding: 5px 6px; border-bottom: 1px solid var(--line); background: #1b1d23; overflow-x: auto; scrollbar-width: none; flex: none; }
+.tool-row5::-webkit-scrollbar { display: none; }
+.tool-row5[hidden] { display: none; }
+.tool-row5 .tool { flex: none; }
+.row5-lbl { display: inline-flex; align-items: center; gap: 4px; color: #cfd6e4; font-weight: 600; white-space: nowrap; padding: 0 4px; }
+.row5-lbl .tray-ico, .place5 .tray-ico { width: 20px; height: 20px; font-size: 16px; }
+.place5 { display: inline-flex; align-items: center; gap: 4px; border-color: var(--accent) !important; color: #cfe0ff; }
+.done5 { background: var(--accent) !important; border-color: var(--accent) !important; color: #fff; font-weight: 700; }
+
+/* the room, and what floats over it: 🛠 Tools at the top left, 💬 Ask at the bottom right */
+.shell5 .stage { display: block; }
+.shell5[data-env="3d"] .stage, .shell5[data-env="3d"] .tool-row5 { display: none; }
+.shell5[data-env="3d"] .bar5 .tool:not(.room5) { display: none; }
+.stage-tools { width: 62px; padding: 8px 0 6px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.14); background: rgba(22,24,30,0.92); color: #fff;
+  display: flex; flex-direction: column; align-items: center; gap: 3px; box-shadow: 0 4px 14px rgba(0,0,0,0.45); cursor: pointer; font: inherit; }
+.stage-tools .st-ico { font-size: 22px; line-height: 1; }
+.stage-tools .tray-ico { width: 26px; height: 26px; font-size: 22px; }
+.stage-tools .st-cap { font-size: 11px; font-weight: 700; line-height: 1; color: #dfe5ef; }
+.stage-tools.on { border-color: var(--accent); background: #1d2b46; }
+.shell5 .stage-fabs { bottom: 10px; right: 10px; }
+.stage-tool.fab.ask5 { width: 58px; height: 58px; border-radius: 18px; }
+.stage-tool.fab.ask5 .st-ico { font-size: 22px; }
+.stage-tool.fab.ask5 .st-cap { font-size: 11px; }
+.shell5 .stage-say { left: 78px; top: 10px; }
+
+/* (b) (c) (e): a dock each, held upright one at a time */
+.dockp {
+  grid-area: dock; display: none; flex-direction: column; min-height: 0; min-width: 0;
+  background: var(--panel); border-top: 1px solid var(--line);
+  height: calc(var(--dock-share, 0.42) * var(--app-h, 100dvh));
+}
+.shell5[data-dock="tree"] > #pTree, .shell5[data-dock="lib"] > #pLib, .shell5[data-dock="insp"] > #pInsp { display: flex; }
+.grip5 { flex: none; height: 20px; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: ns-resize; }
+.grip5::before { content: ""; width: 44px; height: 5px; border-radius: 3px; background: #5b6070; }
+.dockp-head { flex: none; overflow: hidden; display: flex; align-items: center; gap: 8px; padding: 0 6px 6px 12px; min-height: 34px; border-bottom: 1px solid var(--line); }
+.dockp-head b { font-size: 14px; white-space: nowrap; }
+.dockp-head .icon-btn { color: var(--text); padding: 0 6px; }
+.dockp-sub { color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.dockp > .panel { flex: 1; min-height: 0; border: 0 !important; }
+.dockp > .panel[hidden] { display: none; }
+#pLib .lib5-head { color: var(--text); font-size: 14px; text-transform: none; letter-spacing: 0; padding: 0 6px 6px 12px; min-height: 34px; }
+#pLib .lib5-head .icon-btn { font-size: 22px; }
+.shell5 .sub-strip[data-role="asset-sub"] { display: flex; margin: 0 0 6px; }
+
+/* the three tabs, held upright */
+.docktabs { grid-area: tabs; display: flex; gap: 6px; padding: 5px 6px calc(5px + var(--sb)); background: #17181c; border-top: 1px solid var(--line); }
+.dock-tab { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 6px 8px; border: 0; background: none; border-radius: 12px; color: var(--dim); text-align: left; transition: box-shadow 0.3s; font: inherit; cursor: pointer; }
+.dock-tab i { font-style: normal; font-size: 20px; flex: none; }
+.dock-tab span { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.dock-tab b { font-size: 13px; white-space: nowrap; }
+.dock-tab small { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dock-tab.on { background: #264070; color: #fff; }
+.dock-tab.ping { box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* 🧩 Events: the inspector (its events, big) where the room was */
+.shell5[data-env="events"] > .center { display: none; }
+.shell5[data-env="events"] > #pInsp { display: flex; grid-area: scene; height: auto; border-top: 0; }
+.shell5[data-env="events"] > #pInsp > .grip5, .shell5[data-env="events"] > #pInsp > .dockp-head { display: none; }
+
+/* ---------- (b) 🌳 in this room ---------- */
+.tree5 { flex: 1; min-height: 0; overflow: auto; padding: 4px 6px 14px; -webkit-overflow-scrolling: touch; }
+.tr5 { display: flex; align-items: center; min-height: 38px; border-radius: 8px; padding-left: calc(var(--d) * 14px); }
+.tr5.on { background: #264070; }
+.tr5-car { width: 22px; flex: none; align-self: stretch; display: flex; align-items: center; justify-content: center; color: var(--dim); font-size: 13px; background: none; border: 0; padding: 0; }
+.tr5-l { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 7px 4px; text-align: left; background: none; border: 0; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+.tr5-l > i { font-style: normal; font-size: 17px; flex: none; width: 22px; text-align: center; }
+.tr5-l .tray-ico { width: 22px; height: 22px; font-size: 17px; }
+.tr5-l .tray-ico img { max-width: 22px; max-height: 22px; }
+.tr5-l > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tr5-l > small { color: var(--dim); font-size: 11px; white-space: nowrap; margin-left: auto; padding-left: 6px; }
+.tr5.grp .tr5-l > span { font-weight: 700; color: #cfd3dc; }
+.tr5.hint .tr5-l > span { color: var(--accent); font-size: 13px; }
+.tr5-b { flex: none; width: 32px; height: 32px; border: 0; background: none; border-radius: 8px; font-size: 14px; padding: 0; }
+.tr5-b.off { opacity: 0.35; }
+.tr5-sw { display: inline-block; width: 18px !important; height: 18px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.25); flex: none; }
+
+/* ---------- (c) 📁 the library: its things as tiles ---------- */
+#pLib .obj-list .tree-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; padding: 4px 2px 8px; }
+#pLib .obj-list .tree-body > .tree-group { grid-column: 1 / -1; }
+#pLib .obj-list .tree-body > .obj-item { flex-direction: column; justify-content: center; gap: 3px; min-height: 70px; padding: 8px 4px 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); text-align: center; }
+#pLib .obj-list .tree-body > .obj-item .obj-icon { width: 28px; height: 28px; font-size: 23px; }
+#pLib .obj-list .tree-body > .obj-item img.obj-icon { width: 30px; height: 30px; }
+#pLib .obj-list .tree-body > .obj-item .obj-name { flex: none; width: 100%; font-size: 12px; text-align: center; }
+#pLib .obj-list .tree-body > .obj-item .obj-count { font-size: 10.5px; }
+#pLib .obj-list .tree-body > .obj-item.active { border-color: var(--accent); background: #264070; }
+
+/* ---------- sheets of tiles (☰ 🛠 🚪 💬) and the room's own settings ---------- */
+.tiles5 .sec5, .room-insp5 .sec5 { color: var(--dim); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; margin: 12px 2px 6px; }
+.tiles5 .tile-group5:first-child .sec5 { margin-top: 2px; }
+.tile-grid5 { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.tiles5 .tile5, .room-insp5 .tile5 {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  min-height: 74px; padding: 10px 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-2);
+  color: var(--text); font: inherit; font-size: 13px; text-align: center; white-space: normal; cursor: pointer;
+}
+.tile5 > i { font-style: normal; font-size: 24px; line-height: 1; }
+.tile5 > small { color: var(--dim); font-size: 11px; line-height: 1.2; }
+.tiles5 .tile5.on { border-color: var(--accent); background: #1d2b46; }
+.tiles5 .tile5.hot { border-color: #ffd54a; }
+.tiles5 .tile5.danger { color: var(--danger); }
+.tiles5 .tile5:disabled { opacity: 0.4; }
+.tiles5 .tile5:active, .room-insp5 .tile5:active { filter: brightness(1.25); }
+.menu5-foot { margin-top: 14px; color: var(--dim); font-size: 11px; display: flex; flex-direction: column; gap: 3px; }
+.room-insp5 { flex: 1; min-height: 0; overflow: auto; padding: 8px 10px 16px; }
+.room-insp5[hidden] { display: none; }
+.ih5 { display: flex; align-items: center; gap: 10px; margin: 4px 2px 4px; }
+.ih5-ic { font-size: 28px; }
+.ih5 h3 { margin: 0; font-size: 17px; }
+.ih5 p { margin: 0; color: var(--dim); font-size: 12px; }
+.acts5 { display: flex; gap: 8px; margin-top: 14px; }
+.acts5 .btn { flex: 1; padding: 10px 8px; border-radius: 12px; font-weight: 600; }
+
+/* ---------- sideways, or anything wide: all five at once ---------- */
+@media not ((orientation: portrait) and (max-width: 900px)) {
+  .shell5 {
+    grid-template-columns: clamp(190px, 21vw, 300px) minmax(0, 1fr) clamp(250px, 28vw, 440px);
+    grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-areas: "tree scene insp" "lib scene insp";
+    padding-bottom: var(--sb);
+  }
+  .shell5 > .dockp { display: flex; height: auto; border-top: 0; }
+  .shell5 > #pTree { grid-area: tree; border-right: 1px solid var(--line); }
+  .shell5 > #pLib { grid-area: lib; border-right: 1px solid var(--line); border-top: 1px solid var(--line); }
+  .shell5 > #pInsp { grid-area: insp; border-left: 1px solid var(--line); }
+  .docktabs, .grip5 { display: none !important; }
+  .dockp-head, #pLib .lib5-head { padding: 6px 6px 6px 12px; background: #1b1d23; }
+  .shell5[data-env="events"] { grid-template-areas: "tree insp insp" "lib insp insp"; }
+  .shell5[data-env="events"] > #pInsp { grid-area: insp; }
+  .bar5 .tool { font-size: 13px; padding: 6px 5px; }
+  .stage-tools { width: 54px; padding: 6px 0 5px; }
+  .stage-tools .st-ico { font-size: 19px; }
+  #pLib .obj-list .tree-body { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 5px; }
+  #pLib .obj-list .tree-body > .obj-item { min-height: 58px; padding: 6px 2px 4px; }
+  #pLib .sub-strip .sub-lbl { display: none; }
+  .tr5 { min-height: 32px; padding-left: calc(var(--d) * 11px); }
+  .tr5-l { padding: 5px 4px; font-size: 13px; }
+  .tr5-l > small { display: none; }
+  .tr5-car { width: 18px; }
+  .tr5-b { width: 26px; height: 28px; font-size: 13px; }
+}
+/* (upright: the top bar keeps to the menu, what you work on, ↶ ↷ and ▶ Play) */
+@media (orientation: portrait) and (max-width: 900px) {
+  .env5 .env5-b:not(.on) span { display: none; }
+  .env5 .env5-b { padding: 5px 8px; }
+  .logo5, .top5 .project-name, .top5 .net, .top5 .search5 { display: none; }
+}
+/* (the inspector's 🔷 Node · </> Code · ⚙️ Game tabs: the node's own sub-tabs have </> Code, and 🎮 the game is the
+   first row of 🌳 In this room) */
+.shell5 .panel.right > .tabs { display: none; }
+
+/* (a phone held sideways: 🌳 and 📁 take turns in the left column, by the button in each one's head) */
+.swap5 { display: none; gap: 2px; background: #121317; border: 1px solid var(--line); border-radius: 9px; padding: 2px; }
+.swap5 button { border: 0; background: none; color: var(--dim); border-radius: 7px; padding: 4px 8px; font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; text-transform: none; letter-spacing: 0; cursor: pointer; }
+.swap5 button.on { background: #264070; color: #fff; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .shell5 { grid-template-rows: minmax(0, 1fr); grid-template-areas: "left scene insp"; }
+  .shell5[data-env="events"] { grid-template-areas: "left insp insp"; }
+  .shell5 > #pTree, .shell5 > #pLib { grid-area: left; border-top: 0; }
+  .shell5:not([data-left="lib"]) > #pLib, .shell5[data-left="lib"] > #pTree { display: none !important; }
+  .swap5 { display: inline-flex; }
+  .shell5 #pTree .dockp-head > b, .shell5 #pLib .lib5-head > span:first-child { display: none; }
+  .dockp-head, #pLib .lib5-head { padding-left: 8px; }
+}
+#pLib .lib5-head { justify-content: flex-start; gap: 8px; }
+#pLib .lib5-head > span:first-child { white-space: nowrap; }
+
+/* ---------- 🖼 the quick setup (uiQuick.ts) ---------- */
+.qs5 .step5 { background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; padding: 10px; margin-bottom: 10px; }
+.qs5 .step5 h4 { margin: 0 0 8px; font-size: 14px; }
+.qs5 .step5 h4 span { color: var(--accent); margin-right: 6px; }
+.chips5 { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips5[hidden] { display: none; }
+.pick5 { background: #16171c; border: 1px solid var(--line); border-radius: 16px; padding: 7px 11px; font-size: 13px; color: var(--text); }
+.pick5.on { border-color: var(--accent); background: #1d2b46; }
+.qs5-words { width: 100%; margin-top: 8px; background: #16171c; border: 1px solid var(--line); color: var(--text); border-radius: 10px; padding: 9px 10px; }
+.qs5-words[hidden] { display: none; }
+.hint5 { color: var(--dim); font-size: 12px; margin-top: 6px; }
+.where5 { display: flex; gap: 12px; align-items: flex-start; }
+.where5-r { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.mini5 { position: relative; width: 104px; aspect-ratio: 430 / 932; background: #2d3a2e; border: 1px solid #6b7a6b; border-radius: 6px; flex: none; }
+.mini5-who { position: absolute; left: 28%; top: 62%; font-size: 16px; }
+.dot5 { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; border: 1px solid #ffffff66; background: #00000066; padding: 0; }
+.dot5.on { background: var(--accent); border-color: #fff; }
+.prev5 { position: absolute; font-size: 9px; font-weight: 700; background: #000b; color: #fff; padding: 1px 4px; border-radius: 3px; white-space: nowrap; pointer-events: none; }
+.seg5 { display: flex; flex-direction: column; gap: 5px; }
+.seg5 button { background: #16171c; border: 1px solid var(--line); color: var(--dim); padding: 8px; border-radius: 10px; font-size: 13px; text-align: left; }
+.seg5 button.on { background: #1d2b46; border-color: var(--accent); color: #fff; }
+.check5 { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.check5[hidden] { display: none; }
+.qs5 .acts5 .btn.play { color: #fff; }
+/* (a phone held sideways: the bar over the room is narrow -- between the notch's two margins and two columns) */
+@media (orientation: landscape) and (max-height: 560px) {
+  .shell5 { grid-template-columns: clamp(180px, 20vw, 260px) minmax(0, 1fr) clamp(236px, 26vw, 360px); }
+  .bar5 { gap: 4px; padding: 5px; }
+  .bar5 .tool { font-size: 12.5px; padding: 6px 4px; flex: 1 1 auto; }
+  .bar5 .room5 { flex: 0 1 auto; max-width: 128px; }
+}

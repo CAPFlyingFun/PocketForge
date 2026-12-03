@@ -35,7 +35,11 @@ export interface StageHooks {
   /** Change the tool (the editor redraws its toolbar). */
   setTool(t: Tool): void;
   /** The tools' own extras (UI, terrain, 3D…): the ⋯ menu's items. */
-  moreTools(anchor: HTMLElement): void;
+  moreTools?(anchor: HTMLElement): void;
+  /** 🛠 Tools (v2.4): one button over the room, a sheet of every tool. */
+  openTools?(anchor: HTMLElement): void;
+  /** 💬 Ask (v2.4): Say it and the Forge Assistant, one button. */
+  ask?(): void;
   /** 💬 Say it 2's box, made for the room (editor/sayBox.ts): opened at the room's top by its 💬 button. */
   sayBox?(): HTMLElement;
   /** 🧭 The Forge Assistant, opened (or brought back) by its 🧭 button. */
@@ -121,12 +125,19 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
     fit();
   }
   function drawFabs() {
+    // (v2.4: one 💬 Ask -- Say it and the Forge Assistant behind it)
+    if (hooks.ask) {
+      mount(fabs, h('button', { class: 'stage-tool fab ask5' + (sayOpen ? ' on' : ''), title: 'Ask: 💬 Say it, or 🧭 the Forge Assistant', 'aria-label': 'Ask', 'data-role': 'fab-say', 'data-tut': 'say-it', onclick: () => (sayOpen ? toggleSay(false) : hooks.ask!()) },
+        h('span', { class: 'st-ico' }, '💬'), h('span', { class: 'st-cap' }, 'Ask')));
+      return;
+    }
     mount(fabs,
       hooks.sayBox ? h('button', { class: 'stage-tool fab' + (sayOpen ? ' on' : ''), title: 'Say it: tell it what you want', 'aria-label': 'Say it', 'data-role': 'fab-say', 'data-tut': 'say-it', onclick: () => toggleSay() }, h('span', { class: 'st-ico' }, '💬'), h('span', { class: 'st-cap' }, 'Say it')) : null,
       hooks.assistant ? h('button', { class: 'stage-tool fab', title: 'Forge Assistant', 'aria-label': 'Forge Assistant', 'data-role': 'fab-assistant', 'data-tut': 'assistant', onclick: () => hooks.assistant!() }, h('span', { class: 'st-ico' }, '🧭'), h('span', { class: 'st-cap' }, 'Forge')) : null,
     );
   }
-  stage.append(strip, bar, card, dock, tray, fabs);
+  // (v2.4: no tray of nodes -- they're in 📁 Library -- and no card for the picked copy: it's in 🔧 Inspector)
+  stage.append(strip, bar, dock, fabs);
   wrap.append(stage);
 
   const tool = (t: Tool, icon: string, label: string, tut?: string) => h('button', {
@@ -134,7 +145,19 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
     onclick: () => hooks.setTool(t),
   }, h('span', { class: 'st-ico' }, icon));
 
+  /** (v2.4) The one 🛠 Tools button: the tool in use shown on it (✋ Move: plain 🛠 Tools). */
+  const TOOL_LOOK: Record<Tool, [string, string]> = { move: ['🛠', 'Tools'], place: ['＋', 'Place'], scale: ['⤢', 'Size'], tiles: ['▦', 'Tiles'], path: ['〰', 'Paths'], terrain: ['⛰', 'Terrain'], ui: ['🖼', 'UI'] };
   function drawStrip() {
+    if (hooks.openTools) {
+      const [ico, word] = TOOL_LOOK[state.tool] ?? TOOL_LOOK.move;
+      const node = state.tool === 'place' ? state.project.objects.find((o) => o.id === state.selectedObjectId) : undefined;
+      strip.classList.remove('folded');
+      strip.replaceChildren(h('button', {
+        class: 'stage-tools' + (state.tool !== 'move' ? ' on' : ''), 'data-role': 'tools', title: 'Tools: what your finger does in the room', 'aria-label': 'Tools',
+        onclick: (e: Event) => hooks.openTools!(e.currentTarget as HTMLElement),
+      }, node ? nodeIcon(node) : h('span', { class: 'st-ico' }, ico), h('span', { class: 'st-cap' }, word)));
+      return;
+    }
     strip.classList.toggle('folded', !stripOpen);
     strip.replaceChildren(
       ...(stripOpen ? [
@@ -143,7 +166,7 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
         tool('scale', '⤢', 'Size'),
         tool('tiles', '▦', 'Tiles'),
         tool('path', '〰', 'Paths'),
-        h('button', { class: 'stage-tool' + (['terrain', 'ui'].includes(state.tool) ? ' on' : ''), title: 'More tools', 'aria-label': 'More tools', onclick: (e: Event) => hooks.moreTools(e.currentTarget as HTMLElement) }, h('span', { class: 'st-ico' }, '⋯')),
+        h('button', { class: 'stage-tool' + (['terrain', 'ui'].includes(state.tool) ? ' on' : ''), title: 'More tools', 'aria-label': 'More tools', onclick: (e: Event) => hooks.moreTools?.(e.currentTarget as HTMLElement) }, h('span', { class: 'st-ico' }, '⋯')),
       ] : []),
       h('button', { class: 'stage-fold', title: stripOpen ? 'Fold the tools' : 'The tools', 'aria-label': stripOpen ? 'Fold the tools' : 'Show the tools',
         onclick: () => { stripOpen = !stripOpen; keep({ strip: stripOpen }); drawStrip(); } }, stripOpen ? '‹' : '🛠'),
@@ -182,7 +205,8 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
     const room = editRoom();
     const one = ids.length === 1 ? room.scene.find((i) => i.id === ids[0]) : undefined;
     const obj = one && state.project.objects.find((o) => o.id === one.objectId);
-    const show = ids.length > 0 && (state.tool === 'move' || state.tool === 'scale');
+    // (v2.4: one copy's settings are in 🔧 Inspector -- the bar is for several picked at once)
+    const show = ids.length > (hooks.openTools ? 1 : 0) && (state.tool === 'move' || state.tool === 'scale');
     bar.classList.toggle('on', show);
     if (!show) { bar.replaceChildren(); card.classList.remove('on'); return; }
     if (ids.length > 1) {
@@ -287,9 +311,18 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
     const drawer = document.querySelector<HTMLElement>('.layout.docks-room.drawer-open > .insp-sheet');
     // (the floating chips at the top don't take room: they sit over the room's edge)
     void floatTop;
+    // (v2.4: 🛠 Tools beside the room, or over it -- whichever leaves the room bigger: a wide room on a phone held
+    // upright has room to spare over it, a tall one beside it)
+    let side = stripOpen || hooks.openTools ? strip.offsetWidth + 12 : 0, over = 0;
+    if (hooks.openTools && side) {
+      const room = editRoom(), st = state.project.settings;
+      const RW = Math.max(1, room.width ?? st.width), RH = Math.max(1, room.height ?? st.height);
+      const W = wrap.clientWidth, H = wrap.clientHeight, up = strip.offsetHeight + 12;
+      if (Math.min(W / RW, (H - up) / RH) > Math.min((W - side) / RW, H / RH)) { over = up; side = 0; }
+    }
     const ins = on ? {
-      l: stripOpen ? strip.offsetWidth + 12 : 0,
-      t: sayOpen ? dock.offsetHeight + 8 : 0,
+      l: side,
+      t: Math.max(over, sayOpen ? dock.offsetHeight + 8 : 0),
       r: drawer && getComputedStyle(drawer).position === 'absolute' ? drawer.offsetWidth : 0,
       b: tray.offsetHeight + 14,
     } : { l: 0, t: 0, r: 0, b: 0 };
