@@ -473,6 +473,16 @@ await test('📱 a Home Screen app on an iPhone reporting its screen a status ba
     assert.equal(fullScreenHeight(), null, 'reported right: left alone');
     g.window = { innerWidth: 320, innerHeight: 873 };
     assert.equal(fullScreenHeight(), null, 'not the whole width (split view): left alone');
+    // (the window told right, its page laid out short -- seen in the editor after a turn, 2026-12-03)
+    const savedDoc = Object.getOwnPropertyDescriptor(g, 'document');
+    g.window = { innerWidth: 430, innerHeight: 932 };
+    Object.defineProperty(g, 'document', { value: { defaultView: g.window, documentElement: { clientHeight: 873 } }, configurable: true });
+    assert.equal(fullScreenHeight(), 932, 'the page laid out short');
+    g.document.documentElement.clientHeight = 932;
+    assert.equal(fullScreenHeight(), null, 'the page laid out right');
+    g.document.documentElement.clientHeight = 500;
+    assert.equal(fullScreenHeight(), null, 'far shorter: something else (left alone)');
+    if (savedDoc) Object.defineProperty(g, 'document', savedDoc); else delete g.document;
     Object.defineProperty(g, 'navigator', { value: { standalone: false }, configurable: true });
     g.window = { innerWidth: 430, innerHeight: 873 };
     assert.equal(fullScreenHeight(), null, 'in Safari: left alone');

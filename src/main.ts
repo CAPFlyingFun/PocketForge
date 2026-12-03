@@ -11,7 +11,7 @@ import { whenPlayed, whenPlaying } from './ai/keys';
 // 🔑 the Android signing key's holder, loaded as early, for the same reason (export/keyHold.ts)
 import './export/keyHold';
 import { installKeyboardDone } from './keyboardDone';
-import { autoHide, keepFullHeight } from './autoHide';
+import { autoHide, keepFullHeight, keepPageHeight } from './autoHide';
 import { playWatch } from './tutorial/hooks';
 import type { Project } from './types';
 import { Game } from './runtime';
@@ -25,6 +25,8 @@ declare global {
 }
 
 const app = document.getElementById('app')!;
+// 📱 the page the screen's whole height, looked at again on opening, each turn and coming back (autoHide.ts)
+keepPageHeight();
 // (no key is ever sent while a game is playing, and the Forge AI sheet warns once one has been: keys.ts)
 whenPlaying(() => playWatch.game !== null || !!document.querySelector('.play-overlay'));
 whenPlayed(() => playWatch.plays > 0);

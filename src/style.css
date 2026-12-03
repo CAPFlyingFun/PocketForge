@@ -22,7 +22,8 @@
 * { box-sizing: border-box; }
 html, body {
   margin: 0;
-  height: 100%;
+  /* (📱 an iPhone Home Screen app laying its page out a status bar short: the screen's own height -- autoHide.ts) */
+  height: var(--app-h, 100%);
   background: var(--bg);
   color: var(--text);
   font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
@@ -32,7 +33,12 @@ html, body {
   touch-action: manipulation;
   overscroll-behavior: none;
 }
-#app { height: 100%; display: flex; flex-direction: column; }
+#app { height: var(--app-h, 100%); display: flex; flex-direction: column; }
+/* 📱 while the page is made the screen's height, nothing scrolls the page itself, and every full-screen layer is that
+   tall as well (a fixed layer's inset: 0 is the short height the phone laid out) */
+html.pf-tall, html.pf-tall body { overflow: hidden; }
+html.pf-tall .play-overlay, html.pf-tall .home, html.pf-tall .bone-editor, html.pf-tall .builder-layer,
+html.pf-tall .sheet-backdrop, html.pf-tall .menu-backdrop, html.pf-tall .layout.events-full > .insp-sheet { bottom: auto; height: var(--app-h); }
 button, input, select, textarea { font: inherit; color: inherit; }
 /* 16px stops iOS from zooming in when you tap a text box */
 input, select, textarea { font-size: 16px; }

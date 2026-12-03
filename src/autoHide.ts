@@ -87,13 +87,22 @@ export function autoHide(bar: HTMLElement, opts: { keep?: () => boolean; after?:
 // ============================================================
 // 📱 A HOME SCREEN APP ON AN IPHONE, A STATUS BAR SHORT
 // ------------------------------------------------------------
-// Added to the Home Screen, an iPhone can report its screen a status bar shorter than it is after the phone is
-// turned (seen: 873 of 932 on an iPhone 15 Plus held upright), and a full-screen game then stops that much short of
-// the bottom, the page's colour in a strip under it. The screen's own size is known (screen.width / height); while
-// the page is the whole screen's width and reports less than its height, what fills the screen is made that tall.
+// Added to the Home Screen, an iPhone can lay its page out a status bar shorter than the screen after the phone is
+// turned, and on opening (seen: 873 of 932 on an iPhone 15 Plus held upright; Joshua, 2026-12-03, of the editor:
+// "this small gap at the bottom still… it should automatically keep the main screen and view size at the device's
+// actual screen size… make sure it updates the size on each open, as well as on each rotation"). The page then
+// stops that much short of the bottom, its colour in a strip under it. The screen's own size is known
+// (screen.width / height): while the page is the whole screen's width and is laid out less than its height, what
+// fills the screen is made that tall -- the editor's page (--app-h on <html>, style.css) and every full-screen layer
+// (a game being played, Home, the bone editor…).
+// WHEN IT IS LOOKED AT AGAIN: as the page opens; on a resize, a turn, the visible area changing; coming back to the
+// app; and each of those again 0.1, 0.25, 0.6 and 1.2 s later -- an iPhone tells the new size a little late.
 // ============================================================
 
-/** The screen's full height, when an iPhone Home Screen app reports less (otherwise null). */
+/** The most an iPhone's report is believed to fall short by (a status bar and a little): more is something else. */
+const SHORT_MOST = 120;
+
+/** The screen's full height, when an iPhone Home Screen app lays its page out shorter (otherwise null). */
 export function fullScreenHeight(): number | null {
   if (!(navigator as { standalone?: boolean }).standalone) return null;
   const long = Math.max(screen.width, screen.height), short = Math.min(screen.width, screen.height);
@@ -101,24 +110,59 @@ export function fullScreenHeight(): number | null {
   const across = upright ? short : long, tall = upright ? long : short;
   // (not the whole screen's width -- an iPad's split view: left as it is)
   if (Math.abs(window.innerWidth - across) > 2) return null;
-  return tall > window.innerHeight + 1 ? tall : null;
+  // (the window's height and the page's as laid out: either can be the short one -- the page's when it is this window's)
+  const doc = typeof document !== 'undefined' && document.defaultView === window ? document.documentElement?.clientHeight ?? 0 : 0;
+  const laid = doc > 0 ? Math.min(window.innerHeight, doc) : window.innerHeight;
+  return tall > laid + 1 && tall - laid <= SHORT_MOST ? tall : null;
+}
+
+/** What is kept the screen's height, each told again whenever the screen may have changed. */
+const fits = new Set<() => void>();
+let wired = false;
+let later: number[] = [];
+const fitAll = () => { for (const f of fits) f(); };
+const fitSoon = () => {
+  fitAll();
+  for (const t of later) window.clearTimeout(t);
+  later = [100, 250, 600, 1200].map((ms) => window.setTimeout(fitAll, ms));
+};
+function wire() {
+  if (wired) return;
+  wired = true;
+  window.addEventListener('resize', fitSoon);
+  window.addEventListener('orientationchange', fitSoon);
+  window.addEventListener('pageshow', fitSoon);
+  window.addEventListener('focus', fitSoon);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) fitSoon(); });
+  window.visualViewport?.addEventListener('resize', fitSoon);
+  try { screen.orientation?.addEventListener('change', fitSoon); } catch { /* (older Safari: no screen.orientation) */ }
+}
+function keep(fit: () => void): () => void {
+  wire();
+  fits.add(fit);
+  fitSoon();
+  return () => { fits.delete(fit); };
+}
+
+/** The page kept the screen's whole height: --app-h on <html> (style.css), and .pf-tall while it is set. */
+export function keepPageHeight(): () => void {
+  let was = '';
+  return keep(() => {
+    const h = fullScreenHeight();
+    const v = h ? `${h}px` : '';
+    if (v === was) return;
+    was = v;
+    const root = document.documentElement;
+    if (v) root.style.setProperty('--app-h', v); else root.style.removeProperty('--app-h');
+    root.classList.toggle('pf-tall', !!v);
+  });
 }
 
 /** Keeps a fixed, full-screen element (a game's overlay or canvas) the screen's whole height. */
 export function keepFullHeight(el: HTMLElement): () => void {
-  const fit = () => {
+  return keep(() => {
     const h = fullScreenHeight();
     el.style.height = h ? `${h}px` : '';
     el.style.bottom = h ? 'auto' : '';
-  };
-  let later = 0;
-  const onTurn = () => { fit(); window.clearTimeout(later); later = window.setTimeout(fit, 400); };
-  fit();
-  window.addEventListener('resize', onTurn);
-  window.addEventListener('orientationchange', onTurn);
-  return () => {
-    window.clearTimeout(later);
-    window.removeEventListener('resize', onTurn);
-    window.removeEventListener('orientationchange', onTurn);
-  };
+  });
 }
