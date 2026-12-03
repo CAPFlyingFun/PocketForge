@@ -105,7 +105,7 @@ const SHORT_MOST = 120;
 /** Opened from the Home Screen (iOS's own flag, or the app's display mode as the browser says it). */
 function homeScreenApp(): boolean {
   if ((navigator as { standalone?: boolean }).standalone) return true;
-  try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches; } catch { return false; }
+  try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: minimal-ui)').matches; } catch { return false; }
 }
 
 /**

@@ -4,7 +4,7 @@
   "description": "Make games on your phone — blocks and code, works offline.",
   "start_url": "./",
   "scope": "./",
-  "display": "fullscreen",
+  "display": "standalone",
   "orientation": "any",
   "background_color": "#1e1f24",
   "theme_color": "#1e1f24",
