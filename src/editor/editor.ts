@@ -1099,7 +1099,15 @@ export function startEditor(root: HTMLElement) {
         if (kind === 'error') { errors.textContent = '⚠️ ' + msg; errors.classList.add('show'); }
       },
     });
-    const stop = () => { unhide(); unfit(); game.stop(); overlay.remove(); studio?.setLog((msg) => toast(msg, 4000)); if (playWatch.game === game) playWatch.game = null; editorHooks.stop = () => {}; };
+    // 📱 with 🐞 on, what the phone tells of its screen, at the foot of the game (a screenshot of it says what happened)
+    const screenInfo = h('div', { class: 'play-screen-line', hidden: true });
+    const showScreen = () => {
+      if (screenInfo.hidden) return;
+      const r = overlay.getBoundingClientRect();
+      screenInfo.textContent = `${screenLine()} · layer ${Math.round(r.top)}…${Math.round(r.bottom)} · canvas ${canvas.clientWidth}×${canvas.clientHeight} · ${__PF_VERSION__}`;
+    };
+    const screenTimer = window.setInterval(showScreen, 1000);
+    const stop = () => { window.clearInterval(screenTimer); unhide(); unfit(); game.stop(); overlay.remove(); studio?.setLog((msg) => toast(msg, 4000)); if (playWatch.game === game) playWatch.game = null; editorHooks.stop = () => {}; };
     const bar = h('div', { class: 'play-bar' },
         h('button', { class: 'icon-btn big', onclick: () => game.restart(), 'aria-label': 'Restart' }, '↻'),
         // 🐞 debug: the numbers and boxes; ⏸ pause / ⏭ one frame while it's on
@@ -1108,6 +1116,7 @@ export function startEditor(root: HTMLElement) {
           const pause = h('button', { class: 'icon-btn big', 'aria-label': 'Pause', hidden: true, onclick: () => { game.paused = !game.paused; pause.textContent = game.paused ? '▶' : '⏸'; } }, '⏸');
           const bug = h('button', { class: 'icon-btn big', 'aria-label': 'Debug', onclick: () => {
             game.debug = !game.debug; bug.classList.toggle('on', game.debug); pause.hidden = step.hidden = !game.debug;
+            screenInfo.hidden = !game.debug; showScreen();
             if (!game.debug && game.paused) { game.paused = false; pause.textContent = '⏸'; }
           } }, '🐞');
           return h('span', { class: 'debug-btns' }, step, pause, bug);
@@ -1115,7 +1124,7 @@ export function startEditor(root: HTMLElement) {
         (() => { const b = h('button', { class: 'icon-btn big', 'aria-label': 'Mute', onclick: () => { game.sound.muted = !game.sound.muted; b.textContent = game.sound.muted ? '🔇' : '🔊'; } }, game.sound.muted ? '🔇' : '🔊'); return b; })(),
         h('button', { class: 'icon-btn big', 'data-tut': 'stop', onclick: stop, 'aria-label': 'Stop' }, '■'),
     );
-    const overlay = h('div', { class: 'play-overlay' }, canvas, errors, bar);
+    const overlay = h('div', { class: 'play-overlay' }, canvas, errors, screenInfo, bar);
     document.body.appendChild(overlay);
     // 🙈 the buttons fade a few seconds in (and after each use) -- back with three fingers, U, or the dot (autoHide.ts)
     const unhide = autoHide(bar, { keep: () => game.debug || game.paused || !!runningTutorial() });  // (🎓 a lesson's “tap ■”: they stay)

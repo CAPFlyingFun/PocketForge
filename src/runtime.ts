@@ -6041,32 +6041,35 @@ export class Game {
     this.drawJuice(ctx);
     // 🗺 the minimap
     if (this.project.settings.minimap) this.drawMinimap(ctx, this.project.settings.minimap);
+    // 📱 the built-in HUD keeps clear of a phone's status bar, notch and home bar (game.safe), as UI pinned to the screen
+    // does -- held upright on an iPhone the score and game.hud were under the status bar (Joshua, 2026-12-03)
+    const sf = this.safeEdges();
     // ❤️ lives and health, under the score (🖥 none on a title screen, or where the room says so)
     const st = this.project.settings;
     const hudOn = this.hudHere();
-    let hy = st.showScore && hudOn ? 44 : 8;
+    let hy = sf.t + (st.showScore && hudOn ? 44 : 8);
     if (st.lives !== undefined && hudOn) {
       ctx.font = '18px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       const shown = Math.min(this._lives, 10);
-      ctx.fillText('❤️'.repeat(shown) + (this._lives > 10 ? ` ×${this._lives}` : '') || '🖤', 10, hy + 12);
+      ctx.fillText('❤️'.repeat(shown) + (this._lives > 10 ? ` ×${this._lives}` : '') || '🖤', sf.l + 10, hy + 12);
       hy += 28;
     }
     if (st.showHealth && hudOn) {
       const share = this._health / this.healthMax;
-      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(8, hy, 130, 14);
+      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(sf.l + 8, hy, 130, 14);
       ctx.fillStyle = share > 0.5 ? '#3ecf5a' : share > 0.25 ? '#f0c040' : '#ff5a4a';
-      ctx.fillRect(10, hy + 2, 126 * share, 10);
+      ctx.fillRect(sf.l + 10, hy + 2, 126 * share, 10);
     }
     // ⏱ frames a second
     if (st.showFps) {
       ctx.font = 'bold 12px ui-monospace, Menlo, monospace'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
       const t = `${Math.round(this.frames.now)} fps · avg ${Math.round(this.frames.average)} · low ${Math.round(this.frames.low)}${this.frames.quality === 'low' ? ' · ⏬' : ''}`;
       const w = ctx.measureText(t).width + 10;
-      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(this.viewW - w - 6, this.viewH - 24, w, 18);
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(this.viewW - sf.r - w - 6, this.viewH - sf.b - 24, w, 18);
       // (green at the game's own most: 30 is good in a game kept to 30)
       const most = st.fpsCap ?? 60;
       ctx.fillStyle = this.frames.now >= most - 5 ? '#9dffb0' : this.frames.now >= most / 2 ? '#ffd76a' : '#ff8a80';
-      ctx.fillText(t, this.viewW - 11, this.viewH - 8);
+      ctx.fillText(t, this.viewW - sf.r - 11, this.viewH - sf.b - 8);
     }
     // HUD
     if (this.project.settings.showScore && hudOn) {
@@ -6078,9 +6081,9 @@ export class Game {
       ctx.font = 'bold 18px system-ui, sans-serif';
       const bw = Math.max(130, ctx.measureText(label).width + 20);
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.fillRect(8, 8, bw, 30);
+      ctx.fillRect(sf.l + 8, sf.t + 8, bw, 30);
       ctx.fillStyle = '#fff';
-      ctx.fillText(label, 16, 23);
+      ctx.fillText(label, sf.l + 16, sf.t + 23);
     }
     // 🎯 the goal (🏁 Win & lose), at the top -- under game.hud when there's one
     const goal = this.overText === null && hudOn ? this.goalText() : '';
@@ -6088,7 +6091,7 @@ export class Game {
       ctx.font = 'bold 16px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const gw = ctx.measureText(goal).width + 24, gy = this.hud ? 42 : 8;
+      const gw = ctx.measureText(goal).width + 24, gy = sf.t + (this.hud ? 42 : 8);
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
       ctx.fillRect(this.viewW / 2 - gw / 2, gy, gw, 26);
       ctx.fillStyle = '#fff';
@@ -6100,9 +6103,9 @@ export class Game {
       ctx.textAlign = 'center';
       const tw = ctx.measureText(this.hud).width + 24;
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.fillRect(this.viewW / 2 - tw / 2, 8, tw, 30);
+      ctx.fillRect(this.viewW / 2 - tw / 2, sf.t + 8, tw, 30);
       ctx.fillStyle = '#fff';
-      ctx.fillText(this.hud, this.viewW / 2, 23);
+      ctx.fillText(this.hud, this.viewW / 2, sf.t + 23);
     }
 
     // Messages

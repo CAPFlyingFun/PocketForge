@@ -128,21 +128,74 @@ export function fullScreenHeight(): number | null {
   return tall - laid <= SHORT_MOST ? tall : null;
 }
 
-/** 📱 What the phone tells of its screen now, in a line (Help: so a screenshot of it says what an iPhone did). */
+/** 📱 The page's safe-area insets now, in CSS pixels (a hidden box padded by them: env() can't be read straight). */
+export function insetsNow(): { t: number; r: number; b: number; l: number } {
+  let probe = document.getElementById('pf-safe-probe');
+  if (!probe) {
+    probe = document.createElement('div');
+    probe.id = 'pf-safe-probe';
+    probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;left:0;top:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+    document.body.append(probe);
+  }
+  const cs = getComputedStyle(probe), n = (k: string) => Math.round(parseFloat(cs.getPropertyValue(k)) || 0);
+  return { t: n('padding-top'), r: n('padding-right'), b: n('padding-bottom'), l: n('padding-left') };
+}
+
+/** 📱 What the phone tells of its screen now, in a line (Help, and a game played with 🐞 on: so a screenshot of it
+ *  says what an iPhone did). */
 export function screenLine(): string {
   const vv = window.visualViewport;
   const doc = document.documentElement;
   const kept = getComputedStyle(doc).getPropertyValue('--app-h').trim();
+  const i = insetsNow();
+  const full = fullScreenHeight();
   return `📱 window ${window.innerWidth}×${window.innerHeight} · page ${doc.clientHeight} · screen ${screen.width}×${screen.height}`
     + `${vv ? ` · seen ${Math.round(vv.height)}${vv.offsetTop ? ` @${Math.round(vv.offsetTop)}` : ''}` : ''}${window.scrollY ? ` · scrolled ${Math.round(window.scrollY)}` : ''}`
-    + ` · ${homeScreenApp() ? 'app' : 'browser'}${kept ? ` · kept ${kept}` : ''}`;
+    + ` · safe ${i.t}/${i.r}/${i.b}/${i.l}`
+    + ` · ${homeScreenApp() ? 'app' : 'browser'}${kept ? ` · kept ${kept}` : ''}${full ? ` · full ${full}` : ' · full —'}`
+    + `${heals ? ` · healed ×${heals}` : ''}`;
+}
+
+// ============================================================
+// 🩹 AN IPHONE ASKED TO MEASURE AGAIN
+// ------------------------------------------------------------
+// The page laid out short of the screen in a Home Screen app is iOS's own mistake (WebKit bug 301994, and after the
+// keyboard): the web view stays short until something makes WebKit lay the page out afresh. Taking the page away and
+// putting it back in one go does that (one reported cure: dev.to, "Fixing the iOS standalone-PWA keyboard bug that
+// shrinks your viewport for good") -- nothing is drawn between, so nothing flickers. Done when the window is short of
+// the screen, at most once every 3 s, never while a text box is typed in (it would close the keyboard). What was
+// scrolled is put back. NOT MEASURED on an iPhone yet (Joshua's phone is the test): the 📱 line says "healed ×n".
+// ============================================================
+let heals = 0;
+let healedAt = -Infinity;
+function healViewport() {
+  if (typeof document === 'undefined' || !document.body || !homeScreenApp() || typing()) return;
+  const long = Math.max(screen.width, screen.height), short = Math.min(screen.width, screen.height);
+  const w = window.innerWidth;
+  const tall = Math.abs(w - short) <= 2 ? long : Math.abs(w - long) <= 2 ? short : null;
+  if (tall === null) return;
+  const gap = tall - window.innerHeight;
+  if (gap < 20 || gap > SHORT_MOST) return;
+  const now = performance.now();
+  if (now - healedAt < 3000) return;
+  healedAt = now;
+  heals++;
+  // (what was scrolled, put back after: a box taken off the page forgets where it was scrolled to)
+  const scrolled: [Element, number, number][] = [];
+  for (const el of document.body.querySelectorAll('*')) if (el.scrollTop || el.scrollLeft) scrolled.push([el, el.scrollTop, el.scrollLeft]);
+  const body = document.body, was = body.style.display;
+  body.style.display = 'none';
+  void body.offsetHeight;
+  body.style.display = was;
+  void body.offsetHeight;
+  for (const [el, t, l] of scrolled) { el.scrollTop = t; el.scrollLeft = l; }
 }
 
 /** What is kept the screen's height, each told again whenever the screen may have changed. */
 const fits = new Set<() => void>();
 let wired = false;
 let later: number[] = [];
-const fitAll = () => { for (const f of fits) f(); };
+const fitAll = () => { healViewport(); for (const f of fits) f(); };
 const fitSoon = () => {
   fitAll();
   for (const t of later) window.clearTimeout(t);

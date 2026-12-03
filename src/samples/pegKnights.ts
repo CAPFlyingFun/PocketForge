@@ -134,7 +134,7 @@ game.message('🫗 Pour again: ' + global.balls + ' balls', 1.6);
       at('controller', 0, 0), at('director', 0, 0),
       at('field', 0, FIELD),
       at('wall', -20, 0), at('wall', 400, 0),
-      at('pour', 180, 50),
+      at('pour', 180, 72),
       ...pegs,
       at('gate2', 30, 360), at('gate3', 230, 360), at('gateSlide', 150, 420),
       at('bucket', 140, 500),
