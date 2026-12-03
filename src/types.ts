@@ -1137,4 +1137,21 @@ export interface Project {
   goals?: GoalDef[];
   /** 🏕 Idle rewards. */
   idle?: IdleDef;
+  /** 🦴 What he has told PocketForge about each skeleton: one book a rig layout (rigs.ts, the bone editor). */
+  rigs?: RigBook[];
+}
+
+/**
+ * 🦴 A skeleton's own book (Phase 6, the bone editor): kept for every model rigged the same way -- the same model file,
+ * or another with the same bones in the same tree (rigs.ts rigSignature). Never written into a model's file.
+ */
+export interface RigBook {
+  /** The layout's signature (rigs.ts rigSignature): "<bones>-<hash>". */
+  sig: string;
+  /** Its name in lists: the model it was first opened on. */
+  name: string;
+  /** How many bones it has. */
+  bones: number;
+  /** 🏷 Friendly names, by the bone's name in the file (one not given: its name in the file). */
+  names?: Record<string, string>;
 }

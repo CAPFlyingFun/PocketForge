@@ -289,7 +289,11 @@ export async function fillModelSettings(slot: HTMLElement, obj: ObjectDef) {
         h('div', null, h('b', null, look.name), h('span', { class: 'hint tiny' }, ` · ${where}`)),
         h('div', { class: 'hint tiny' }, 'Live, as it will look: turn it with the slider under it (or tap it).'),
         info,
-        h('button', { class: 'btn small', onclick: () => openModelPicker(obj) }, '🔄 Change model…'),
+        h('div', { class: 'row-btns' },
+          h('button', { class: 'btn small', onclick: () => openModelPicker(obj) }, '🔄 Change model…'),
+          // 🦴 its bones, seen and named (Phase 6: editor/boneEditor.ts, loaded when first opened)
+          h('button', { class: 'btn small', 'data-role': 'open-bone-editor', onclick: async () => { const m = await import('./boneEditor'); await m.openBoneEditor(obj, getStudio()); } }, '🦴 Bones…'),
+        ),
       ),
     ),
     row('Camera', cameraPick(obj, look, (patch) => set(patch))),
@@ -491,7 +495,7 @@ function plainPreview(obj: ObjectDef, still: HTMLElement): HTMLElement {
     const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     // (while the game plays it has the 3D drawer)
-    if (!document.querySelector('.play-overlay') && obj.sprite.model && !obj.sprite.model.ccbs) {
+    if (!document.querySelector('.play-overlay, .bone-editor') && obj.sprite.model && !obj.sprite.model.ccbs) {
       const look = obj.sprite.model;
       const cell = studio.frame([{ id: PLAIN_PREVIEW_ID, look, pxW: W * 2, pxH: H * 2, dir, pace: 0, anim: '', playing: true, rate: 1, idleW: 1 }], dt).get(PLAIN_PREVIEW_ID);
       if (cell) {

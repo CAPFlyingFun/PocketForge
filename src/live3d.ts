@@ -292,6 +292,34 @@ export class LiveModels {
     return p;
   }
 
+  /**
+   * 🦴 A model as loaded, for the bone editor: its scene (SHARED with every copy: clone it before changing it), the
+   * offset that stands its feet at y = 0 and centres it, its size, and whether it walks like a person.
+   */
+  async modelOf(look: ModelLook): Promise<{ root: THREE.Object3D; offset: THREE.Vector3; height: number; width: number; human: boolean }> {
+    const s = await this.load(look);
+    return { root: s.root, offset: s.offset.clone(), height: s.height, width: s.width, human: s.human };
+  }
+
+  /**
+   * 🦴 Draw a scene of the caller's own (the bone editor's turntable) into the top-left of this drawer's canvas, w x h
+   * pixels (at most the atlas), over `bg`. Copy it out with drawImage(canvas, 0, 0, w, h, ...) in the same task: the next
+   * frame() clears it. One WebGL canvas for the editor, so a model on show is not uploaded to the graphics twice.
+   */
+  drawView(scene: THREE.Scene, camera: THREE.Camera, w: number, h: number, bg: number): { w: number; h: number } {
+    const r = this.renderer;
+    const cw = Math.max(1, Math.min(ATLAS, Math.round(w))), ch = Math.max(1, Math.min(ATLAS, Math.round(h)));
+    r.setViewport(0, ATLAS - ch, cw, ch);
+    r.setScissor(0, ATLAS - ch, cw, ch);
+    r.setScissorTest(true);
+    r.setClearColor(bg, 1);
+    r.clear();
+    r.render(scene, camera);
+    r.setClearColor(0x000000, 0);
+    r.setScissorTest(false);
+    return { w: cw, h: ch };
+  }
+
   /** The Character Builder's code, once. */
   private startCcbs() {
     if (this.ccbsLoading) return this.ccbsLoading;
