@@ -332,6 +332,12 @@ const STATES: WordEntry[] = [
     says: 'when its animation [{anim}] ends',
     tests: ['when its animation ends'],
   }),
+  event('animMarker', 1, {
+    phrases: ['when [its] animation reaches [the] marker [{marker}]', 'when [its] animation (reaches|hits|passes) [the] {marker} marker', 'on [the] {marker} marker'],
+    slots: { marker: P('text', '') },
+    says: 'when its animation reaches the marker [{marker}]',
+    tests: ['when its animation reaches the marker', ['when its animation reaches the marker footstep', 'footstep']],
+  }),
   event('stateEnter', 1, {
     phrases: ['when it (enters|goes into|changes to) [the] state {state}', 'when [the] state becomes {state}'],
     slots: { state: P('text') },

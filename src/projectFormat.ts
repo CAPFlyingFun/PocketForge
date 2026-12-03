@@ -9,6 +9,7 @@
 //      🎥 view defaults (views.ts): a model at the game's camera angle follows it (ModelLook.inheritView)
 //   3  🧭 an emoji's Art faces left unset is Auto -- its emoji's own way on each device (emojiFacing.ts); it was →
 // ------------------------------------------------------------
+import { readRigs } from './rigs';
 import type { Project } from './types';
 
 /** The format this PocketForge saves. */
@@ -43,6 +44,8 @@ export interface Upgraded { from: number; newer: boolean; steps: string[] }
 /** 📄 Bring a project up to this PocketForge's format, in place (it's opened as it is when it's newer). */
 export function upgradeProject(p: Project): Upgraded {
   const from = Number.isInteger(p.version) && p.version >= 1 ? p.version : 1;
+  // 🦴 its rig books read as a file's are: only what's well made kept (rigs.ts)
+  if (p.rigs !== undefined) p.rigs = readRigs(p.rigs);
   if (from > PROJECT_VERSION) return { from, newer: true, steps: [] };
   const steps: string[] = [];
   for (let v = from; v < PROJECT_VERSION; v++) {

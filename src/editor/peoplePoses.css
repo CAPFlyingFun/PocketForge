@@ -1,0 +1,30 @@
+/* 🧍 The Character Builder's Pose Builder in the bone editor (editor/peoplePoses.ts). The panel is the builder's own
+   (its inline styles read --sl-* colours): here they are PocketForge's, it scrolls on its own, and its controls are
+   made a finger's size (36 px) with 13 px text -- 16 px in its text boxes, or an iPhone zooms the page as they're
+   tapped. Nothing else of its look is changed. */
+.pf-people {
+  --sl-ink: var(--text, #e6e8ee); --sl-muted: var(--dim, #9aa0ad); --sl-accent: var(--accent, #3d8bff);
+  --sl-btn: var(--panel-2, #2d3039); --sl-btn-line: var(--line, #3a3d47); --sl-on: rgba(61, 139, 255, 0.3);
+  box-sizing: border-box; max-width: 100%; min-width: 0;
+  max-height: var(--pf-people-most, min(60vh, 640px)); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  padding: 8px 10px 12px; border-radius: var(--radius, 8px); background: var(--panel, #25272e); border: 1px solid var(--line, #3a3d47);
+  color: var(--text, #e6e8ee);
+}
+.pf-people-head { font-size: 13px; font-weight: 600; line-height: 1.35; color: var(--dim, #9aa0ad); }
+.pf-people-none { margin: 0; font-size: 13px; line-height: 1.4; color: var(--dim, #9aa0ad); }
+.pf-people [data-role="sarahlab-pose-builder"] div { font-size: 13px !important; }
+.pf-people [data-role="sarahlab-pose-builder"] button { min-height: 36px !important; font-size: 13px !important; }
+.pf-people [data-role="sarahlab-pose-builder"] input,
+.pf-people [data-role="sarahlab-pose-builder"] select { min-height: 36px !important; }
+.pf-people [data-role="sarahlab-pose-builder"] input[type="text"],
+.pf-people [data-role="sarahlab-pose-builder"] input[type="number"],
+.pf-people [data-role="sarahlab-pose-builder"] select { font-size: 16px !important; }
+.pf-people [data-role="sarahlab-pose-builder"] label { font-size: 13px !important; }
+/* held upright (430 x 932) the bone editor's panel is the lower half: it keeps inside it; held sideways (932 x 430)
+   its panel is the whole height under the bar. A slot may set its own most with --pf-people-most. */
+@media (orientation: portrait) and (max-width: 520px) {
+  .pf-people { max-height: var(--pf-people-most, 42vh); }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .pf-people { max-height: var(--pf-people-most, calc(100vh - 110px)); }
+}

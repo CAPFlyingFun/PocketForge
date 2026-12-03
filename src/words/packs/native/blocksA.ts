@@ -747,6 +747,32 @@ const ANIMATE: WordEntry[] = [
     says: 'play the animation {anim} [at {fps} fps]',
     tests: [['play the animation walk', { anim: 'walk' }]],
   }),
+  block('holdPose', 1, {
+    phrases: ['hold [the] pose {pose} [for [the] {who}]', '(strike|take|do) [the] pose {pose} [for [the] {who}]', '[the] {who} (holds|takes|strikes) [the] pose {pose}'],
+    slots: { pose: S('anim'), who: WHO },
+    says: 'hold the pose {pose} [for the {who}]',
+    tests: [['hold the pose wave', { pose: 'wave' }], ['strike the pose wave for Player', { pose: 'wave', who: 'Player' }]],
+  }),
+  block('holdPose', 2, {
+    args: { pose: '' },
+    phrases: ['(let go of|drop|stop) [the] pose [for [the] {who}]', '(stop posing|stop holding the pose) [for [the] {who}]'],
+    slots: { who: WHO },
+    says: 'let go of the pose [for the {who}]',
+    tests: [['let go of the pose'], ['stop posing']],
+  }),
+  block('playOver', 1, {
+    phrases: ['play {anim} over [the] (rest|walk|body|top) [for [the] {who}]', 'play {anim} on [the] upper body [for [the] {who}]'],
+    slots: { anim: S('anim'), who: WHO },
+    says: 'play {anim} over the rest [for the {who}]',
+    tests: [['play wave over the walk', { anim: 'wave' }], ['play wave on the upper body', { anim: 'wave' }]],
+  }),
+  block('playOver', 2, {
+    args: { anim: '' },
+    phrases: ['stop [the] clip over [the] (rest|walk|body|top) [for [the] {who}]', 'stop [the] upper body (clip|animation) [for [the] {who}]'],
+    slots: { who: WHO },
+    says: 'stop the clip over the rest [for the {who}]',
+    tests: [['stop the clip over the rest'], ['stop the upper body animation']],
+  }),
   block('animWhenMoving', 1, {
     phrases: [
       'play [[the] animation] {moving} (while|when) moving [[and] [[the] animation] {still} (while|when) (still|standing still|stopped)]',

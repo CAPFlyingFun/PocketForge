@@ -610,6 +610,18 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
     toCode: (a) => `self.playAnim(${str(a.anim)}${String(a.fps ?? '').trim() ? `, ${a.fps}` : ''});`,
   },
   {
+    // 🧍 (Phase 6) a pose held over its animation: the animator's (bone editor), or a person's from the Pose Builder
+    id: 'holdPose', category: 'Animate', label: '{who}: 🧍 hold pose {pose}',
+    params: [WHO, { key: 'pose', label: 'Pose (blank: let go)', kind: 'anim', default: '' }],
+    toCode: (a) => onWho(a, `holdPose(${str(a.pose)})`),
+  },
+  {
+    // 💪 (Phase 6) a clip kept to some bones in the animator, over whatever else plays: a wave over a walk
+    id: 'playOver', category: 'Animate', label: '{who}: 💪 play {anim} over the rest',
+    params: [WHO, { key: 'anim', label: 'Clip (blank: stop)', kind: 'anim', default: '' }],
+    toCode: (a) => onWho(a, `playOver(${str(a.anim)})`),
+  },
+  {
     id: 'animWhenMoving', category: 'Animate', label: 'Play {moving} when moving, {still} when still',
     params: [
       { key: 'moving', label: 'When moving', kind: 'anim', default: '' },
@@ -1939,7 +1951,7 @@ export const EVENT_GROUPS: [string, string[]][] = [
   ['📱 The screen', ['tapScreen', 'doubleTapScreen', 'holdScreen', 'swipe', 'twoFingers', 'twoFingersEnd']],
   ['⌨️ Keys & 🎮 actions', ['keyPress', 'keyHold', 'keyRelease', 'actionPress', 'actionHold', 'actionRelease']],
   ['💥 Touching & places', ['collision', 'tileEnter', 'hitEdge', 'offscreen', 'leaveView', 'pathEnd']],
-  ['🎞 Looks & states', ['animEnd', 'stateEnter', 'stateStep', 'stateExit', 'babyKick']],
+  ['🎞 Looks & states', ['animEnd', 'animMarker', 'stateEnter', 'stateStep', 'stateExit', 'babyKick']],
   ['📨 Messages', ['message']],
   ['🎮 Player & game', ['gotControl', 'lostControl', 'noHealth', 'noLives', 'won', 'lost', 'storyEnd']],
   ['🖼 Draw', ['drawUnder', 'draw', 'drawGui']],
@@ -1971,7 +1983,8 @@ export const EVENT_TYPES: EventTypeDef[] = [
   { type: 'twoFingersEnd', label: 'When two fingers let go', icon: '🤏', help: 'A pinch or a twist ends.' },
   { type: 'hitEdge', label: 'When it touches the room’s edge', icon: '🧱', help: 'Once each time it goes partly out of the room: bounce it, stop it.' },
   { type: 'leaveView', label: 'When it leaves the camera’s view', icon: '🎥', help: 'Gone off what the camera shows (the room may go on past it). “When it leaves the screen” is for leaving the room.' },
-  { type: 'animEnd', label: 'When its animation ends …', icon: '🎞', param: { kind: 'name', label: 'Animation (blank: any)', default: '' }, help: 'Its sprite sheet animation went past its last frame: change to another, destroy it after an explosion.' },
+  { type: 'animEnd', label: 'When its animation ends …', icon: '🎞', param: { kind: 'name', label: 'Animation (blank: any)', default: '' }, help: 'Its sprite sheet animation went past its last frame, or a 3D clip made to play once (🎬 the animator) ended: change to another, destroy it after an explosion.' },
+  { type: 'animMarker', label: 'When its animation reaches marker …', icon: '🔔', param: { kind: 'name', label: 'Marker (blank: any)', default: '' }, help: 'Its 3D clip went past a marker set in 🎬 the animator (Footstep, Hit…): play a step sound, hurt what it hits.' },
   { type: 'message', label: 'When it gets message …', icon: '📨', param: { kind: 'name', label: 'Message', default: 'hit' }, help: 'Sent with 📨 Send message (or game.send(\'hit\', \'Enemy\')): one node tells others to do something. Who sent it is “other”.' },
   { type: 'gotControl', label: 'When the player takes control of me', icon: '🎮' },
   { type: 'lostControl', label: 'When the player stops controlling me', icon: '🎮' },

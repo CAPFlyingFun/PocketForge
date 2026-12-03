@@ -11,7 +11,7 @@
 // Pure: no three, no page. The bone editor (editor/boneEditor.ts) reads the skeleton and calls these.
 // ------------------------------------------------------------
 import type { HumanJointName } from './vendor/ccbs/humanRig';
-import type { Project, RigBook } from './types';
+import type { BoneEase, Project, RigBook } from './types';
 
 /** A bone as the layout reads it: its name in the file and its parent's index (-1: none of the skeleton's). */
 export interface RigBone { name: string; parent: number }
@@ -131,4 +131,81 @@ export function bonesMatching(bones: readonly RigBone[], book: RigBook | undefin
     if (!q || b.name.toLowerCase().includes(q) || boneLabel(book, b.name).toLowerCase().includes(q) || (roles.get(i) ?? '').toLowerCase().includes(q)) out.add(i);
   });
   return out;
+}
+
+// ============================================================
+// 📄 READ FROM A FILE: a project's rig books are taken as they are only when well made (a project file is no more
+// trusted than any other file -- a broken book would stop the bone editor or a game): each part kept is checked,
+// what's broken is left out, and nothing in it is run.
+// ============================================================
+const isStr = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 200;
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const num3 = (v: unknown): [number, number, number] | null =>
+  Array.isArray(v) && v.length === 3 && v.every(isNum) ? [v[0], v[1], v[2]] : null;
+const range = (v: unknown): [number, number] | undefined => (Array.isArray(v) && v.length === 2 && v.every(isNum) ? [v[0], v[1]] : undefined);
+const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+const turnsOf = (v: unknown): Record<string, [number, number, number]> => {
+  const out: Record<string, [number, number, number]> = {};
+  for (const [k, t] of Object.entries(obj(v) ?? {})) { const n = num3(t); if (isStr(k) && n) out[k] = n; }
+  return out;
+};
+const listOf = <T>(v: unknown, read: (x: unknown) => T | null, most = 2000): T[] =>
+  (Array.isArray(v) ? v.slice(0, most) : []).map(read).filter((x): x is T => x !== null);
+
+/** A project's rig books, read as untrusted: only the well-made parts of each kept. */
+export function readRigs(raw: unknown): RigBook[] {
+  return listOf(raw, (r): RigBook | null => {
+    const o = obj(r);
+    if (!o || !isStr(o.sig) || !isNum(o.bones)) return null;
+    const book: RigBook = { sig: o.sig, name: isStr(o.name) ? o.name : 'Model', bones: Math.max(0, Math.round(o.bones)) };
+    const names = obj(o.names);
+    if (names) {
+      book.names = {};
+      for (const [k, v] of Object.entries(names)) if (isStr(k) && typeof v === 'string') book.names[k] = v.slice(0, BONE_NAME_MOST);
+    }
+    if (o.groups !== undefined) book.groups = listOf(o.groups, (g) => {
+      const x = obj(g);
+      return x && isStr(x.id) && isStr(x.name) ? { id: x.id, name: x.name, bones: listOf(x.bones, (b) => (isStr(b) ? b : null)), ...(x.chain === true ? { chain: true } : {}) } : null;
+    });
+    if (o.pairs !== undefined) book.pairs = listOf(o.pairs, (p) => (Array.isArray(p) && p.length === 2 && isStr(p[0]) && isStr(p[1]) ? [p[0], p[1]] as [string, string] : null));
+    const limits = obj(o.limits);
+    if (limits) {
+      book.limits = {};
+      for (const [k, v] of Object.entries(limits)) {
+        const l = obj(v);
+        if (!isStr(k) || !l) continue;
+        const x = range(l.x), y = range(l.y), z = range(l.z);
+        book.limits[k] = { ...(x ? { x } : {}), ...(y ? { y } : {}), ...(z ? { z } : {}) };
+      }
+    }
+    if (o.points !== undefined) book.points = listOf(o.points, (p) => {
+      const x = obj(p), at = num3(x?.at);
+      return x && isStr(x.name) && isStr(x.bone) && at ? { name: x.name, bone: x.bone, at } : null;
+    });
+    if (o.clips !== undefined) book.clips = listOf(o.clips, (c) => {
+      const x = obj(c);
+      if (!x || !isStr(x.name) || !isNum(x.length)) return null;
+      const keys = listOf(x.keys, (k) => {
+        const y = obj(k);
+        if (!y || !isNum(y.t)) return null;
+        const hips = num3(y.hips);
+        const ease: BoneEase | undefined = y.ease === 'smooth' || y.ease === 'linear' || y.ease === 'hold' ? y.ease : undefined;
+        return { t: y.t, turns: turnsOf(y.turns), ...(hips ? { hips } : {}), ...(ease ? { ease } : {}) };
+      }, 600);
+      const only = listOf(x.only, (b) => (isStr(b) ? b : null));
+      const markers = listOf(x.markers, (m) => { const y = obj(m); return y && isNum(y.t) && isStr(y.name) ? { t: y.t, name: y.name } : null; });
+      return {
+        name: x.name, length: Math.min(120, Math.max(0.1, x.length)), loop: x.loop !== false, keys,
+        ...(only.length ? { only } : {}), ...(markers.length ? { markers } : {}),
+      };
+    }, 200);
+    if (o.poses !== undefined) book.poses = listOf(o.poses, (p) => {
+      const x = obj(p);
+      if (!x || !isStr(x.name)) return null;
+      const hips = num3(x.hips);
+      return { name: x.name, turns: turnsOf(x.turns), ...(hips ? { hips } : {}) };
+    }, 400);
+    if (isStr(o.hips)) book.hips = o.hips;
+    return book;
+  }, 100);
 }

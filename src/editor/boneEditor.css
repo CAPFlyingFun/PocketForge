@@ -34,3 +34,17 @@
 .be-chip.on { border-color: #ffb020; color: #ffcf73; background: rgba(255,176,32,0.14); }
 .bone-editor input[type="text"], .bone-editor input[type="search"] { background: #0f141b; color: #e8eef6; border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; padding: 6px 10px; font-size: 14px; }
 .bone-editor input::placeholder { color: rgba(232,238,246,0.42); }
+.be-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.be-tab-body { display: flex; flex-direction: column; gap: 8px; }
+/* (one tab shown at a time: a body set hidden is hidden -- its display: flex would show it anyway) */
+.bone-editor [hidden] { display: none !important; }
+.be-sec { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 8px; background: #1a2029; }
+.be-sec-title { font-size: 13px; font-weight: 600; }
+.be-num { width: 64px; min-height: 32px; background: #0f141b; color: #e8eef6; border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; padding: 4px 6px; }
+.be-axis { min-width: 16px !important; font-weight: 700; }
+.be-val { min-width: 36px; text-align: right; }
+.be-pairs { display: flex; flex-direction: column; gap: 2px; max-height: 180px; overflow-y: auto; }
+.be-chip.danger { color: var(--danger, #ff6b6b); }
+/* (what can be turned: one row that scrolls sideways -- a person has 20 groups, and the panel is under them) */
+.be-targets { align-items: center; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 4px; }
+.be-targets > * { flex: none; }

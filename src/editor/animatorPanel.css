@@ -1,0 +1,82 @@
+/* 🎬 The animator's panel (editor/animatorPanel.ts), in the bone editor's panel: under the model held upright, a
+   right-hand column ~300 px wide held sideways. The bone editor's dark look (boneEditor.css); touch targets 36 px,
+   text 13 px and more, a text box 16 px (an iPhone zooms in on a smaller one). */
+.anim-panel { display: flex; flex-direction: column; gap: 6px; color: var(--text, #e8eef6); font-size: 13px; min-width: 0; }
+.anim-panel .an-btn { min-height: 36px; min-width: 36px; padding: 6px 10px; font-size: 13px; border-radius: 8px; background: #222a36; border-color: rgba(255,255,255,0.12); color: inherit; }
+.anim-panel .an-btn:disabled { opacity: 0.38; }
+
+/* the head: the clip's name, saved or not, 💾 */
+.an-head { display: flex; align-items: center; gap: 6px; position: sticky; top: -8px; z-index: 2; padding: 4px 0 6px; background: #161b23; box-shadow: 0 -8px 0 #161b23; }
+.an-clap { font-size: 16px; }
+.an-name { flex: 1; min-width: 0; }
+.an-state { font-size: 13px; white-space: nowrap; color: var(--dim, #9aa0ad); }
+.an-state.dirty { color: #ffb020; }
+.an-state.saved { color: var(--ok, #3ccf7a); }
+.anim-panel .an-save { border-color: rgba(255,176,32,0.55); color: #ffcf73; }
+
+/* text and number boxes */
+.anim-panel .an-text, .anim-panel .an-num { min-height: 36px; background: #0f141b; color: inherit; border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; padding: 4px 8px; font-size: 16px; }
+.anim-panel .an-text { flex: 1; min-width: 0; }
+.anim-panel .an-num { width: 100%; min-width: 0; text-align: right; padding: 4px 6px; }
+.anim-panel .an-len { width: 74px; margin: 0 4px; }
+.anim-panel input::placeholder { color: rgba(232,238,246,0.42); }
+
+/* sections that fold */
+.an-sec { border-radius: 8px; background: #1d2430; border: 1px solid rgba(255,255,255,0.06); }
+.an-sec-head { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 10px; background: none; border: 0; color: inherit; font: inherit; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-align: left; }
+.an-caret { display: inline-block; color: rgba(232,238,246,0.55); transition: transform 0.15s; }
+.an-sec.open .an-caret { transform: rotate(90deg); }
+.an-title { white-space: nowrap; }
+.an-sum { margin-left: auto; min-width: 0; font-weight: 400; letter-spacing: 0; color: var(--dim, #9aa0ad); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.an-sec-body { display: none; flex-direction: column; gap: 6px; padding: 0 10px 10px; }
+.an-sec.open .an-sec-body { display: flex; }
+
+.an-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.an-label { display: inline-flex; align-items: center; color: var(--dim, #9aa0ad); white-space: nowrap; }
+.an-hint { font-size: 13px; line-height: 1.35; color: var(--dim, #9aa0ad); }
+.an-hint:empty { display: none; }
+.an-dim { color: var(--dim, #9aa0ad); }
+.an-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.anim-panel .an-chip.on { border-color: #ffb020; color: #ffcf73; background: rgba(255,176,32,0.14); }
+.an-pair { display: inline-flex; max-width: 100%; }
+.an-pair > .an-btn:first-child { border-radius: 8px 0 0 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.anim-panel .an-x { border-radius: 0 8px 8px 0; border-left: 0; color: var(--danger, #ff5a6a); padding: 6px 8px; }
+
+/* TURN and HIPS: a row an axis -- its name, −, the slider, +, its number */
+.an-target { font-size: 15px; min-height: 22px; }
+.an-target b { color: #ffb020; }
+.an-axis-row { display: grid; grid-template-columns: 20px 36px minmax(0, 1fr) 36px 60px; align-items: center; gap: 4px; }
+.an-hips-row { grid-template-columns: 62px 36px minmax(0, 1fr) 36px 60px; }
+.an-axis { font-weight: 700; text-align: center; color: var(--dim, #9aa0ad); }
+.an-axis.an-ax-x { color: #ff6b6b; }
+.an-axis.an-ax-y { color: #5fd38d; }
+.an-axis.an-ax-z { color: #6aa8ff; }
+.anim-panel .an-step { padding: 0; font-size: 18px; line-height: 1; }
+.an-range { width: 100%; min-width: 0; height: 36px; margin: 0; accent-color: #ffb020; touch-action: pan-y; }
+.an-range:disabled { opacity: 0.38; }
+
+/* TIMELINE */
+.an-transport { flex-wrap: nowrap; }
+.anim-panel .an-play { min-width: 84px; }
+.anim-panel .an-play.on { border-color: var(--accent, #3d8bff); background: rgba(61,139,255,0.2); }
+.an-time { flex: 1; min-width: 0; text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the scrubber: 🔔 markers in the strip at its top (22 px), ◆ keys on the bar, the playhead over both; the lane is
+   inset 14 px so a key at the very start or end can still be touched */
+.an-track { position: relative; height: 58px; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 8px; background: #12171e; }
+.an-lane { position: absolute; left: 14px; right: 14px; top: 0; bottom: 0; pointer-events: none; }
+.an-bar { position: absolute; left: 0; right: 0; top: 34px; height: 6px; border-radius: 3px; background: #0b0f15; border: 1px solid rgba(255,255,255,0.12); }
+.an-tick { position: absolute; top: 30px; width: 0; height: 14px; }
+.an-tick::before { content: ''; position: absolute; left: -6px; top: 1px; width: 12px; height: 12px; border-radius: 2px; transform: rotate(45deg); background: #7fd1ff; box-shadow: 0 0 0 2px #12171e; }
+.an-tick.on::before { background: #ffb020; }
+.an-tick.drag::before { background: #ffffff; }
+.an-flag { position: absolute; top: 2px; font-size: 13px; line-height: 18px; transform: translateX(-50%); }
+.an-flag.drag { filter: brightness(1.5); }
+.an-playhead { position: absolute; top: 20px; bottom: 4px; width: 2px; margin-left: -1px; border-radius: 1px; background: #ffb020; }
+.anim-panel .an-btn.due { border-color: #ffb020; color: #ffcf73; background: rgba(255,176,32,0.16); }
+.an-ease .an-label { margin-right: 2px; }
+
+/* held sideways the panel is a narrow column: the timeline's rows keep to it */
+@media (orientation: landscape) {
+  .an-axis-row { grid-template-columns: 18px 36px minmax(0, 1fr) 36px 54px; }
+  .an-hips-row { grid-template-columns: 58px 36px minmax(0, 1fr) 36px 54px; }
+}

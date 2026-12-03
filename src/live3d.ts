@@ -36,7 +36,11 @@ import type { LiveBody } from './ccbsLive/liveBody';
 import type { KickMood, KickTouch } from './ccbsLive/kickTouch';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
-import type { MadeMoves, ModelLook } from './types';
+import type { BoneClip, MadeMoves, ModelLook, RigBook } from './types';
+import { rigSignature } from './rigs';
+import { hipsToLocal, restOf, toThreeClip, type Rest } from './anim/boneClip';
+import { defaultHips } from './anim/rigParts';
+import { peopleLibrary, peopleTurns, personRigFrom, readPeoplePoses, restShift, unitsPerMetreOf, type PeopleLibrary, type PersonRig } from './anim/peoplePlay';
 import { madeClips } from './madeMoves';
 import { patchHairMaterial, setHairColour } from '@ccbs/sarahlab/hairMaterial';
 import { HAIR_LENGTH_MORPH } from '@ccbs/sarahlab/hairStyles';
@@ -83,6 +87,10 @@ export interface LiveDraw {
   pace: number;
   /** The animation asked for ('' = automatic: walk when moving, stand when still). */
   anim: string;
+  /** 🧍 A pose held (the animator's, or a person's from the Character Builder's Pose Builder): over `anim` while set. */
+  pose?: string;
+  /** 💪 A clip played over the rest (one kept to some bones in the animator: a wave over a walk). */
+  over?: string;
   /** false = frozen (imageSpeed 0). */
   playing: boolean;
   /** Playback speed (1 = normal). */
@@ -162,6 +170,11 @@ interface Source {
   clipStride?: Map<THREE.AnimationClip, number>;
   /** 🦖 Its clips with each kind of built-in moves after its own (madeMoves.ts): made once a kind, for the looks that ask. */
   made?: Map<MadeMoves, { clips: THREE.AnimationClip[]; names: string[] }>;
+  /** 🦴 Its skeleton's layout's signature (rigs.ts; null: no skeleton), and its bones' rest, read once. */
+  sig?: string | null;
+  rest?: Rest;
+  /** 🎬 Its clips with its rig book's in front, made once for each version of the books and each kind of moves. */
+  booked?: Map<string, { clips: THREE.AnimationClip[]; names: string[] }>;
 }
 
 interface Live {
@@ -174,6 +187,17 @@ interface Live {
   actionName: string;
   rig: HumanRig | null;
   measure: HumanMeasure | null;
+  /** 🧍 Read as a person for the Pose Builder's poses (null: not one; undefined: not read yet). */
+  person?: PersonRig | null;
+  /** The people's pose or clip it holds, and its clock when that began (a clip plays from there). */
+  poseHeld?: string;
+  poseFrom?: number;
+  poseDone?: boolean;
+  /** A pose not found was said once. */
+  poseSaid?: string;
+  /** Moved to rest on what holds it (its feet, a seat, the floor): put back when the pose is let go. */
+  placed?: boolean;
+  shift?: [number, number, number];
   /** 🧍 Its parts' idle motion on its skeleton (made the first time a look asks for it; false: not a human). */
   mover?: PartMover | false;
   /** 🐜 Its bug motion (made the first time its look asks; false: no legs found). */
@@ -195,6 +219,12 @@ interface Live {
   kick?: KickUniforms;
   /** ...each kick's push last frame (a kick begins when its push leaves 0). */
   kickWas?: number[];
+  /** 🔔 Where its clip was last frame (its markers), and the markers reached and the once-clip ended since asked. */
+  clipWas?: number;
+  hits?: string[];
+  ended?: string;
+  /** 💪 The clip played over the rest (LiveDraw.over), on a player of its own. */
+  over?: { name: string; mixer: THREE.AnimationMixer; action: THREE.AnimationAction };
   /** ✋ Her hand to a kick and her look down at it (a person: its rig), and the shapes its belly was measured on. */
   touch?: KickTouch;
   touchShape?: THREE.BufferGeometry;
@@ -256,6 +286,23 @@ export class LiveModels {
   private frameNo = 0;
   /** Triangles drawn last frame (for the console / testing). */
   lastTriangles = 0;
+  /** 🦴 The project's rig books (the bone editor's clips and poses), and their version: clips are made again when it changes. */
+  private books: RigBook[] = [];
+  private booksKey = '';
+  /**
+   * 🦴 The project's rig books: their clips and poses play by name on every model rigged their way (a clip named like the
+   * model's own plays in its place). Cheap to call each time the project may have changed: it compares their clips.
+   */
+  /** 🧍 The Pose Builder's poses and clips a game's people hold by name (the project's, the device's, the 16 core). */
+  people: PeopleLibrary = peopleLibrary();
+  /** The project's own (read as untrusted, as a pose file is) and the 16 core: a game plays the same wherever it's opened. */
+  setPeople(raw: unknown) { this.people = peopleLibrary(readPeoplePoses(raw)); }
+  setRigs(books: readonly RigBook[] | undefined) {
+    const key = JSON.stringify((books ?? []).map((b) => [b.sig, b.clips ?? [], b.poses ?? [], b.hips ?? '', b.groups?.map((g) => [g.id, g.bones]) ?? []]));
+    if (key === this.booksKey) return;
+    this.booksKey = key;
+    this.books = (books ?? []).map((b) => ({ ...b }));
+  }
   /** Live Character Builder characters (loaded only when a game has one: the builder's code is big). */
   private ccbs: CcbsActors | null = null;
   private ccbsLoading: Promise<CcbsActors> | null = null;
@@ -296,9 +343,10 @@ export class LiveModels {
    * 🦴 A model as loaded, for the bone editor: its scene (SHARED with every copy: clone it before changing it), the
    * offset that stands its feet at y = 0 and centres it, its size, and whether it walks like a person.
    */
-  async modelOf(look: ModelLook): Promise<{ root: THREE.Object3D; offset: THREE.Vector3; height: number; width: number; human: boolean }> {
+  async modelOf(look: ModelLook): Promise<{ root: THREE.Object3D; offset: THREE.Vector3; height: number; width: number; human: boolean; clips: THREE.AnimationClip[] }> {
     const s = await this.load(look);
-    return { root: s.root, offset: s.offset.clone(), height: s.height, width: s.width, human: s.human };
+    // (🎬 the clips it plays as it is -- its own and its built-in moves -- for the animator's START FROM)
+    return { root: s.root, offset: s.offset.clone(), height: s.height, width: s.width, human: s.human, clips: this.clipsOf(s, look, true).clips };
   }
 
   /**
@@ -633,7 +681,129 @@ export class LiveModels {
 
   /** 🦖 The clips a look plays: the model's own, and after them its built-in moves (baked once a kind) -- as if the file
    *  had them. A look with none: the model's own alone. */
-  private clipsOf(src: Source, look: ModelLook): { clips: THREE.AnimationClip[]; names: string[] } {
+  private clipsOf(src: Source, look: ModelLook, ownOnly = false): { clips: THREE.AnimationClip[]; names: string[] } {
+    const base = this.ownClipsOf(src, look);
+    if (ownOnly) return base;
+    // 🦴 its rig book's clips and poses in front: the animator's, played by name; one named like its own replaces it
+    const book = this.bookOf(src);
+    if (!book || !(book.clips?.length || book.poses?.length)) return base;
+    const key = `${this.booksKey.length}:${this.booksKey}|${look.moves ?? ''}`;
+    src.booked ??= new Map();
+    let m = src.booked.get(key);
+    if (!m) {
+      src.booked.clear();
+      const made: THREE.AnimationClip[] = [];
+      const rest = (src.rest ??= restOf(mainSkin(src.root)?.skeleton.bones ?? []));
+      const hips = this.hipsOf(src, book);
+      const asClip = (c: BoneClip) => { try { made.push(toThreeClip(c, rest, hips ? { hips } : undefined)); } catch (err) { this.log(`🎬 "${c.name}" couldn't be made: ${(err as Error).message}`); } };
+      for (const c of book.clips ?? []) asClip(c);
+      // (a pose is a clip of one key, played once and held: `self.pose`)
+      for (const p of book.poses ?? []) asClip({ name: p.name, length: 0.25, loop: false, keys: [{ t: 0, turns: p.turns, hips: p.hips }] });
+      const mine = new Set(made.map((c) => c.name.toLowerCase()));
+      const keep = base.clips.map((c, i) => [c, base.names[i]] as const).filter(([, n]) => !mine.has(n.toLowerCase()));
+      const clips = [...made, ...keep.map(([c]) => c)];
+      m = { clips, names: [...made.map((c) => c.name), ...keep.map(([, n]) => n)] };
+      src.booked.set(key, m);
+    }
+    return m;
+  }
+
+  /** 🦴 The rig book of its skeleton's layout, if the project has one. */
+  private bookOf(src: Source): RigBook | undefined {
+    if (!this.books.length) return undefined;
+    if (src.sig === undefined) {
+      const skin = mainSkin(src.root);
+      const bones = skin?.skeleton.bones ?? [];
+      src.sig = bones.length ? rigSignature(bones.map((b) => ({ name: b.name || '(no name)', parent: b.parent ? bones.indexOf(b.parent as THREE.Bone) : -1 }))) : null;
+    }
+    return src.sig ? this.books.find((b) => b.sig === src.sig) : undefined;
+  }
+
+  /** 🦴 How a clip's hips moves become its hips bone's position (in its parent's frame), on the model as loaded. */
+  private hipsOf(src: Source, book: RigBook): { bone: string; toLocal: (o: [number, number, number]) => THREE.Vector3 } | null {
+    const skin = mainSkin(src.root);
+    const bones = skin?.skeleton.bones ?? [];
+    if (!bones.length) return null;
+    const layout = bones.map((b) => ({ name: b.name || '(no name)', parent: b.parent ? bones.indexOf(b.parent as THREE.Bone) : -1 }));
+    const name = book.hips ?? defaultHips(layout);
+    const bone = bones.find((b) => b.name === name);
+    if (!bone?.parent) return null;
+    src.root.updateMatrixWorld(true);
+    const units = src.height / Math.max(1e-9, src.root.getWorldScale(new THREE.Vector3()).y);
+    return { bone: name, toLocal: (o) => hipsToLocal(o, bone, src.root, units) };
+  }
+
+  /**
+   * 💪 A clip played OVER the rest (LiveDraw.over: the animator's clip kept to some bones -- a wave over a walk): on a
+   * player of its own, after its own animation has set its bones, so its bones are the over-clip's. Played once, it ends
+   * (and says so); looping, it plays while asked for.
+   */
+  private poseOver(live: Live, src: Source, item: LiveDraw, dt: number) {
+    const want = item.over ?? '';
+    if (live.over && live.over.name !== want) { live.over.mixer.stopAllAction(); live.over = undefined; }
+    if (!want) return;
+    if (!live.over) {
+      const own = this.clipsOf(src, item.look);
+      const i = own.names.findIndex((n) => n.toLowerCase() === want.toLowerCase());
+      if (i < 0) return;
+      const mixer = new THREE.AnimationMixer(live.pivot.children[0]);
+      let clip = own.clips[i];
+      // (kept to some bones -- its groups' and its bones' -- the rest left to the animation under it)
+      const only = (clip.userData as { only?: string[] } | undefined)?.only;
+      if (only?.length) {
+        const groups = this.bookOf(src)?.groups ?? [];
+        const keep = new Set<string>();
+        for (const o of only) { const g = groups.find((x) => x.id === o); if (g) g.bones.forEach((b) => keep.add(b)); else keep.add(o); }
+        const tracks = clip.tracks.filter((t) => keep.has(THREE.PropertyBinding.parseTrackName(t.name).nodeName));
+        clip = new THREE.AnimationClip(clip.name, clip.duration, tracks);
+        clip.userData = own.clips[i].userData;
+      }
+      const action = mixer.clipAction(clip);
+      if ((clip.userData as { once?: boolean } | undefined)?.once) { action.setLoop(THREE.LoopOnce, 1); action.clampWhenFinished = true; }
+      action.play();
+      live.over = { name: want, mixer, action };
+    }
+    const o = live.over, was = o.action.time;
+    o.mixer.update(item.playing ? dt * item.rate : 0);
+    const clip = o.action.getClip(), now = o.action.time, len = Math.max(1e-6, clip.duration);
+    // (its markers, as its own clip's: clipMoments)
+    const marks = (clip.userData as { markers?: { t: number; name: string }[] } | undefined)?.markers;
+    if (marks?.length && now !== was) {
+      const crossed = (t: number) => (now >= was ? t > was && t <= now : t > was || t <= now);
+      for (const m of marks) if (crossed(Math.min(m.t, len))) (live.hits ??= []).push(m.name);
+    }
+    if (o.action.loop === THREE.LoopOnce && was < len && now >= len - 1e-6) live.ended = o.name;
+  }
+
+  /**
+   * 🔔 What its clip went past this frame: each marker crossed (a loop's wrap included) and, a clip played once, its end
+   * (handed to the game by takeClipMoments).
+   */
+  private clipMoments(live: Live, clip: THREE.AnimationClip) {
+    const a = live.action;
+    if (!a) return;
+    const now = a.time, was = live.clipWas ?? now, len = Math.max(1e-6, clip.duration);
+    live.clipWas = now;
+    const marks = (clip.userData as { markers?: { t: number; name: string }[] } | undefined)?.markers;
+    if (marks?.length && now !== was) {
+      const crossed = (t: number) => (now >= was ? t > was && t <= now : t > was || t <= now);
+      for (const m of marks) if (crossed(Math.min(m.t, len))) (live.hits ??= []).push(m.name);
+    }
+    if ((clip.userData as { once?: boolean } | undefined)?.once && was < len && now >= len - 1e-6) live.ended = live.actionName;
+  }
+
+  /** 🔔 The markers its clip reached and the clip played once that ended, since this was last asked (the game's events). */
+  takeClipMoments(id: number): { hits: string[]; ended: string } | null {
+    const live = this.lives.get(id);
+    if (!live || (!live.hits?.length && !live.ended)) return null;
+    const out = { hits: live.hits ?? [], ended: live.ended ?? '' };
+    live.hits = [];
+    live.ended = undefined;
+    return out;
+  }
+
+  /** Its own clips, and its built-in moves after them. */
+  private ownClipsOf(src: Source, look: ModelLook): { clips: THREE.AnimationClip[]; names: string[] } {
     const kind = look.moves;
     if (!kind) return { clips: src.clips, names: src.clipNames };
     src.made ??= new Map();
@@ -1040,6 +1210,7 @@ export class LiveModels {
   private pose(live: Live, src: Source, item: LiveDraw, dt: number) {
     if (live.mover) live.mover.undo();
     this.poseOnly(live, src, item, dt);
+    this.poseOver(live, src, item, dt);
     // 🐜 a bug: its legs, antennae, jaws… (over a model with no clip playing)
     const bm = item.look.bug;
     if (bm?.on && !live.action) {
@@ -1070,7 +1241,30 @@ export class LiveModels {
     live.pivot.rotation.y = ((90 + item.dir + item.look.yaw + toCam) * Math.PI) / 180;
     const step = item.playing ? dt * item.rate : 0;
     live.clock += step;
-    const want = item.anim.toLowerCase();
+    // (🧍 a pose held plays in front of its animation)
+    const want = (item.pose || item.anim).toLowerCase();
+    const copy = live.pivot.children[0];
+    // 🧍 a person holding one of the Pose Builder's poses (or playing its clip from when it was asked for) -- unless
+    // the model has a clip of its own, or the animator's, by that very name
+    if (item.pose && live.rig && live.measure && !this.clipsOf(src, item.look).names.some((n) => n.toLowerCase() === want)) {
+      if (live.person === undefined) {
+        live.person = personRigFrom(live.rig.bind, { measure: live.measure, unitsPerMetre: unitsPerMetreOf(live.rig.bindScale, live.measure), perUnit: live.perUnit });
+      }
+      if (live.poseHeld !== item.pose) { live.poseHeld = item.pose; live.poseFrom = live.clock; live.poseDone = false; }
+      const shown = live.person ? peopleTurns(live.person, this.people, item.pose, live.clock - (live.poseFrom ?? live.clock), live.out) : null;
+      if (shown) {
+        if (live.action) { live.action.stop(); live.action = null; live.actionName = ''; }
+        live.rig.apply(shown.turns);
+        const sh = restShift(live.person!, shown.turns, shown.spec, (live.shift ??= [0, 0, 0]));
+        copy.position.set(src.offset.x + sh[0] / live.perUnit, src.offset.y + sh[1] / live.perUnit, src.offset.z + sh[2] / live.perUnit);
+        live.placed = true;
+        // (a clip played once: its end said once)
+        if (shown.ended && shown.clip && !live.poseDone) { live.poseDone = true; live.ended = item.pose; }
+        return;
+      }
+      if (live.poseSaid !== item.pose) { live.poseSaid = item.pose; this.log(`🧍 "${item.pose}" isn't a pose or clip of this game's: it carries on as it was`); }
+    } else live.poseHeld = undefined;
+    if (live.placed) { copy.position.copy(src.offset); live.placed = false; }
     const moving = item.pace > 0.02;
     // 👣 how far it moved this frame, in model units (box-heights × the box's height in model units); its stride ×
     const moved = item.playing ? dt * item.rate * item.pace * 2 * this.halfView(src, item.look, item.pxW / Math.max(1, item.pxH)) : 0;
@@ -1099,6 +1293,8 @@ export class LiveModels {
           if (live.action && live.action !== next) live.action.crossFadeTo(next, 0.2, false);
           live.action = next;
           live.actionName = names[i];
+          // (its markers counted from where this clip starts, not where the last one was)
+          live.clipWas = undefined;
         }
         // 👣 a walk / run clip: moving, it steps by the ground covered (one loop a measured stride: its feet stay put);
         // on the spot, at its animation speed
@@ -1106,6 +1302,7 @@ export class LiveModels {
           const cs = this.clipStrideOf(src, clip);
           live.mixer.update(moving && cs > 0 ? (moved / (cs * strideX)) * clip.duration : step * animX);
         } else live.mixer.update(step);
+        this.clipMoments(live, clip);
         return;
       }
       if (live.action) { live.action.stop(); live.action = null; live.actionName = ''; }

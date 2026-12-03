@@ -49,7 +49,7 @@ const MY_BLOCKS: Record<string, string> = {
     + 'thrustJoystick moveWithFinger pathTo tankDrive steerJoystick gravity bounceEdges wrapEdges keepInside followPath stopPath jump3d setZ aimFinger wander '
     + 'flock aimNearest ifAimed shootForward walkToward walkDir walkJoystick jumpToPoint',
   Looks: 'angleFromDir angleFromDirUpright flipToMove faceJoystick setAngle rotateBy setColor setSize setEmoji flash setLayer burst trail setAlpha',
-  Animate: 'playAnim animWhenMoving setFrame animSpeed glideTo glideSize glideAlpha',
+  Animate: 'playAnim holdPose playOver animWhenMoving setFrame animSpeed glideTo glideSize glideAlpha',
   Camera: 'turnCamera3d cameraFollow cameraTo cameraTurn cameraShake cameraZoom',
   Sound: 'beep playSound stopSound playMusic stopMusic setVolume',
   Draw: 'drawShape drawBarOver drawBar drawText drawRect drawCircle drawLine drawMeter drawTextBox drawPanel drawPicture drawAlpha',
@@ -68,7 +68,7 @@ const WORLD = {
   tables: ['Loot'],
   rooms: ['Level 2', 'Menu'],
   // (not in it yet: asked of the lead -- a path, two animations, an action)
-  paths: ['Track'], anims: ['walk', 'idle'], actions: ['Fire'], tiles: ['lava'], stories: ['Intro'],
+  paths: ['Track'], anims: ['walk', 'idle', 'wave'], actions: ['Fire'], tiles: ['lava'], stories: ['Intro'],
 };
 const asText = (v: unknown) => String(v ?? '');
 const boxOf = (block: string, key: string): ParamDef | undefined => BLOCK_MAP[block]?.params.find((p) => p.key === key);
@@ -86,13 +86,13 @@ test('checkPack: a pack of these parts has no problems', () => {
 test('every block of the ten categories has an entry', () => {
   const missing = MY_IDS.filter((id) => !BLOCKS_A.entries.some((e) => e.target.kind === 'block' && e.target.id === id));
   assert.deepEqual(missing, []);
-  assert.equal(MY_IDS.length, 114, 'the ten categories hold 114 blocks');
+  assert.equal(MY_IDS.length, 116, 'the ten categories hold 116 blocks');
   for (const id of MY_IDS) assert.ok(BLOCK_MAP[id], `${id} is a block`);
 });
 test('every event has an entry', () => {
   const missing = Object.keys(EVENT_MAP).filter((t) => !EVENTS.entries.some((e) => e.target.kind === 'event' && e.target.type === t));
   assert.deepEqual(missing, []);
-  assert.equal(Object.keys(EVENT_MAP).length, 76, '71, and the Game Shell’s 5');
+  assert.equal(Object.keys(EVENT_MAP).length, 77, '72 (an animation’s marker among them), and the Game Shell’s 5');
 });
 test('the parts hold only their own (blocks of the ten categories; events)', () => {
   for (const e of BLOCKS_A.entries) assert.ok(e.target.kind === 'block' && MY_IDS.includes(e.target.id), `${e.id} is for one of these blocks`);

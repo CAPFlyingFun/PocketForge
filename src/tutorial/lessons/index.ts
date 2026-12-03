@@ -6,6 +6,7 @@
 //
 //   ⚡ Events as sentences   ✋ Make it draggable   🧲 Snap to a grid      📍 A turret on a hull
 //   🔹 This copy or every copy   🗂 Tidy events   👆 Tap and follow the finger   ⏱ Every few seconds
+//   🦴 Pose a 3D model
 //
 // For the rest of the editor:
 //   LESSONS                  how each is listed: { id, icon, title, minutes, about, feature?, also?, events?, topic }
@@ -33,6 +34,7 @@ import { MECHANIC_LESSON } from './mechanic';
 import { COMMAND_LESSON } from './command';
 import { ASSISTANT_LESSON } from './assistant';
 import { CHECK_LESSON } from './check';
+import { POSE_LESSON } from './pose3d';
 
 export type { LessonDef, LessonEntry } from './kit';
 export { startLesson, inLesson, leaveLessonFirst, beforeLesson, giveBack, isLessonId, readAside } from './run';
@@ -41,7 +43,7 @@ export { openLessons, lessonsSection, lessonsAbout, type LessonsFor } from './sc
 /** Every lesson, as data: its listing and its tutorial (the test reads them; the order is the list's). */
 export const LESSON_DEFS: LessonDef[] = [
   EVENTS_LESSON, DRAGGABLE_LESSON, GRID_LESSON, TURRET_LESSON, COPIES_LESSON, TIDY_LESSON, FINGER_LESSON, TIMER_LESSON,
-  SAY_IT_LESSON, MECHANIC_LESSON, COMMAND_LESSON, ASSISTANT_LESSON, CHECK_LESSON,
+  SAY_IT_LESSON, MECHANIC_LESSON, COMMAND_LESSON, ASSISTANT_LESSON, CHECK_LESSON, POSE_LESSON,
 ];
 
 /** ⏱ The two-minute lessons, as they're listed (the Home screen, Help › 🎓, the Feature Finder). */

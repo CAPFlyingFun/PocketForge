@@ -609,6 +609,19 @@ export class GameInstance {
     return sheet.anims.find((a) => a.name === this.anim) ?? sheet.anims[0] ?? null;
   }
 
+  /**
+   * 🧍 A pose held over its animation (the animator's, or a person's from the Character Builder's Pose Builder), by name;
+   * '' lets it go. `self.pose = "Hands on hips"` the same.
+   */
+  pose = '';
+  holdPose(name: string) { this.pose = String(name ?? ''); }
+  /** 💪 A clip played over the rest (one kept to some bones in the animator: a wave over a walk), by name; '' stops it. */
+  over = '';
+  playOver(name: string) { this.over = String(name ?? ''); }
+  stopOver() { this.over = ''; }
+  /** 🔔 The markers its clip reached this frame (the animator's: Footstep, Hit…). */
+  markersHit: string[] = [];
+
   /** Play a sheet animation by name, e.g. self.playAnim("walk"). fps is optional. */
   playAnim(name: string, fps?: number) {
     // Live 3D models: any of its clip names, or walk / run / stand for people ('' = automatic).
@@ -2041,6 +2054,26 @@ export class Game {
    * 🫀 Each copy with a live body: how many of her baby's kicks show now (self.kicks). And the drawer is told which
    * copies keep theirs: any other is let go at once (destroyed, the game restarted, turned off by a block).
    */
+  /**
+   * 🔔 Each model copy's clip moments since last frame: the markers reached (When its animation reaches a marker) and a
+   * clip played once that ended (When its animation ends); a clip over the rest that ended is let go.
+   */
+  private readClipMoments() {
+    if (!this.live) return;
+    for (const inst of this.instances) {
+      if (!inst.isModel) continue;
+      const m = this.live.takeClipMoments(inst.id);
+      inst.markersHit = m?.hits ?? [];
+      if (!m) continue;
+      if (m.ended && m.ended === inst.over) inst.over = '';
+      const evs = this.events.get(inst.obj.id) ?? [];
+      for (const ev of evs) {
+        if (ev.def.type === 'animMarker' && m.hits.length && (!ev.def.param || m.hits.includes(ev.def.param))) this.run(ev, inst, null);
+        else if (ev.def.type === 'animEnd' && m.ended && (!ev.def.param || ev.def.param === m.ended)) this.run(ev, inst, null);
+      }
+    }
+  }
+
   private readKicks() {
     if (!this.live) return;
     const keep = this.bodiesKept;
@@ -3766,6 +3799,10 @@ export class Game {
       const borrowed = this.opts.live;
       if (borrowed) borrowed.setLog((msg) => this.log(msg, 'error'));
       this.live = borrowed ?? new m.LiveModels((look, asset) => modelBytes(this.project, look, asset), (msg) => this.log(msg, 'error'));
+      // 🦴 the bone editor's clips and poses play by name on the models rigged their way
+      this.live.setRigs(this.project.rigs);
+      // 🧍 and the Pose Builder's poses and clips, held by name by its people
+      this.live.setPeople(this.project.peoplePoses);
       for (const look of looks) this.live.load(look);
       for (const f of this.pendingCcbs.splice(0)) f();
     }).catch((err) => this.log(`3D models need WebGL: ${(err as Error).message}`, 'error'));
@@ -4473,7 +4510,7 @@ export class Game {
         inst.idleW += ((pace < 0.05 ? 1 : 0) - inst.idleW) * Math.min(1, this.realDt * 3);
         const idle = idleAt(inst.obj.sprite.model!.idle, this.time + inst.id * 1.7, inst.idleW);
         const dir = (inst.angleUsed ? inst.angle : inst.flipX ? 180 : inst.modelDir) + idle.yaw;
-        this.liveItems.push({ id: inst.id, look: this.seenFrom(inst), pxW: inst.w * k, pxH: inst.h * k, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B , bug: this.bugSignals(inst), ...(inst.gait ? { gait: inst.gait } : {}), ...(inst.alive && inst.liveBody ? { liveBody: true } : {}) });
+        this.liveItems.push({ id: inst.id, look: this.seenFrom(inst), pxW: inst.w * k, pxH: inst.h * k, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B , bug: this.bugSignals(inst), ...(inst.gait ? { gait: inst.gait } : {}), ...(inst.alive && inst.liveBody ? { liveBody: true } : {}), ...(inst.pose ? { pose: inst.pose } : {}), ...(inst.over ? { over: inst.over } : {}) });
       }
       // 💬 a story line's live close-up: the character in the game drawn again, close (or its own copy when not here)
       const line = this.storyLine();
@@ -4490,6 +4527,7 @@ export class Game {
     }
     this.lastCells = cells;
     this.readKicks();
+    this.readClipMoments();
     this.frameNo++;
     this.livePortraits.clear();
     for (const item of this.liveItems) if (item.id <= PORTRAIT_ID) { const c = cells?.get(item.id); if (c) this.livePortraits.set(item.look.name, c); }
@@ -4713,11 +4751,12 @@ export class Game {
         inst.idleW += ((pace < 0.05 ? 1 : 0) - inst.idleW) * Math.min(1, this.realDt * 3);
         const dir = (inst.angleUsed ? inst.angle : inst.flipX ? 180 : inst.modelDir) + view.yaw;
         const look = inst.ownLook ?? inst.obj.sprite.model!;
-        this.liveItems.push({ id: inst.id, look: { ...look, elevation: 0 }, pxW: inst.w * cellRatio, pxH: inst.h * cellRatio, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B , bug: this.bugSignals(inst), ...(inst.gait ? { gait: inst.gait } : {}), ...(inst.liveBody ? { liveBody: true } : {}) });
+        this.liveItems.push({ id: inst.id, look: { ...look, elevation: 0 }, pxW: inst.w * cellRatio, pxH: inst.h * cellRatio, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B , bug: this.bugSignals(inst), ...(inst.gait ? { gait: inst.gait } : {}), ...(inst.liveBody ? { liveBody: true } : {}), ...(inst.pose ? { pose: inst.pose } : {}), ...(inst.over ? { over: inst.over } : {}) });
       }
       try { cells = this.live.frame(this.liveItems, this.dt); } catch (err) { this.log(`3D drawing failed: ${(err as Error).message}`, 'error'); this.live = null; }
       this.lastCells = cells;
       this.readKicks();
+      this.readClipMoments();
     }
     const items: Item3D[] = [];
     for (const inst of this.instances) {

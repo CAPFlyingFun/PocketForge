@@ -7,7 +7,7 @@
 //  • the tree (children after their parent, a broken file's loop still listed once), the search, a person's roles.
 // ------------------------------------------------------------
 import assert from 'node:assert/strict';
-import { boneLabel, boneTree, bonesMatching, rigBookFor, rigBookOf, rigSignature, rolesByBone, setBoneName, BONE_NAME_MOST, type RigBone } from '../src/rigs.ts';
+import { boneLabel, boneTree, bonesMatching, readRigs, rigBookFor, rigBookOf, rigSignature, rolesByBone, setBoneName, BONE_NAME_MOST, type RigBone } from '../src/rigs.ts';
 import type { Project } from '../src/types.ts';
 
 let passed = 0;
@@ -90,6 +90,38 @@ test('a person’s roles in words, by the bone each joint starts', () => {
   assert.equal(r.get(10), 'Right hand');
   assert.equal(r.get(16), 'Right foot');
   assert.equal(r.size, 17);
+});
+
+test('a project file\'s books are read as untrusted: the well-made kept, the broken left out', () => {
+  const read = readRigs([
+    null, 'x', { sig: 7, bones: 3 }, { sig: '3-abc' },
+    {
+      sig: '6-dino', name: 'Dilo', bones: 6, names: { Head: 'Head', Bad: 12 },
+      groups: [{ id: 'neck', name: 'Neck', bones: ['Neck', 5, 'Head'], chain: true }, { id: 'x' }],
+      pairs: [['ArmL', 'ArmR'], ['only one'], 'no'],
+      limits: { Neck: { x: [-40, 40], y: ['a', 1] }, Bad: 3 },
+      points: [{ name: 'Mouth', bone: 'Head', at: [0, 0.1, 0.2] }, { name: 'Broken', bone: 'Head', at: [0, 'x', 0] }],
+      clips: [
+        { name: 'Nod', length: 1, loop: false, keys: [{ t: 0, turns: {} }, { t: 0.5, ease: 'boing', turns: { Neck: [20, 0, 0], Bad: [1, 2] } }, { turns: {} }], markers: [{ t: 0.5, name: 'Down' }, { t: 'x' }], only: ['neck'] },
+        { name: 'Huge', length: 9999, keys: [] }, { length: 1 },
+      ],
+      poses: [{ name: 'Look', turns: { Neck: [0, 30, 0] }, hips: [0, -0.1, 0] }, { turns: {} }],
+      hips: 'Root',
+    },
+  ]);
+  assert.equal(read.length, 1);
+  const b = read[0];
+  assert.deepEqual(b.names, { Head: 'Head' });
+  assert.deepEqual(b.groups, [{ id: 'neck', name: 'Neck', bones: ['Neck', 'Head'], chain: true }]);
+  assert.deepEqual(b.pairs, [['ArmL', 'ArmR']]);
+  assert.deepEqual(b.limits, { Neck: { x: [-40, 40] } });
+  assert.deepEqual(b.points, [{ name: 'Mouth', bone: 'Head', at: [0, 0.1, 0.2] }]);
+  assert.equal(b.clips!.length, 2);
+  assert.deepEqual(b.clips![0], { name: 'Nod', length: 1, loop: false, keys: [{ t: 0, turns: {} }, { t: 0.5, turns: { Neck: [20, 0, 0] } }], only: ['neck'], markers: [{ t: 0.5, name: 'Down' }] });
+  assert.equal(b.clips![1].length, 120, 'held to two minutes');
+  assert.deepEqual(b.poses, [{ name: 'Look', turns: { Neck: [0, 30, 0] }, hips: [0, -0.1, 0] }]);
+  assert.equal(b.hips, 'Root');
+  assert.deepEqual(readRigs({ not: 'a list' }), []);
 });
 
 console.log(failures.join('\n'));
