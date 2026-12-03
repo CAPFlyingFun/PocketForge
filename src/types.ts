@@ -148,6 +148,8 @@ export interface ModelLook {
   /**
    * 🫀 LIVE BODY (the builder's body as a plain model): her insides run hidden -- the builder's own room, bare, never
    * drawn -- so her baby's kicks show on her belly (src/ccbsLive/liveBody.ts). Pregnant unless `pregnant` is false.
+   * ONLY WHILE A GAME PLAYS (an editor's preview stays still): this is where each copy starts; `self.liveBody` and the
+   * 🫀 live body block turn it on and off.
    */
   liveBody?: boolean;
   pregnant?: boolean;

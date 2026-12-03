@@ -573,6 +573,13 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
     toCode: (a) => onWho(a, `setPregnant(${a.on === 'off' ? 'false' : 'true'})`),
   },
   {
+    // 🫀 (Joshua, 2026-12-02: "live in game only… and needs to be code-able"): her live body for this copy, while the game
+    // plays -- the Look tab's Live body is where she starts
+    id: 'ccbsLiveBody', category: 'Character', label: '{who}: 🫀 live body {on}',
+    params: [WHO, { key: 'on', label: 'Live body', kind: 'choice', default: 'on', options: [['on', 'On'], ['off', 'Off']] }],
+    toCode: (a) => onWho(a, `setLiveBody(${a.on === 'off' ? 'false' : 'true'})`),
+  },
+  {
     id: 'ccbsHair', category: 'Character', label: '{who}: set hairstyle to {style}',
     params: [WHO, { key: 'style', label: 'Hairstyle', kind: 'choice', default: 'ponytail', options: allHairChoices() }],
     toCode: (a) => onWho(a, `setHair(${str(a.style)})`),

@@ -447,7 +447,7 @@ export class GameInstance {
    * A plain live model's own look for THIS copy (its belly, bust): what's drawn. The builder's body as a plain model
    * has the belly's and bust's shape keys; another model without them just stays as it is. false: not a plain model.
    */
-  private plainShapes(ch: { belly?: number; bust?: number; body?: Record<string, number>; pregnant?: boolean; kickTouch?: boolean; kickMood?: 'auto' | 'relaxed' | 'balanced' | 'busy' }): boolean {
+  private plainShapes(ch: { belly?: number; bust?: number; body?: Record<string, number>; pregnant?: boolean; kickTouch?: boolean; kickMood?: 'auto' | 'relaxed' | 'balanced' | 'busy'; liveBody?: boolean }): boolean {
     const look = this.obj.sprite.model;
     if (!look || look.ccbs || this.obj.sprite.shape !== 'model') return false;
     const was = this.ownLook ?? look;
@@ -471,6 +471,19 @@ export class GameInstance {
   kicked = 0;
   /** ✋ How many of her hands are on her belly at a kick now (0-2): a plain body's with Live body on. */
   handsOnBelly = 0;
+  /**
+   * 🫀 Her live body runs (the builder's body as a plain 3D model): her baby's kicks on her belly. Starts as its look's
+   * Live body says; a block or `self.liveBody = true / false` turns it on or off for this copy. It runs only while the
+   * game plays, and is let go the moment it is turned off, the copy is destroyed or the game stops.
+   */
+  get liveBody(): boolean { return !!(this.ownLook ?? this.obj.sprite.model)?.liveBody; }
+  set liveBody(on: boolean) { this.setLiveBody(on); }
+  /** ...the 🫀 live body block's (`self.setLiveBody(true)`, as `self.liveBody = true`). */
+  setLiveBody(on: boolean) {
+    if (!!on === this.liveBody) return;
+    if (this.plainShapes({ liveBody: !!on || undefined })) return;
+    if (on) this.game.warnOnce('🫀 liveBody: only the Character Builder\'s body as a plain 3D model has a live body (a live Character Builder character runs its own)');
+  }
   /** ✋ Whether her hand goes to a kick (on unless set false), and how often: 'auto' (by what she's doing), 'relaxed'
    *  (every kick), 'balanced' (half), 'busy' (30 %). */
   get kickTouch(): boolean { return (this.ownLook ?? this.obj.sprite.model)?.kickTouch !== false; }
@@ -2024,17 +2037,27 @@ export class Game {
     this.nodeRefs.set(name, r);
     return r;
   }
-  /** 🫀 Each copy with a live body: how many of her baby's kicks show now (self.kicks). */
+  /**
+   * 🫀 Each copy with a live body: how many of her baby's kicks show now (self.kicks). And the drawer is told which
+   * copies keep theirs: any other is let go at once (destroyed, the game restarted, turned off by a block).
+   */
   private readKicks() {
     if (!this.live) return;
+    const keep = this.bodiesKept;
+    keep.clear();
     for (const inst of this.instances) {
-      if (!inst.isModel || !(inst.ownLook ?? inst.obj.sprite.model)?.liveBody) continue;
+      if (!inst.isModel) continue;
+      if (!inst.alive || !inst.liveBody) { if (inst.kicks || inst.handsOnBelly || inst.kicked) { inst.kicks = 0; inst.handsOnBelly = 0; inst.kicked = 0; } continue; }
+      keep.add(inst.id);
       const st = this.live.liveBodyState(inst.id);
       inst.kicks = st.kicks;
       inst.handsOnBelly = st.hands;
       inst.kicked = this.live.takeKicks(inst.id);
     }
+    this.live.keepLiveBodies(keep);
   }
+  /** (the copies keeping a live body this frame: readKicks) */
+  private bodiesKept = new Set<number>();
   /** A node's body controls (Ship.body.x): read from its first copy, set on every copy. */
   private nodeBodies = new Map<string, Record<string, number>>();
   nodeBody(name: string): Record<string, number> {
@@ -3644,6 +3667,7 @@ export class Game {
       this.lastT = t;
       this.particles.light = this.frames.quality === 'low';
       if (this.live) this.live.lighter = this.frames.quality === 'low';
+      if (this.s3d) this.s3d.maxRatio = this.sharpest();
       // 🐞 paused: drawn, not stepped (⏭ steps one frame); a tap picks a copy to look at
       if (this.paused && !this.stepOnce) {
         this.dt = 0;
@@ -4449,7 +4473,7 @@ export class Game {
         inst.idleW += ((pace < 0.05 ? 1 : 0) - inst.idleW) * Math.min(1, this.realDt * 3);
         const idle = idleAt(inst.obj.sprite.model!.idle, this.time + inst.id * 1.7, inst.idleW);
         const dir = (inst.angleUsed ? inst.angle : inst.flipX ? 180 : inst.modelDir) + idle.yaw;
-        this.liveItems.push({ id: inst.id, look: this.seenFrom(inst), pxW: inst.w * k, pxH: inst.h * k, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B , bug: this.bugSignals(inst), ...(inst.gait ? { gait: inst.gait } : {}) });
+        this.liveItems.push({ id: inst.id, look: this.seenFrom(inst), pxW: inst.w * k, pxH: inst.h * k, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B , bug: this.bugSignals(inst), ...(inst.gait ? { gait: inst.gait } : {}), ...(inst.alive && inst.liveBody ? { liveBody: true } : {}) });
       }
       // 💬 a story line's live close-up: the character in the game drawn again, close (or its own copy when not here)
       const line = this.storyLine();
@@ -4652,6 +4676,8 @@ export class Game {
   cam3d: { yaw?: number; pitch?: number; distance?: number } = {};
   /** (in a 3D room: how high it's drawn -- one that walks its own heights where it is; the rest on the ground under them, and their own z above it) */
   private zDrawn(inst: GameInstance) { return inst.obj.solidTiles ? inst.z : inst.z + this.groundAt(inst.cx, inst.cy); }
+  /** 🔍 The most screen pixels a CSS pixel a room in 3D and its live models draw at: 3, or 2 while the quality is low. */
+  private sharpest() { return this.frames.quality === 'low' ? 2 : 3; }
   private draw3d(dpr: number, cw: number, ch: number) {
     const room = this.rooms[this.roomIndex];
     if (!this.s3d) {
@@ -4677,6 +4703,8 @@ export class Game {
     let cells: Map<number, Cell> | null = null;
     if (this.live) {
       this.liveItems.length = 0;
+      // (its picture at the screen's sharpness: 2 to 3 pixels a game pixel)
+      const cellRatio = Math.max(2, Math.min(this.sharpest(), dpr));
       for (const inst of this.instances) {
         if (!inst.visible || !inst.isModel || !inst.alive || this.onScreen(inst)) continue;
         const dx = inst.x - inst.xprevious, dy = inst.y - inst.yprevious;
@@ -4685,7 +4713,7 @@ export class Game {
         inst.idleW += ((pace < 0.05 ? 1 : 0) - inst.idleW) * Math.min(1, this.realDt * 3);
         const dir = (inst.angleUsed ? inst.angle : inst.flipX ? 180 : inst.modelDir) + view.yaw;
         const look = inst.ownLook ?? inst.obj.sprite.model!;
-        this.liveItems.push({ id: inst.id, look: { ...look, elevation: 0 }, pxW: inst.w * 2, pxH: inst.h * 2, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B , bug: this.bugSignals(inst), ...(inst.gait ? { gait: inst.gait } : {}) });
+        this.liveItems.push({ id: inst.id, look: { ...look, elevation: 0 }, pxW: inst.w * cellRatio, pxH: inst.h * cellRatio, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B , bug: this.bugSignals(inst), ...(inst.gait ? { gait: inst.gait } : {}), ...(inst.liveBody ? { liveBody: true } : {}) });
       }
       try { cells = this.live.frame(this.liveItems, this.dt); } catch (err) { this.log(`3D drawing failed: ${(err as Error).message}`, 'error'); this.live = null; }
       this.lastCells = cells;

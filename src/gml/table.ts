@@ -130,7 +130,7 @@ export const INSTANCE_MEMBERS = new Set([
   'modelDir', 'moveToward', 'movingDirection', 'name', 'neighbours', 'noise', 'noiseSeed', 'obj', 'onCeiling', 'onGrid',
   'onGround', 'onLog', 'onWall', 'overBy', 'ownLook', 'parentNode', 'path', 'pathCells', 'pathFoundAt', 'pathGoal', 'pathPlace',
   'pathTo', 'pickTarget', 'pickUp', 'placeAt', 'plainShapes', 'playAnim', 'pointAt', 'ready', 'runSpeed', 'setAlarm', 'setBeard',
-  'setBelly', 'setBust', 'setEyeColour', 'setHair', 'setHairColour', 'setPregnant', 'shoot', 'spawnAt', 'speed', 'startRoom',
+  'setBelly', 'setBust', 'setEyeColour', 'setHair', 'setHairColour', 'setLiveBody', 'setPregnant', 'shoot', 'spawnAt', 'speed', 'startRoom',
   'state', 'stateTime', 'steer', 'stepGlides', 'stickFrame', 'stickFront', 'stickMove', 'stickWay', 'stopPath', 'tag',
   'takeControl', 'tankDrive', 'target', 'team', 'tileWasBy', 'timerWaits', 'timers', 'touches', 'trail', 'trailAt', 'turnDirToward',
   'turnOnGrid', 'turnStep', 'turnToward', 'unjoin', 'vars', 'viewWasBy', 'visible', 'vspeed', 'w', 'walkDir', 'walkJoystick',

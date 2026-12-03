@@ -216,10 +216,17 @@ export class Scene3D {
     this.camera.lookAt(this.target.x + shakeX, this.target.y + shakeY, this.target.z);
   }
 
+  /**
+   * 🔍 Sharpest it draws: the screen's own pixels, up to this many a CSS pixel -- 3 on a phone that has them (an iPhone
+   * does; Joshua, 2026-12-02: "iPhone (at least mine can do x3)… so we can have sharper visual games"; it was 2), 2 while
+   * the game's automatic quality is low. GAME TUNING.
+   */
+  maxRatio = 3;
+
   /** Draw the things standing in the room, in a viewport (CSS pixels of the canvas). */
   render(items: Item3D[], cssW: number, cssH: number, vp?: { x: number; y: number; w: number; h: number }) {
     this.frameNo++;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(this.maxRatio, window.devicePixelRatio || 1);
     if (this.canvas.width !== Math.round(cssW * dpr) || this.canvas.height !== Math.round(cssH * dpr)) this.renderer.setSize(cssW, cssH, false);
     this.renderer.setPixelRatio(dpr);
     const v = vp ?? { x: 0, y: 0, w: cssW, h: cssH };

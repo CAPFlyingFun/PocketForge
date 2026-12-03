@@ -93,6 +93,12 @@ export interface LiveDraw {
   bug?: Omit<BugSignals, 'pace' | 'moved'>;
   /** Draw ANOTHER instance's model again, with this look's camera (a story's close-up of a character in the game). */
   of?: number;
+  /**
+   * 🫀 Its live body runs (its look's Live body, or the game's `self.liveBody`). ONLY A PLAYING GAME ASKS: an editor's
+   * preview never does, whatever its look says (Joshua, 2026-12-02: "live in game only, preview is not live even if you
+   * have it on as that's a settings, and needs to be code-able").
+   */
+  liveBody?: boolean;
   /** 🧍 How much of its idle motion shows (1 standing still), and the game's clock for it. */
   idleW?: number;
   /**
@@ -215,8 +221,13 @@ interface KickUniforms {
   rest: { value: THREE.Matrix4 };
   units: { value: THREE.Matrix3 };
 }
-/** 🫀 At most this many live bodies run at once (each is the builder's room, hidden): a main character's, GAME TUNING. */
-export const LIVE_BODY_MOST = 2;
+/**
+ * 🫀 At most this many live bodies run at once (each is the builder's room, hidden, some 290 MB while it runs): ONE on a
+ * phone (a finger and no mouse or trackpad beside it), two on a computer -- a main character's. GAME TUNING.
+ */
+export const LIVE_BODY_MOST = (() => {
+  try { return matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches ? 1 : 2; } catch { return 2; }
+})();
 /** A copy's live body: opening, running, or why it couldn't open. */
 interface BodySlot { body: LiveBody | null; failed: string; seen: number; stepped: number; started: number }
 
@@ -309,6 +320,9 @@ export class LiveModels {
    * back) and its other models let go.
    */
   releaseGame() {
+    // 🫀 its live bodies let go at once (each holds a hidden room of the builder's; only a game opens them)
+    for (const id of [...this.bodies.keys()]) this.dropBody(id);
+    this.bodiesKept = null;
     this.ccbs?.lendAll();
     for (const live of [...this.lives.values()]) if (live.id >= 0) this.drop(live);
   }
@@ -362,8 +376,9 @@ export class LiveModels {
       if (!live) live = this.make(item.id, key, src, item.look);
       live.seen = this.frameNo;
       // 🫀 its live body: her insides run hidden, her baby's kicks shown on its skin
-      if (item.look.liveBody && src.shapeNames.includes('belly200')) this.liveBodyFor(item, live, dt);
+      if (item.liveBody && src.shapeNames.includes('belly200')) this.liveBodyFor(item, live, dt);
       else {
+        if (this.bodies.has(item.id)) this.dropBody(item.id); // (turned off: let go now, not later)
         if (live.kick) for (const v of live.kick.at.value) v.w = 0;
         live.touch?.step(item.playing ? dt : 0, null, 'relaxed', false, false);   // (her hand lets go)
       }
@@ -381,7 +396,8 @@ export class LiveModels {
     // Let go of instances that are gone.
     for (const live of [...this.lives.values()]) if (live.seen < this.frameNo - 30) this.drop(live);
     // (a live body nobody has drawn for a while: its room let go)
-    for (const [id, slot] of [...this.bodies]) if (slot.seen < this.frameNo - 30) { slot.body?.dispose(); this.bodies.delete(id); }
+    // (a live body the game no longer keeps, or not drawn for half a second when no game says which it keeps)
+    for (const [id, slot] of [...this.bodies]) if (!this.bodiesKept?.has(id) && slot.seen < this.frameNo - 30) this.dropBody(id);
 
     let shrink = 1;
     let spots: { x: number; y: number }[] = [];
@@ -661,6 +677,27 @@ export class LiveModels {
   // 🫀 Live bodies (ccbsLive/liveBody.ts): the builder's room for her insides, hidden, one a copy, LIVE_BODY_MOST at once
   // ============================================================
   private bodies = new Map<number, BodySlot>();
+  /** The copies whose live body the game keeps (said each frame: `keepLiveBodies`), drawn or not. */
+  private bodiesKept: Set<number> | null = null;
+  /**
+   * 🫀 The game says which copies' live bodies it keeps, each frame: any other is let go NOW (destroyed, the game
+   * restarted, `self.liveBody = false`), and these are kept while they are off screen (opening one again takes seconds).
+   */
+  keepLiveBodies(ids: ReadonlySet<number>) {
+    const kept = (this.bodiesKept ??= new Set());
+    kept.clear();
+    for (const id of ids) kept.add(id);
+    for (const id of [...this.bodies.keys()]) if (!ids.has(id)) this.dropBody(id);
+  }
+  /** 🫀 How many live bodies are open or opening now. */
+  liveBodiesNow() { return this.bodies.size; }
+  /** Let a live body go now (one still opening is let go when it is in). */
+  private dropBody(id: number) {
+    const slot = this.bodies.get(id);
+    if (!slot) return;
+    slot.body?.dispose();
+    this.bodies.delete(id);
+  }
   /** ✋ Her hand to a kick (loaded with the first live body). */
   private kickTouchMod: typeof import('./ccbsLive/kickTouch') | null = null;
   private kickTouchLoading: Promise<unknown> | null = null;

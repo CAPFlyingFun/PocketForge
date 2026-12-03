@@ -153,6 +153,8 @@ export const BUILT_IN: HelpItem[] = [
   S('self.setBust(', 'self.setBust(size)', '🧍 Bust size, -100 to 100'),
   S('self.setPregnant(', 'self.setPregnant(on)', '🧍 Pregnant or not', 'self.setPregnant(true)'),
   S('self.kicks', 'self.kicks', '🫀 How many of her baby\'s kicks show on her belly now, 0–3 (Live body on)'),
+  S('self.liveBody', 'self.liveBody', '🫀 Her live body runs (true) or not (false): only while the game plays; off lets it go at once. Starts as the Look tab says', 'self.liveBody = true'),
+  S('self.setLiveBody(', 'self.setLiveBody(on)', '🫀 Turn her live body on or off (as self.liveBody = …)', 'self.setLiveBody(false)'),
   S('self.handsOnBelly', 'self.handsOnBelly', '✋ How many of her hands went to a kick, 0–2'),
   S('self.kickMood', 'self.kickMood', '✋ How often her hand goes to a kick: auto, relaxed, balanced, busy', 'self.kickMood = "busy"'),
   S('self.kickTouch', 'self.kickTouch', '✋ Her hand goes to a kick (true) or not (false)', 'self.kickTouch = false'),

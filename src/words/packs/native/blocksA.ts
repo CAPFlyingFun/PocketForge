@@ -1279,6 +1279,20 @@ const CHARACTER: WordEntry[] = [
     says: 'turn pregnant off [for the {who}]',
     tests: [['turn pregnant off']],
   }),
+  block('ccbsLiveBody', 1, {
+    args: { on: 'on' },
+    phrases: ['(turn|switch|set) [the] live body on [for [the] {who}]', '(turn|switch) on [the] live body [(for|of) [the] {who}]', '(start|run) [the] live body [(for|of) [the] {who}]', 'give [[the] {who}] [a] live body'],
+    slots: { who: WHO },
+    says: 'turn the live body on [for the {who}]',
+    tests: [['turn the live body on'], ['turn live body on for Player', { who: 'Player' }], ['start the live body']],
+  }),
+  block('ccbsLiveBody', 2, {
+    args: { on: 'off' },
+    phrases: ['(turn|switch|set) [the] live body off [for [the] {who}]', '(turn|switch) off [the] live body [(for|of) [the] {who}]', 'stop [the] live body [(for|of) [the] {who}]'],
+    slots: { who: WHO },
+    says: 'turn the live body off [for the {who}]',
+    tests: [['turn the live body off'], ['stop the live body']],
+  }),
   ...HAIRSTYLES.map(([n, style, w, said]) => block('ccbsHair', n, {
     args: { style },
     phrases: [`(set|change) [the] (hairstyle|hair style|hair) [of [the] {who}] to ${w}`, `give [[the] {who}] ${w}`],

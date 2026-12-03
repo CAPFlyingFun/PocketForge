@@ -53,7 +53,7 @@ const MY_BLOCKS: Record<string, string> = {
   Camera: 'turnCamera3d cameraFollow cameraTo cameraTurn cameraShake cameraZoom',
   Sound: 'beep playSound stopSound playMusic stopMusic setVolume',
   Draw: 'drawShape drawBarOver drawBar drawText drawRect drawCircle drawLine drawMeter drawTextBox drawPanel drawPicture drawAlpha',
-  Character: 'ccbsOutfit ccbsBelly ccbsBellyAdd ccbsBust ccbsBustAdd ccbsBodySet ccbsBodyAdd ccbsPregnant ccbsHair ccbsHairColour ccbsEyes ccbsBeard',
+  Character: 'ccbsOutfit ccbsBelly ccbsBellyAdd ccbsBust ccbsBustAdd ccbsBodySet ccbsBodyAdd ccbsPregnant ccbsLiveBody ccbsHair ccbsHairColour ccbsEyes ccbsBeard',
   Bug: 'bugBite bugJaws bugFeed',
   Shapes: 'shapeSet shapeRandom shapeTurn shapeFlip ifShapeCells',
   Grids: 'gridSpawn gridSpawnFrom ifGridRoom gridMoveMe gridTurnMe gridShapeMe gridTakeOff gridSetCell ifCellIs gridAddArea forEachTouching',
@@ -86,7 +86,7 @@ test('checkPack: a pack of these parts has no problems', () => {
 test('every block of the ten categories has an entry', () => {
   const missing = MY_IDS.filter((id) => !BLOCKS_A.entries.some((e) => e.target.kind === 'block' && e.target.id === id));
   assert.deepEqual(missing, []);
-  assert.equal(MY_IDS.length, 113, 'the ten categories hold 113 blocks');
+  assert.equal(MY_IDS.length, 114, 'the ten categories hold 114 blocks');
   for (const id of MY_IDS) assert.ok(BLOCK_MAP[id], `${id} is a block`);
 });
 test('every event has an entry', () => {

@@ -21,6 +21,7 @@ export const is3dViewOpen = () => !!open;
 export function toggle3dView(wrap: HTMLElement, images: Map<string, HTMLImageElement>, after: () => void) {
   if (open) { close3dView(); after(); return; }
   const s3 = new Scene3D();
+  s3.maxRatio = 2; // (the editor's look at the room stays as sharp as it was: a game draws at up to 3)
   const room = editRoom();
   const view = view3dOf(room);
   const p = state.project;

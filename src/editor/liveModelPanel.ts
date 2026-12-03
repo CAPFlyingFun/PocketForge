@@ -424,24 +424,21 @@ function fillCharacterSettings(slot: HTMLElement, obj: ObjectDef) {
 
 /**
  * 🫀 LIVE BODY (the builder's body as a plain model): her insides run hidden, so her baby's kicks show on her belly
- * (ccbsLive/liveBody.ts). Its line says how it's going, read from the preview's own (the Look tab's live picture runs
- * one as the game will).
+ * (ccbsLive/liveBody.ts). ONLY WHILE A GAME PLAYS: this setting is where each copy starts, and the preview here stays a
+ * still body (Joshua, 2026-12-02: "live in game only, preview is not live even if you have it on as that's a settings,
+ * and needs to be code-able" -- it opened as the box was ticked, and each one let go stayed in memory).
  */
 function liveBodyCard(look: ModelLook, set: (patch: Partial<ModelLook>, picture?: boolean) => void): HTMLElement {
   const line = h('span', { class: 'hint tiny', 'data-role': 'live-body-state' }, '');
   const say = () => {
-    if (!look.liveBody) { line.textContent = 'Off: a still body, the lightest.'; return; }
-    const st = getStudio().liveBodyState(PLAIN_PREVIEW_ID);
-    line.textContent = st.state === 'ready' ? `Running · kicks showing now: ${st.kicks}${st.hands ? ` · ✋ ${st.hands === 2 ? 'both hands' : 'a hand'} on her belly${st.looking ? ', looking down' : ''}` : ''}` : st.state === 'opening' ? 'Opening her insides… (the builder’s room, hidden: a few seconds)'
-      : st.state === 'busy' ? `Waiting: ${LIVE_BODY_MOST} live bodies are running already` : st.state === 'off' ? 'Starts in the preview above and in the game' : `⚠️ ${st.state}`;
+    line.textContent = look.liveBody ? 'On: it starts when the game plays (the preview here stays a still body).' : 'Off: a still body, the lightest.';
   };
-  const tick = () => { if (!line.isConnected) return; say(); setTimeout(tick, 600); };
-  setTimeout(tick, 0);
+  say();
   const box = h('div', { class: 'card live-body', 'data-role': 'live-body' },
     h('label', { class: 'check' },
       h('input', { type: 'checkbox', checked: !!look.liveBody, 'data-role': 'live-body-on', onchange: (e: Event) => { set({ liveBody: (e.target as HTMLInputElement).checked || undefined }, false); say(); preg.hidden = touch.hidden = !look.liveBody; } }),
       h('b', null, ' 🫀 Live body: her baby’s kicks show on her belly')),
-    h('p', { class: 'hint tiny' }, 'Runs the Character Builder’s own room for her insides (her baby, womb and springs), hidden and never drawn — as Galaxy Defenders does. Kicks follow her week, which comes from her belly: they show from about 40%. Heavier than a still body: at most ' + LIVE_BODY_MOST + ' at once, so keep it for your main character. In code: self.kicks is how many show now (0–3).'),
+    h('p', { class: 'hint tiny' }, 'Runs the Character Builder’s own room for her insides (her baby, womb and springs), hidden and never drawn — as Galaxy Defenders does. Only while the game plays: this is where she starts, and it’s let go the moment the game stops, she’s destroyed or it’s turned off. Kicks follow her week, which comes from her belly: they show from about 40%. Heavier than a still body: at most ' + LIVE_BODY_MOST + ' at once on this device (1 on a phone, 2 on a computer), so keep it for your main character. In code: self.liveBody = true / false turns it on or off, self.kicks is how many show now (0–3). Block: 🫀 Live body on / off.'),
     line);
   const preg = h('label', { class: 'check' },
     h('input', { type: 'checkbox', checked: look.pregnant !== false, onchange: (e: Event) => set({ pregnant: (e.target as HTMLInputElement).checked ? undefined : false }, false) }),
