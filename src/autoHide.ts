@@ -109,23 +109,48 @@ function homeScreenApp(): boolean {
 }
 
 /**
- * The screen's full height for an iPhone Home Screen app (otherwise null): its page is always the whole screen there
- * (viewport-fit=cover, a see-through status bar), so it is given the screen's own height whatever the phone reports --
- * a page told 932 and laid out 873 can't be caught by its numbers (Joshua, 2026-12-03, after 2.3.18: "the whole thing
- * is still offset up"). Which way it is held is read by the window's WIDTH, which an iPhone tells right; its height is
- * what it tells short.
+ * The screen's full height for an iPhone Home Screen app, in the page's CSS pixels (the screen's points over the page's
+ * zoom), otherwise null: its page is always the whole screen there (viewport-fit=cover, a see-through status bar), so
+ * it is given the screen's own height whatever the phone reports -- a page told 932 and laid out 873 can't be caught by
+ * its numbers (Joshua, 2026-12-03, after 2.3.18: "the whole thing is still offset up"). Which way it is held, and the
+ * zoom, are read by the window's WIDTH, which an iPhone tells right; its height is what it tells short.
  */
 export function fullScreenHeight(): number | null {
   if (!homeScreenApp()) return null;
-  const long = Math.max(screen.width, screen.height), short = Math.min(screen.width, screen.height);
-  const w = window.innerWidth;
-  // (not the whole screen's width either way -- an iPad's split view: left as it is)
-  const tall = Math.abs(w - short) <= 2 ? long : Math.abs(w - long) <= 2 ? short : null;
-  if (tall === null) return null;
+  const z = zoomedScreen();
+  if (!z) return null;
   // (the window's height and the page's as laid out -- the page's when it is this window's: far less is something else)
   const doc = typeof document !== 'undefined' && document.defaultView === window ? document.documentElement?.clientHeight ?? 0 : 0;
   const laid = doc > 0 ? Math.min(window.innerHeight, doc) : window.innerHeight;
-  return tall - laid <= SHORT_MOST ? tall : null;
+  // (how far short of the screen the page is laid out, in the screen's own points)
+  const short = z.down - laid * z.zoom;
+  return short >= -2 && short <= SHORT_MOST ? Math.ceil(z.down / z.zoom) : null;
+}
+
+/** Safari's page zoom steps (aA › − / +, Settings › Safari › Page Zoom). */
+const ZOOMS = [0.5, 0.75, 0.85, 1, 1.15, 1.25, 1.5, 1.75, 2, 2.5, 3];
+
+/**
+ * 🔍 The page's zoom (Safari's page zoom: a Home Screen app takes its website's) and the screen's size across and down
+ * as held, in the screen's points. Joshua's iPhone, 2026-12-03 (Help's 📱 line): "window 374×759 · screen 430×932" --
+ * the page zoomed 115%, so the window is never the screen's width and nothing here thought it a Home Screen app the
+ * whole screen's size (2.3.20 to 2.3.26). Which way it is held is the window's own shape; the zoom is the screen's width
+ * over the window's, kept only near one of Safari's steps -- an iPad's split view (a window part of the screen's width)
+ * is not a zoom, nor is a window whose height times that "zoom" is past the screen.
+ */
+export function zoomedScreen(): { zoom: number; across: number; down: number } | null {
+  if (typeof screen === 'undefined' || typeof window === 'undefined') return null;
+  const long = Math.max(screen.width, screen.height), short = Math.min(screen.width, screen.height);
+  const w = window.innerWidth, hh = window.innerHeight;
+  if (!(w > 0 && hh > 0 && long > 0)) return null;
+  const upright = hh >= w;
+  const across = upright ? short : long, down = upright ? long : short;
+  const raw = across / w;
+  const step = ZOOMS.find((z) => Math.abs(raw - z) <= z * 0.015);
+  if (step === undefined) return null;
+  // (a window taller, at that zoom, than the screen: not the whole screen zoomed)
+  if (hh * step > down + 2) return null;
+  return { zoom: step, across, down };
 }
 
 /** 📱 The page's safe-area insets now, in CSS pixels (a hidden box padded by them: env() can't be read straight). */
@@ -152,6 +177,7 @@ export function screenLine(): string {
   return `📱 window ${window.innerWidth}×${window.innerHeight} · page ${doc.clientHeight} · screen ${screen.width}×${screen.height}`
     + `${vv ? ` · seen ${Math.round(vv.height)}${vv.offsetTop ? ` @${Math.round(vv.offsetTop)}` : ''}` : ''}${window.scrollY ? ` · scrolled ${Math.round(window.scrollY)}` : ''}`
     + ` · safe ${i.t}/${i.r}/${i.b}/${i.l}`
+    + `${(() => { const z = zoomedScreen(); return z ? (z.zoom !== 1 ? ` · zoom ${Math.round(z.zoom * 100)}%` : '') : ' · zoom ?'; })()}`
     + ` · ${homeScreenApp() ? 'app' : 'browser'}${kept ? ` · kept ${kept}` : ''}${full ? ` · full ${full}` : ' · full —'}`
     + `${heals ? ` · healed ×${heals}` : ''}`;
 }
@@ -170,11 +196,10 @@ let heals = 0;
 let healedAt = -Infinity;
 function healViewport() {
   if (typeof document === 'undefined' || !document.body || !homeScreenApp() || typing()) return;
-  const long = Math.max(screen.width, screen.height), short = Math.min(screen.width, screen.height);
-  const w = window.innerWidth;
-  const tall = Math.abs(w - short) <= 2 ? long : Math.abs(w - long) <= 2 ? short : null;
-  if (tall === null) return;
-  const gap = tall - window.innerHeight;
+  const z = zoomedScreen();
+  if (!z) return;
+  // (how far short of the screen the window is, in the screen's points)
+  const gap = z.down - window.innerHeight * z.zoom;
   if (gap < 20 || gap > SHORT_MOST) return;
   const now = performance.now();
   if (now - healedAt < 3000) return;
