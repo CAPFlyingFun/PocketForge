@@ -61,6 +61,13 @@ const H: Record<string, BlockHelp> = {
   copyThis: { help: 'Makes copies of the thing touched (or of itself) where it is, with its variables and its body: a ball through a ×3 gate.', more: 'Each copy goes a little differently (spread). With ☝️ Only continue the first time … a gate counts each ball once.', see: ['onceEach'] },
   onceEach: { help: 'Goes on only the first time the thing touched (or this) does this here — and its copies count as having done it.', more: 'A gate’s check: without it, a ×2 gate would double its own copies forever.' },
   countTouching: { help: 'Puts how many of a node touch it now into a variable: balls in a cup.' },
+  startBattle: { help: 'Starts a turn battle: the copies whose team variable is the player’s team against the other team’s, in speed order each round.', more: 'Each unit acts in ⚔️ When its turn starts and ends its turn. 🏆 When the battle is won / 💀 lost run when a team has no one standing. 🎲 Turn battle waves starts one for you.', see: ['endTurn', 'strikeUnit'] },
+  endTurn: { help: 'Ends this unit’s turn; the next unit’s turn starts after the pause.', more: 'A unit that waits for the player (a tap) ends its turn once it has acted.' },
+  strikeUnit: { help: 'Strikes a foe it picks itself — the nearest, a random one, the weakest, the strongest, or the one the player tapped — with a lunge, a shot or at once.', more: 'Its hit points (hp) go down by the damage; a −3 pops up over it. At 0 a ⚔️ Turn battler is out.' },
+  strikeThis: { help: 'Strikes the copy you name (the thing touched, one kept in a variable) for that damage.' },
+  healUnit: { help: 'Heals the most hurt (or the weakest, or a random one) of its own team, or itself — never past its hpMax.' },
+  ifMyTurn: { help: 'Goes on only while it is (or isn’t) this unit’s turn in a turn battle: a tap that should only count on its turn.' },
+  pickUnitInto: { help: 'Keeps a foe or an ally — the nearest, random, weakest, strongest, most hurt, or the one tapped — in a variable, to strike or heal it later.' },
   // ---- Looks ----
   angleFromDir: { help: 'Turns its picture to point the way it’s moving.', more: 'GameMaker’s image_angle = direction. For side-view art that would go upside down, use "Face moving direction (stay upright)".' },
   angleFromDirUpright: { help: 'Turns its picture the way it moves, mirrored instead of upside down when going left.' },

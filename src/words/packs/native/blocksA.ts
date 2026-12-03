@@ -1787,4 +1787,88 @@ const PHYSICS: WordEntry[] = [
   }),
 ];
 
-export const BLOCKS_A: PackPart = { entries: [...MOVE, ...PHYSICS, ...LOOKS, ...ANIMATE, ...CAMERA, ...SOUND, ...DRAW, ...CHARACTER, ...BODY_WORDS, ...BUG, ...SHAPES, ...GRIDS] };
+// ============================================================
+// ⚔️ Battle (turnBattle.ts: two teams take turns in speed order)
+// ============================================================
+const BATTLE: WordEntry[] = [
+  block('startBattle', 1, {
+    phrases: ['start a (turn|turn based) battle [of] {us} (against|versus|vs) {them}', 'begin [the] (turn|turn based) battle [of] {us} (against|versus|vs) {them}'],
+    slots: { us: S('text'), them: S('text') },
+    says: 'start a turn battle of {us} against {them}',
+    tests: [['start a turn battle of heroes against foes', { us: 'heroes', them: 'foes' }]],
+  }),
+  block('endTurn', 1, {
+    phrases: ['end (my|its|the) turn', '(pass|finish) (my|its|the) turn'],
+    says: 'end my turn',
+    tests: [['end my turn'], ['pass the turn']],
+  }),
+  block('strikeUnit', 1, {
+    args: { how: 'front' },
+    phrases: ['(strike|attack|hit) the (nearest|front) (foe|enemy) for {amount}', '(strike|attack|hit) the (foe|enemy) in front for {amount}'],
+    slots: { amount: S('number') },
+    says: 'strike the nearest foe for {amount}',
+    tests: [['attack the nearest enemy for 5', { amount: 5 }]],
+  }),
+  block('strikeUnit', 2, {
+    args: { how: 'weakest' },
+    phrases: ['(strike|attack|hit) the weakest (foe|enemy) for {amount}', 'finish off the weakest (foe|enemy) for {amount}'],
+    slots: { amount: S('number') },
+    says: 'strike the weakest foe for {amount}',
+    tests: [['attack the weakest enemy for 4', { amount: 4 }]],
+  }),
+  block('strikeUnit', 3, {
+    args: { how: 'random' },
+    phrases: ['(strike|attack|hit) a random (foe|enemy) for {amount}', '(strike|attack|hit) any (foe|enemy) for {amount}'],
+    slots: { amount: S('number') },
+    says: 'strike a random foe for {amount}',
+    tests: [['hit a random foe for 2', { amount: 2 }]],
+  }),
+  block('strikeUnit', 4, {
+    args: { how: 'tapped' },
+    phrases: ['(strike|attack|hit) the (foe|enemy) (tapped|I tapped|that was tapped) for {amount}', '(strike|attack|hit) the tapped (foe|enemy) for {amount}'],
+    slots: { amount: S('number') },
+    says: 'strike the tapped foe for {amount}',
+    tests: [['attack the tapped enemy for 6', { amount: 6 }]],
+  }),
+  block('strikeThis', 1, {
+    phrases: ['(strike|attack|hit) the (touched one|thing touched|other one) for {amount}', 'deal {amount} damage to the (touched one|thing touched|other one)'],
+    slots: { amount: S('number') },
+    says: 'strike the touched one for {amount}',
+    tests: [['deal 3 damage to the other one', { amount: 3 }]],
+  }),
+  block('healUnit', 1, {
+    args: { who: 'hurt' },
+    phrases: ['heal the most hurt (ally|friend|teammate) by {amount}', 'heal (my|the) (team|allies) by {amount}'],
+    slots: { amount: S('number') },
+    says: 'heal the most hurt ally by {amount}',
+    tests: [['heal the most hurt ally by 4', { amount: 4 }]],
+  }),
+  block('healUnit', 2, {
+    args: { who: 'self' },
+    phrases: ['heal (me|myself|itself) by {amount}', 'heal (me|myself|itself) for {amount} (hp|hit points)'],
+    slots: { amount: S('number') },
+    says: 'heal me by {amount}',
+    tests: [['heal myself by 2', { amount: 2 }], ['heal myself for 3 hp', { amount: 3 }]],
+  }),
+  block('ifMyTurn', 1, {
+    args: { whose: 'mine' },
+    phrases: ["only if it's my turn", "only (continue|go on) (if|when) it is my turn"],
+    says: "only if it's my turn",
+    tests: [["only if it's my turn"]],
+  }),
+  block('ifMyTurn', 2, {
+    args: { whose: 'notMine' },
+    phrases: ["only if it's not my turn", "only (continue|go on) (if|when) it is not my turn"],
+    says: "only if it's not my turn",
+    tests: [["only if it's not my turn"]],
+  }),
+  block('pickUnitInto', 1, {
+    args: { how: 'front', side: 'foes' },
+    phrases: ['(set|put) {into} to the nearest (foe|enemy)', '(pick|choose) the nearest (foe|enemy) (into|as) {into}'],
+    slots: { into: S('var') },
+    says: 'set {into} to the nearest foe',
+    tests: [['set gold to the nearest enemy', { into: 'gold' }]],
+  }),
+];
+
+export const BLOCKS_A: PackPart = { entries: [...MOVE, ...PHYSICS, ...BATTLE, ...LOOKS, ...ANIMATE, ...CAMERA, ...SOUND, ...DRAW, ...CHARACTER, ...BODY_WORDS, ...BUG, ...SHAPES, ...GRIDS] };

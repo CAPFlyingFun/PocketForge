@@ -311,6 +311,21 @@ const PLACES: WordEntry[] = [
     says: 'when it (bounces off a {node}|bounces off anything)',
     tests: [['when it bounces off a Rock', 'Rock'], ['when this crashes into the Coin', 'Coin'], 'when it bounces off anything'],
   }),
+  event('turnStart', 1, {
+    phrases: ['when (its|my|this one\'s) turn (starts|comes|begins)', 'on (its|my) turn'],
+    says: 'when its turn starts',
+    tests: ['when its turn starts', 'on my turn'],
+  }),
+  event('battleWon', 1, {
+    phrases: ['when the battle is won', 'when (we|you) win the battle'],
+    says: 'when the battle is won',
+    tests: ['when the battle is won', 'when we win the battle'],
+  }),
+  event('battleLost', 1, {
+    phrases: ['when the battle is lost', 'when (we|you) lose the battle'],
+    says: 'when the battle is lost',
+    tests: ['when the battle is lost', 'when we lose the battle'],
+  }),
   event('tileEnter', 1, {
     phrases: ['when it steps onto [(a|the)] tile', 'when it (steps|walks|goes) (on|onto) [the] tile {tile}', 'when it (steps|walks|goes) (on|onto) [(a|the)] {tile} tile'],
     slots: { tile: P('tile', '') },

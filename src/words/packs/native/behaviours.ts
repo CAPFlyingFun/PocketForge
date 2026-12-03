@@ -296,6 +296,38 @@ export const BEHAVIOURS: PackPart = {
       says: 'make it a divide gate for the {what} by {amount}',
       tests: [['make it a divide gate for the coin by 2', { what: 'Coin', amount: 2 }]],
     }),
+    // ⚔️ Turn battler: a unit in a turn battle
+    bh('turnBattler', 1, {
+      phrases: [`make ${IT} a (hero|fighter|unit) in [a] turn [based] battle`, `make ${IT} fight [in] turns [on the heroes team]`],
+      settings: { team: 'heroes' },
+      says: 'make it a hero in a turn battle',
+      tests: [['make it a hero in a turn battle'], ['make it fight in turns']],
+    }),
+    bh('turnBattler', 2, {
+      phrases: [`make ${IT} (an enemy|a foe|a monster) in [a] turn [based] battle`, `make ${IT} fight [in] turns on the (foes|enemies|enemy) team`],
+      settings: { team: 'foes' },
+      says: 'make it a foe in a turn battle',
+      tests: [['make it an enemy in a turn battle'], ['make it fight in turns on the enemy team']],
+    }),
+    bh('turnBattler', 3, {
+      phrases: [`make ${IT} a (hero|unit) that (strikes|attacks|hits) the (foe|enemy) I tap`, `let me tap (the foe|the enemy|foes|enemies) for ${IT} to (strike|attack|hit)`],
+      settings: { team: 'heroes', act: 'tap' },
+      says: 'make it a hero that strikes the foe I tap',
+      tests: [['make it a hero that attacks the enemy I tap'], ['let me tap enemies for it to strike']],
+    }),
+    bh('turnBattler', 4, {
+      phrases: [`make ${IT} a healer in [a] turn [based] battle`, `make ${IT} heal [(its|the)] (team|allies) in turns`],
+      settings: { team: 'heroes', act: 'heal' },
+      says: 'make it a healer in a turn battle',
+      tests: [['make it a healer in a turn battle'], ['make it heal its team in turns']],
+    }),
+    // 🎲 Turn battle waves: the foes in waves
+    bh('battleWaves', 1, {
+      phrases: [`make ${IT} bring [the] {foe} in waves [for a turn battle]`, `make ${IT} (send|spawn) waves of [the] {foe} [to fight in turns]`],
+      slots: { foe: s('node') },
+      says: 'make it bring the {foe} in waves',
+      tests: [['make it bring the rock in waves', { foe: 'Rock' }], ['make it spawn waves of the rock', { foe: 'Rock' }]],
+    }),
     bh('joint', 1, {
       phrases: [`hang ${IT} from [the] {to} [(by|on) a rope]`, `(tie|join|attach) ${IT} to [the] {to} (with|by) a rope`],
       slots: { to: s('node') },

@@ -50,6 +50,8 @@ import { bagTotals } from './bagTotals';
 import { laneBase } from './laneBase';
 import { physicsBody } from './physicsBody';
 import { gate } from './gate';
+import { turnBattler } from './turnBattler';
+import { battleWaves } from './battleWaves';
 
 export type { BehaviourDef, BehaviourHost, BehaviourUse, OptionalEvent, SettingDef, Settings, SettingValue } from './types';
 
@@ -64,10 +66,12 @@ export const BEHAVIOURS: BehaviourDef[] = [
   collectible, inventory, loot,
   // ⚔️ the Battle Bag presets: a bag of pieces that send units down a lane, in waves
   bagSpawner, mergeLevels, laneFighter, waveDirector, summonTray, trashCan, bagTotals, laneBase,
+  // ⚔️ turn battles: two teams take turns in speed order, the foes in waves
+  turnBattler, battleWaves,
 ];
 export const BEHAVIOUR_MAP: Record<string, BehaviourDef> = Object.fromEntries(BEHAVIOURS.map((b) => [b.id, b]));
 /** The picker's groups, in order (a behaviour in a group that isn't here is listed after them). */
-export const BEHAVIOUR_GROUPS = ['👆 Touch & placing', '🏃 Moving', '🎱 Physics', '🧠 Thinking (AI)', '❤️ Health & fighting', '✨ Looks & effects', '🎒 Items', '⚔️ Lane battles & bags'];
+export const BEHAVIOUR_GROUPS = ['👆 Touch & placing', '🏃 Moving', '🎱 Physics', '🧠 Thinking (AI)', '❤️ Health & fighting', '✨ Looks & effects', '🎒 Items', '⚔️ Lane battles & bags', '⚔️ Turn battles'];
 
 // ------------------------------------------------------------
 // A node's behaviours

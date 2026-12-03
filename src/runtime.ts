@@ -60,6 +60,7 @@ import type { LiveModels, LiveDraw, Cell } from './live3d';
 import { clampView, nodeView } from './views';
 import { modelBytes } from './modelBytes';
 import { Masks } from './collision';
+import { TurnBattle } from './turnBattle';
 import { makeWorld, physicsOf, type BodyOptions, type PhysicsWorld, type ShapeSpec } from './physics';
 // 📍 pivots, points, riding on a point, joints (points.ts)
 import { drawOrder, drawPointMarks, faceFront, joinOn, leadsTo, pivotOf, placeFor, placeRider, pointAt as pointOn, rideOn, turnArt, updateAttachments, type AttachAt, type AttachOptions, type Joint, type JoinOptions } from './points';
@@ -409,6 +410,7 @@ export class GameInstance {
   get gliding() { return this.glides.length > 0; }
   /** (each frame: its glides move on) */
   stepGlides(dt: number) {
+    this.stepLunge(dt);
     if (!this.glides.length) return;
     for (const g of this.glides) {
       g.t = Math.min(g.dur, g.t + dt);
@@ -422,6 +424,55 @@ export class GameInstance {
       this[g.key] = v;
     }
     this.glides = this.glides.filter((g) => g.t < g.dur);
+  }
+
+  // ⚔️ TURN BATTLES (turnBattle.ts; the game's startBattle / endTurn / pickUnit)
+  /** ⚔️ Is it this copy's turn in the turn battle? */
+  get myTurn() { return this.game.battle?.current === this && !this.game.turnDone; }
+  private lungeNow: { x: number; y: number; dx: number; dy: number; t: number; dur: number; hit: (() => void) | null } | null = null;
+  /**
+   * ⚔️ A lunge at a thing: out most of the way to it and back in `seconds`; `hit` runs at its furthest (the blow
+   * landing). Its place is its own again after.
+   */
+  lunge(target: unknown, seconds: unknown = 0.4, hit: (() => void) | null = null) {
+    const t = this.game.spotOf(target, this);
+    if (this.lungeNow) { this.x = this.lungeNow.x; this.y = this.lungeNow.y; this.lungeNow.hit?.(); }
+    if (!t) { hit?.(); this.lungeNow = null; return; }
+    const reach = Math.max(0, Math.hypot(t.x - this.cx, t.y - this.cy) - (this.w + (target instanceof GameInstance ? target.w : 0)) / 2);
+    const d = Math.hypot(t.x - this.cx, t.y - this.cy) || 1;
+    this.lungeNow = { x: this.x, y: this.y, dx: (t.x - this.cx) / d * reach, dy: (t.y - this.cy) / d * reach, t: 0, dur: Math.max(0.05, Number(seconds) || 0.4), hit };
+  }
+  private stepLunge(dt: number) {
+    const l = this.lungeNow;
+    if (!l) return;
+    const was = l.t;
+    l.t = Math.min(l.dur, l.t + dt);
+    const k = Math.sin(Math.PI * l.t / l.dur);
+    this.x = l.x + l.dx * k; this.y = l.y + l.dy * k;
+    if (was < l.dur / 2 && l.t >= l.dur / 2 && l.hit) { const h = l.hit; l.hit = null; h(); }
+    if (l.t >= l.dur) { this.x = l.x; this.y = l.y; this.lungeNow = null; }
+  }
+  /**
+   * ⚔️ Strike a thing for `amount` (taken off its hp): by a lunge at it (`how` 'lunge', the blow landing at its
+   * furthest), a shot flying to it ('shoot': `shot` an emoji), or at once ('now'). The number pops up over it and it
+   * flashes. Its ❤️ Health behaviour (if it has one) does the rest -- its bar, what happens at 0.
+   */
+  strike(target: unknown, amount: unknown = 1, how: 'lunge' | 'shoot' | 'now' = 'lunge', shot = '✨') {
+    const t = target instanceof GameInstance ? target : null;
+    if (!t || !t.alive) return;
+    const n = Math.max(0, Math.round((Number(amount) || 0) * 10) / 10);
+    const land = () => { if (!t.alive) return; const hp = Number(t.vars.hp); t.vars.hp = Math.max(0, Math.round(((Number.isFinite(hp) ? hp : 0) - n) * 10) / 10); t.flash(0.25); this.game.pop(`-${n}`, t.cx, t.y - 6, '#ff6b6b'); };
+    if (how === 'now') land();
+    else if (how === 'shoot') this.game.flyShot(shot, this.cx, this.cy, t, 0.35, land);
+    else this.lunge(t, 0.4, land);
+  }
+  /** 💚 Heal a thing by `amount` (onto its hp, never past its hpMax when it has one). */
+  heal(target: unknown, amount: unknown = 1) {
+    const t = target instanceof GameInstance ? target : null;
+    if (!t || !t.alive) return;
+    const n = Math.max(0, Number(amount) || 0), hp = Number(t.vars.hp) || 0, most = Number(t.vars.hpMax);
+    t.vars.hp = Math.round((Number.isFinite(most) && most > 0 ? Math.min(most, hp + n) : hp + n) * 10) / 10;
+    this.game.pop(`+${Math.round(n * 10) / 10}`, t.cx, t.y - 6, '#5bd47a');
   }
 
   // 👣 WALKING BY ITS OWN LEGS: a live 3D model's stride (its legs and its size) × its steps a second -- its feet never slide.
@@ -2189,6 +2240,118 @@ export class Game {
     return made;
   }
 
+  // ============================================================
+  // ⚔️ TURN BATTLES (turnBattle.ts): two teams (a copy's `team` variable) take turns in speed order, round after
+  // round, until one has no one standing. "When its turn starts" rings on each unit as its turn comes; it ends its turn
+  // (game.endTurn) when it's done -- after its lunge, its shot, the player's tap. Then "When the battle is won / lost".
+  // ============================================================
+  /** ⚔️ The turn battle in this room (null: none going on). */
+  battle: TurnBattle<GameInstance> | null = null;
+  private battleNext = -1;
+  private battleDelay = 0.5;
+
+  /**
+   * ⚔️ Start a turn battle: `us` (the player's team) against `them`, `delay` seconds between one turn's end and the
+   * next one's start. The first turn starts after that delay.
+   */
+  startBattle(us: unknown = 'heroes', them: unknown = 'foes', delay: unknown = 0.5) {
+    this.battle = new TurnBattle<GameInstance>(String(us || 'heroes'), String(them || 'foes'));
+    this.battleDelay = Math.max(0, Math.min(10, Number(delay) || 0));
+    this.battleNext = this.time + this.battleDelay;
+    this.turnDone = false;
+  }
+  /** ⚔️ The unit whose turn it is has ended it (it's still game.turn until the next starts). */
+  turnDone = false;
+  /** ⚔️ Whose turn it is -- acting, or finishing (null: none yet, or no battle). */
+  get turn(): GameInstance | null { return this.battle?.current ?? null; }
+  /** ⚔️ The battle's round (1 the first; 0: none). */
+  get round() { return this.battle?.round ?? 0; }
+  /** ⚔️ The player's team in the battle ('' none). */
+  get battleUs() { return this.battle?.us ?? ''; }
+  /** ⚔️ '' going on (or none), 'won' or 'lost'. */
+  get battleOver() { return this.battle?.over ?? ''; }
+  /** ⚔️ End the turn of `who` (blank: whoever's it is); the next starts `after` seconds on (the battle's delay). */
+  endTurn(who?: unknown, after?: unknown) {
+    const b = this.battle;
+    if (!b || b.over || !b.current || this.turnDone) return;
+    if (who instanceof GameInstance && who !== b.current) return;
+    // (its turn is done; it stays game.turn -- its lunge, its ▼ -- until the next starts)
+    this.turnDone = true;
+    const a = Number(after);
+    this.battleNext = this.time + (Number.isFinite(a) ? Math.max(0, a) : this.battleDelay);
+  }
+  /** ⚔️ Its team's foes or allies (`side`) standing now. */
+  sideOf(from: GameInstance | null, side: 'foes' | 'allies' = 'foes'): GameInstance[] {
+    const b = this.battle, mine = from ? TurnBattle.teamOf(from) : '';
+    const us = b?.us ?? 'heroes', them = b?.them ?? 'foes';
+    const team = side === 'allies' ? mine : mine === them ? us : mine === us ? them : '';
+    return this.instances.filter((i) => TurnBattle.standing(i) && (team ? TurnBattle.teamOf(i) === team : TurnBattle.teamOf(i) !== mine && TurnBattle.teamOf(i) !== ''));
+  }
+  /**
+   * ⚔️ A unit to act on: of its foes (or its `allies`) the 'front' (nearest it), 'random', 'weakest' (least hp),
+   * 'strongest' (most hp), 'hurt' (most hp missing: who to heal). null if there's none.
+   */
+  pickUnit(from: unknown, how: unknown = 'front', side: unknown = 'foes'): GameInstance | null {
+    const me = from instanceof GameInstance ? from : null;
+    const list = this.sideOf(me, side === 'allies' ? 'allies' : 'foes').filter((u) => side !== 'allies' || u !== me || how === 'hurt' || how === 'weakest');
+    if (!list.length) return null;
+    const hp = (u: GameInstance) => Number(u.vars.hp) || 0;
+    switch (String(how)) {
+      case 'random': return list[Math.floor(Math.random() * list.length)];
+      case 'weakest': return list.reduce((a, u) => (hp(u) < hp(a) ? u : a));
+      case 'strongest': return list.reduce((a, u) => (hp(u) > hp(a) ? u : a));
+      case 'hurt': { const gone = (u: GameInstance) => (Number(u.vars.hpMax) || hp(u)) - hp(u); return list.reduce((a, u) => (gone(u) > gone(a) ? u : a)); }
+      default: return me ? list.reduce((a, u) => (Math.hypot(u.cx - me.cx, u.cy - me.cy) < Math.hypot(a.cx - me.cx, a.cy - me.cy) ? u : a)) : list[0];
+    }
+  }
+  /** ⚔️ One of its foes (or `allies`) under the finger's last tap (null: none there). */
+  tappedUnit(from: unknown, side: unknown = 'foes'): GameInstance | null {
+    const me = from instanceof GameInstance ? from : null;
+    const list = this.sideOf(me, side === 'allies' ? 'allies' : 'foes');
+    for (let k = list.length - 1; k >= 0; k--) if (this.masks.inside(list[k], this.pointer.x, this.pointer.y)) return list[k];
+    return null;
+  }
+  /** ⚔️ The standing unit (of a team: blank any) under a point -- what the player tapped. */
+  unitAt(x: unknown, y: unknown, team: unknown = ''): GameInstance | null {
+    const px = Number(x), py = Number(y), t = String(team ?? '');
+    if (!Number.isFinite(px) || !Number.isFinite(py)) return null;
+    for (let k = this.instances.length - 1; k >= 0; k--) {
+      const i = this.instances[k];
+      if (TurnBattle.standing(i) && TurnBattle.teamOf(i) !== '' && (!t || TurnBattle.teamOf(i) === t) && this.masks.inside(i, px, py)) return i;
+    }
+    return null;
+  }
+  /** (a shot drawn flying from a place to a thing, then `land`) */
+  flyShot(emoji: unknown, x: number, y: number, to: GameInstance, seconds: number, land: () => void) {
+    this.shots.push({ emoji: String(emoji || '✨'), x, y, to, t: 0, dur: Math.max(0.05, seconds), land });
+  }
+  private shots: { emoji: string; x: number; y: number; to: GameInstance; t: number; dur: number; land: () => void }[] = [];
+  /** ⚔️ Each frame: the battle over yet (its events rung), and the next turn started once its time has come. */
+  private stepBattle() {
+    for (const s of this.shots) { s.t += this.dt; if (s.t >= s.dur) s.land(); }
+    this.shots = this.shots.filter((s) => s.t < s.dur);
+    const b = this.battle;
+    if (!b) return;
+    if (!b.over) {
+      const over = b.check(this.instances);
+      if (over) {
+        const type = over === 'won' ? 'battleWon' : 'battleLost';
+        if (this.listensFor(type)) for (const i of this.instances.slice()) if (i.alive) this.runType(i, type);
+        return;
+      }
+    } else return;
+    // (its unit fell in its own turn: the turn is over)
+    if (b.current && !this.turnDone && !TurnBattle.standing(b.current)) this.endTurn(b.current, 0.3);
+    if ((b.current && !this.turnDone) || this.battleNext < 0 || this.time < this.battleNext) return;
+    this.battleNext = -1;
+    this.turnDone = false;
+    const u = b.next(this.instances);
+    if (!u) return;
+    // (a unit with nothing to do on its turn passes it)
+    if (!(this.events.get(u.obj.id) ?? []).some((e) => e.def.type === 'turnStart')) { this.endTurn(u, 0); return; }
+    this.runType(u, 'turnStart');
+  }
+
   /** All live instances of an object. */
   all(name: Names) { const n = this.namesOf(name); return this.instances.filter((i) => i.alive && this.isA(i, n)); }
 
@@ -3752,8 +3915,9 @@ export class Game {
     const room = this.rooms[index];
     this.particles.clear(); this.marks.length = 0; this.fading = [];
     this.cam3d = {};
-    // 🎱 a new room, a new physics world (a carried copy's body goes into it at the next step)
+    // 🎱 a new room, a new physics world (a carried copy's body goes into it at the next step); ⚔️ no battle going on
     this.physics?.dispose(); this.physics = null;
+    this.battle = null; this.shots = []; this.turnDone = false;
     // 📐 its size, 🎥 its camera
     this.width = Math.max(this.viewW, room?.width ?? this.viewW);
     this.height = Math.max(this.viewH, room?.height ?? this.viewH);
@@ -4552,6 +4716,8 @@ export class Game {
 
     // 🎱 the physics world steps (bodies' copies put where they are; bumps rung)
     this.stepPhysics();
+    // ⚔️ the turn battle: over yet, the next turn
+    this.stepBattle();
     // 🔗 what rides on something: placed on it (riders on riders after what they ride); its carrier gone: destroyed
     // with it, or let go
     for (let pass = 0; pass < 3; pass++) for (const i of this.instances) {
@@ -4831,6 +4997,12 @@ export class Game {
     // Game › Show collision masks: every mask, in red, over the art.
     // ✨ particles, over the objects
     this.particles.draw(ctx);
+    // ⚔️ shots flying to what they strike
+    for (const sh of this.shots) {
+      const k = Math.min(1, sh.t / sh.dur), x = sh.x + (sh.to.cx - sh.x) * k, y = sh.y + (sh.to.cy - sh.y) * k - Math.sin(Math.PI * k) * 30;
+      ctx.font = '22px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(sh.emoji, x, y);
+    }
     if (this.debug) this.drawDebugBoxes(ctx);
     if (this.project.settings.showMasks) for (const inst of this.instances) if (inst.visible) this.masks.draw(ctx, inst);
     ctx.restore(); // (🎥 back to the screen: the HUD)

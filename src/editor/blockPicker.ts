@@ -42,6 +42,10 @@ export const PICKER_HEADINGS: Heading[] = [
       ['💨 Pushes', ['push', 'pushToward']],
       ['👯 Copies, gates & cups', ['copyThis', 'onceEach', 'countTouching']],
     ] },
+    { cat: 'Battle', icon: '⚔️', groups: [
+      ['⚔️ Turn battles', ['startBattle', 'ifMyTurn', 'endTurn']],
+      ['On its turn', ['strikeUnit', 'strikeThis', 'healUnit', 'pickUnitInto']],
+    ] },
     { cat: 'Looks', icon: '🎨', groups: [
       ['Facing', ['angleFromDir', 'angleFromDirUpright', 'flipToMove', 'faceJoystick', 'setAngle', 'rotateBy']],
       ['Look', ['setColor', 'setSize', 'setEmoji', 'setAlpha', 'setLayer']],

@@ -56,6 +56,7 @@ const MY_BLOCKS: Record<string, string> = {
   Character: 'ccbsOutfit ccbsBelly ccbsBellyAdd ccbsBust ccbsBustAdd ccbsBodySet ccbsBodyAdd ccbsPregnant ccbsLiveBody ccbsHair ccbsHairColour ccbsEyes ccbsBeard',
   Bug: 'bugBite bugJaws bugFeed',
   Physics: 'makeBody makeTrack dropBody tuneBody push pushToward physicsGravity copyThis onceEach countTouching',
+  Battle: 'startBattle endTurn strikeUnit strikeThis healUnit ifMyTurn pickUnitInto',
   Shapes: 'shapeSet shapeRandom shapeTurn shapeFlip ifShapeCells',
   Grids: 'gridSpawn gridSpawnFrom ifGridRoom gridMoveMe gridTurnMe gridShapeMe gridTakeOff gridSetCell ifCellIs gridAddArea forEachTouching',
 };
@@ -87,13 +88,13 @@ test('checkPack: a pack of these parts has no problems', () => {
 test('every block of the ten categories has an entry', () => {
   const missing = MY_IDS.filter((id) => !BLOCKS_A.entries.some((e) => e.target.kind === 'block' && e.target.id === id));
   assert.deepEqual(missing, []);
-  assert.equal(MY_IDS.length, 126, 'the eleven categories hold 126 blocks');
+  assert.equal(MY_IDS.length, 133, 'the twelve categories hold 133 blocks');
   for (const id of MY_IDS) assert.ok(BLOCK_MAP[id], `${id} is a block`);
 });
 test('every event has an entry', () => {
   const missing = Object.keys(EVENT_MAP).filter((t) => !EVENTS.entries.some((e) => e.target.kind === 'event' && e.target.type === t));
   assert.deepEqual(missing, []);
-  assert.equal(Object.keys(EVENT_MAP).length, 80, '72 (an animation’s marker among them), the Game Shell’s 5, and touching starts and stops and physics bumps 3');
+  assert.equal(Object.keys(EVENT_MAP).length, 83, '72 (an animation’s marker among them), the Game Shell’s 5, touching starts and stops and physics bumps 3, and turn battles 3');
 });
 test('the parts hold only their own (blocks of the ten categories; events)', () => {
   for (const e of BLOCKS_A.entries) assert.ok(e.target.kind === 'block' && MY_IDS.includes(e.target.id), `${e.id} is for one of these blocks`);

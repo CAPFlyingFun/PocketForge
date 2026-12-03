@@ -60,12 +60,13 @@ export interface BlockDef {
   toCode: (a: Record<string, string>) => string;
 }
 
-export type Category = 'Move' | 'Physics' | 'Objects' | 'Score' | 'Variables' | 'Lists' | 'Items' | 'Progress' | 'Shapes' | 'Grids' | 'Looks' | 'Draw' | 'Character' | 'Bug' | 'Animate' | 'Logic' | 'Sound' | 'Camera' | 'Game' | 'Code';
+export type Category = 'Move' | 'Physics' | 'Battle' | 'Objects' | 'Score' | 'Variables' | 'Lists' | 'Items' | 'Progress' | 'Shapes' | 'Grids' | 'Looks' | 'Draw' | 'Character' | 'Bug' | 'Animate' | 'Logic' | 'Sound' | 'Camera' | 'Game' | 'Code';
 
 /** Colors for each category, so blocks are easy to tell apart at a glance. */
 export const CATEGORY_COLORS: Record<Category, string> = {
   Move: '#3d7eff',
   Physics: '#1f9fd0',
+  Battle: '#c2452d',
   Objects: '#d9822b',
   Score: '#2fae66',
   Variables: '#e2a03f',
@@ -1929,6 +1930,65 @@ if (name !== undefined && !game.spawnOnGrid(String(name), ${str(a.board)}, 0, 0,
     ],
     toCode: (a) => `game.setVarNamed(${str(a.into || 'count')}, self.countTouching(${str(a.object)}), self);`,
   },
+  // ============================================================
+  // ⚔️ TURN BATTLES (turnBattle.ts): two teams (a copy's `team` variable) take turns in speed order; a unit acts in
+  // "When its turn starts" and ends its turn; the battle is won or lost when a team has no one standing.
+  // ============================================================
+  {
+    id: 'startBattle', category: 'Battle', label: '⚔️ Start a turn battle: {us} against {them}, {delay} s between turns',
+    params: [
+      { key: 'us', label: 'The player’s team (a copy’s team variable)', kind: 'text', default: 'heroes' },
+      { key: 'them', label: 'Against', kind: 'text', default: 'foes' },
+      { key: 'delay', label: 'Seconds between turns', kind: 'expr', default: 0.5 },
+    ],
+    toCode: (a) => `game.startBattle(${str(a.us || 'heroes')}, ${str(a.them || 'foes')}, ${ex(a.delay, '0.5')});`,
+  },
+  {
+    id: 'endTurn', category: 'Battle', label: '⏭ End my turn (the next in {after} s)',
+    params: [{ key: 'after', label: 'The next turn starts in (seconds; blank: the battle’s own)', kind: 'expr', default: 0.6 }],
+    toCode: (a) => `game.endTurn(self${String(a.after ?? '').trim() ? `, ${ex(a.after)}` : ''});`,
+  },
+  {
+    id: 'strikeUnit', category: 'Battle', label: '⚔️ Strike the {how} foe for {amount} ({move})',
+    params: [
+      { key: 'how', label: 'Which foe', kind: 'choice', default: 'front', options: [['front', 'nearest (in front)'], ['random', 'a random one'], ['weakest', 'the weakest (least hp)'], ['strongest', 'the strongest (most hp)'], ['tapped', 'the one tapped']] },
+      { key: 'amount', label: 'Damage', kind: 'expr', default: 'attack' },
+      { key: 'move', label: 'How', kind: 'choice', default: 'lunge', options: [['lunge', 'a lunge at it'], ['shoot', 'a shot flies to it'], ['now', 'at once']] },
+      { key: 'shot', label: 'The shot (an emoji)', kind: 'text', default: '✨' },
+    ],
+    toCode: (a) => `self.strike(${a.how === 'tapped' ? 'game.tappedUnit(self)' : `game.pickUnit(self, ${str(a.how || 'front')})`}, ${ex(a.amount, 'attack')}, ${str(a.move || 'lunge')}, ${str(a.shot || '✨')});`,
+  },
+  {
+    id: 'strikeThis', category: 'Battle', label: '⚔️ Strike {target} for {amount} ({move})',
+    params: [
+      { key: 'target', label: 'Who (code: other, a variable that holds one…)', kind: 'expr', default: 'other' },
+      { key: 'amount', label: 'Damage', kind: 'expr', default: 'attack' },
+      { key: 'move', label: 'How', kind: 'choice', default: 'lunge', options: [['lunge', 'a lunge at it'], ['shoot', 'a shot flies to it'], ['now', 'at once']] },
+    ],
+    toCode: (a) => `self.strike(${ex(a.target, 'other')}, ${ex(a.amount, 'attack')}, ${str(a.move || 'lunge')});`,
+  },
+  {
+    id: 'healUnit', category: 'Battle', label: '💚 Heal {who} by {amount}',
+    params: [
+      { key: 'who', label: 'Who', kind: 'choice', default: 'hurt', options: [['hurt', 'the most hurt of my team'], ['weakest', 'the weakest of my team'], ['random', 'a random one of my team'], ['self', 'me']] },
+      { key: 'amount', label: 'By', kind: 'expr', default: 3 },
+    ],
+    toCode: (a) => `self.heal(${a.who === 'self' ? 'self' : `game.pickUnit(self, ${str(a.who || 'hurt')}, 'allies')`}, ${ex(a.amount, '3')});`,
+  },
+  {
+    id: 'ifMyTurn', category: 'Battle', label: 'Only continue if it’s {whose} turn',
+    params: [{ key: 'whose', label: 'Whose', kind: 'choice', default: 'mine', options: [['mine', 'my'], ['notMine', 'not my']] }],
+    toCode: (a) => (a.whose === 'notMine' ? 'if (self.myTurn) return;' : 'if (!self.myTurn) return;'),
+  },
+  {
+    id: 'pickUnitInto', category: 'Battle', label: '🎯 {into} = the {how} {side}',
+    params: [
+      { key: 'how', label: 'Which', kind: 'choice', default: 'front', options: [['front', 'nearest'], ['random', 'random'], ['weakest', 'weakest'], ['strongest', 'strongest'], ['hurt', 'most hurt'], ['tapped', 'tapped']] },
+      { key: 'side', label: 'Of', kind: 'choice', default: 'foes', options: [['foes', 'foe'], ['allies', 'ally']] },
+      { key: 'into', label: 'Keep it in (a variable’s name)', kind: 'text', default: 'target' },
+    ],
+    toCode: (a) => `game.setVarNamed(${str(a.into || 'target')}, ${a.how === 'tapped' ? `game.tappedUnit(self, ${str(a.side || 'foes')})` : `game.pickUnit(self, ${str(a.how || 'front')}, ${str(a.side || 'foes')})`}, self);`,
+  },
   // 📍 make at a point, 🔗 ride on a point, let go, 🪢 joints (pointBlocks.ts)
   ...POINT_BLOCKS,
   // 🏆 the Game Shell's tools: upgrades, gear, summons, levels, goals, idle, cooldowns, picks, pages, juice (shell/blocks.ts)
@@ -2015,6 +2075,9 @@ const OLD_HELP: Record<string, string> = {
   touchStart: 'Once as it comes onto a node (other is what it touches): a ball through a gate.',
   touchEnd: 'Once as a node it touched comes off it (other is that one).',
   bump: 'A physics body hitting another (other; game.impact: how hard).',
+  turnStart: 'This unit’s turn in a turn battle comes.',
+  battleWon: 'The turn battle’s other team has no one standing.',
+  battleLost: 'The player’s team has no one standing.',
   offscreen: 'It leaves the room (goes past its edges).',
   draw: 'Draw shapes and text in the room, over the nodes.',
   drawUnder: 'Draw in the room under everything (roads, grids, shadows).',
@@ -2047,6 +2110,7 @@ export const EVENT_GROUPS: [string, string[]][] = [
   ['🎞 Looks & states', ['animEnd', 'animMarker', 'stateEnter', 'stateStep', 'stateExit', 'babyKick']],
   ['📨 Messages', ['message']],
   ['🎮 Player & game', ['gotControl', 'lostControl', 'noHealth', 'noLives', 'won', 'lost', 'storyEnd']],
+  ['⚔️ Turn battles', ['turnStart', 'battleWon', 'battleLost']],
   ['🖼 Draw', ['drawUnder', 'draw', 'drawGui']],
   ['🧩 Grid pieces & UI', ['pickedUp', 'dropped', 'droppedOnPiece', 'dropFailed', 'pieceDroppedOn', 'piecePlaced', 'cellTapped', 'uiPress', 'uiRelease', 'uiHold', 'uiChange']],
 ];
@@ -2102,6 +2166,9 @@ export const EVENT_TYPES: EventTypeDef[] = [
   { type: 'collision', label: 'When touching …', icon: '💥', param: { kind: 'object', label: 'Node', default: '' } },
   { type: 'touchStart', label: 'When it starts touching …', icon: '🤝', param: { kind: 'object', label: 'Node', default: '' }, help: 'Once each time it comes onto one (other is it): a ball through a gate, a coin into a cup. Again only after they part.' },
   { type: 'touchEnd', label: 'When it stops touching …', icon: '👋', param: { kind: 'object', label: 'Node', default: '' }, help: 'Once as one it touched comes off it (other is it, even if it was destroyed).' },
+  { type: 'turnStart', label: 'When its turn starts', icon: '⚔️', help: 'In a ⚔️ turn battle, as this unit’s turn comes: act (strike, heal, wait for a tap), then ⏭ End my turn.' },
+  { type: 'battleWon', label: 'When the battle is won', icon: '🏆', help: 'A ⚔️ turn battle’s other team has no one standing: the next wave, a reward, another room.' },
+  { type: 'battleLost', label: 'When the battle is lost', icon: '💀', help: 'The player’s team in a ⚔️ turn battle has no one standing.' },
   { type: 'bump', label: 'When it bumps into …', icon: '🎱', param: { kind: 'object', label: 'Node', default: '' }, help: 'A 🎱 physics body meeting another (blank: any): once a hit, game.impact how hard (px a frame). A clack, a crack, a score.' },
   { type: 'offscreen', label: 'When it leaves the screen', icon: '🚪' },
   { type: 'draw', label: 'Draw (in the room)', icon: '🖌' },

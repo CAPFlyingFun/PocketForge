@@ -73,6 +73,8 @@ const OFF: [id: string, called: string, test: string][] = [
   ['spawner', 'spawner', 'remove the spawner from the rock'],
   ['physicsBody', '(physics body|physics|ball physics)', 'remove the physics body from the rock'],
   ['gate', '(gate|multiplier gate)', 'take the gate off the rock'],
+  ['turnBattler', '(turn battler|turn battle unit)', 'remove the turn battler from the rock'],
+  ['battleWaves', '(turn battle waves|battle waves)', 'remove the turn battle waves from the rock'],
   // ⚔️ the Battle Bag presets
   ['bagSpawner', 'bag spawner', 'remove the bag spawner from the rock'],
   ['mergeLevels', '(merge levels|merging)', 'remove merge levels from the rock'],
