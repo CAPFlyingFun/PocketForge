@@ -11,7 +11,7 @@
 // ------------------------------------------------------------
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { clothWeights, islandsOf, neighboursOf, packCloth, packLayout, unpackCloth, unrollLayout, unskin, type BodyPoints } from '../src/ccbsLive/frozenCloth.ts';
+import { boxLayout, clothWeights, islandsOf, neighboursOf, packCloth, packLayout, unpackCloth, unrollLayout, unskin, type BodyPoints } from '../src/ccbsLive/frozenCloth.ts';
 import { clothPicture } from '../src/ccbsLive/skinnedUvBake.ts';
 
 let passed = 0;
@@ -188,6 +188,27 @@ await test('its bytes back as they went in', () => {
   const small = { ...c, positions: c.positions.slice(0, 30), normals: c.normals.slice(0, 30), uv: c.uv.slice(0, 20), skinIndex: c.skinIndex.slice(0, 40), skinWeight: c.skinWeight.slice(0, 40), index: Uint32Array.from([0, 1, 2]) };
   assert.ok(packCloth(small).length < 36 + 10 * 24 + 3 * 4);
   assert.throws(() => packCloth({ ...small, skinIndex: small.skinIndex.map(() => 300) }), /256 bones/);
+});
+
+test('a box layout: each triangle flat on the side it faces, its points split between sides, islands packed apart', () => {
+  // a cube (8 points, 12 triangles, each face two triangles facing out)
+  const p = Float32Array.from([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1]);
+  const faces = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [3, 7, 6, 2], [0, 4, 7, 3], [1, 2, 6, 5]];
+  const index = faces.flatMap(([a, b, c, d]) => [a, b, c, a, c, d]);
+  const box = boxLayout(p, index);
+  // six sides, four points each: every corner of the cube split three ways
+  assert.equal(box.from.length, 24);
+  assert.equal(box.index.length, index.length);
+  for (let t = 0; t < index.length; t++) assert.equal(box.from[box.index[t]], index[t], `corner ${t} keeps its original`);
+  assert.equal(new Set(islandsOf(24, box.index)).size, 6, 'one island a side');
+  // each triangle laid flat keeps its area (a face of the cube: half a square a triangle)
+  for (let t = 0; t < box.index.length; t += 3) {
+    const [a, b, c] = [box.index[t], box.index[t + 1], box.index[t + 2]].map((i) => [box.uv[i * 2], box.uv[i * 2 + 1]]);
+    const area = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
+    assert.ok(Math.abs(area - 0.5) < 1e-6, `triangle ${t / 3} laid at ${area}`);
+  }
+  const packed = packLayout(box.uv, box.index);
+  for (const v of packed) assert.ok(v >= 0 && v <= 1);
 });
 
 console.log(failures.join('\n'));

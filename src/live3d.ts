@@ -252,6 +252,8 @@ interface BakedOn {
   /** Her frozen cloth on her bones (ccbsLive/frozenCloth.ts), and what it was made for. */
   cloth: THREE.SkinnedMesh[];
   clothKey: string;
+  /** 👙 Her worn pieces drawn as the builder dresses her (frozen, among `cloth`), in place of the file's own. */
+  dressedShown: boolean;
 }
 
 /** A live body's kicks as one copy's skin shader reads them, and its mesh's units to her rest frame (metres) and back. */
@@ -1149,7 +1151,7 @@ export class LiveModels {
    */
   private bakedFor(item: LiveDraw, live: Live) {
     const bk = item.look.baked;
-    const st = (live.baked ??= { body: null, own: null, shown: '', hair: [], hairKey: '', cloth: [], clothKey: '' });
+    const st = (live.baked ??= { body: null, own: null, shown: '', hair: [], hairKey: '', cloth: [], clothKey: '', dressedShown: false });
     if (!st.body) {
       for (const m of live.meshes) {
         const std = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
@@ -1183,7 +1185,8 @@ export class LiveModels {
       const names = (Array.isArray(m.material) ? m.material : [m.material]).map((x) => x.name);
       if (names.some((n) => hide.has(n))) { m.visible = false; continue; }
       if (names.some((n) => notWorn.has(n))) m.visible = false;
-      else if (names.some((n) => worn.has(n))) m.visible = layers.pieces !== false;
+      // (👙 drawn as the builder dresses her once those are in: the file's own hidden then)
+      else if (names.some((n) => worn.has(n))) m.visible = layers.pieces !== false && !st.dressedShown;
     }
     // her hair
     const h = bk?.hair && layers.hair !== false ? bk.hair : null;
@@ -1217,11 +1220,14 @@ export class LiveModels {
       // (still loading: tried again next frame)
     }
     // her cloth, frozen on her bones (her kicks move it as they move her belly)
-    const pieces = bk?.cloth && layers.cloth !== false ? bk.cloth : [];
+    // (and 👙 her worn pieces as the builder dresses her, when that look is chosen: frozen the same way)
+    const dressed = bk?.piecesAs === 'builder' && layers.pieces !== false ? bk.dressed ?? [] : [];
+    const pieces = [...(bk?.cloth && layers.cloth !== false ? bk.cloth : []), ...dressed];
     const ckey = pieces.map((c) => c.mesh).join(',') + (pieces.length && live.kick ? '|kick' : '');
     if (st.clothKey !== ckey) {
       for (const old of st.cloth) { old.removeFromParent(); for (const m of Array.isArray(old.material) ? old.material : [old.material]) m.dispose(); }
       st.cloth = [];
+      st.dressedShown = false;
       const body = st.body as THREE.SkinnedMesh | null;
       const parts = pieces.map((c) => ({ geo: this.clothNow(item.look, c.mesh), map: this.pictureNow(item.look, c.albedo, true), surface: this.pictureNow(item.look, c.surface, false) }));
       if (!pieces.length) st.clothKey = ckey;
@@ -1238,6 +1244,7 @@ export class LiveModels {
           st.cloth.push(cm);
         }
         st.clothKey = ckey;
+        st.dressedShown = dressed.length > 0;
       }
       // (still loading: tried again next frame)
     }

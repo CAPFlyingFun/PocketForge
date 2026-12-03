@@ -28,8 +28,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { assetUrl } from '@ccbs/assets/assets';
 import { MALE_BASE_MODEL, OUTFITS, outfitNamed, SARAH_V2_BODY_MODEL } from '@ccbs/sarahlab/sarahLabTool';
 import { readSkirtRecord } from '@ccbs/sarahlab/skirt/skirtDraft';
-import { bakeMeshUV, bakeSkinnedUV } from './skinnedUvBake';
-import { clothWeights, islandsOf, neighboursOf, packCloth, packLayout, unrollLayout, unskin, type BodyPoints } from './frozenCloth';
+import { bakeMeshUV, bakeSkinnedParts, bakeSkinnedUV } from './skinnedUvBake';
+import { boxLayout, clothWeights, islandsOf, neighboursOf, packCloth, packLayout, unrollLayout, unskin, type BodyPoints } from './frozenCloth';
 import { readBindJoints } from '../vendor/ccbs/HumanRigView';
 import { measureHuman } from '../vendor/ccbs/humanSkeleton';
 import { headOf, type CharacterBook } from '@ccbs/sarahlab/characterSaves';
@@ -73,6 +73,8 @@ export interface BakeResult {
   readonly shapeMoved: number;
   /** HER CLOTH (her tee, her skirt), settled in the room and frozen on her bones (frozenCloth.ts). */
   readonly cloth: readonly FrozenPiece[];
+  /** 👙 The body file's pieces she wears AS THE BUILDER DRESSES HER (her bikini: its shape and its fabric), frozen as cloth. */
+  readonly dressed: readonly FrozenPiece[];
 }
 
 /** A cloth of hers, frozen: its mesh on her bones (PFC1, gzipped), its colour, and its shine with where it is in red. */
@@ -271,6 +273,23 @@ export async function bakeCharacter(o: {
         if (piece) cloth.push(piece);
       }
     }
+    // 👙 the body file's pieces she wears, as the builder dresses her: their shape (her shapes followed, lifted off her
+    // smoothed skin) and their fabric, frozen as her cloth is -- a second look for them beside the file's own
+    const dressed: FrozenPiece[] = [];
+    if (pieces.size) {
+      say('freezing her bikini as the builder dresses her');
+      room.scene.updateMatrixWorld(true);
+      const worn = skinned.filter((m) => {
+        if (m === body || !materialsOf(m).some((x) => pieces.has(x.name))) return false;
+        let seen = m.visible;
+        for (let p = m.parent; p && seen; p = p.parent) seen = p.visible;
+        return seen;
+      });
+      try {
+        dressed.push(...await freezeWorn(o.renderer, worn, body, camera, pieces));
+        console.info(`👙 bake: ${worn.length} worn meshes frozen as ${dressed.map((g) => `${g.name} (${g.points} points, ${g.triangles} triangles)`).join(', ') || 'nothing'}`);
+      } catch (err) { console.warn('👙 bake: her worn pieces could not be frozen', err); }
+    }
     // her hair: the style her save wears, as the builder would put it on
     const head = headOf(mine.body, mine.male);
     const style = head.hair.style !== HAIR_STYLE_NONE ? hairStyle(head.hair.style, mine.male) : undefined;
@@ -287,7 +306,7 @@ export async function bakeCharacter(o: {
       message: room.message().startsWith('Loaded') ? '' : room.message(),
       covered,
       shape, shapeMoved: shaped.index.length,
-      cloth,
+      cloth, dressed,
     };
   } finally {
     room.dispose();
@@ -404,4 +423,152 @@ async function freezeOne(renderer: THREE.WebGLRenderer, mesh: THREE.Mesh, body: 
     zipShape(packCloth({ positions: bound.positions, normals: bound.normals, uv: layout, skinIndex, skinWeight, index })),
   ]);
   return { name: mesh.name || 'cloth', mesh: meshBlob, albedo: albedoBlob, surface: surfaceBlob, points: n, triangles: index.length / 3 };
+}
+
+// ============================================================ her worn pieces, as the builder dresses her
+
+/**
+ * 👙 THE BODY FILE'S PIECES SHE WEARS (her bikini's), frozen as the builder dresses her (the CCBS agent's way, 2026-12-03:
+ * "bake the worn modelled pieces as the cloth tee and skirt are baked"): their points where the room draws them -- her
+ * shapes followed and lifted off her smoothed skin (the room's own following of her shapes, laid on their points) --
+ * taken back to her bind on her bones with the pieces' own weights, and their colour and shine baked by their own
+ * materials (the room's fabric: the athletic knit in red, its edging black). The pieces have no texture layout (the
+ * builder draws their fabric by where each point is), so each is laid flat on a box's sides (`boxLayout`) and packed.
+ * One frozen piece for each of their materials: her strings, a dozen meshes in the file, are one.
+ */
+async function freezeWorn(renderer: THREE.WebGLRenderer, meshes: readonly THREE.SkinnedMesh[], body: THREE.SkinnedMesh, camera: THREE.Camera, worn: ReadonlySet<string>): Promise<FrozenPiece[]> {
+  interface Part { mesh: THREE.SkinnedMesh; material: THREE.Material; kept: number[]; list: number[]; world: Float32Array; normal: Float32Array; skinIndex: Uint16Array; skinWeight: Float32Array }
+  const byMaterial = new Map<string, Part[]>();
+  const bodyBones = body.skeleton.bones;
+  for (const piece of meshes) {
+    const g = piece.geometry, idx = g.index;
+    if (!idx) continue;
+    piece.skeleton.update();
+    // its bones as her body's: the same skeleton's (or the bone of the same name)
+    const boneAt = piece.skeleton.bones.map((b) => { const i = bodyBones.indexOf(b); return i >= 0 ? i : Math.max(0, bodyBones.findIndex((x) => x.name === b.name)); });
+    const mats = materialsOf(piece);
+    const groups = g.groups.length ? g.groups : [{ start: 0, count: idx.count, materialIndex: 0 }];
+    for (const gr of groups) {
+      const mat = mats[gr.materialIndex ?? 0];
+      if (!mat || !worn.has(mat.name)) continue;
+      const start = Math.max(gr.start, g.drawRange.start), end = Math.min(gr.start + gr.count, idx.count, g.drawRange.start + g.drawRange.count);
+      const count = end - start - ((end - start) % 3);
+      if (count < 3) continue;
+      const at = new Map<number, number>(), kept: number[] = [];
+      const list = Array.from({ length: count }, (_, k) => {
+        const v = idx.getX(start + k);
+        let i = at.get(v);
+        if (i === undefined) { i = kept.length; kept.push(v); at.set(v, i); }
+        return i;
+      });
+      // where it is drawn now, in the room's world, and its normals turned with it (three's own skinning, on the CPU)
+      const n = kept.length, world = new Float32Array(n * 3), normal = new Float32Array(n * 3);
+      const p = new THREE.Vector3(), q = new THREE.Vector3(), blend = new THREE.Matrix4(), part = new THREE.Matrix4();
+      const turn = new THREE.Matrix3(), meshTurn = new THREE.Matrix3().getNormalMatrix(piece.matrixWorld);
+      const si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'), nrm = g.getAttribute('normal');
+      const M = piece.skeleton.boneMatrices!;
+      const skinIndex = new Uint16Array(n * 4), skinWeight = new Float32Array(n * 4);
+      for (let i = 0; i < n; i++) {
+        const v = kept[i];
+        piece.getVertexPosition(v, p).applyMatrix4(piece.matrixWorld);
+        world[i * 3] = p.x; world[i * 3 + 1] = p.y; world[i * 3 + 2] = p.z;
+        blend.elements.fill(0);
+        for (let c = 0; c < 4; c++) {
+          const w = sw.getComponent(v, c), b = si.getComponent(v, c);
+          skinIndex[i * 4 + c] = boneAt[b] ?? 0; skinWeight[i * 4 + c] = w;
+          if (!w) continue;
+          part.fromArray(M, b * 16);
+          for (let e = 0; e < 16; e++) blend.elements[e] += w * part.elements[e];
+        }
+        if (nrm) {
+          q.fromBufferAttribute(nrm, v).applyMatrix3(turn.setFromMatrix4(piece.bindMatrix));
+          q.applyMatrix3(turn.setFromMatrix4(blend)).applyMatrix3(turn.setFromMatrix4(piece.bindMatrixInverse)).applyMatrix3(meshTurn).normalize();
+        } else q.set(0, 1, 0);
+        normal[i * 3] = q.x; normal[i * 3 + 1] = q.y; normal[i * 3 + 2] = q.z;
+      }
+      const list2 = byMaterial.get(mat.name) ?? [];
+      list2.push({ mesh: piece, material: mat, kept, list, world, normal, skinIndex, skinWeight });
+      byMaterial.set(mat.name, list2);
+    }
+  }
+  const bones = bodyBones.map((b, i) => new THREE.Matrix4().multiplyMatrices(b.matrixWorld, body.skeleton.boneInverses[i]));
+  const out: FrozenPiece[] = [];
+  for (const [name, parts] of byMaterial) {
+    // each part laid on a box's sides, then all of them packed into one layout
+    const laid = parts.map((pt) => boxLayout(pt.world, pt.list));
+    const total = laid.reduce((s, l) => s + l.from.length, 0), corners = laid.reduce((s, l) => s + l.index.length, 0);
+    const uvAll = new Float32Array(total * 2), index = new Uint32Array(corners);
+    const positionsAll = new Float32Array(total * 3), normalsAll = new Float32Array(total * 3);
+    const skinIndex = new Uint16Array(total * 4), skinWeight = new Float32Array(total * 4);
+    const firstPoint: number[] = [];
+    let at = 0, ci = 0, area = 0;
+    laid.forEach((l, k) => {
+      const pt = parts[k];
+      firstPoint.push(at);
+      uvAll.set(l.uv, at * 2);
+      for (let t = 0; t < l.index.length; t++) index[ci + t] = l.index[t] + at;
+      for (let i = 0; i < l.from.length; i++) {
+        const o = l.from[i];
+        positionsAll.set(pt.world.subarray(o * 3, o * 3 + 3), (at + i) * 3);
+        normalsAll.set(pt.normal.subarray(o * 3, o * 3 + 3), (at + i) * 3);
+        skinIndex.set(pt.skinIndex.subarray(o * 4, o * 4 + 4), (at + i) * 4);
+        skinWeight.set(pt.skinWeight.subarray(o * 4, o * 4 + 4), (at + i) * 4);
+      }
+      for (let t = 0; t + 2 < l.index.length; t += 3) {
+        const a = l.from[l.index[t]] * 3, b = l.from[l.index[t + 1]] * 3, c = l.from[l.index[t + 2]] * 3, w = pt.world;
+        const ux = w[b] - w[a], uy = w[b + 1] - w[a + 1], uz = w[b + 2] - w[a + 2];
+        const vx = w[c] - w[a], vy = w[c + 1] - w[a + 1], vz = w[c + 2] - w[a + 2];
+        area += 0.5 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+      }
+      at += l.from.length; ci += l.index.length;
+    });
+    const layout = packLayout(uvAll, index);
+    const side = Math.sqrt(area) / ROOM_UNITS / CLOTH_TEXEL_M;
+    const size = Math.max(CLOTH_PICTURE_LEAST, Math.min(CLOTH_PICTURE_MOST, 2 ** Math.ceil(Math.log2(Math.max(1, side)))));
+    // its look, baked by its own material on stand-ins of its meshes (each point a copy of its original's numbers)
+    const stands = laid.map((l, k) => {
+      const pt = parts[k];
+      const geo = copyPoints(pt.mesh.geometry, Uint32Array.from(l.from, (o) => pt.kept[o]));
+      const one = new THREE.SkinnedMesh(geo, pt.material);
+      one.bind(pt.mesh.skeleton, pt.mesh.bindMatrix);
+      one.bindMode = pt.mesh.bindMode;
+      one.matrixWorld.copy(pt.mesh.matrixWorld);
+      if (pt.mesh.morphTargetInfluences) one.morphTargetInfluences = pt.mesh.morphTargetInfluences.slice();
+      if (pt.mesh.morphTargetDictionary) one.morphTargetDictionary = { ...pt.mesh.morphTargetDictionary };
+      return { skin: one, triangles: l.index, layout: layout.slice(firstPoint[k] * 2, (firstPoint[k] + l.from.length) * 2) };
+    });
+    try {
+      const albedo = bakeSkinnedParts(renderer, stands, size, camera, 'albedo');
+      if (!albedo.coveredCount) { console.info(`👙 bake: ${name}: its picture came out empty (${size} px)`); continue; }
+      const surface = bakeSkinnedParts(renderer, stands, size, camera, 'surface');
+      // (all of it is there: its shine's red, which says where a frozen cloth is, full)
+      for (let i = 0; i < surface.rgba.length; i += 4) surface.rgba[i] = 255;
+      const bound = unskin(positionsAll, normalsAll, skinIndex, skinWeight, bones, body.bindMatrix, body.matrixWorld, body.bindMode === THREE.AttachedBindMode);
+      const [albedoBlob, surfaceBlob, meshBlob] = await Promise.all([
+        toWebp(albedo.rgba, albedo.size, QUALITY.albedo),
+        toWebp(surface.rgba, surface.size, 1, 'image/png'),
+        zipShape(packCloth({ positions: bound.positions, normals: bound.normals, uv: layout, skinIndex, skinWeight, index })),
+      ]);
+      out.push({ name, mesh: meshBlob, albedo: albedoBlob, surface: surfaceBlob, points: total, triangles: index.length / 3 });
+    } finally {
+      for (const st of stands) st.skin.geometry.dispose();
+    }
+  }
+  return out;
+}
+
+/** A geometry whose points are copies of `source`'s (`from`: each one's original), every attribute and shape with it. */
+function copyPoints(source: THREE.BufferGeometry, from: Uint32Array): THREE.BufferGeometry {
+  const copy = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): THREE.BufferAttribute => {
+    const size = a.itemSize, src = (a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute ? (a as THREE.InterleavedBufferAttribute).data.array : (a as THREE.BufferAttribute).array;
+    const Kind = (src as unknown as { constructor: new (n: number) => THREE.TypedArray }).constructor;
+    const out = new THREE.BufferAttribute(new Kind(from.length * size), size, a.normalized);
+    for (let i = 0; i < from.length; i++) for (let c = 0; c < size; c++) out.setComponent(i, c, a.getComponent(from[i], c));
+    return out;
+  };
+  const geo = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(source.attributes)) geo.setAttribute(name, copy(a));
+  for (const [name, list] of Object.entries(source.morphAttributes)) (geo.morphAttributes as Record<string, THREE.BufferAttribute[]>)[name] = (list ?? []).map(copy);
+  geo.morphTargetsRelative = source.morphTargetsRelative;
+  return geo;
 }

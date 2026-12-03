@@ -13,6 +13,7 @@
 // ------------------------------------------------------------
 import type { Asset, BakedLook, ModelLook, ObjectDef } from '../types';
 import type { LiveModels } from '../live3d';
+import type { FrozenPiece } from '../ccbsLive/bakeLook';
 import { MODEL_PRESETS } from '../modelStore';
 import { PLAIN_CONTROL_KEYS } from '../ccbsControls';
 import { uid } from '../sample';
@@ -32,7 +33,7 @@ export interface BakeFrom { book: unknown; name: string; outfit?: string; belly?
 export function dropUnused(ids: (string | undefined)[]) {
   const p = state.project;
   const used = new Set<string>();
-  for (const o of p.objects) { const b = o.sprite.model?.baked; if (b) { used.add(b.albedo); if (b.surface) used.add(b.surface); if (b.shape) used.add(b.shape); for (const c of b.cloth ?? []) { used.add(c.mesh); used.add(c.albedo); used.add(c.surface); } } }
+  for (const o of p.objects) { const b = o.sprite.model?.baked; if (b) { used.add(b.albedo); if (b.surface) used.add(b.surface); if (b.shape) used.add(b.shape); for (const c of [...(b.cloth ?? []), ...(b.dressed ?? [])]) { used.add(c.mesh); used.add(c.albedo); used.add(c.surface); } } }
   p.assets = p.assets.filter((a) => !ids.includes(a.id) || used.has(a.id));
 }
 
@@ -60,22 +61,29 @@ export async function bakeInto(obj: ObjectDef, studio: LiveModels, from: BakeFro
   const shape: Asset | null = r.shape ? { id: uid(), name: `${name} · baked shape`, mime: r.shape.type || 'application/octet-stream', dataUrl: await dataUrl(r.shape) } : null;
   if (shape) state.project.assets.push(shape);
   // her cloth, frozen where it hung: its mesh and its two pictures
-  const cloth: NonNullable<BakedLook['cloth']> = [];
-  for (const c of r.cloth) {
-    const parts: Asset[] = [
-      { id: uid(), name: `${name} · frozen ${c.name}`, mime: c.mesh.type || 'application/octet-stream', dataUrl: await dataUrl(c.mesh) },
-      { id: uid(), name: `${name} · frozen ${c.name} colour`, mime: 'image/webp', dataUrl: await dataUrl(c.albedo) },
-      { id: uid(), name: `${name} · frozen ${c.name} shine`, mime: 'image/png', dataUrl: await dataUrl(c.surface) },
-    ];
-    state.project.assets.push(...parts);
-    cloth.push({ name: c.name, mesh: parts[0].id, albedo: parts[1].id, surface: parts[2].id });
-  }
+  const keepFrozen = async (list: readonly FrozenPiece[]) => {
+    const out: NonNullable<BakedLook['cloth']> = [];
+    for (const c of list) {
+      const parts: Asset[] = [
+        { id: uid(), name: `${name} · frozen ${c.name}`, mime: c.mesh.type || 'application/octet-stream', dataUrl: await dataUrl(c.mesh) },
+        { id: uid(), name: `${name} · frozen ${c.name} colour`, mime: 'image/webp', dataUrl: await dataUrl(c.albedo) },
+        { id: uid(), name: `${name} · frozen ${c.name} shine`, mime: 'image/png', dataUrl: await dataUrl(c.surface) },
+      ];
+      state.project.assets.push(...parts);
+      out.push({ name: c.name, mesh: parts[0].id, albedo: parts[1].id, surface: parts[2].id });
+    }
+    return out;
+  };
+  const cloth = await keepFrozen(r.cloth);
+  // 👙 her worn pieces as the builder dresses her: a second look for them (the file's own stays the first)
+  const dressed = await keepFrozen(r.dressed);
   const preset = MODEL_PRESETS.find((pr) => pr.key === (r.male ? 'ccbs-male' : 'ccbs-female'))!;
   const baked: BakedLook = {
     book: JSON.parse(JSON.stringify(from.book)), name, ...(from.outfit ? { outfit: from.outfit } : {}),
     albedo: albedo.id, surface: surface.id, ...(shape ? { shape: shape.id } : {}), hair: r.hair, pieces: r.pieces, notPieces: r.notPieces,
     belly: Math.round(r.belly), bakedAt: new Date().toISOString(), ...(r.left ? { left: r.left } : {}),
     ...(cloth.length ? { cloth, settle: from.settle ?? CLOTH_SETTLE_SECONDS } : {}),
+    ...(dressed.length ? { dressed, ...(old.baked?.piecesAs === 'builder' ? { piecesAs: 'builder' as const } : {}) } : {}),
     ...(old.baked?.layers ? { layers: old.baked.layers } : {}),
   };
   const plain = new Set<string>(PLAIN_CONTROL_KEYS.filter((k) => k !== 'breastSize'));   // (her bust's size is `bust`)
@@ -96,10 +104,10 @@ export async function bakeInto(obj: ObjectDef, studio: LiveModels, from: BakeFro
   };
   obj.sprite.model = look;
   obj.sprite.shape = 'model';
-  if (was) dropUnused([was.albedo, was.surface, was.shape, ...(was.cloth ?? []).flatMap((c) => [c.mesh, c.albedo, c.surface])]);
+  if (was) dropUnused([was.albedo, was.surface, was.shape, ...[...(was.cloth ?? []), ...(was.dressed ?? [])].flatMap((c) => [c.mesh, c.albedo, c.surface])]);
   changed('all');
-  const kb = Math.round(state.project.assets.filter((a) => [albedo.id, surface.id, shape?.id, ...cloth.flatMap((c) => [c.mesh, c.albedo, c.surface])].includes(a.id)).reduce((s, a) => s + a.dataUrl.length, 0) * 0.75 / 1024);
-  say(`Baked in ${Math.round((performance.now() - began) / 1000)} s${cloth.length ? ` · ${cloth.length === 1 ? 'her cloth' : `${cloth.length} pieces of cloth`} frozen` : ''} · ${kb} KB in the project${r.message ? ` · ⚠️ ${r.message}` : ''}`);
+  const kb = Math.round(state.project.assets.filter((a) => [albedo.id, surface.id, shape?.id, ...[...cloth, ...dressed].flatMap((c) => [c.mesh, c.albedo, c.surface])].includes(a.id)).reduce((s, a) => s + a.dataUrl.length, 0) * 0.75 / 1024);
+  say(`Baked in ${Math.round((performance.now() - began) / 1000)} s${cloth.length ? ` · ${cloth.length === 1 ? 'her cloth' : `${cloth.length} pieces of cloth`} frozen` : ''}${dressed.length ? ' · 👙 the builder’s look of her pieces kept too' : ''} · ${kb} KB in the project${r.message ? ` · ⚠️ ${r.message}` : ''}`);
   toast(`🧊 ${name} baked onto her full body${r.left ? ` (not in a bake yet: ${r.left})` : ''}`, 5000);
   return true;
 }
@@ -125,6 +133,26 @@ export function bakeCard(obj: ObjectDef, studio: () => LiveModels, from: () => P
     h('p', { class: 'hint tiny' }, 'A bake keeps her painted edges where they are at this belly (bake her again after a big change); her shape is kept as the builder has it at this belly (her face’s sliders too); her build (height, limbs) isn’t in a bake.'),
     settle.row,
     go, line);
+}
+
+/**
+ * 👙 Her worn pieces' look (Joshua, 2026-12-03: "keep it as a second bikini look"): AS THE FILE HAS THEM (the first,
+ * as it always was: the body file's own modelled pieces, its own green) or AS THE BUILDER DRESSES HER (frozen in the
+ * bake: their shape following hers and the builder's fabric on them). A bake from before has only the first.
+ */
+function piecesLook(bk: BakedLook): HTMLElement {
+  const chip = (as: 'file' | 'builder', words: string) => h('button', {
+    class: `btn small${(bk.piecesAs ?? 'file') === as ? ' on' : ''}`, 'data-role': `bake-pieces-${as}`, disabled: as === 'builder' && !bk.dressed?.length,
+    onclick: () => {
+      if (as === 'builder') bk.piecesAs = 'builder'; else delete bk.piecesAs;
+      changed('inspector'); changed('scene');
+    },
+  }, words);
+  return h('div', { class: 'bake-pieces-look', 'data-role': 'bake-pieces-look' },
+    h('span', { class: 'hint tiny' }, '👙 Their look: '),
+    chip('file', 'As the body file has them'), ' ',
+    chip('builder', 'As the builder dresses her'),
+    bk.dressed?.length ? null : h('div', { class: 'hint tiny' }, 'Bake her again to get the builder’s look for them.'));
 }
 
 /** The room's names for its cloth, in words. */
@@ -176,6 +204,7 @@ export function bakedCard(obj: ObjectDef, studio: () => LiveModels, makeLive: (f
     layer('skin', 'Her skin: clothes, face and colour (off: the body’s own skin)', true),
     layer('hair', `Her hair${bk.hair ? '' : ' (none)'}`, !!bk.hair),
     layer('pieces', `The body’s own pieces she wears (${bk.pieces.join(', ')})`, bk.pieces.length > 0),
+    bk.pieces.length > 0 ? piecesLook(bk) : null,
     layer('cloth', `Her cloth, frozen (${(bk.cloth ?? []).map((c) => CLOTH_WORDS[c.name] ?? c.name).join(', ')})`, (bk.cloth?.length ?? 0) > 0),
     bk.left ? h('p', { class: 'hint tiny' }, `Not in the bake: ${bk.left}.`) : null,
     h('p', { class: 'hint tiny' }, 'Her painted edges, her shape and her frozen cloth are as the builder had her at the belly she was baked at; bake her again after a big change.'),

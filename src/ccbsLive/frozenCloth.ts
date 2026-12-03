@@ -288,6 +288,37 @@ export function unrollLayout(rest: Float32Array, index: ArrayLike<number>): { uv
   return { uv, from: Uint32Array.from(from), index: out };
 }
 
+/**
+ * A layout for a piece with none of its own (her bikini's: the builder draws its fabric by where each point is, not by a
+ * layout): each triangle laid flat on the side of a box it faces most (six sides, by its own facing), its points split
+ * where it meets a triangle laid on another side (`from`: each point's original). Its islands are packed after
+ * (`packLayout`). PocketForge's, 2026-12-03.
+ */
+export function boxLayout(positions: Float32Array, index: ArrayLike<number>): { uv: Float32Array; from: Uint32Array; index: Uint32Array } {
+  const out = new Uint32Array(index.length - (index.length % 3)), from: number[] = [], uv: number[] = [];
+  const at = new Map<number, number>();
+  for (let t = 0; t + 2 < index.length; t += 3) {
+    const a = index[t] * 3, b = index[t + 1] * 3, c = index[t + 2] * 3;
+    const ux = positions[b] - positions[a], uy = positions[b + 1] - positions[a + 1], uz = positions[b + 2] - positions[a + 2];
+    const vx = positions[c] - positions[a], vy = positions[c + 1] - positions[a + 1], vz = positions[c + 2] - positions[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
+    const axis = ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2;
+    const side = axis * 2 + ((axis === 0 ? nx : axis === 1 ? ny : nz) < 0 ? 1 : 0);
+    for (let k = 0; k < 3; k++) {
+      const p = index[t + k], key = p * 6 + side;
+      let i = at.get(key);
+      if (i === undefined) {
+        i = from.length; from.push(p); at.set(key, i);
+        const x = positions[p * 3], y = positions[p * 3 + 1], z = positions[p * 3 + 2];
+        if (axis === 0) uv.push(z, y); else if (axis === 1) uv.push(x, z); else uv.push(x, y);
+      }
+      out[t + k] = i;
+    }
+  }
+  return { uv: Float32Array.from(uv), from: Uint32Array.from(from), index: out };
+}
+
 /** GAME TUNING: room left round each island in the packed layout (of the whole: 4 texels of a 1024 picture). */
 export const ISLAND_GAP = 4 / 1024;
 

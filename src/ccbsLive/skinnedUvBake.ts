@@ -89,6 +89,33 @@ export function bakeMaterial(original: THREE.Material, tag: string, edit: (shade
  * `skin` is her real skinned mesh in the builder's room, posed as she stands; nothing of it is changed.
  */
 export function bakeSkinnedUV(renderer: THREE.WebGLRenderer, skin: THREE.SkinnedMesh, size: number, camera: THREE.Camera, channel: UvChannel, fileTriangles: ArrayLike<number>, layout: Float32Array, upperLids = 0): UvPicture {
+  return bakeSkinnedParts(renderer, [{ skin, triangles: fileTriangles, layout }], size, camera, channel, upperLids);
+}
+
+/** One skinned mesh's triangles and the place in the picture of each of its points (two numbers a point). */
+export interface UvPart { readonly skin: THREE.SkinnedMesh; readonly triangles: ArrayLike<number>; readonly layout: Float32Array }
+
+/**
+ * Bake one channel of several skinned meshes into ONE picture, each into its own place in the layout (PocketForge's,
+ * 2026-12-03: her bikini's strings, a dozen meshes in its file, baked as one piece). One part is `bakeSkinnedUV`.
+ */
+export function bakeSkinnedParts(renderer: THREE.WebGLRenderer, parts: readonly UvPart[], size: number, camera: THREE.Camera, channel: UvChannel, upperLids = 0): UvPicture {
+  const made = parts.map((p) => standIn(p.skin, channel, p.triangles, p.layout, upperLids));
+  let raw: Uint8Array;
+  const group = new THREE.Group();
+  if (made.length > 1) for (const m of made) group.add(m.flat);
+  try { raw = drawFlat(renderer, made.length === 1 ? made[0].flat : group, size, camera); } finally {
+    for (const m of made) m.dispose();
+  }
+  let coveredCount = 0;
+  for (let i = 3; i < raw.length; i += 4) if (raw[i] > 0) coveredCount++;
+  // Run the islands out over the gaps between them (the builder's own `dilate`), all the way: a far-away, blurred
+  // read of the picture then never mixes in the empty black between islands.
+  return { size, rgba: dilate(raw, size, size, size), coveredCount };
+}
+
+/** A skinned stand-in of `skin` drawing its triangles flat into the layout given, and how to let it go. */
+function standIn(skin: THREE.SkinnedMesh, channel: UvChannel, fileTriangles: ArrayLike<number>, layout: Float32Array, upperLids: number): { flat: THREE.SkinnedMesh; dispose: () => void } {
   const original = Array.isArray(skin.material) ? skin.material[0] : skin.material;
   const source = skin.geometry;
   // WHERE each corner goes in the picture: the layout given (PocketForge: the body file's own, `uv`, so the picture is
@@ -128,20 +155,16 @@ export function bakeSkinnedUV(renderer: THREE.WebGLRenderer, skin: THREE.Skinned
   flat.frustumCulled = false;
   if (skin.morphTargetInfluences) flat.morphTargetInfluences = skin.morphTargetInfluences.slice();
   if (skin.morphTargetDictionary) flat.morphTargetDictionary = { ...skin.morphTargetDictionary };
-
-  let raw: Uint8Array;
-  try { raw = drawFlat(renderer, flat, size, camera); } finally {
-    material.dispose();
-    // (the stand-in's geometry is emptied of HER attributes first, so freeing it frees only its own triangle list)
-    geometry.attributes = {};
-    geometry.morphAttributes = {};
-    geometry.dispose();
-  }
-  let coveredCount = 0;
-  for (let i = 3; i < raw.length; i += 4) if (raw[i] > 0) coveredCount++;
-  // Run the islands out over the gaps between them (the builder's own `dilate`), all the way: a far-away, blurred
-  // read of the picture then never mixes in the empty black between islands.
-  return { size, rgba: dilate(raw, size, size, size), coveredCount };
+  return {
+    flat,
+    dispose: () => {
+      material.dispose();
+      // (the stand-in's geometry is emptied of HER attributes first, so freeing it frees only its own triangle list)
+      geometry.attributes = {};
+      geometry.morphAttributes = {};
+      geometry.dispose();
+    },
+  };
 }
 
 /** A throw-away copy of a material that draws its triangles flat in a texture layout (`bakeUv`) and keeps `channel`. */

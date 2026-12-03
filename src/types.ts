@@ -103,6 +103,14 @@ export interface BakedLook {
    */
   cloth?: { name: string; mesh: string; albedo: string; surface: string }[];
   settle?: number;
+  /**
+   * 👙 The body file's pieces she wears (her bikini) AS THE BUILDER DRESSES HER (Joshua, 2026-12-03: "keep it as a second
+   * bikini look"): their points where the room has them (her shapes followed, lifted off her smoothed skin) frozen on her
+   * bones, and their own fabric (the room's athletic knit, red and black) baked -- each piece as a frozen cloth is.
+   * Worn in place of the file's pieces while `piecesAs` is 'builder'; left out (the file's pieces as they are), as before.
+   */
+  dressed?: { name: string; mesh: string; albedo: string; surface: string }[];
+  piecesAs?: 'builder';
 }
 
 export interface ModelLook {
