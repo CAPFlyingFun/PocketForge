@@ -97,6 +97,10 @@ export type Op =
   // ---- the game ----
   /** 🚪 A room by this name, made if there's none. */
   | { op: 'room.ensure'; name: string }
+  /** 🧊 A room played in 3D or flat again (every room: `all`). Its 3D cameras, terrain and tiles are kept either way. */
+  | { op: 'room.view3d'; on: boolean; room?: RoomRef; all?: boolean }
+  /** 🎥 A 3D camera added to a room: a kind (first, third, follow, shoulder, side, top, orbit, static), its name if given. */
+  | { op: 'camera3d.add'; kind: 'first' | 'third' | 'follow' | 'shoulder' | 'side' | 'top' | 'orbit' | 'static'; name?: string; room?: RoomRef }
   /** 🏁 Win and lose rules: the game's, or a room's own (null: none -- a room then plays by the game's). */
   | { op: 'rules.set'; room?: RoomRef; rules: WinLoseRules | null }
   /** 🎲 A random table by this name, its rows (made if there's none). */

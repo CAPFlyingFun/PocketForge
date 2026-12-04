@@ -317,6 +317,73 @@ export const EDITOR: PackPart = {
       says: 'make a room called {name}',
       tests: [['make a room called Level 3', { name: 'Level 3' }], ['add a new room named Boss', { name: 'Boss' }]],
     }),
+    // ---------------- 🧊 3D rooms and 🎥 cameras ----------------
+    op('room.view3d', 1, {
+      phrases: ['(make|turn) (this|the) room [into] (3d|3 d)', 'play (this|the) room in (3d|3 d)', '(turn on|switch to|use) (3d|3 d) [for (this|the) room]'],
+      fields: { on: true },
+      says: 'make this room 3D',
+      tests: [['make this room 3d', { on: true }], ['play the room in 3d', { on: true }], ['turn on 3d', { on: true }]],
+    }),
+    op('room.view3d', 2, {
+      phrases: ['(make|turn) (this|the) room [into] (flat|2d|2 d)', 'play (this|the) room (flat|in 2d|in 2 d)', '(turn off|switch off) (3d|3 d) [for (this|the) room]', '(switch|go) back to (2d|2 d)'],
+      fields: { on: false },
+      says: 'make this room flat',
+      tests: [['make this room 2d', { on: false }], ['play the room flat', { on: false }], ['turn off 3d', { on: false }]],
+    }),
+    op('room.view3d', 3, {
+      phrases: ['(make|turn) (all|every) [of the] room[s] [into] (3d|3 d)', 'play (all|every) [of the] room[s] in (3d|3 d)', 'convert (all|every) [of the] room[s] to (3d|3 d)'],
+      fields: { on: true, all: true },
+      says: 'make every room 3D',
+      tests: [['make all rooms 3d', { on: true, all: true }], ['convert every room to 3d', { on: true, all: true }]],
+    }),
+    op('room.view3d', 4, {
+      phrases: ['(make|turn) (all|every) [of the] room[s] [into] (flat|2d|2 d)', 'play (all|every) [of the] room[s] (flat|in 2d|in 2 d)', 'convert (all|every) [of the] room[s] to (2d|2 d)'],
+      fields: { on: false, all: true },
+      says: 'make every room flat',
+      tests: [['make all rooms 2d', { on: false, all: true }], ['convert every room to 2d', { on: false, all: true }]],
+    }),
+    op('camera3d.add', 1, {
+      phrases: ['add [a] (first person|1st person|first-person) camera', '(make|give) me a (first person|1st person) camera'],
+      fields: { kind: 'first' },
+      says: 'add a first person camera',
+      tests: [['add a first person camera', { kind: 'first' }], ['add a 1st person camera', { kind: 'first' }]],
+    }),
+    op('camera3d.add', 2, {
+      phrases: ['add [a] (third person|3rd person|third-person) camera', '(make|give) me a (third person|3rd person) camera'],
+      fields: { kind: 'third' },
+      says: 'add a third person camera',
+      tests: [['add a third person camera', { kind: 'third' }], ['add a 3rd person camera', { kind: 'third' }]],
+    }),
+    op('camera3d.add', 3, {
+      phrases: ['add [a] (follow|chase) camera', '(make|give) me a (follow|chase) camera'],
+      fields: { kind: 'follow' },
+      says: 'add a follow camera',
+      tests: [['add a follow camera', { kind: 'follow' }], ['add a chase camera', { kind: 'follow' }]],
+    }),
+    op('camera3d.add', 4, {
+      phrases: ['add [an] (orbit|orbiting) camera', 'add [a] camera that (orbits|goes round)'],
+      fields: { kind: 'orbit' },
+      says: 'add an orbit camera',
+      tests: [['add an orbit camera', { kind: 'orbit' }]],
+    }),
+    op('camera3d.add', 5, {
+      phrases: ['add [a] (top down|top-down|overhead|top) camera', 'add [a] camera (from above|looking down)'],
+      fields: { kind: 'top' },
+      says: 'add a top camera',
+      tests: [['add a top down camera', { kind: 'top' }], ['add an overhead camera', { kind: 'top' }]],
+    }),
+    op('camera3d.add', 6, {
+      phrases: ['add [a] (side view|side|side-on) camera', 'add [an] over the shoulder camera', 'add [a] shoulder camera'],
+      fields: { kind: 'side' },
+      says: 'add a side camera',
+      tests: [['add a side camera', { kind: 'side' }]],
+    }),
+    op('camera3d.add', 7, {
+      phrases: ['add [a] (static|fixed|still) camera', 'add [a] (3d|3 d) camera'],
+      fields: { kind: 'static' },
+      says: 'add a fixed 3D camera',
+      tests: [['add a static camera', { kind: 'static' }], ['add a fixed camera', { kind: 'static' }], ['add a 3d camera', { kind: 'static' }]],
+    }),
     op('setting.set', 1, {
       phrases: ['show [the] score [on the screen]', '(put|display) [the] score on [the] screen'],
       fields: { key: 'showScore', value: true },

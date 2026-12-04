@@ -136,6 +136,8 @@ export const OP_SHAPES: Record<Op['op'], string> = {
   'copy.move': '{"op":"copy.move","copy":"Rock1","x":100,"y":100} a placed copy (its ID in code, as listed under the rooms) moved',
   'copy.delete': '{"op":"copy.delete","copy":"Rock1"}',
   'room.ensure': '{"op":"room.ensure","name":"Level 2"} a room, made if there is none',
+  'room.view3d': '{"op":"room.view3d","on":true} the room plays in 3D (false: flat 2D; "room":{"name":"…"} for another room; "all":true for every room). Its cameras, terrain and tiles are kept',
+  'camera3d.add': '{"op":"camera3d.add","kind":"first"} a 3D camera in the room. kind: first | third | follow | shoulder | side | top | orbit | static; "name" optional; "room":{"name":"…"}',
   'rules.set': '{"op":"rules.set","rules":{"win":[{"kind":"score","value":10}],"lose":[{"kind":"time","value":60}]}} win & lose rules (the game\'s; "room":{"name":"…"} for a room\'s own; "rules":null takes them away). A rule\'s kind: score (value) | time (value s) | clear (who: none left of that node) | reach (who reaches what) | var (name reaches value; "below":true falls to it) | lives | health',
   'table.set': '{"op":"table.set","name":"Loot","rows":[{"value":"Coin","weight":3},{"value":"Gem","weight":1}]} a random table',
   'setting.set': `{"op":"setting.set","key":"lives","value":3} keys: ${SETTING_KEYS.join(', ')}`,

@@ -638,12 +638,22 @@ export function startEditor(root: HTMLElement) {
         { icon: '〰', label: 'Paths', sub: 'a route to follow', on: on('path'), act: use('path'), attrs: { title: 'Draw paths to follow' } },
         { icon: '⛰', label: 'Terrain', sub: 'shape & paint', on: on('terrain'), act: use('terrain'), attrs: { title: 'Shape and paint the ground' } },
       ] },
-      { title: 'Cameras', tiles: [
-        { icon: '🎥', label: 'Add 3D camera', sub: (editRoom().cameras3d ?? []).length ? `${(editRoom().cameras3d ?? []).length} in this room` : 'first person, third, orbit…', attrs: { 'data-role': 'tools-add-camera', title: 'Add a 3D camera to this room' }, act: () => addCamera() },
-        { icon: '🎞', label: 'Show cameras', sub: 'in 🌳 In this room', attrs: { 'data-role': 'tools-show-cameras' }, act: () => showCameras() },
-        { icon: '📐', label: 'Room camera', sub: 'size, follow, zoom (2D)', attrs: { 'data-role': 'tools-room-camera' }, act: () => roomCameraSheet(editRoom()) },
-        { icon: '🧊', label: 'Play in 3D', sub: editRoom().view3d?.on ? 'on' : 'off', attrs: { 'data-role': 'tools-room-3d' }, act: () => room3dSheet(editRoom()) },
-      ] },
+      { title: 'Cameras', tiles: ((): Parameters<typeof tiles5>[1][number]['tiles'] => {
+        // the one 🎥 Camera button follows the room: a 3D room's cameras, or a flat room's 2D camera
+        const room = editRoom(), is3d = !!room.view3d?.on, n = (room.cameras3d ?? []).length;
+        return [
+          is3d
+            ? { icon: '🎥', label: '3D cameras', sub: n ? `${n} here · tap to see` : 'none yet · add one', attrs: { 'data-role': 'tools-camera', title: 'This room plays in 3D: its 3D cameras' }, act: () => (n ? showCameras() : addCamera()) }
+            : { icon: '🎥', label: 'Camera', sub: 'size, follow, zoom (2D)', attrs: { 'data-role': 'tools-camera', title: 'This room plays flat: its camera' }, act: () => roomCameraSheet(room) },
+          is3d && { icon: '＋', label: 'Add 3D camera', sub: 'first person, third, orbit…', attrs: { 'data-role': 'tools-add-camera' }, act: () => addCamera() },
+          is3d && { icon: '📐', label: 'Room camera', sub: 'what it follows, zoom', attrs: { 'data-role': 'tools-room-camera' }, act: () => roomCameraSheet(room) },
+          { icon: '🧊', label: is3d ? 'Play flat (2D)' : 'Play in 3D', sub: is3d ? 'cameras are kept' : 'turns this room 3D', attrs: { 'data-role': 'tools-room-3d' }, act: () => {
+            room.view3d = { ...(room.view3d ?? {}), on: !is3d };
+            toast(is3d ? '🚪 This room plays flat again · its 3D cameras are kept' : '🧊 This room plays in 3D · add a camera in 🎥', 3000);
+            changed('all');
+          } },
+        ];
+      })() },
       { title: 'View', tiles: [
         { icon: '🧲', label: 'Snap to grid', sub: state.snap ? 'on' : 'off', on: state.snap, act: () => { state.snap = !state.snap; renderToolbar(); stage.draw(); toast(state.snap ? '🧲 Snap on' : '🧲 Snap off', 1000); } },
         { icon: '▦', label: 'Grid', sub: `${editRoom().tiles?.size ?? TILE_SIZE} px cells`, act: () => gridSheet() },

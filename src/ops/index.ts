@@ -17,6 +17,7 @@ import { BLOCK_MAP, defaultArgs } from '../blocks';
 import { BEHAVIOUR_MAP, addBehaviour, removeBehaviour, setSetting, usesOf } from '../behaviours';
 import { findRoom, roomsOf } from '../rooms';
 import { uid } from '../sample';
+import { CAMERA3D_KINDS, newCamera3d } from '../camera3d';
 import {
   type Cx, type Defs, type OpDef, line, same, findNode, findEvent, findCopy, roomOf, nodeWords, eventWords, renameReferences,
   badName, VAR_NAME, badLook, setLook, newNode, lookWords, unknownArgs, sameArg, eventFor, checkEventType, needNode,
@@ -378,6 +379,32 @@ const DEFS: Defs = {
       const r: Room = { id: cx.newId(), name: op.name.trim(), scene: [] };
       roomsOf(p).push(r);
       return [{ kind: 'room', id: r.id, isNew: true }];
+    },
+  },
+  'room.view3d': {
+    check: (p, op) => (op.all || !op.room || roomOf(p, op.room, undefined) ? (typeof op.on === 'boolean' ? null : 'Say whether the room plays in 3D (on) or flat (off).') : `There’s no room “${op.room.name ?? op.room.id}”.`),
+    words: (p, op) => {
+      const rooms = op.all ? roomsOf(p) : [roomOf(p, op.room, undefined)!];
+      const changing = rooms.filter((r) => !!r.view3d?.on !== op.on);
+      const who = op.all ? `All ${rooms.length} rooms` : `🚪 ${rooms[0].name}`;
+      return line('🧊', `${who} ${op.on ? 'play in 3D' : 'play flat (2D)'}${changing.length === rooms.length ? '' : ` (${changing.length} to change)`}; cameras, terrain and tiles are kept`, op.all ? 'big' : 'small');
+    },
+    apply: (p, op) => {
+      const rooms = op.all ? roomsOf(p) : [roomOf(p, op.room, undefined)!];
+      for (const r of rooms) { if (op.on) r.view3d = { ...(r.view3d ?? {}), on: true }; else if (r.view3d) r.view3d = { ...r.view3d, on: false }; }
+      return [];
+    },
+  },
+  'camera3d.add': {
+    check: (p, op) => (CAMERA3D_KINDS.some((k) => k.kind === op.kind) ? (op.room && !roomOf(p, op.room, undefined) ? `There’s no room “${op.room.name ?? op.room.id}”.` : null) : `“${op.kind}” isn’t a kind of 3D camera.`),
+    words: (p, op) => line('🎥', `${CAMERA3D_KINDS.find((k) => k.kind === op.kind)!.label} 3D camera${op.name ? ` “${op.name}”` : ''} in ${roomOf(p, op.room, undefined)?.name ?? 'the room'}`, 'small'),
+    apply: (p, op, cx) => {
+      const room = roomOf(p, op.room, undefined)!;
+      const node = p.objects.some((o) => o.playable) ? '@player' : p.objects[0]?.name;
+      const cam = newCamera3d(room, op.kind, cx.newId(), Math.max(p.settings.width, room.width ?? 0), Math.max(p.settings.height, room.height ?? 0), node);
+      if (op.name?.trim()) cam.name = op.name.trim();
+      (room.cameras3d ??= []).push(cam);
+      return [];
     },
   },
   'rules.set': {
