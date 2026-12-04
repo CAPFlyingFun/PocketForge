@@ -1,0 +1,75 @@
+/* 🪟 The Workspace: the board, its windows, the Assets dock. The editor's dark theme and blue accent. */
+.ws5 { display: flex; min-width: 0; min-height: 0; height: 100%; background: #16171b; }
+.ws-main { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.ws-board {
+  position: absolute; inset: 0; overflow: hidden; touch-action: none; outline: none; user-select: none; -webkit-user-select: none;
+  background: #14151a; cursor: grab;
+}
+.ws-board.ws-panning { cursor: grabbing; }
+.ws-world {
+  position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform;
+  background-color: #181a1f;
+  background-image: radial-gradient(#2c2f39 1.6px, transparent 1.6px);
+  background-size: 40px 40px;
+  outline: 2px dashed #2a2d36; /* the edge of the 5000 x 5000 board */
+}
+.ws-lines { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.ws-line { fill: none; stroke-width: 3px; opacity: .75; stroke-linecap: round; stroke-dasharray: 1 7; }
+
+.ws-win {
+  position: absolute; display: flex; flex-direction: column; background: var(--panel); border: 1px solid #4a4e5a; border-radius: 10px;
+  box-shadow: 0 8px 26px #0009; overflow: hidden; cursor: default; user-select: text; -webkit-user-select: text;
+}
+.ws-win.ws-focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 10px 30px #000b; }
+.ws-bar { display: flex; align-items: center; gap: 6px; height: 30px; flex: none; padding: 0 4px 0 10px; background: #33363f; font-weight: 600; cursor: grab; touch-action: none; }
+.ws-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-btns { display: flex; gap: 2px; }
+.ws-b { background: none; border: 0; color: var(--dim); min-width: 28px; height: 26px; border-radius: 6px; font-size: 14px; }
+.ws-b:hover { background: #454955; color: var(--text); } .ws-x:hover { background: var(--danger); color: #fff; }
+.ws-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; }
+.ws-body > .ws-insp { flex: 1; min-height: 0; }
+.ws-rz { position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; touch-action: none; cursor: nwse-resize; background: linear-gradient(135deg, transparent 52%, var(--accent) 52%); border-bottom-right-radius: 10px; opacity: .9; }
+.ws-fold { height: auto !important; } .ws-fold > .ws-body, .ws-fold > .ws-rz { display: none; }
+.ws-off > .ws-body { display: none; }
+.ws-ph { display: none; padding: 6px 10px; font-size: 22px; }
+/* far out: a window is just its title (a light placeholder, nothing heavy drawn) */
+.ws-lod .ws-win:not(.ws-max) { height: auto !important; }
+.ws-lod .ws-win:not(.ws-max) > .ws-body, .ws-lod .ws-win:not(.ws-max) > .ws-rz, .ws-lod .ws-win:not(.ws-max) > .ws-bar { display: none; }
+.ws-lod .ws-win:not(.ws-max) > .ws-ph { display: block; font-size: calc(18px / var(--ws-z, 1)); padding: 0.4em 0.7em; }
+/* maximized: out of the zoomed layer, over the whole board at its true size */
+.ws-win.ws-max { position: absolute; inset: 0; left: 0; top: 0; width: auto !important; height: auto !important; z-index: 50 !important; border-radius: 0; box-shadow: none; }
+.ws-win.ws-max > .ws-rz { display: none; } .ws-win.ws-max > .ws-bar { cursor: default; }
+
+.ws-toolbar { position: absolute; left: 8px; bottom: 8px; display: flex; gap: 4px; z-index: 60; }
+.ws-tb { background: #0d0e11dd; border: 1px solid var(--line); color: var(--text); border-radius: 9px; padding: 6px 10px; min-height: 34px; min-width: 34px; font-size: 13px; }
+.ws-tb:active { background: var(--accent); }
+.ws-mini { position: absolute; right: 8px; bottom: 8px; z-index: 60; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.ws-mini-t { background: #0d0e11dd; border: 1px solid var(--line); color: var(--text); border-radius: 9px; width: 34px; height: 34px; }
+.ws-mini-body { position: relative; width: 100px; height: 100px; background: #0d0e11dd; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; touch-action: none; }
+.ws-mini.closed .ws-mini-body { display: none; }
+.ws-mini-w { position: absolute; background: #6c7384; border-radius: 1px; } .ws-mini-w.on { background: var(--accent); }
+.ws-mini-vp { position: absolute; border: 1.5px solid var(--accent); background: #3d8bff22; }
+
+/* the dock */
+.ws-dock { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
+.ws-dock.folded { width: 40px !important; } .ws-dock.folded .ws-dock-body, .ws-dock.folded .ws-dock-head b, .ws-dock.folded .ws-dock-grip { display: none; }
+.ws-dock-grip { position: absolute; left: -8px; top: 0; bottom: 0; width: 16px; cursor: col-resize; touch-action: none; z-index: 5; }
+.ws-dock-head { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; background: #202228; border-bottom: 1px solid var(--line); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+.ws-dock-head .sp { flex: 1; }
+.ws-dock.folded .ws-dock-head { padding: 4px; justify-content: center; }
+.ws-dock-body { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.ws-grp-h { width: 100%; display: flex; align-items: center; gap: 4px; text-align: left; background: #1d1f25; border: 0; border-bottom: 1px solid #2a2d35; color: var(--text); padding: 7px 8px; font-weight: 600; }
+.ws-grp-h i { font-style: normal; color: var(--dim); width: 10px; } .ws-grp-h em { margin-left: auto; font-style: normal; color: var(--dim); font-weight: 400; font-size: 11px; }
+.ws-row { width: 100%; display: flex; align-items: center; gap: 7px; text-align: left; background: none; border: 0; border-bottom: 1px solid #2a2d35; color: var(--text); padding: 7px 10px; min-height: 34px; }
+.ws-row:hover { background: var(--panel-2); } .ws-row.cur { background: #2a3a57; }
+.ws-ri { width: 22px; flex: none; display: inline-flex; justify-content: center; align-items: center; } .ws-ri img { width: 22px; height: 22px; object-fit: contain; }
+.ws-rn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-none { color: var(--dim); padding: 6px 12px; font-size: 12px; }
+.ws-find { width: calc(100% - 12px); margin: 6px; font-size: 14px; padding: 6px 10px; border-radius: 16px; }
+
+/* shown in place of the room when what you work on is the Workspace */
+.shell5 > .ws5 { display: none; }
+.shell5[data-env="workspace"] > .ws5 { display: flex; grid-area: scene; }
+.shell5[data-env="workspace"] > .center, .shell5[data-env="workspace"] > .dockp, .shell5[data-env="workspace"] > .rail5,
+.shell5[data-env="workspace"] > .colgrip5, .shell5[data-env="workspace"] > nav { display: none !important; }
+.shell5[data-env="workspace"] { grid-template-columns: minmax(0, 1fr) !important; grid-template-areas: "scene" !important; grid-template-rows: minmax(0, 1fr) !important; }

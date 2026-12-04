@@ -29,6 +29,7 @@ import { TEMPLATES } from '../samples/templates';
 import { buildHtml, download, downloadEditorHtml, openProjectFile, openSpriteFile, saveProject } from '../files';
 import { h, menu, mount, pickFile, sheet, toast } from '../ui';
 import { renderInspector, unfoldEvent } from './inspector';
+import { createWorkspace } from './workspace';
 import { setOpen } from './folds';
 import { assetTree, folderOf, pickFolder, setFolder, type TreeKind } from './assetTree';
 import { addUiPiece, placeTemplate } from './uiPanel';
@@ -137,7 +138,7 @@ export function startEditor(root: HTMLElement) {
   const searchBtn = h('button', { class: 'icon-btn undo-btn search5', 'aria-label': 'Search everything', title: 'Search everything: settings, blocks, code, nodes, UI, rooms (/ or Ctrl/⌘+K)', onclick: () => openFinder() }, '🔍');
   // 🗺 🧊 🧩 📦 WHAT YOU WORK ON (Godot's 2D · 3D · Script · AssetLib): the room, the room in 3D, the picked node's
   // events big, and Packs (a screen of its own, over everything)
-  type Env = 'room' | '3d' | 'events';
+  type Env = 'room' | '3d' | 'events' | 'workspace';
   const envBtn = (e: Env | 'packs', icon: string, label: string, title: string) => h('button', {
     type: 'button', class: 'env5-b tool', 'data-env': e, title, 'aria-label': label,
     onclick: () => { if (e === 'packs') void import('./libraryLink').then((m) => m.openPacks()); else setEnv(e === env && e !== 'room' ? 'room' : e); },
@@ -146,6 +147,7 @@ export function startEditor(root: HTMLElement) {
     envBtn('room', '🗺', 'Room', 'The room: put things in and arrange them'),
     envBtn('3d', '🧊', '3D', 'Look round the room in 3D'),
     envBtn('events', '🧩', 'Events', 'The picked node’s events, big'),
+    envBtn('workspace', '🪟', 'Workspace', 'Floating windows on one big board: a node’s settings and events side by side'),
     envBtn('packs', '📦', 'Packs', 'Packs from PocketForge (mechanics and words), and My Library'));
   const topbar = h('header', { class: 'topbar top5' },
     menuBtn,
@@ -273,8 +275,10 @@ export function startEditor(root: HTMLElement) {
   const inspFindBtn = h('button', { class: 'icon-btn find5-btn', title: 'Find a setting in here', 'aria-label': 'Find a setting', onclick: () => toggleInspFind() }, '🔍');
   // (sideways: the inspector's column folded to a thin rail, or back)
   const foldR = h('button', { class: 'icon-btn colfold5', title: 'Fold the inspector away (more room)', 'aria-label': 'Fold the inspector', onclick: () => setCol('r', true) }, '»');
+  // 🪟 the picked node, opened in the Workspace: a button of its own, so nothing switches away while moving or placing
+  const inspWs = h('button', { class: 'icon-btn', title: 'Open this node in the Workspace', 'aria-label': 'Open in Workspace', onclick: () => { const o = selectedObject(); if (!o) { toast('Pick a node first.'); return; } setEnv('workspace'); workspace.openNode(o.id); } }, '🪟');
   const pInsp = h('section', { class: 'dockp', id: 'pInsp' }, grip(),
-    h('div', { class: 'dockp-head' }, h('b', null, '🔧 Inspector'), inspName, h('span', { class: 'spacer' }), inspFindBtn, foldR), inspFindRow, right, roomInsp);
+    h('div', { class: 'dockp-head' }, h('b', null, '🔧 Inspector'), inspName, h('span', { class: 'spacer' }), inspWs, inspFindBtn, foldR), inspFindRow, right, roomInsp);
   function toggleInspFind(open = inspFindRow.hidden) {
     inspFindRow.hidden = !open;
     inspFindBtn.classList.toggle('on', open);
@@ -340,7 +344,8 @@ export function startEditor(root: HTMLElement) {
     g.addEventListener('pointercancel', up);
     return g;
   };
-  const shell = h('div', { class: 'shell5' }, center, pTree, pLib, pInsp, dockTabs, railL, railR, colGrip('l'), colGrip('r'));
+  const workspace = createWorkspace();
+  const shell = h('div', { class: 'shell5' }, center, pTree, pLib, pInsp, dockTabs, railL, railR, colGrip('l'), colGrip('r'), workspace.el);
   shell.style.setProperty('--dock-share', String(dockShare));
   for (const side of ['l', 'r'] as const) if (colW[side]) shell.style.setProperty(side === 'l' ? '--lw-user' : '--rw-user', `${colW[side]}px`);
   function setCol(side: 'l' | 'r', folded: boolean) {
@@ -385,6 +390,7 @@ export function startEditor(root: HTMLElement) {
     if (ev) { if (state.tab === 'game') state.tab = 'object'; if (state.tool === 'ui') state.tool = 'move'; roomPicked = false; }
     const evWas = state.eventsView;
     state.eventsView = ev;
+    workspace.setShown(e === 'workspace');
     markShell();
     if (evWas !== ev || was !== e) changed('inspector');
     requestAnimationFrame(() => fitStage());
@@ -1192,6 +1198,7 @@ export function startEditor(root: HTMLElement) {
     // (🎥 the same for a camera: or another node picked, or it isn't in this room)
     if (state.cam3dSel && (roomPicked || state.selectedInstanceId || (state.tool === 'ui' && state.uiSel) || state.tab === 'game' || state.selectedObjectId !== camPickedObj || !camPicked())) state.cam3dSel = null;
     if (what === 'all') scene.refreshImages();
+    if (env === 'workspace' && what !== 'selection' && what !== 'picture') workspace.refresh();
     renderTop();
     if (what !== 'inspector') { renderLeft(); renderToolbar(); }
     drawTree5();

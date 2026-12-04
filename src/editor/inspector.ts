@@ -132,6 +132,19 @@ export function renderInspector(root: HTMLElement) {
   }
 }
 let lastView = '';
+
+/** 🪟 The Workspace's windows: the SAME cards the inspector shows, drawn for one node into a window's body (no tabs,
+ *  no back button; nothing of the room's selection is changed). */
+export function renderObjectWindow(root: HTMLElement, obj: ObjectDef) {
+  const body = h('div', { class: 'inspector-body ws-insp' });
+  renderObjectTab(body, obj);
+  mount(root, body);
+}
+export function renderEventsWindow(root: HTMLElement, obj: ObjectDef) {
+  const body = h('div', { class: 'inspector-body ws-insp' });
+  renderEventsView(body, obj, true);
+  mount(root, body);
+}
 /** (the event the finger last went down in: kept in its place on the screen when the list is drawn again) */
 let touched: { el: HTMLElement } | null = null;
 
@@ -1151,8 +1164,8 @@ function findInEvents(list: HTMLElement, q: string) {
  * ⚡ A node's events, big: each one a sentence -- WHEN · IF beside DO where there's room for both -- in its groups,
  * found by a word, with ＋ Event and ▶ Play at hand. ‹ goes back to the room.
  */
-function renderEventsView(body: HTMLElement, obj: ObjectDef | null) {
-  const back = h('button', { class: 'icon-btn evv-back', 'aria-label': 'Back to the room', title: 'Back to the room', onclick: () => editorHooks.leaveEvents() }, '‹');
+function renderEventsView(body: HTMLElement, obj: ObjectDef | null, embedded = false) {
+  const back = embedded ? null : h('button', { class: 'icon-btn evv-back', 'aria-label': 'Back to the room', title: 'Back to the room', onclick: () => editorHooks.leaveEvents() }, '‹');
   if (!obj) {
     mount(body,
       h('div', { class: 'evv-head' }, back, h('div', { class: 'evv-title' }, h('b', null, 'Events'), h('span', null, 'each node has its own'))),
@@ -1196,7 +1209,7 @@ function renderEventsView(body: HTMLElement, obj: ObjectDef | null) {
       // aside while one runs, and comes back as it was
       h('button', { class: 'icon-btn evv-learn', 'aria-label': 'Lessons on events', title: 'Two-minute lessons on events', onclick: () => void import('../tutorial/lessons').then((m) => m.openLessons({ about: 'events', finder: 'event' })) }, '🎓'),
       h('button', { class: 'btn evv-add', onclick: () => openEventPicker(obj) }, '＋ Event'),
-      h('button', { class: 'btn play evv-play', onclick: () => editorHooks.play() }, '▶ Play')),
+      !embedded && h('button', { class: 'btn play evv-play', onclick: () => editorHooks.play() }, '▶ Play')),
     varHint,
     eventsSayBox(),
     list,

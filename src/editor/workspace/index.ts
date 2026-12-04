@@ -1,0 +1,181 @@
+// editor/workspace/index.ts
+// ------------------------------------------------------------
+// 🪟 The Workspace: the board (board.ts) + the Assets dock on the right + a small toolbar and mini-map. It draws the
+// editor's OWN Object and Events cards (inspector.ts) inside windows -- nothing is rewritten -- and keeps where the
+// windows are, per game, on this device.
+// ------------------------------------------------------------
+import './workspace.css';
+import { h, toast } from '../../ui';
+import { state } from '../state';
+import { roomsOf } from '../../rooms';
+import { currentGameId } from '../../home/homeLink';
+import { renderEventsWindow, renderObjectWindow } from '../inspector';
+import { nodeIcon } from '../roomStage';
+import { Board, WORLD, type BoardSave, type WinSpec } from './board';
+
+const KEY = 'pocketforge-workspace-v1:';
+const DOCK_KEY = 'pocketforge-workspace-dock';
+
+export interface Workspace {
+  el: HTMLElement;
+  board: Board;
+  /** The project or the picked node changed: draw the windows on screen again. */
+  refresh(): void;
+  /** Open a node's windows (Object + Events), or bring them into view if they are already open. */
+  openNode(objId: string): void;
+  /** The workspace is shown / hidden (it saves when hidden). */
+  setShown(on: boolean): void;
+}
+
+export function createWorkspace(): Workspace {
+  const board = new Board();
+  const obj = (id?: string) => state.project.objects.find((o) => o.id === id);
+
+  board.register('object', {
+    color: '#3d8bff', minW: 220, minH: 160,
+    title: (s) => `🧱 ${obj(s.ref)?.name ?? '(gone)'}`,
+    render: (body, s) => { const o = obj(s.ref); if (o) renderObjectWindow(body, o); else body.textContent = 'This node is gone.'; },
+  });
+  board.register('events', {
+    color: '#3ccf7a', minW: 260, minH: 160,
+    title: (s) => `⚡ ${obj(s.ref)?.name ?? '(gone)'} · events`,
+    render: (body, s) => { const o = obj(s.ref); if (o) renderEventsWindow(body, o); else body.textContent = 'This node is gone.'; },
+  });
+
+  // ---------- keeping the layout, per game ----------
+  const projectKey = () => KEY + (currentGameId() ?? state.project.name ?? '');
+  let keyNow = '';
+  const save = () => {
+    if (!keyNow) return;
+    try { localStorage.setItem(keyNow, JSON.stringify(board.serialize())); } catch { /* storage full or blocked: the layout just isn't kept */ }
+  };
+  const load = () => {
+    keyNow = projectKey();
+    let s: BoardSave | null = null;
+    try { s = JSON.parse(localStorage.getItem(keyNow) ?? 'null'); } catch { s = null; }
+    board.restore(s, (w) => !w.ref || !!obj(w.ref));
+    if (!s) board.setView(30, 30, 1);
+  };
+
+  // ---------- toolbar + mini-map ----------
+  const zoomLbl = h('button', { class: 'ws-tb', type: 'button', title: 'Zoom back to 100%', onclick: () => { const r = board.size; board.zoomAt(1, r.w / 2, r.h / 2); } }, '100%');
+  const bar = h('div', { class: 'ws-toolbar' },
+    h('button', { class: 'ws-tb', type: 'button', 'aria-label': 'Zoom out', onclick: () => { const r = board.size; board.zoomAt(board.view.z / 1.25, r.w / 2, r.h / 2); } }, '−'),
+    zoomLbl,
+    h('button', { class: 'ws-tb', type: 'button', 'aria-label': 'Zoom in', onclick: () => { const r = board.size; board.zoomAt(board.view.z * 1.25, r.w / 2, r.h / 2); } }, '＋'),
+    h('button', { class: 'ws-tb', type: 'button', title: 'Fit every window on the screen', onclick: () => board.fitAll() }, '⤢ Fit all'),
+    h('button', { class: 'ws-tb', type: 'button', title: 'Arrange the windows in rows', onclick: () => board.arrange() }, '🧲 Arrange'));
+
+  const mini = h('div', { class: 'ws-mini' });
+  const miniBody = h('div', { class: 'ws-mini-body' });
+  const miniBtn = h('button', { class: 'ws-mini-t', type: 'button', title: 'Show or hide the map', onclick: () => { mini.classList.toggle('closed'); try { localStorage.setItem(DOCK_KEY + '-mini', mini.classList.contains('closed') ? '0' : '1'); } catch { /* */ } } }, '🗺');
+  mini.append(miniBtn, miniBody);
+  try { if (localStorage.getItem(DOCK_KEY + '-mini') === '0') mini.classList.add('closed'); } catch { /* */ }
+  miniBody.addEventListener('pointerdown', (e) => {
+    const r = miniBody.getBoundingClientRect();
+    const wx = (e.clientX - r.left) / r.width * WORLD, wy = (e.clientY - r.top) / r.height * WORLD;
+    const s = board.size;
+    board.setView(s.w / 2 - wx * board.view.z, s.h / 2 - wy * board.view.z, board.view.z);
+    e.stopPropagation();
+  });
+  function drawMini() {
+    zoomLbl.textContent = `${Math.round(board.view.z * 100)}%`;
+    if (mini.classList.contains('closed')) return;
+    const k = 100 / WORLD;
+    miniBody.replaceChildren(
+      ...board.all().map((w) => h('i', { class: 'ws-mini-w' + (w.id === board.focused ? ' on' : ''), style: { left: `${w.x * k}px`, top: `${w.y * k}px`, width: `${Math.max(3, w.w * k)}px`, height: `${Math.max(2, (w.fold ? 24 : w.h) * k)}px` } })),
+      (() => { const s = board.size, v = board.view; return h('i', { class: 'ws-mini-vp', style: { left: `${-v.x / v.z * k}px`, top: `${-v.y / v.z * k}px`, width: `${s.w / v.z * k}px`, height: `${s.h / v.z * k}px` } }); })());
+  }
+
+  // ---------- the Assets dock ----------
+  const kept = (() => { try { return JSON.parse(localStorage.getItem(DOCK_KEY) ?? '{}') ?? {}; } catch { return {}; } })() as { w?: number; folded?: boolean; open?: Record<string, boolean> };
+  const dockOpen: Record<string, boolean> = kept.open ?? { objects: true, sprites: true, windows: true, recent: true };
+  const keepDock = () => { try { localStorage.setItem(DOCK_KEY, JSON.stringify({ w: dockW, folded: dock.classList.contains('folded'), open: dockOpen })); } catch { /* */ } };
+  let dockW = Math.max(130, Math.min(420, kept.w ?? 190));
+  let winQuery = '';
+  const dockBody = h('div', { class: 'ws-dock-body' });
+  const dockGrip = h('div', { class: 'ws-dock-grip', 'aria-label': 'Resize the dock' });
+  const foldBtn = h('button', { class: 'ws-tb', type: 'button', title: 'Fold the dock away', onclick: () => { dock.classList.toggle('folded'); keepDock(); } }, '»');
+  const dock = h('aside', { class: 'ws-dock' + (kept.folded ? ' folded' : '') }, dockGrip,
+    h('div', { class: 'ws-dock-head' }, h('b', null, 'Assets'), h('span', { class: 'sp' }), foldBtn), dockBody);
+  dock.style.width = `${dockW}px`;
+  {
+    let st: { px: number; w: number; id: number } | null = null;
+    dockGrip.addEventListener('pointerdown', (e) => { st = { px: e.clientX, w: dockW, id: e.pointerId }; dockGrip.setPointerCapture(e.pointerId); });
+    dockGrip.addEventListener('pointermove', (e) => { if (!st || e.pointerId !== st.id) return; dockW = Math.max(130, Math.min(420, st.w - (e.clientX - st.px))); dock.style.width = `${dockW}px`; });
+    const end = () => { if (st) { st = null; keepDock(); board.cull(); } };
+    dockGrip.addEventListener('pointerup', end); dockGrip.addEventListener('pointercancel', end);
+  }
+
+  const group = (key: string, title: string, rows: HTMLElement[], extra?: HTMLElement) => {
+    const open = dockOpen[key] !== false;
+    return h('section', { class: 'ws-grp' + (open ? ' open' : '') },
+      h('button', { class: 'ws-grp-h', type: 'button', onclick: () => { dockOpen[key] = !open; keepDock(); drawDock(); } }, h('i', null, open ? '▾' : '▸'), ` ${title}`, h('em', null, rows.length ? String(rows.length) : '')),
+      open && extra, open && h('div', { class: 'ws-rows' }, rows.length ? rows : h('div', { class: 'ws-none' }, 'none yet')));
+  };
+  const soon = (what: string) => () => toast(`${what} open in their own window in a later step.`);
+  function drawDock() {
+    const objs = state.project.objects;
+    const imgs = state.project.assets.filter((a) => a.mime.startsWith('image/'));
+    const snds = state.project.assets.filter((a) => a.mime.startsWith('audio/'));
+    const rooms = roomsOf(state.project);
+    const row = (ic: Node | string, name: string, on?: () => void, cur = false) =>
+      h('button', { class: 'ws-row' + (cur ? ' cur' : ''), type: 'button', onclick: on }, h('span', { class: 'ws-ri' }, ic), h('span', { class: 'ws-rn' }, name));
+    const q = winQuery.trim().toLowerCase();
+    const winRows = board.all().filter((w) => !q || board.titleOf(w).toLowerCase().includes(q)).reverse()
+      .map((w) => row(board.titleOf(w).split(' ')[0], board.titleOf(w).split(' ').slice(1).join(' '), () => { if (w.max) board.toggleMax(w.id); board.reveal(w.id); }, w.id === board.focused));
+    const recents = board.recent.map((id) => board.get(id)).filter((w): w is WinSpec => !!w).slice(0, 6)
+      .map((w) => row(board.titleOf(w).split(' ')[0], board.titleOf(w).split(' ').slice(1).join(' '), () => board.reveal(w.id), w.id === board.focused));
+    const find = h('input', { class: 'ws-find', type: 'search', placeholder: '🔍 Find a window', value: winQuery, 'aria-label': 'Find a window', oninput: (e: Event) => { winQuery = (e.target as HTMLInputElement).value; drawDock(); requestAnimationFrame(() => dockBody.querySelector<HTMLInputElement>('.ws-find')?.focus()); } });
+    dockBody.replaceChildren(
+      group('objects', '🧱 Objects', objs.map((o) => row(nodeIcon(o), o.name, () => ws.openNode(o.id), board.focused === 'obj:' + o.id || board.focused === 'ev:' + o.id))),
+      group('sprites', '🖼 Sprites', imgs.map((a) => row(h('img', { src: a.dataUrl, alt: '' }), a.name, soon('Sprites')))),
+      group('sounds', '🔊 Sounds', snds.map((a) => row('🔊', a.name, soon('Sounds')))),
+      group('rooms', '🗺 Rooms', rooms.map((r) => row('🗺', r.name, soon('Rooms')))),
+      group('scripts', '📜 Scripts', [], undefined),
+      group('windows', '🪟 Windows', winRows, find),
+      group('recent', '🕘 Recent windows', recents));
+  }
+
+  const el = h('div', { class: 'ws5' }, h('div', { class: 'ws-main' }, board.el, bar, mini), dock);
+
+  let drawT = 0;
+  board.onLayout = () => { save(); clearTimeout(drawT); drawT = window.setTimeout(() => { drawDock(); drawMini(); }, 60); };
+  board.onView = () => drawMini();
+
+  const ws: Workspace = {
+    el, board,
+    refresh() {
+      if (projectKey() !== keyNow) { if (keyNow) save(); load(); }
+      // (a node deleted: its windows close)
+      board.closeWhere((w) => !!w.ref && !obj(w.ref));
+      board.refresh(); board.retitle(); drawDock(); drawMini();
+    },
+    openNode(id) {
+      const o = obj(id); if (!o) return;
+      const s = board.size, z = board.view.z, c = board.centre();
+      const ow = 300, oh = 380, ew = 440, eh = 420;
+      const oid = 'obj:' + id, eid = 'ev:' + id;
+      const had = board.has(oid) || board.has(eid);
+      if (!board.has(oid)) {
+        const n = board.all().length;
+        board.open({ id: oid, kind: 'object', ref: id, x: Math.max(0, c.x - (ow + ew + 24) / 2 + n * 16), y: Math.max(0, c.y - oh / 2 + n * 16), w: ow, h: oh }, false);
+      }
+      const og = board.get(oid)!;
+      if (!board.has(eid)) board.open({ id: eid, kind: 'events', ref: id, x: og.x + og.w + 24, y: og.y, w: ew, h: eh, link: oid }, false);
+      const eg = board.get(eid)!;
+      // (both in view at a readable size: the zoom kept if they already fit)
+      const x0 = Math.min(og.x, eg.x), y0 = Math.min(og.y, eg.y), x1 = Math.max(og.x + og.w, eg.x + eg.w), y1 = Math.max(og.y + og.h, eg.y + eg.h);
+      const sx0 = x0 * z + board.view.x, sy0 = y0 * z + board.view.y;
+      const fits = had && sx0 >= 0 && sy0 >= 0 && x1 * z + board.view.x <= s.w && y1 * z + board.view.y <= s.h;
+      if (!fits) board.fitRect(x0, y0, x1 - x0, y1 - y0, 1);
+      board.focus(eid);
+      board.cull();
+    },
+    setShown(on) {
+      if (on) { if (projectKey() !== keyNow) { load(); } requestAnimationFrame(() => { board.cull(); board.refresh(); drawDock(); drawMini(); }); }
+      else save();
+    },
+  };
+  return ws;
+}
