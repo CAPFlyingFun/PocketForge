@@ -1260,7 +1260,7 @@ export function startEditor(root: HTMLElement) {
     const obj: ObjectDef = {
       id: uid(),
       name: `Node${n}`,
-      sprite: { shape: 'emoji', emoji: emojis[p.objects.length % emojis.length], color: '#4da3ff', w: 40, h: 40 },
+      sprite: { shape: 'emoji', emoji: emojis[p.objects.length % emojis.length], color: '#4da3ff', w: 40, h: 40, mask: { kind: 'precise' } },
       events: [],
     };
     p.objects.push(obj);

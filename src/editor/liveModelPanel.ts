@@ -222,7 +222,7 @@ async function useLook(obj: ObjectDef | null, look: ModelLook) {
     const base = look.name.replace(/[^\w]+/g, '') || 'Model';
     let name = base;
     for (let n = 2; p.objects.some((o) => o.name === name); n++) name = base + n;
-    obj = { id: uid(), name, sprite: { shape: 'model', color: '#ffffff', w: 64, h: 128 }, events: [] };
+    obj = { id: uid(), name, sprite: { shape: 'model', color: '#ffffff', w: 64, h: 128, mask: { kind: 'precise' } }, events: [] };
     p.objects.push(obj);
     state.tool = 'place';
   }

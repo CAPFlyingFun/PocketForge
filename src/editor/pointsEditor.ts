@@ -164,6 +164,22 @@ export function openPointsEditor(obj: ObjectDef, changed: () => void, opts: { as
   };
 
   // ---------- drawing ----------
+  let showArt = true;
+  let artNote: HTMLElement | null = null;
+  const fmt = (x: number) => Math.round(x * 10) / 10;
+  /** The solid part of this frame's art, in box pixels (unturned, unmirrored): where its picture is not clear. */
+  function solidArea(): { x: number; y: number; w: number; h: number } | null {
+    const K = 4, cw = Math.max(1, Math.round(W * K)), ch = Math.max(1, Math.round(H * K));
+    const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (!g) return null;
+    g.scale(K, K);
+    paintArt(g, obj, { ...nodeNow(), x: 0, y: 0, w: W, h: H, angle: s.shape === 'model' ? 0 : (s.shape === 'sheet' ? nodeNow().angle : s.facing ?? 0), flipX: false }, images, false);
+    const d = g.getImageData(0, 0, cw, ch).data;
+    let x0 = cw, x1 = -1, y0 = ch, y1 = -1;
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (d[(y * cw + x) * 4 + 3] > 16) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; }
+    return x1 < 0 ? null : { x: x0 / K, y: y0 / K, w: (x1 + 1 - x0) / K, h: (y1 + 1 - y0) / K };
+  }
   function paint() {
     if (!canvas.isConnected) return;
     const dpr = window.devicePixelRatio || 1, cw = canvas.clientWidth, ch = canvas.clientHeight;
@@ -173,6 +189,13 @@ export function openPointsEditor(obj: ObjectDef, changed: () => void, opts: { as
     g.clearRect(0, 0, cw, ch);
     const n = nodeNow();
     paintArt(g, obj, n, images);
+    // ▭ the art's own solid area (what a Precise mask and Follow & attack measure from), on its box
+    const sa = showArt ? solidArea() : null;
+    if (artNote) artNote.textContent = sa ? `Solid art: ${fmt(sa.w)} × ${fmt(sa.h)} px, ${fmt(sa.x)} from the left and ${fmt(sa.y)} from the top of its ${W} × ${H} box (middle ${fmt(sa.x + sa.w / 2)}, ${fmt(sa.y + sa.h / 2)}).` : '';
+    if (sa && !v.turn && !v.mirror) {
+      g.save(); g.strokeStyle = '#4de3ff'; g.lineWidth = 1.5; g.setLineDash([5, 3]);
+      g.strokeRect(n.x + sa.x, n.y + sa.y, sa.w, sa.h); g.restore();
+    }
     if (s.shape === 'none') { g.fillStyle = 'rgba(255,255,255,0.5)'; g.font = '12px system-ui'; g.textAlign = 'center'; g.fillText('👻 not drawn', n.x + n.w / 2, n.y + n.h / 2); g.textAlign = 'start'; }
     const pv = pointAt(n, '');
     list().forEach((p, i) => {
@@ -384,10 +407,15 @@ export function openPointsEditor(obj: ObjectDef, changed: () => void, opts: { as
       h('input', { type: 'checkbox', onchange: (e: Event) => { v.mirror = (e.target as HTMLInputElement).checked; renderControls(); paint(); } }), '⇋ Mirrored'),
   );
 
+  artNote = h('p', { class: 'pts-note' }, '');
+  const artBar = h('label', { class: 'pts-check' },
+    h('input', { type: 'checkbox', checked: true, onchange: (e: Event) => { showArt = (e.target as HTMLInputElement).checked; paint(); } }), '▭ Show the solid art (what Precise and Follow & attack measure)');
   const body = h('div', { class: 'pts' },
     frames,
     h('div', { class: 'pts-stage' }, canvas, tip),
     tryBar,
+    artBar,
+    artNote,
     handles,
     edit,
     h('div', { class: 'pts-btns' },

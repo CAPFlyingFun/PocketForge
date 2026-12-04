@@ -1064,6 +1064,14 @@ export class GameInstance {
   /** 🎯 Where what you see of it begins and ends in the room -- its collision mask's left, right, top and bottom (a
    *  precise mask: the art itself, not the empty room round it in its box). */
   get edges(): { left: number; right: number; top: number; bottom: number } { return this.game.masks.edges(this); }
+  /** 🎯 Its art's own solid area -- left, right, top, bottom and middle (cx, cy) -- when its mask is Precise; null for a
+   *  box or an oval (they follow the bounding shape). What Follow & attack measures its distance from. */
+  get art(): { left: number; right: number; top: number; bottom: number; cx: number; cy: number } | null {
+    const k = this.obj.sprite.mask?.kind;
+    if (k !== 'precise' && k !== 'preciseAll') return null;
+    const e = this.game.masks.edges(this);
+    return { ...e, cx: (e.left + e.right) / 2, cy: (e.top + e.bottom) / 2 };
+  }
   get facingAngle() { return this.angleUsed ? this.angle : (this.artFacing); }
   /**
    * 🕹 A joystick's push as a move: on the SCREEN (up is up -- "headless", like a drone), or turned to where it

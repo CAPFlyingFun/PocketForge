@@ -123,7 +123,7 @@ function useCharacter(obj: ObjectDef | null, book: CharacterBook, c: CharacterSa
     let name = base;
     for (let n = 2; p.objects.some((o) => o.name === name); n++) name = base + n;
     // (a person's box: about 2.3 : 1, GAME TUNING)
-    obj = { id: uid(), name, sprite: { shape: 'model', color: '#ffffff', w: 56, h: 128 }, events: [] };
+    obj = { id: uid(), name, sprite: { shape: 'model', color: '#ffffff', w: 56, h: 128, mask: { kind: 'precise' } }, events: [] };
     p.objects.push(obj);
     state.tool = 'place';
   }

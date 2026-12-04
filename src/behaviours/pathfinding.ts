@@ -110,7 +110,7 @@ export function goCode(any: boolean): string {
 }
 
 /** (code) gap(o): how far apart its edges and o's are (0: touching, or on each other). */
-export const GAP = '// gap(o): how far apart its edges and o\'s are (0: touching, or on each other)\nconst gap = (o) => Math.hypot(Math.max(0, Math.abs(o.cx - self.cx) - (o.w + self.w) / 2), Math.max(0, Math.abs(o.cy - self.cy) - (o.h + self.h) / 2));';
+export const GAP = '// gap(o): how far apart its edges and o\'s are (0: touching, or on each other) -- from the art itself when a mask is Precise, else from the box\nconst gap = (o) => { const a = self.art, b = o.art; const ax = a ? a.cx : self.cx, ay = a ? a.cy : self.cy, bx = b ? b.cx : o.cx, by = b ? b.cy : o.cy, aw = a ? a.right - a.left : self.w, ah = a ? a.bottom - a.top : self.h, bw = b ? b.right - b.left : o.w, bh = b ? b.bottom - b.top : o.h; return Math.hypot(Math.max(0, Math.abs(bx - ax) - (bw + aw) / 2), Math.max(0, Math.abs(by - ay) - (bh + ah) / 2)); };';
 
 const speedOf = (s: Settings) => num(s.speed, 2, 0.1, 30);
 const stopOf = (s: Settings) => num(s.stop, 8, 0, 5000);
