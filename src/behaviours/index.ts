@@ -111,6 +111,7 @@ export function setSetting(use: BehaviourUse, key: string, value: SettingValue) 
   let v: SettingValue = value;
   if (sd?.kind === 'number') {
     if (typeof v === 'string' && v.trim() === '') v = sd.blank !== undefined ? '' : sd.default;
+    else if (sd.live && typeof v === 'string' && !Number.isFinite(Number(v))) v = v.trim(); // an expression: kept as typed
     else {
       const n = Number(v);
       v = Number.isFinite(n) ? Math.max(sd.min ?? -Infinity, Math.min(sd.max ?? Infinity, n)) : sd.default;

@@ -163,13 +163,13 @@ function settingRow(use: BehaviourUse, sd: SettingDef, hooks: BehavioursCardHook
   } else {
     // a number (or words): kept as it's typed, without drawing the card again (the keyboard stays open); tidied
     // (kept between its smallest and biggest) once it's left
-    const isNum = sd.kind === 'number';
+    const isNum = sd.kind === 'number' && !sd.live; // (a live number is typed as text: a number or { })
     const box = h('input', {
       type: isNum ? 'number' : 'text', value: val === undefined ? '' : String(val),
-      placeholder: sd.blank ? sd.blank : '', step: isNum ? 'any' : undefined,
+      placeholder: sd.live ? '12 or {Power} * 2' : sd.blank ? sd.blank : '', step: isNum ? 'any' : undefined,
       // (a phone's decimal pad has no minus: only where it can't be below 0)
       inputmode: isNum && sd.min !== undefined && sd.min >= 0 ? 'decimal' : undefined,
-      class: sd.kind === 'expr' ? 'mono' : undefined, spellcheck: false, autocapitalize: 'off', autocorrect: 'off',
+      class: sd.kind === 'expr' || sd.live ? 'mono' : undefined, spellcheck: false, autocapitalize: 'off', autocorrect: 'off',
       oninput: (e: Event) => { setSetting(use, sd.key, (e.target as HTMLInputElement).value); hooks.changed('scene'); },
       onchange: (e: Event) => { const v = settingsOf(use)[sd.key]; (e.target as HTMLInputElement).value = v === undefined ? '' : String(v); },
     });

@@ -47,6 +47,8 @@ export interface SettingDef extends Omit<ParamDef, 'kind' | 'default'> {
   /** For 'number': the smallest and biggest it can be (it's kept between them). */
   min?: number;
   max?: number;
+  /** For 'number': it may also be an expression with { } (`{Power} * 2`, a node's variable), worked out as the game runs. */
+  live?: boolean;
 }
 
 /**

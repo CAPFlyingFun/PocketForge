@@ -30,6 +30,16 @@ export function num(v: SettingValue | undefined, fallback: number, min = -Infini
   const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
   return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
 }
+/** A live number setting that is not a plain number: an expression (`{Power} * 2`, `{Boss.w}`), worked out as the game runs. */
+export const isLive = (v: SettingValue | undefined) => typeof v === 'string' && v.trim() !== '' && !Number.isFinite(Number(v));
+/** (code) A live number setting: its number as it is, or its expression -- `{x}` is x, as in a formula -- read each time, kept
+ *  between min and max, and its fallback when it isn't a number. */
+export function liveCode(v: SettingValue | undefined, fallback: number, min = -Infinity, max = Infinity): string {
+  if (!isLive(v)) return lit(num(v, fallback, min, max));
+  const expr = String(v).replace(/\{\s*([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*\}/g, '($1)');
+  const lo = Number.isFinite(min) ? lit(min) : '-Infinity', hi = Number.isFinite(max) ? lit(max) : 'Infinity';
+  return `(() => { try { const v = Number(eval(${JSON.stringify(expr)})); return Number.isFinite(v) ? Math.max(${lo}, Math.min(${hi}, v)) : ${lit(fallback)}; } catch (e) { return ${lit(fallback)}; } })()`;
+}
 /** A setting left blank (an empty box: "the room's tile size"). */
 export const blank = (v: SettingValue | undefined) => v === undefined || (typeof v === 'string' && v.trim() === '');
 /** A setting as on / off ("false", "0" and "" are off). */
