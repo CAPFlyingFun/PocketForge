@@ -1914,6 +1914,12 @@ function renderGameTab(body: HTMLElement) {
           h('button', { class: 'btn small' + (st.width === w && st.height === hh ? ' active' : ''), title: `${w} × ${hh}`, onclick: () => setShape(w, hh) },
             label, h('span', { class: 'hint tiny', style: { marginLeft: '4px' } }, ratio)))));
       })(),
+      // 📺 the screen it is made for, apart from the camera view (width × height just below)
+      field('📺 Screen size (made for)', h('div', { class: 'row2' },
+        h('input', { type: 'number', inputmode: 'numeric', 'data-role': 'game-screen-width', value: (st.screen ?? st).width, onchange: (e: Event) => { st.screen = { width: Math.max(100, Number((e.target as HTMLInputElement).value) || st.width), height: (st.screen ?? st).height }; changed('scene'); } }),
+        h('input', { type: 'number', inputmode: 'numeric', 'data-role': 'game-screen-height', value: (st.screen ?? st).height, onchange: (e: Event) => { st.screen = { width: (st.screen ?? st).width, height: Math.max(100, Number((e.target as HTMLInputElement).value) || st.height) }; changed('scene'); } }))),
+      h('div', { class: 'hint tiny' }, st.screen && (st.screen.width !== st.width || st.screen.height !== st.height) ? `Its camera view (below) is ${st.width} × ${st.height}: how much it shows, scaled to that screen.` : 'The camera view (below) is the same size as the screen: change it to show more or less at once.'),
+      h('div', { class: 'section-title small' }, '🎥 Camera view size'),
       h('div', { class: 'row2' },
         field('Width', h('input', { type: 'number', inputmode: 'numeric', value: st.width, onchange: (e: Event) => {
           const w = Math.max(100, Number((e.target as HTMLInputElement).value) || 800);

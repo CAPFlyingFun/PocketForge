@@ -56,6 +56,7 @@ export function openGameBasics(): void {
     // the camera view: the screen's size, or its own; the first room: the camera view's size, or its own
     const cam = camOwn ? camSize : { width, height };
     s.width = cam.width; s.height = cam.height;
+    s.screen = { width, height }; // (the screen it is made for, kept apart from the camera view)
     const room0 = state.project.rooms?.[0];
     if (room0) { if (roomOwn) { room0.width = roomSize.width; room0.height = roomSize.height; } else { delete room0.width; delete room0.height; } }
     if (hold === 'either') s.hold = 'either'; else delete s.hold;

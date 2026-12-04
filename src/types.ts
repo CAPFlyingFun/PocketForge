@@ -445,6 +445,10 @@ export interface ProjectSettings {
   /** 🎱 Its physics (physics/index.ts PhysicsSettings): ⚡ simple (our own, many balls) or 🧱 advanced (Box2D), its
    *  gravity (px a frame²), the most bodies at once. Left out: simple, 0.4, 600. */
   physics?: import('./physics').PhysicsSettings;
+  /** 📺 The screen the game is made for (a phone's 430 × 932, a PC's 1920 × 1080), asked as the game starts. Left out: the
+   *  camera view's own size. The camera view (`width` × `height`) is how much the game shows, scaled to the screen played on. */
+  screen?: { width: number; height: number };
+  /** 🎥 The camera view's size (how much the game shows at once). */
   width: number;
   height: number;
   /**

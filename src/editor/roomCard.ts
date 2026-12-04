@@ -35,12 +35,12 @@ export function roomCameraFields(room: Room, again: () => void): HTMLElement {
   const preset = (k: number) => h('button', { class: 'btn small', onclick: () => { room.width = st.width * k; room.height = st.height * (k > 2 ? 2 : 1); save(true); } }, `${k}× wide${k > 2 ? ', 2× tall' : ''}`); // (it says the height too: "3× wide" made a room twice as tall, found playtesting)
   const zlo = cam.zoomMin ?? 0.25, zhi = cam.zoomMax ?? 4;
   return h('div', null,
-    h('p', { class: 'hint tiny' }, `The screen is ${st.width} × ${st.height}. A room bigger than it scrolls: the camera shows a part of it, following what you pick. In the scene, the yellow dashed box is what the screen shows as the room starts.`),
+    h('p', { class: 'hint tiny' }, `The camera view is ${st.width} × ${st.height}. A room bigger than it scrolls: the camera shows a part of it, following what you pick. In the scene, the yellow dashed box is what the screen shows as the room starts.`),
     h('div', { class: 'row2' },
       num('Room width', room.width ?? st.width, (n) => { if (n > st.width) room.width = Math.round(n); else delete room.width; }, { min: st.width, step: 10 }),
       num('Room height', room.height ?? st.height, (n) => { if (n > st.height) room.height = Math.round(n); else delete room.height; }, { min: st.height, step: 10 }),
     ),
-    h('div', { class: 'row-btns' }, preset(2), preset(3), preset(4), h('button', { class: 'btn small', onclick: () => { delete room.width; delete room.height; save(true); } }, 'Screen size')),
+    h('div', { class: 'row-btns' }, preset(2), preset(3), preset(4), h('button', { class: 'btn small', onclick: () => { delete room.width; delete room.height; save(true); } }, 'Camera view size')),
     h('div', { class: 'section-title small' }, '🎥 Camera'),
     lab('🎥 Follows', h('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) cam.follow = v; else delete cam.follow; save(true); } },
       h('option', { value: '' }, '(nothing: it stays put)'),
