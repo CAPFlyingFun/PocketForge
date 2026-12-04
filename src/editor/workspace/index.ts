@@ -96,7 +96,7 @@ export function createWorkspace(): Workspace {
   const dockBody = h('div', { class: 'ws-dock-body' });
   const dockGrip = h('div', { class: 'ws-dock-grip', 'aria-label': 'Resize the dock' });
   const foldBtn = h('button', { class: 'ws-tb', type: 'button', title: 'Fold the dock away', onclick: () => { dock.classList.toggle('folded'); keepDock(); } }, '»');
-  const dock = h('aside', { class: 'ws-dock' + (kept.folded ? ' folded' : '') }, dockGrip,
+  const dock = h('aside', { class: 'ws-dock' + ((kept.folded ?? (typeof window !== 'undefined' && window.innerWidth < 600)) ? ' folded' : '') }, dockGrip,
     h('div', { class: 'ws-dock-head' }, h('b', null, 'Assets'), h('span', { class: 'sp' }), foldBtn), dockBody);
   dock.style.width = `${dockW}px`;
   {

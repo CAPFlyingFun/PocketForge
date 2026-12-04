@@ -73,3 +73,12 @@
 .shell5[data-env="workspace"] > .center, .shell5[data-env="workspace"] > .dockp, .shell5[data-env="workspace"] > .rail5,
 .shell5[data-env="workspace"] > .colgrip5, .shell5[data-env="workspace"] > nav { display: none !important; }
 .shell5[data-env="workspace"] { grid-template-columns: minmax(0, 1fr) !important; grid-template-areas: "scene" !important; grid-template-rows: minmax(0, 1fr) !important; }
+
+.ws-toolbar { flex-wrap: nowrap; white-space: nowrap; }
+@media (max-width: 600px) {
+  .ws-toolbar { left: 4px; bottom: 4px; gap: 3px; }
+  .ws-tb { padding: 6px 8px; font-size: 12px; }
+  .ws-mini { right: 4px; bottom: auto; top: 4px; }
+  .env5 .env5-b.on[data-env="workspace"] span { display: none; }
+  .ws-dock.folded .ws-dock-head .ws-tb { min-width: 0; width: 32px; padding: 4px 0; }
+}
