@@ -71,6 +71,7 @@ import { drawOrder, drawPointMarks, faceFront, joinOn, leadsTo, pivotOf, placeFo
 import { artFacingOf } from './emojiFacing';
 import { allIds, codeName, idBase } from './names';
 import { BODY_CONTROL_LIST, PLAIN_CONTROL_KEYS, bodyControl, clampControl, controlName, savedBodyControl } from './ccbsControls';
+import { applyAlways, applyStartRules } from './varRules';
 import { isNothing, lootList, pickLoot, scatterOffsets } from './loot';
 
 /** 🏷️ (what a node is, in code: Rock in [Rock, Pebble] knows its name by this) */
@@ -370,7 +371,10 @@ export class GameInstance {
     // Its own variables, at their starting values (a random one rolled for this copy).
     this.vars = startVars(obj.vars);
     // (a 💾 saved variable starts at the value it had last play)
-    Object.assign(this.vars, game.savedVarsOf(obj));
+    const keptVars = game.savedVarsOf(obj);
+    Object.assign(this.vars, keptVars);
+    // 📈 / ƒ a variable that is worked out (a % of another node's, a formula)
+    if (obj.vars?.some((v) => v.pct || v.formula)) applyStartRules(this, obj, game, keptVars);
     this.layer = obj.layer ?? 0;
     // 🔲 a board: its grid, and its size the grid's
     if (obj.grid) { this.grid = new GridBoard<GameInstance>(obj.grid); this.grid.owner = this; this.w = this.grid.cols * this.grid.cell; this.h = this.grid.rows * this.grid.cell; }
@@ -4566,7 +4570,7 @@ export class Game {
     // ✌️ two fingers: how far their middle moved since the last frame
     const twoMoved = { dx: this.twoFingers.dx, dy: this.twoFingers.dy }; this.twoFingers.dx = 0; this.twoFingers.dy = 0;
 
-    for (const inst of list) inst.beginFrame();
+    for (const inst of list) { inst.beginFrame(); if (inst.obj.vars?.some((v) => v.formula?.always)) applyAlways(inst, inst.obj, this); }
     // 🌅 the start of every frame: before anything moves or anything else runs
     if (this.listensFor('stepBegin')) for (const inst of list) if (inst.alive) this.runType(inst, 'stepBegin');
     // 🎬 the game's first frame

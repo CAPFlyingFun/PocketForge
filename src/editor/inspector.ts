@@ -554,6 +554,8 @@ function parseLike(text: string, like: VarDef['value']): VarDef['value'] {
 function varText(v: VarDef): string {
   if (Array.isArray(v.value)) return v.value.join(', ');
   if (v.random) return `🎲 ${v.random.min}–${v.random.max}`;
+  if (v.pct) return `📈 ${v.pct.min}%…${v.pct.max}% of ${v.pct.of} ${v.pct.name}`;
+  if (v.formula) return `ƒ ${v.formula.text}`;
   return String(v.value);
 }
 
@@ -845,6 +847,28 @@ export function varsCard(title: string, hint: string, list: () => VarDef[], tidy
         ? h('textarea', { class: 'mono var-value var-list', rows: Math.min(4, Math.max(1, Math.ceil(v.value.join(', ').length / 26))), placeholder: 'items, comma between',
           title: '📋 A list: its items, a comma between (numbers stay numbers)',
           onchange: (e: Event) => { v.value = listFromText((e.target as HTMLTextAreaElement).value); changed('scene'); } }, v.value.join(', '))
+        : v.pct
+        ? h('span', { class: 'var-random var-pct' },
+          h('span', { class: 'hint tiny' }, '📈 from'),
+          h('input', { type: 'number', inputmode: 'decimal', value: v.pct.min, title: 'Lowest change in % (-50 is half)', 'aria-label': 'Lowest change, percent', onchange: (e: Event) => { v.pct!.min = Number((e.target as HTMLInputElement).value) || 0; changed('scene'); } }),
+          '% to',
+          h('input', { type: 'number', inputmode: 'decimal', value: v.pct.max, title: 'Highest change in % (+100 is double)', 'aria-label': 'Highest change, percent', onchange: (e: Event) => { v.pct!.max = Number((e.target as HTMLInputElement).value) || 0; changed('scene'); } }),
+          '% of',
+          h('select', { 'aria-label': 'Of which node', onchange: (e: Event) => { v.pct!.of = (e.target as HTMLSelectElement).value; changed('inspector'); } },
+            state.project.objects.map((o) => h('option', { value: o.name, selected: o.name === v.pct!.of }, o.name))),
+          h('input', { class: 'mono', list: `pctvars-${i}`, value: v.pct.name, placeholder: 'variable', spellcheck: false, autocapitalize: 'off', autocorrect: 'off', 'aria-label': 'Its variable', onchange: (e: Event) => { v.pct!.name = (e.target as HTMLInputElement).value.trim(); changed('scene'); } }),
+          h('datalist', { id: `pctvars-${i}` }, (state.project.objects.find((o) => o.name === v.pct!.of)?.vars ?? []).map((x) => h('option', { value: x.name }))),
+          h('label', { class: 'check', title: 'Whole numbers only' }, h('input', { type: 'checkbox', checked: v.pct.whole, onchange: (e: Event) => { v.pct!.whole = (e.target as HTMLInputElement).checked; changed('scene'); } }), 'whole'),
+          h('label', { class: 'check', title: 'Never under 1 (so it can’t start at 0)' }, h('input', { type: 'checkbox', checked: v.pct.atLeast1 !== false, onchange: (e: Event) => { v.pct!.atLeast1 = (e.target as HTMLInputElement).checked; changed('scene'); } }), 'at least 1'))
+        : v.formula
+        ? h('span', { class: 'var-random var-formula' },
+          h('span', { class: 'hint tiny' }, 'ƒ'),
+          h('input', { class: 'mono var-value', list: `fvars-${i}`, value: v.formula.text, placeholder: 'HP + Attack * 3', spellcheck: false, autocapitalize: 'off', autocorrect: 'off', title: 'A formula: its own variables by name (HP), another node’s with game.varOf("Player", "HP")', onchange: (e: Event) => { v.formula!.text = (e.target as HTMLInputElement).value; changed('scene'); } }),
+          h('datalist', { id: `fvars-${i}` }, [
+            ...rows.filter((r) => r !== v && r.name).map((r) => h('option', { value: r.name })),
+            ...state.project.objects.flatMap((o) => (o.vars ?? []).filter((x) => x.name).map((x) => h('option', { value: `game.varOf("${o.name}", "${x.name}")` }))),
+          ]),
+          h('label', { class: 'check', title: 'Worked out again every frame (Power that follows HP and Attack). Off: once, when it is made' }, h('input', { type: 'checkbox', checked: v.formula.always, onchange: (e: Event) => { v.formula!.always = (e.target as HTMLInputElement).checked; changed('scene'); } }), 'always'))
         : v.random
         ? h('span', { class: 'var-random' },
           h('span', { class: 'hint tiny' }, '🎲'),
@@ -864,8 +888,25 @@ export function varsCard(title: string, hint: string, list: () => VarDef[], tidy
       }, '📋'),
       Array.isArray(v.value) ? null : h('button', {
         class: 'icon-btn dice' + (v.random ? ' on' : ''), title: 'Random between a min and a max', 'aria-label': 'Random',
-        onclick: () => { if (v.random) delete v.random; else v.random = { min: 1, max: typeof v.value === 'number' && v.value > 1 ? v.value : 6, whole: true }; changed('inspector'); },
+        onclick: () => { if (v.random) delete v.random; else { delete v.pct; delete v.formula; v.random = { min: 1, max: typeof v.value === 'number' && v.value > 1 ? v.value : 6, whole: true }; } changed('inspector'); },
       }, '🎲'),
+      Array.isArray(v.value) ? null : h('button', {
+        class: 'icon-btn dice' + (v.pct ? ' on' : ''), title: '📈 Starts as a % change of another node’s variable (an enemy -50% to +100% of the Player’s hp)', 'aria-label': 'Percent of another',
+        onclick: () => {
+          if (v.pct) delete v.pct;
+          else {
+            delete v.random; delete v.formula;
+            const others = state.project.objects.filter((o) => o.name !== (typeof whose === 'string' ? state.project.objects.find((x) => x.id === whose)?.name : ''));
+            const pick = others.find((o) => o.playable) ?? others[0];
+            v.pct = { of: pick?.name ?? 'Player', name: pick?.vars?.[0]?.name ?? 'HP', min: -50, max: 100, whole: true, atLeast1: true };
+          }
+          changed('inspector');
+        },
+      }, '📈'),
+      Array.isArray(v.value) ? null : h('button', {
+        class: 'icon-btn dice' + (v.formula ? ' on' : ''), title: 'ƒ A formula (Power = HP + Attack * 3)', 'aria-label': 'Formula',
+        onclick: () => { if (v.formula) delete v.formula; else { delete v.random; delete v.pct; v.formula = { text: '', always: false }; } changed('inspector'); },
+      }, 'ƒ'),
       h('label', { class: 'check var-saved', title: '💾 Saved on this device: the next play starts at the value it had' },
         h('input', { type: 'checkbox', checked: !!v.saved, onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) v.saved = true; else delete v.saved; changed('scene'); } }), '💾'),
       whose && h('button', { class: 'icon-btn', 'aria-label': 'Where used', title: 'Where this variable is used', onclick: () => { const name = rows[i]?.name; if (name) void import('./whereUsedLink').then((m) => m.openUsed(whose === 'game' ? { kind: 'global', id: name } : { kind: 'var', id: name, node: whose })); } }, '🔎'),

@@ -316,6 +316,17 @@ export interface VarDef {
   /** A number, text, true/false -- or 📋 a LIST of them (its items, in order). */
   value: number | string | boolean | (number | string | boolean)[];
   random?: { min: number; max: number; whole: boolean };
+  /**
+   * 📈 Starts as a random PERCENT CHANGE of another node's variable, rolled again for every copy as it is made:
+   * from min% to max% of [of].[name] -- 0% is the same, +5% is x1.05, -50% is half, +100% is double. (An enemy that
+   * is -50%..+100% of the Player's hp is always about as strong as the Player is NOW.)
+   */
+  pct?: { of: string; name: string; min: number; max: number; whole: boolean; atLeast1?: boolean };
+  /**
+   * ƒ A formula (JavaScript, the same as a block's boxes: HP + Attack * 3, Player.HP / 2 ...). `always` false: worked
+   * out once when the copy is made; true: again every frame (a Power that follows HP and Attack).
+   */
+  formula?: { text: string; always: boolean };
   /** 💾 Saved on this device: the next play starts it at the value it had (instead of its starting value). */
   saved?: boolean;
 }
