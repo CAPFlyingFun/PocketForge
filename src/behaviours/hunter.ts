@@ -68,6 +68,7 @@ function numbersCode(s: Settings): string {
     `const kFleeFor = ${L('fleeFor', 1.2, 0, 60)};`,
     `const kRange = ${L('range', 4, 0, 5000)};`,
     `const kEvery = ${L('every', 1, 0.05, 60)};`,
+    `const kSmooth = ${L('smooth', 8, 0, 60)};`,
   );
 }
 
@@ -85,7 +86,7 @@ export function powerExpr(raw: string): string {
 const powerOf = (s: Settings) => text(s.power) || '{Power}';
 /** (code) Everything it could read: the nodes named, or every node. */
 const allCode = (s: Settings) => (text(s.looks) ? `game.all(${q(text(s.looks))})` : 'game.instances.filter((i) => i.alive)');
-const START = '{ mode: \'idle\', prev: {}, flee: 0, bounceT: 0, dir: 1, tgt: null, wait: 0, hx: 0, hy: 0, path: {}, drove: false }';
+const START = '{ mode: \'idle\', prev: {}, flee: 0, bounceT: 0, dir: 1, tgt: null, wait: 0, hx: 0, hy: 0, sx: 0, sy: 0, path: {}, drove: false }';
 const H_STATE = `const h = self.vars._hunt || (self.vars._hunt = ${START});`;
 
 function createCode(s: Settings): string {
@@ -146,6 +147,8 @@ function stepCode(s: Settings): string {
       ), '        '),
     '      }',
     '    }',
+    '    // 🧈 smoothing: the speed it wants is eased into, so a change of mind (flee, circle, hunt) turns it, never snaps it',
+    '    if (kSmooth > 0) { const e = 1 - Math.exp(-kSmooth * game.dt); h.sx += (mx - h.sx) * e; h.sy += (my - h.sy) * e; if (Math.hypot(h.sx, h.sy) < 0.01 && !mx && !my) { h.sx = 0; h.sy = 0; } mx = h.sx; my = h.sy; } else { h.sx = mx; h.sy = my; }',
     '    const want = Math.hypot(mx, my);',
     '    const went = moveBy(mx, my);',
     wall === 'bounce' && indent(lines(
@@ -340,6 +343,7 @@ export const hunter: BehaviourDef = {
     { key: 'wall', label: 'At a wall or the room’s edge', kind: 'choice', default: 'bounce', options: [['bounce', '🏀 it bounces off'], ['slide', '➡️ it slides along it'], ['wrap', '🔁 the room wraps: out one side, in the other']] },
     { key: 'round', label: 'Goes round walls to prey (finds a way)', kind: 'bool', default: true },
     { key: 'range', label: 'Attacks from (px)', kind: 'number', live: true, default: 4, min: 0, max: 5000 },
+    { key: 'smooth', label: 'Smoothing (turns per second, 0 off)', kind: 'number', live: true, default: 8, min: 0, max: 60, hint: 'How fast it changes direction and speed: low is a long, gentle turn, high is quick. 0: no easing.' },
     { key: 'every', label: 'Attacks every (s)', kind: 'number', live: true, default: 1, min: 0.05, max: 60 },
     { key: 'damage', label: 'Damage (hit points an attack takes)', kind: 'number', default: 1, min: 0, max: 1000000 },
     FACE_SETTING,
