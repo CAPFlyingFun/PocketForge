@@ -110,7 +110,20 @@ export function goCode(any: boolean): string {
 }
 
 /** (code) gap(o): how far apart its edges and o's are (0: touching, or on each other). */
-export const GAP = '// gap(o): how far apart its edges and o\'s are (0: touching, or on each other) -- from the art itself when a mask is Precise, else from the box\nconst gap = (o) => { const a = self.art, b = o.art; const ax = a ? a.cx : self.cx, ay = a ? a.cy : self.cy, bx = b ? b.cx : o.cx, by = b ? b.cy : o.cy, aw = a ? a.right - a.left : self.w, ah = a ? a.bottom - a.top : self.h, bw = b ? b.right - b.left : o.w, bh = b ? b.bottom - b.top : o.h; return Math.hypot(Math.max(0, Math.abs(bx - ax) - (bw + aw) / 2), Math.max(0, Math.abs(by - ay) - (bh + ah) / 2)); };\n// over(o): the same, signed -- under 0 when the two overlap (how deep, on the shallower side)\nconst over = (o) => { const a = self.art, b = o.art; const ax = a ? a.cx : self.cx, ay = a ? a.cy : self.cy, bx = b ? b.cx : o.cx, by = b ? b.cy : o.cy, aw = a ? a.right - a.left : self.w, ah = a ? a.bottom - a.top : self.h, bw = b ? b.right - b.left : o.w, bh = b ? b.bottom - b.top : o.h; return Math.max(Math.abs(bx - ax) - (bw + aw) / 2, Math.abs(by - ay) - (bh + ah) / 2); };';
+/** 📏 How it measures "how far apart": edge to edge (the art's own edges: 0 touching), edge to point (its edge to the
+ *  other's middle), or point to point (middle to middle, as GameMaker does). */
+export type Measure = 'edge' | 'edgePoint' | 'point';
+export const measureOf = (v: unknown): Measure => (v === 'point' || v === 'edgePoint' ? v : 'edge');
+export function gapCode(mode: Measure): string {
+  const size = 'const a = self.art, b = o.art; const ax = a ? a.cx : self.cx, ay = a ? a.cy : self.cy, bx = b ? b.cx : o.cx, by = b ? b.cy : o.cy, aw = a ? a.right - a.left : self.w, ah = a ? a.bottom - a.top : self.h, bw = b ? b.right - b.left : o.w, bh = b ? b.bottom - b.top : o.h;';
+  const body = mode === 'point' ? 'return Math.hypot(bx - ax, by - ay);'
+    : mode === 'edgePoint' ? 'return Math.hypot(Math.max(0, Math.abs(bx - ax) - aw / 2), Math.max(0, Math.abs(by - ay) - ah / 2));'
+    : 'return Math.hypot(Math.max(0, Math.abs(bx - ax) - (bw + aw) / 2), Math.max(0, Math.abs(by - ay) - (bh + ah) / 2));';
+  const what = mode === 'point' ? 'middle to middle' : mode === 'edgePoint' ? 'its edge to o\'s middle' : 'its edges and o\'s (0: touching, or on each other)';
+  return `// gap(o): how far apart, ${what} -- from the art itself when a mask is Precise, else from the box\nconst gap = (o) => { ${size} ${body} };\n`
+    + `// over(o): edge to edge, signed -- under 0 when the two overlap (how deep, on the shallower side)\nconst over = (o) => { ${size} return Math.max(Math.abs(bx - ax) - (bw + aw) / 2, Math.abs(by - ay) - (bh + ah) / 2); };`;
+}
+export const GAP = gapCode('edge');
 
 const speedOf = (s: Settings) => num(s.speed, 2, 0.1, 30);
 const stopOf = (s: Settings) => num(s.stop, 8, 0, 5000);

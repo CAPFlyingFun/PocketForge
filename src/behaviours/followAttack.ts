@@ -29,7 +29,7 @@
 import type { BehaviourDef, Settings } from './types';
 import { bool, code, event, indent, lines, lit, messageEvent, num, q, text } from './make';
 import { AI_STATE, CLEAR, DROVE, FACE_SETTING, HOME_AFTER_DRAG, MOVE_BY, ROOM_START, STOPS, faceCode, keepOffCode, say } from './wander';
-import { GAP, goCode } from './pathfinding';
+import { gapCode, goCode, measureOf } from './pathfinding';
 
 const sightOf = (s: Settings) => num(s.sight, 250, 0, 10000);
 /** It gives up past this -- never nearer than it sees (it would lose what it had just spotted). */
@@ -76,7 +76,7 @@ function stepCode(s: Settings): string {
     round && indent(CLEAR, '    '),
     round && indent(goCode(true), '    '),
     indent(faceCode(s.face), '    '),
-    indent(GAP, '    '),
+    indent(gapCode(measureOf(s.measure)), '    '),
     `    const most = ${lit(speedOf(s))} * game.dt * 60;`,
     `    const t = ${allCode(s)}.find((o) => o !== self && o.id === c.target) || null;`,
     '    // where it heads, and how far it goes before it stops',
@@ -84,7 +84,7 @@ function stepCode(s: Settings): string {
     '    if (t && c.unseen === 0) {',
     `      // it sees it: up to it -- a little inside its attack range (${lit(range)} px), then it stands, facing it`,
     '      const near = gap(t);',
-    range <= 0
+    range <= 0 && measureOf(s.measure) === 'edge'
       ? '      // (attacks from 0: it goes on till it is really touching -- on it by a pixel -- so a touch event happens)\n      if (over(t) > -1) { tx = t.cx; ty = t.cy; far = Math.max(near, 1); }'
       : `      if (near > ${lit(range + 0.5)}) { tx = t.cx; ty = t.cy; far = near - ${lit(range * 0.8)}; }`,
     '      else face(game.pointDirection(self.cx, self.cy, t.cx, t.cy));',
@@ -137,7 +137,7 @@ function stepEndCode(s: Settings): string {
     indent(AI_STATE),
     indent(C_STATE),
     indent(HOME_AFTER_DRAG),
-    indent(GAP),
+    indent(gapCode(measureOf(s.measure))),
     walls
       ? indent(lines(
         '// sees(o): no solid tile between its middle and o\'s (walls block its sight)',
@@ -230,7 +230,8 @@ export const followAttack: BehaviourDef = {
     { key: 'walls', label: 'Can’t see through solid tiles', kind: 'bool', default: true },
     { key: 'speed', label: 'Chases at (px a frame)', kind: 'number', default: 2.5, min: 0.1, max: 30 },
     { key: 'round', label: 'Goes round walls to get to it (finds a way, as 🧭 Pathfinding does)', kind: 'bool', default: true },
-    { key: 'range', label: 'Attacks from (px)', kind: 'number', default: 4, min: 0, max: 5000, hint: 'How near it gets (edge to edge): 0 touching; further for one that shoots.' },
+    { key: 'measure', label: 'Distance is measured', kind: 'choice', default: 'edge', options: [['edge', '▭ edge to edge (the art’s edges)'], ['edgePoint', '◧ its edge to the other’s middle'], ['point', '✛ middle to middle (as GameMaker)']], hint: 'What “Sees it from”, “Attacks from” and “Gives up past” count from.' },
+    { key: 'range', label: 'Attacks from (px)', kind: 'number', default: 4, min: 0, max: 5000, hint: 'How near it gets (as measured above): edge to edge, 0 touching; further for one that shoots.' },
     { key: 'every', label: 'Attacks every (s)', kind: 'number', default: 1, min: 0.05, max: 60 },
     { key: 'damage', label: 'Damage (hit points an attack takes)', kind: 'number', default: 1, min: 0, max: 1000000, hint: 'Its variable damage, as it starts: ❤️ Health & damage takes that many. A power-up can change it.' },
     { key: 'lose', label: 'Gives up past (px)', kind: 'number', default: 450, min: 0, max: 10000, hint: 'Never nearer than it sees.' },
