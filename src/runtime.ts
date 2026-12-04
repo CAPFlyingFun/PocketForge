@@ -31,6 +31,7 @@ import { TILE_SIZE, cellKey, drawGridLines, drawTiles, findPath, groundAt, moveA
 import type { TileDef } from './types';
 import { movesParts } from './partMotion';
 import type { CcbsChange } from './ccbsLive/ccbsActors';
+import { BodyStats, type BodySubject, type SavedBody } from './body/bodyStats';
 import { Shell, shortNumber, stateFrom, timeText, RARITY_COLOURS, type Gear } from './shell/progress';
 import { chooseSlot, chosenSlot, clearAll as clearSaves, loadSaveFile, saveFileText, slotKey } from './shell/profile';
 import { themeOf, type Theme } from './shell/theme';
@@ -642,6 +643,46 @@ export class GameInstance {
     return this.bodyProxy;
   }
   private bodyProxy: Record<string, number> | null = null;
+  /**
+   * 🩺 ITS BODY STATS (body/bodyStats.ts: Galaxy Defenders' human body as numbers): heart rate, breathing, speed,
+   * health, water, food, stamina, energy, bathroom, fear, adrenaline, mood, temperature, effort -- `self.vitals.heart`
+   * in code, {Player.vitals.stamina} in a UI text. Made the first time it's asked for; the 🩺 Body stats behaviour sets
+   * it up and steps it every frame (without one, its numbers stay as they started).
+   */
+  get vitals(): BodyStats { return this.bodyStats ??= new BodyStats(this.bodySubject()); }
+  private bodyStats: BodyStats | null = null;
+  /** (what its body stats read about it, live: where it is, how tall, a man's or a woman's body, her belly, pregnant) */
+  private bodySubject(): BodySubject {
+    const me = this;
+    return {
+      get cx() { return me.cx; }, get cy() { return me.cy; }, get z() { return me.z; }, get h() { return me.h; },
+      get male() { return me.maleBody; }, get belly() { return me.belly; }, get pregnant() { return me.pregnantNow; },
+      get saved() { return me.savedBody(); }, get dt() { return me.game.dt; },
+    };
+  }
+  /** A Character Builder character's saved body (a live one's or a baked one's: its model, lungs, heart, pregnancy), or null. */
+  private savedBody(): SavedBody | null {
+    const m = this.obj.sprite.model;
+    const who = m?.ccbs ?? m?.baked;
+    const ch = (who?.book as { characters?: { name: string; body?: SavedBody }[] } | undefined)?.characters?.find((x) => x.name === who?.name);
+    return ch?.body ?? null;
+  }
+  /** Its model is a man's body: the builder's male base body, or a character on it. */
+  get maleBody(): boolean {
+    const m = this.obj.sprite.model;
+    if (!m) return false;
+    if (m.ccbs) return !!m.ccbs.male;
+    return this.savedBody()?.model === 'male-base' || /male-base/i.test(m.url ?? '');
+  }
+  /** Pregnant as its look says now: a live character's (set by blocks, else as saved), or the builder's female body as a plain model (unless its look says not). */
+  get pregnantNow(): boolean {
+    const m = this.obj.sprite.model;
+    if (!m || this.maleBody) return false;
+    if (m.ccbs) return this.ccbsNow.pregnant ?? m.ccbs.pregnant ?? !!(this.savedBody()?.pregnancy as { pregnant?: boolean } | undefined)?.pregnant;
+    const look = this.ownLook ?? m;
+    const builderBody = !!m.baked || look.belly != null || /character-builder|ccbs|sarah/i.test(`${m.url ?? ''} ${m.name ?? ''}`);
+    return builderBody && look.pregnant !== false;
+  }
   /** One body control now ('bellyWidth'), in the builder's unit; one it doesn't know: undefined. */
   bodyControl(key: string): number | undefined {
     const c = bodyControl(key);

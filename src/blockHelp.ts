@@ -149,6 +149,12 @@ const H: Record<string, BlockHelp> = {
   ccbsHairColour: { help: 'Changes a Character Builder character’s hair colour.' },
   ccbsEyes: { help: 'Changes a Character Builder character’s eye colour.' },
   ccbsBeard: { help: 'Changes a Character Builder character’s facial hair.' },
+  bodyEat: { help: 'A node with 🩺 Body stats eats: its stomach fills, its food goes up as it digests (by the body clock).' },
+  bodyDrink: { help: 'A node with 🩺 Body stats drinks water: its water goes up.' },
+  bodyRelieve: { help: 'A node with 🩺 Body stats uses the bathroom: its bladder (and bowels, if it needed to go) emptied.' },
+  bodySleep: { help: 'A node with 🩺 Body stats sleeps that many game hours at once: its energy comes back; its food, water and bathroom move on.' },
+  bodyHurt: { help: 'A node with 🩺 Body stats is hurt or healed: its body’s health (0-100) down or up. A hurt frightens it.' },
+  bodyThreat: { help: 'How much danger a node with 🩺 Body stats is in (0 calm to 1 terrifying): its fear and adrenaline follow, and fade when it’s 0 again.' },
   // ---- Animate ----
   playAnim: { help: 'Plays one of its animations (a sprite sheet’s, or a 3D model’s).' },
   animWhenMoving: { help: 'Plays one animation while it moves and another while it stands.' },

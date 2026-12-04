@@ -12,6 +12,21 @@ import type { ObjectDef, Project } from './types';
 import { codeName, knownVars } from './names';
 import { BODY_CONTROL_LIST, PLAIN_CONTROLS, type BodyControlSpec } from './ccbsControls';
 
+/**
+ * 🩺 A body's stats a text can show (a node with 🩺 Body stats: body/bodyStats.ts), each with its unit.
+ * (Joshua, 2026-12-03: "as values a game can read and show with UI pieces")
+ */
+export const VITALS_VALUES: readonly [string, string][] = [
+  ['heart', '❤️ heart rate, beats a minute'], ['breathing', '🫁 breathing, breaths a minute'], ['speed', '🏃 speed, mph'],
+  ['speedKmh', '🏃 speed, km/h'], ['health', '⛑️ health, 0-100'], ['water', '💧 water, 0-100'], ['food', '🍽️ food, 0-100'],
+  ['stamina', '⚡️ stamina, 0-100'], ['energy', '🔋 energy, 0-100'], ['bathroom', '🚽 bathroom, 0-100'],
+  ['fear', '👻 fear, 0-100'], ['adrenaline', '🔥 adrenaline, 0-100'], ['mood', '🙂 mood, 0-100'], ['moodFace', '🙂 mood as a face'],
+  ['temperature', '🌡️ temperature, °F'], ['temperatureC', '🌡️ temperature, °C'], ['effort', '💪 effort, % of what it can'],
+  ['weeks', '🤰 weeks pregnant (0: not)'],
+];
+/** A node has 🩺 Body stats (switched on). */
+export const hasVitals = (o: ObjectDef) => ((o as { behaviours?: { id: string; off?: boolean }[] }).behaviours ?? []).some((b) => b.id === 'bodyStats' && !b.off);
+
 /** One value a text can show: what goes between the braces, a line on what it is, and whose it is. */
 export interface TextValue { insert: string; desc: string; group: string }
 
@@ -47,6 +62,7 @@ export function textValues(p: Project, owner = 'room'): TextValue[] {
       add('self.bust', 'this one’s bust size, -100 to 100', 'This node');
       for (const k of bodyControlsOf(own)) add(`self.body.${k.key}`, `this one’s ${k.label.toLowerCase()} (${k.group})`, 'This node');
     }
+    if (hasVitals(own)) for (const [k, d] of VITALS_VALUES) add(`self.vitals.${k}`, `this one’s ${d}`, 'This node');
     for (const v of vars) if (!v.global && v.node === own.name) add(v.name, `this one’s variable${starts(v)}`, 'This node');
   }
   add('score', 'the score', 'Game');
@@ -61,6 +77,7 @@ export function textValues(p: Project, owner = 'room'): TextValue[] {
       // (her body controls: a live character's every one, a plain body's the ones its file has shapes for)
       for (const k of bodyControlsOf(o)) add(`${c}.body.${k.key}`, `${o.name}’s ${k.label.toLowerCase()} (${k.group}, ${k.min} to ${k.max}${k.unit === 'cm' ? ' cm' : k.unit})`, o.name);
     }
+    if (hasVitals(o)) for (const [k, d] of VITALS_VALUES) add(`${c}.vitals.${k}`, `${o.name}’s ${d}`, o.name);
     for (const v of vars) if (!v.global && v.node === o.name) add(`${c}.${v.name}`, `${o.name}’s variable${starts(v)}`, o.name);
     add(`${c}.count`, `how many ${o.name} are in the room`, o.name);
   }

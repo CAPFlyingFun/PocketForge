@@ -52,6 +52,7 @@ import { physicsBody } from './physicsBody';
 import { gate } from './gate';
 import { turnBattler } from './turnBattler';
 import { battleWaves } from './battleWaves';
+import { bodyStats } from './bodyStats';
 
 export type { BehaviourDef, BehaviourHost, BehaviourUse, OptionalEvent, SettingDef, Settings, SettingValue } from './types';
 
@@ -61,7 +62,7 @@ export const BEHAVIOURS: BehaviourDef[] = [
   platformer, platform, topDown, vehicle, mover, spawner, joint,
   physicsBody, gate,
   wander, flock, pathfinding, followAttack,
-  health, autoShooter,
+  health, autoShooter, bodyStats,
   bobSway, pulse, flashFade, shake, tween,
   collectible, inventory, loot,
   // ⚔️ the Battle Bag presets: a bag of pieces that send units down a lane, in waves

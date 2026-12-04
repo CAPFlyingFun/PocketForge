@@ -602,6 +602,41 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
     toCode: (a) => onWho(a, `setBeard(${str(a.style)})`),
   },
 
+  // ---------------- 🩺 Body stats (body/bodyStats.ts: Galaxy Defenders' human body as numbers) ----------------
+  // (Joshua, 2026-12-03: "the body stats linked to both models ... as values a game can read") -- what a game does to a
+  // body: it eats, drinks, uses the bathroom, sleeps, is hurt or healed. Its numbers are read as self.vitals.heart...
+  {
+    id: 'bodyEat', category: 'Character', label: '{who}: 🍽️ eat {food} mL',
+    params: [WHO, { key: 'food', label: 'Food, mL (a snack 150, a small meal 400, a full meal 700)', kind: 'expr', default: 400 }],
+    toCode: (a) => onWho(a, `vitals.eat(${ex(a.food, '400')})`),
+  },
+  {
+    id: 'bodyDrink', category: 'Character', label: '{who}: 💧 drink {water} mL',
+    params: [WHO, { key: 'water', label: 'Water, mL (a sip 100, a bottle 500)', kind: 'expr', default: 250 }],
+    toCode: (a) => onWho(a, `vitals.drink(${ex(a.water, '250')})`),
+  },
+  {
+    id: 'bodyRelieve', category: 'Character', label: '{who}: 🚽 use the bathroom',
+    params: [WHO],
+    toCode: (a) => onWho(a, 'vitals.relieve()'),
+  },
+  {
+    id: 'bodySleep', category: 'Character', label: '{who}: 💤 sleep {hours} hours',
+    params: [WHO, { key: 'hours', label: 'Game hours (all at once)', kind: 'expr', default: 8 }],
+    toCode: (a) => onWho(a, `vitals.sleep(${ex(a.hours, '8')})`),
+  },
+  {
+    id: 'bodyHurt', category: 'Character', label: '{who}: 🩹 body health {how} {amount}',
+    params: [WHO, { key: 'how', label: 'Hurt or heal', kind: 'choice', default: 'hurt', options: [['hurt', 'down by (hurt)'], ['heal', 'up by (heal)']] },
+      { key: 'amount', label: 'Health (0-100)', kind: 'expr', default: 10 }],
+    toCode: (a) => onWho(a, `vitals.${a.how === 'heal' ? 'heal' : 'hurt'}(${ex(a.amount, '10')})`),
+  },
+  {
+    id: 'bodyThreat', category: 'Character', label: '{who}: 👻 danger {amount}',
+    params: [WHO, { key: 'amount', label: 'How much danger it’s in, 0 calm to 1 terrifying (its fear follows)', kind: 'expr', default: 0.5 }],
+    toCode: (a) => onWho(a, `vitals.threat = ${ex(a.amount, '0.5')}`),
+  },
+
   // ---------------- Animate (sprite sheets, e.g. from 3D models) ----------------
   {
     id: 'playAnim', category: 'Animate', label: 'Play animation {anim}',

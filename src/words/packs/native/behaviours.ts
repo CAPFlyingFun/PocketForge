@@ -521,6 +521,24 @@ export const BEHAVIOURS: PackPart = {
       says: 'always show its health bar',
       tests: [['always show its health bar']],
     }),
+    // 🩺 Body stats (Galaxy Defenders' human body as numbers)
+    bh('bodyStats', 1, {
+      phrases: [`give ${IT} (body stats|vitals|a body)`, `give ${IT} (a heart rate|stamina and hunger|needs like a person)`],
+      says: 'give it body stats',
+      tests: [['give it body stats'], ['give the player vitals']],
+    }),
+    bh('bodyStats', 2, {
+      phrases: [`give ${IT} a (man's|man|male) body`, `make ${IT} (a man|male)`],
+      settings: { sex: 'male' },
+      says: "give it a man's body",
+      tests: [["give it a man's body"]],
+    }),
+    bh('bodyStats', 3, {
+      phrases: [`give ${IT} a (woman's|woman|female) body`, `make ${IT} (a woman|female)`],
+      settings: { sex: 'female' },
+      says: "give it a woman's body",
+      tests: [["give it a woman's body"]],
+    }),
     bh('autoShooter', 1, {
       phrases: [`make ${IT} (shoot|fire) {shot} (by itself|automatically|on its own)`, `make ${IT} an auto shooter (that shoots|shooting|firing) {shot}`, `make ${IT} keep (shooting|firing) {shot}`],
       slots: { shot: s('node') },
