@@ -3591,7 +3591,10 @@ export class Game {
     const gameUpright = hold ? hold === 'upright' : this.viewH > this.viewW, phoneUpright = window.innerHeight > window.innerWidth;
     if (gameUpright !== phoneUpright) this.message(gameUpright ? '📱↻ Hold your phone upright for this game' : '📱↻ Turn your phone sideways for this game', 3.5);
   }
-  message(text: string, seconds = 1.5) { this.messages.push({ text, until: this.time + seconds }); }
+  /** 🗺 A camera viewer (the editor's small live window): no stick and no messages drawn over the view. */
+  viewOnly() { this.usesJoystick = false; this.quiet = true; this.messages.length = 0; }
+  private quiet = false;
+  message(text: string, seconds = 1.5) { if (!this.quiet) this.messages.push({ text, until: this.time + seconds }); }
 
   /** Play a simple beep (no sound files needed). */
   beep(pitch = 660, length = 0.1) {

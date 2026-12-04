@@ -20,6 +20,7 @@ function start(camId: string, canvas: HTMLCanvasElement) {
   const game = new Game(structuredClone(state.project), canvas, { startRoom: room.id });
   game.sound.muted = true;
   game.cam3dUse = camId; game.snap3d();
+  game.viewOnly();
   game.start();
   return game;
 }
