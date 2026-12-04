@@ -36,6 +36,7 @@ import { wander } from './wander';
 import { flock } from './flock';
 import { pathfinding } from './pathfinding';
 import { followAttack } from './followAttack';
+import { hunter } from './hunter';
 import { collectible } from './collectible';
 import { inventory } from './inventory';
 import { loot } from './loot';
@@ -62,7 +63,7 @@ export const BEHAVIOURS: BehaviourDef[] = [
   draggable, gridSnap,
   platformer, platform, topDown, humanControls, vehicle, mover, spawner, joint,
   physicsBody, gate,
-  wander, flock, pathfinding, followAttack,
+  wander, flock, pathfinding, followAttack, hunter,
   health, autoShooter, bodyStats,
   bobSway, pulse, flashFade, shake, tween,
   collectible, inventory, loot,

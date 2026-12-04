@@ -32,9 +32,9 @@ import { bool, code, event, indent, lines, lit, messageEvent, num, q, text } fro
 // 🧠 What every thinking behaviour shares
 // ============================================================
 
-/** The thinking behaviours, the first that wants to moving it: 🎯 Follow & attack, 🧭 Pathfinding, 🐟 Flock, 🚶 Wander. */
-export type Thinker = 'chase' | 'path' | 'flock' | 'wander';
-const ORDER: Thinker[] = ['chase', 'path', 'flock', 'wander'];
+/** The thinking behaviours, the first that wants to moving it: 🤖 Hunter AI, 🎯 Follow & attack, 🧭 Pathfinding, 🐟 Flock, 🚶 Wander. */
+export type Thinker = 'hunt' | 'chase' | 'path' | 'flock' | 'wander';
+const ORDER: Thinker[] = ['hunt', 'chase', 'path', 'flock', 'wander'];
 
 /** (code) What its thinking behaviours share, made if it isn't there yet: `ai`. */
 export const AI_STATE = 'const ai = self.vars._ai || (self.vars._ai = { home: { x: self.cx, y: self.cy }, want: {} });';
