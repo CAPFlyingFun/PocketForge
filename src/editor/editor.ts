@@ -447,6 +447,12 @@ export function startEditor(root: HTMLElement) {
     changed('selection');
     if (again || settings) settingsUp(); else pingInsp();
   }
+  /** 🎥 Open the room's 🎥 Cameras row in 🌳 In this room (unfolded), so they are one tap away. */
+  function showCameras() {
+    setOpen('room5:cams', true);
+    openDock('tree');
+    changed('selection');
+  }
   /** 🎥 ＋ a camera: its kind picked, then placed (a static one at the room's south edge, looking in). */
   function addCamera() {
     const room = editRoom(), p = state.project;
@@ -632,6 +638,12 @@ export function startEditor(root: HTMLElement) {
         { icon: '〰', label: 'Paths', sub: 'a route to follow', on: on('path'), act: use('path'), attrs: { title: 'Draw paths to follow' } },
         { icon: '⛰', label: 'Terrain', sub: 'shape & paint', on: on('terrain'), act: use('terrain'), attrs: { title: 'Shape and paint the ground' } },
       ] },
+      { title: 'Cameras', tiles: [
+        { icon: '🎥', label: 'Add 3D camera', sub: (editRoom().cameras3d ?? []).length ? `${(editRoom().cameras3d ?? []).length} in this room` : 'first person, third, orbit…', attrs: { 'data-role': 'tools-add-camera', title: 'Add a 3D camera to this room' }, act: () => addCamera() },
+        { icon: '🎞', label: 'Show cameras', sub: 'in 🌳 In this room', attrs: { 'data-role': 'tools-show-cameras' }, act: () => showCameras() },
+        { icon: '📐', label: 'Room camera', sub: 'size, follow, zoom (2D)', attrs: { 'data-role': 'tools-room-camera' }, act: () => roomCameraSheet(editRoom()) },
+        { icon: '🧊', label: 'Play in 3D', sub: editRoom().view3d?.on ? 'on' : 'off', attrs: { 'data-role': 'tools-room-3d' }, act: () => room3dSheet(editRoom()) },
+      ] },
       { title: 'View', tiles: [
         { icon: '🧲', label: 'Snap to grid', sub: state.snap ? 'on' : 'off', on: state.snap, act: () => { state.snap = !state.snap; renderToolbar(); stage.draw(); toast(state.snap ? '🧲 Snap on' : '🧲 Snap off', 1000); } },
         { icon: '▦', label: 'Grid', sub: `${editRoom().tiles?.size ?? TILE_SIZE} px cells`, act: () => gridSheet() },
@@ -675,6 +687,7 @@ export function startEditor(root: HTMLElement) {
         tile('✏️', 'Rename', '', () => { const n = prompt('Room name:', room.name)?.trim(); if (n && n !== room.name) { renameRoomReferences(room.name, n); room.name = n; changed('all'); } }),
         tile('📐', 'Size & camera', room.width || room.height ? `${room.width ?? p.settings.width}×${room.height ?? p.settings.height}` : 'the game’s', () => roomCameraSheet(room)),
         tile('🧊', '3D', room.view3d?.on ? 'plays in 3D' : 'off', () => room3dSheet(room)),
+        tile('🎥', '3D cameras', (room.cameras3d ?? []).length ? `${(room.cameras3d ?? []).length} here` : 'add one', () => ((room.cameras3d ?? []).length ? showCameras() : addCamera())),
         tile('🎬', 'Transition in', room.transition ? room.transition.kind : 'none', () => transitionSheet(room)),
         tile('🎵', 'Music', room.music ? room.music : room.music === '' ? 'silence' : 'the game’s', () => roomMusicSheet(room.id)),
         tile('🎨', 'Background', room.background ? 'its own' : 'the game’s', () => treeHooks.background()),
