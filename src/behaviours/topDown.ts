@@ -175,7 +175,7 @@ function faceCode(s: Settings): string | false {
 }
 
 /** 🎞 Its walk / idle animation (a sprite sheet's), by `moving` against how it was (w.moving). */
-const ANIM = lines(
+export const ANIM = lines(
   '// 🎞 its "walk" animation while it moves, "idle" while it stands: a sprite sheet\'s, if it has them (by those words',
   '// in their names, or run / stand; a 3D model walks and stands by itself). Another animation of yours (an attack…)',
   '// is left to play until it starts or stops moving',

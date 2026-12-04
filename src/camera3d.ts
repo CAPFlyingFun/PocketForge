@@ -54,6 +54,9 @@ export interface Cam3DSubject {
   x: number; y: number; z: number; h: number; facing: number;
   /** 🦴 Its head bone, where it is now in the 3D scene (X, Y up, Z) -- a person standing in a 3D room as a real model. */
   head?: { x: number; y: number; z: number } | null;
+  /** 🧍 How far the player tips the view down (+) or up (-) from the camera's own tilt, degrees (Human controls' right
+   *  stick: first and third person; with it, `facing` is where the player looks). */
+  lookPitch?: number;
 }
 /** How tall a person a node's box stands for (m): a camera's centimetres (eyes ahead, up) are its share of the box. */
 export const PERSON_METRES = 1.7;
@@ -101,14 +104,14 @@ export function cameraPose(cam: Camera3D, s: Cam3DSubject | null, mid: { x: numb
       // 🦴 AT ITS HEAD BONE (GDM: the camera fixed at her eyes, 7.5 cm ahead of the base of her skull and 5.1 cm above
       // it, along her face and her head's own up -- her head held to look where the camera looks): looking where it faces
       // and the camera's own turn and tilt say; its eyes ahead and up along that look, then its offsets as it faces
-      const yaw = yawOfFacing(s.facing) + camNum(cam, 'yaw'), pitch = Math.max(-89, Math.min(89, camNum(cam, 'pitch')));
+      const yaw = yawOfFacing(s.facing) + camNum(cam, 'yaw'), pitch = Math.max(-89, Math.min(89, camNum(cam, 'pitch') + (s.lookPitch ?? 0)));
       const [lx, ly, lz] = lookWay(yaw, pitch);
       const yr = yaw * RAD, pr = pitch * RAD, ux = Math.sin(yr) * Math.sin(pr), uy = Math.cos(pr), uz = -Math.cos(yr) * Math.sin(pr);
       const cm = s.h / (PERSON_METRES * 100), a = camNum(cam, 'eyeAhead') * cm, u = camNum(cam, 'eyeUp') * cm;
       return ahead(s.head.x + lx * a + ux * u + f.rx * ox + f.fx * oy, s.head.y + ly * a + uy * u + oz, s.head.z + lz * a + uz * u + f.rz * ox + f.fz * oy, yaw, pitch);
     }
     const eye = s.z + s.h * Math.max(0, Math.min(2, camNum(cam, 'eye'))) + oz;
-    return ahead(s.x + f.rx * ox + f.fx * oy, eye, s.y + f.rz * ox + f.fz * oy, yawOfFacing(s.facing) + camNum(cam, 'yaw'), camNum(cam, 'pitch'));
+    return ahead(s.x + f.rx * ox + f.fx * oy, eye, s.y + f.rz * ox + f.fz * oy, yawOfFacing(s.facing) + camNum(cam, 'yaw'), camNum(cam, 'pitch') + (s.lookPitch ?? 0));
   }
   if (cam.kind === 'third') {
     const sub = s ?? { x: mid.x, y: mid.y, z: 0, h: 60, facing: 90 };
@@ -116,7 +119,7 @@ export function cameraPose(cam: Camera3D, s: Cam3DSubject | null, mid: { x: numb
     const fx = Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = Math.sin(yaw);
     const ox = camNum(cam, 'ox'), oz = camNum(cam, 'oz');
     // (looks at the node's upper half, lifted by its tilt: a pitch up looks over it, down at its feet)
-    const tx = sub.x + rx * ox, tz = sub.y + rz * ox, ty = sub.z + sub.h * 0.6 + oz - Math.tan(Math.max(-60, Math.min(60, camNum(cam, 'pitch'))) * RAD) * d;
+    const tx = sub.x + rx * ox, tz = sub.y + rz * ox, ty = sub.z + sub.h * 0.6 + oz - Math.tan(Math.max(-60, Math.min(60, camNum(cam, 'pitch') + (sub.lookPitch ?? 0))) * RAD) * d;
     return pose(tx - fx * d, sub.z + camNum(cam, 'height') + oz, tz - fz * d, tx, ty, tz);
   }
   // 🔄 orbit (scene3d.ts aim's way)

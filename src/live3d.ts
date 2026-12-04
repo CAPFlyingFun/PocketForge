@@ -53,6 +53,7 @@ import { measureHuman } from './vendor/ccbs/humanSkeleton';
 import { poseHuman, humanStride } from './vendor/ccbs/humanPose';
 import { walkWeight, weighWalk } from './vendor/ccbs/walkWeight';
 import type { HumanMeasure, HumanStance, MutableJointTurn } from './vendor/ccbs/humanRig';
+import { ArmVariety, shapeAt, strideMetres, writeArms, writeLegs, type StrideShape } from './body/strideShape';
 import type { CcbsActors } from './ccbsLive/ccbsActors';
 import { PartMover, mainSkin, movesParts } from './partMotion';
 import { BugMover, findAnatomy, bugStride, BUG_GAIT, type BugAnatomy, type BugSignals } from './bugMotion';
@@ -225,6 +226,9 @@ interface Live {
   out: MutableJointTurn[];
   out2: MutableJointTurn[];
   walked: number;
+  /** 🏃 GDM's stride by speed (body/strideShape.ts): its speed (m/s, smoothed), running (eased in and out by speed),
+   *  where it is in its stride, the shape at its speed, its arms' own wandering, and bind units a metre. */
+  gait?: { speed: number; running: boolean; phase: number; shape: StrideShape; arms: ArmVariety; upm: number };
   clock: number;
   level: number;
   seen: number;
@@ -1447,7 +1451,8 @@ export class LiveModels {
         live.bugLegs = want;
       }
       // (how far it moved this frame in model units: box-heights × the box's height in model units)
-      const moved = item.playing ? dt * item.rate * item.pace * 2 * this.halfView(src, item.look, item.pxW / Math.max(1, item.pxH)) : 0;
+      // (standing in a 3D room as itself, its box is exactly the model's height: one box-height is src.height)
+      const moved = item.playing ? dt * item.rate * item.pace * (item.at ? src.height : 2 * this.halfView(src, item.look, item.pxW / Math.max(1, item.pxH))) : 0;
       // (its swing: its slider × its stride × running's longer swing; standing, its steps at its animation speed)
       const swing = (bm.stride ?? 1) * (item.look.strideScale ?? 1) * (item.gait === 'run' ? BUG_GAIT.runSwing : 1);
       if (live.bug) live.bug.apply({ ...bm, stride: swing, cadence: (bm.cadence ?? 1) * (item.look.stepSpeed ?? 1) }, { pace: item.playing ? item.pace : 0, moved, jaws: item.bug?.jaws ?? 0, feeding: item.bug?.feeding ?? false, biteAt: item.bug?.biteAt ?? -1e9, bites: item.bug?.bites ?? 0, now: item.bug?.now ?? live.clock }, item.playing ? dt * item.rate : 0);
@@ -1493,7 +1498,8 @@ export class LiveModels {
     if (live.placed) { copy.position.copy(src.offset); live.placed = false; }
     const moving = item.pace > 0.02;
     // 👣 how far it moved this frame, in model units (box-heights × the box's height in model units); its stride ×
-    const moved = item.playing ? dt * item.rate * item.pace * 2 * this.halfView(src, item.look, item.pxW / Math.max(1, item.pxH)) : 0;
+    // (standing in a 3D room as itself, its box is exactly the model's height: one box-height is src.height)
+    const moved = item.playing ? dt * item.rate * item.pace * (item.at ? src.height : 2 * this.halfView(src, item.look, item.pxW / Math.max(1, item.pxH))) : 0;
     const strideX = Math.max(0.1, item.look.strideScale ?? 1), animX = Math.max(0.05, item.look.stepSpeed ?? 1);
 
     // 1) The model's own animations, if one matches.
@@ -1534,20 +1540,38 @@ export class LiveModels {
       if (live.action) { live.action.stop(); live.action = null; live.actionName = ''; }
     }
 
-    // 2) A person with no matching clip: the Character Builder's own stand / walk / run.
+    // 2) A person with no matching clip: the Character Builder's own stand, with GALAXY DEFENDERS' WALK AND RUN over it
+    //    (body/strideShape.ts, Joshua 2026-12-03: "the same body system GDM uses"): its stride and its arms by its speed
+    //    -- 1.18 m a stride walking to 3.1 sprinting, each foot down 56% of a stride to 23.5% (the rest in the air),
+    //    its arms near straight walking and pumping from a jog, each arm wandering its own way.
     if (live.rig && live.measure) {
-      const stance: HumanStance = want === 'run' ? 'run' : want === 'walk' ? 'walk' : want === 'stand' || want === 'idle' ? 'stand' : moving ? (item.gait ?? (item.pace > 1.6 ? 'run' : 'walk')) : 'stand';
-      // How far it walked, in the skeleton's own units: box-heights a second × model height × bind units per unit.
-      const stride = humanStride(live.measure, stance === 'stand' ? 'walk' : stance);
+      const g = live.gait ??= { speed: 0, running: false, phase: 0, shape: shapeAt(0, 0, {} as StrideShape), arms: new ArmVariety(), upm: unitsPerMetreOf(live.rig.bindScale, live.measure) };
+      // its speed, metres a second, from the ground it covered (bind units over bind units a metre); "Walk…" / "Run…"
+      // asked for on the spot: a walk's or a run's (it steps on the spot at that pace)
+      const onSpot = !moving && (want === 'walk' || want === 'run');
+      const covered = !item.playing || !(dt > 0) ? g.speed : onSpot ? (want === 'run' ? 4.18 : 1.1) * animX : (moved * live.perUnit) / g.upm / (dt * item.rate || 1);
+      g.speed += (covered - g.speed) * (1 - Math.exp(-step / 0.08));
+      // (running from 1.9 m/s, back to a walk under 1.6: GDM's)
+      if (g.running ? g.speed < 1.6 : g.speed > 1.9) g.running = !g.running;
+      const stance: HumanStance = want === 'run' ? 'run' : want === 'walk' ? 'walk' : want === 'stand' || want === 'idle' ? 'stand' : moving ? (item.gait ?? (g.running ? 'run' : 'walk')) : 'stand';
+      // her belly (a big one walks shorter and wider)
+      const carry = Math.max(0, Math.min(2, Number(item.look.belly) || 0)) / 100;
       if (stance !== 'stand') {
-        // (box-heights a second × the box's height in model units = model units a second)
-        // (moving: the ground it covered; an animation asked for while standing still walks on the spot at its own pace)
-        live.walked += (moving ? moved : step * animX * (stance === 'run' ? 1.4 : 0.9) * stride / live.perUnit * strideX) * live.perUnit;
+        shapeAt(g.speed, carry, g.shape);
+        g.arms.step(step);
+        // 👣 steps by the ground covered: its place in its stride moves on by it, over the stride its legs take at this
+        // speed (× its stride slider), so its feet stay where they land
+        const stride = strideMetres(g.shape, live.measure, g.upm) * strideX;
+        const metres = onSpot ? g.speed * step : (moved * live.perUnit) / g.upm;
+        g.phase = (((g.phase + metres / Math.max(1e-6, stride)) % 1) + 1) % 1;
       }
-      // 👣 steps by the ground covered: its stride is its legs' (× its stride slider)
-      const phase = ((live.walked / Math.max(1e-6, stride * strideX)) % 1 + 1) % 1;
+      const phase = g.phase;
       let turns = poseHuman(live.measure, live.rig.bind, { stance, phase, seconds: live.clock, lean: 0 }, live.out);
-      if (stance !== 'stand') turns = weighWalk(live.measure, turns, walkWeight(phase, stance), live.out2);
+      if (stance !== 'stand') {
+        writeLegs(live.out, live.measure, live.rig.bind, phase, g.shape, carry, g.upm);
+        writeArms(live.out, live.measure, live.rig.bind, phase, g.shape, g.arms);
+        turns = weighWalk(live.measure, turns, walkWeight(phase, stance), live.out2);
+      }
       // ✋ her hand on her belly where her baby kicked, her head down to it (her live body's)
       if (live.touch) turns = live.touch.pose(turns);
       live.rig.apply(turns);

@@ -27,6 +27,14 @@ export const VITALS_VALUES: readonly [string, string][] = [
 /** A node has 🩺 Body stats (switched on). */
 export const hasVitals = (o: ObjectDef) => ((o as { behaviours?: { id: string; off?: boolean }[] }).behaviours ?? []).some((b) => b.id === 'bodyStats' && !b.off);
 
+/** 🧍 Human controls' values a text can show (`self.human.paceName`): its pace and speed. */
+export const HUMAN_VALUES: readonly [string, string][] = [
+  ['paceName', '🏃 its pace: Walk, Jog, Run, Sprint, Winded'], ['speed', '🏃 speed, mph'], ['speedKmh', '🏃 speed, km/h'],
+  ['level', '🏃 its pace as a number, 0-4'], ['ring', '🕹 the MOVE stick’s ring, 0-4'],
+];
+/** A node has 🧍 Human controls (switched on). */
+export const hasHuman = (o: ObjectDef) => ((o as { behaviours?: { id: string; off?: boolean }[] }).behaviours ?? []).some((b) => b.id === 'humanControls' && !b.off);
+
 /** One value a text can show: what goes between the braces, a line on what it is, and whose it is. */
 export interface TextValue { insert: string; desc: string; group: string }
 
@@ -63,6 +71,7 @@ export function textValues(p: Project, owner = 'room'): TextValue[] {
       for (const k of bodyControlsOf(own)) add(`self.body.${k.key}`, `this one’s ${k.label.toLowerCase()} (${k.group})`, 'This node');
     }
     if (hasVitals(own)) for (const [k, d] of VITALS_VALUES) add(`self.vitals.${k}`, `this one’s ${d}`, 'This node');
+    if (hasHuman(own)) for (const [k, d] of HUMAN_VALUES) add(`self.human.${k}`, `this one’s ${d}`, 'This node');
     for (const v of vars) if (!v.global && v.node === own.name) add(v.name, `this one’s variable${starts(v)}`, 'This node');
   }
   add('score', 'the score', 'Game');
@@ -78,6 +87,7 @@ export function textValues(p: Project, owner = 'room'): TextValue[] {
       for (const k of bodyControlsOf(o)) add(`${c}.body.${k.key}`, `${o.name}’s ${k.label.toLowerCase()} (${k.group}, ${k.min} to ${k.max}${k.unit === 'cm' ? ' cm' : k.unit})`, o.name);
     }
     if (hasVitals(o)) for (const [k, d] of VITALS_VALUES) add(`${c}.vitals.${k}`, `${o.name}’s ${d}`, o.name);
+    if (hasHuman(o)) for (const [k, d] of HUMAN_VALUES) add(`${c}.human.${k}`, `${o.name}’s ${d}`, o.name);
     for (const v of vars) if (!v.global && v.node === o.name) add(`${c}.${v.name}`, `${o.name}’s variable${starts(v)}`, o.name);
     add(`${c}.count`, `how many ${o.name} are in the room`, o.name);
   }

@@ -61,6 +61,7 @@ const OFF: [id: string, called: string, test: string][] = [
   ['followAttack', '(follow and attack|chase and attack)', 'remove follow and attack from the rock'],
   ['health', '(health and damage|health)', 'remove health and damage from the rock'],
   ['bodyStats', '(body stats|vitals)', 'remove body stats from the rock'],
+  ['humanControls', '(human controls|person controls)', 'remove human controls from the rock'],
   ['autoShooter', '(auto shooter|auto - shooter|autoshooter)', 'remove the auto shooter from the rock'],
   ['bobSway', '(bob and sway|bobbing)', 'remove bob and sway from the rock'],
   ['pulse', '(pulse|pulsing)', 'remove pulse from the rock'],

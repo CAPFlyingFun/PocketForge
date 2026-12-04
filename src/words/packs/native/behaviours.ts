@@ -173,6 +173,17 @@ export const BEHAVIOURS: PackPart = {
       says: 'give it top down movement at speed {speed}',
       tests: [['make it move with the joystick at speed 6', { speed: 6 }]],
     }),
+    bh('humanControls', 1, {
+      phrases: [`give ${IT} (human|person|people|galaxy defenders) controls`, `make ${IT} (walk|move) like a (person|human)`, `make ${IT} (walk|jog|run) and sprint [with the joystick]`],
+      says: 'give it human controls',
+      tests: [['give it human controls'], ['make it walk like a person']],
+    }),
+    bh('humanControls', 2, {
+      phrases: [`give ${IT} (human|person) controls (up to|that only) (jog|jogs|jogging)`, `make ${IT} (jog|walk and jog) at most`],
+      settings: { top: 'jog' },
+      says: 'give it human controls up to a jog',
+      tests: [['give it human controls up to jog']],
+    }),
     bh('vehicle', 1, {
       phrases: [`make ${IT} a (vehicle|car)`, `make ${IT} drive like a car`, 'give [it] (car|vehicle) steering', 'add (car|vehicle) steering', 'let the player drive (it|this)'],
       says: 'make it drive like a car',

@@ -53,13 +53,14 @@ import { gate } from './gate';
 import { turnBattler } from './turnBattler';
 import { battleWaves } from './battleWaves';
 import { bodyStats } from './bodyStats';
+import { humanControls } from './humanControls';
 
 export type { BehaviourDef, BehaviourHost, BehaviourUse, OptionalEvent, SettingDef, Settings, SettingValue } from './types';
 
 /** 🧲 Every behaviour, in the order the ＋ Add behaviour picker lists them (in their groups). */
 export const BEHAVIOURS: BehaviourDef[] = [
   draggable, gridSnap,
-  platformer, platform, topDown, vehicle, mover, spawner, joint,
+  platformer, platform, topDown, humanControls, vehicle, mover, spawner, joint,
   physicsBody, gate,
   wander, flock, pathfinding, followAttack,
   health, autoShooter, bodyStats,

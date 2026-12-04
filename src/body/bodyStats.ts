@@ -140,6 +140,9 @@ export class BodyStats {
     return Math.round(herWeek(clamp(s.belly, 0, 200), 1, readPregnancy(s.saved?.pregnancy)) * 10) / 10;
   }
 
+  /** It has been moved on at least once (a 🩺 Body stats behaviour steps it): its numbers are live. */
+  get stepped(): boolean { return this.last !== null; }
+
   /** ⏱ Move it on by a frame (the 🩺 behaviour does, every frame): its speed from how far its copy moved. */
   step(dt: number = this.subject.dt): void {
     if (!(dt > 0)) return;

@@ -154,6 +154,7 @@ const H: Record<string, BlockHelp> = {
   bodyRelieve: { help: 'A node with 🩺 Body stats uses the bathroom: its bladder (and bowels, if it needed to go) emptied.' },
   bodySleep: { help: 'A node with 🩺 Body stats sleeps that many game hours at once: its energy comes back; its food, water and bathroom move on.' },
   bodyHurt: { help: 'A node with 🩺 Body stats is hurt or healed: its body’s health (0-100) down or up. A hurt frightens it.' },
+  humanTopPace: { help: 'The fastest a node with 🧍 Human controls builds up to with the MOVE stick at its edge: walk, jog, run or sprint. Lowered while it goes faster, it eases down a pace a second.' },
   bodyThreat: { help: 'How much danger a node with 🩺 Body stats is in (0 calm to 1 terrifying): its fear and adrenaline follow, and fade when it’s 0 again.' },
   // ---- Animate ----
   playAnim: { help: 'Plays one of its animations (a sprite sheet’s, or a 3D model’s).' },

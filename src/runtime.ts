@@ -31,7 +31,9 @@ import { TILE_SIZE, cellKey, drawGridLines, drawTiles, findPath, groundAt, moveA
 import type { TileDef } from './types';
 import { movesParts } from './partMotion';
 import type { CcbsChange } from './ccbsLive/ccbsActors';
-import { BodyStats, type BodySubject, type SavedBody } from './body/bodyStats';
+import { BodyStats, BODY_DEFAULTS, type BodySubject, type SavedBody } from './body/bodyStats';
+import { HumanMove } from './body/humanMove';
+import { PACE_TUNING } from './body/pace';
 import { Shell, shortNumber, stateFrom, timeText, RARITY_COLOURS, type Gear } from './shell/progress';
 import { chooseSlot, chosenSlot, clearAll as clearSaves, loadSaveFile, saveFileText, slotKey } from './shell/profile';
 import { themeOf, type Theme } from './shell/theme';
@@ -658,6 +660,36 @@ export class GameInstance {
       get cx() { return me.cx; }, get cy() { return me.cy; }, get z() { return me.z; }, get h() { return me.h; },
       get male() { return me.maleBody; }, get belly() { return me.belly; }, get pregnant() { return me.pregnantNow; },
       get saved() { return me.savedBody(); }, get dt() { return me.game.dt; },
+    };
+  }
+  /**
+   * 🧍 ITS HUMAN CONTROLS (body/humanMove.ts: Galaxy Defenders' MOVE stick -- five rings set its pace, walk to sprint --
+   * steered by where the player looks): `self.human.paceName`, `.top = 'run'`... Made the first time it's asked for;
+   * the 🧍 Human controls behaviour steps it every frame. With 🩺 Body stats on it too, its stamina has a say.
+   */
+  get human(): HumanMove { return this.humanMove ??= new HumanMove(this.humanSubject()); }
+  private humanMove: HumanMove | null = null;
+  /** 🧍 Its human controls, while they walk it (null: they don't, or not now). */
+  get humanDriving(): HumanMove | null { return this.humanMove?.driving ? this.humanMove : null; }
+  /** 🎥 Where the player looks with its controls (a camera on it looks there), or null: it isn't walked by them now. */
+  get humanLook(): { facing: number; pitch: number } | null {
+    const h = this.humanMove;
+    return h && h.driving && Number.isFinite(h.look) ? { facing: 90 - h.look, pitch: h.lookPitch } : null;
+  }
+  /** (what its controls read about it, live) */
+  private humanSubject() {
+    const me = this, game = this.game;
+    return {
+      get h() { return me.h; },
+      get tall() { return me.bodyStats ? me.bodyStats.tall : me.maleBody ? BODY_DEFAULTS.maleTall : BODY_DEFAULTS.femaleTall; },
+      get belly() { return me.belly; }, get pregnant() { return me.pregnantNow; },
+      // (its 🩺 Body stats' reading -- only if they're stepped: made but never stepped, they'd say "fresh" for good)
+      get limits() { return me.bodyStats?.stepped ? me.bodyStats.reading : null; },
+      get facing() { return me.facingAngle; },
+      get ownCamera() { return game.cam3dKindOn(me); },
+      get viewBearing() { return game.viewBearing; },
+      turnRoomView: (deg: number) => game.turnRoomView(deg),
+      get time() { return game.time; },
     };
   }
   /** A Character Builder character's saved body (a live one's or a baked one's: its model, lungs, heart, pregnancy), or null. */
@@ -3978,6 +4010,7 @@ export class Game {
     const room = this.rooms[index];
     this.particles.clear(); this.marks.length = 0; this.fading = [];
     this.cam3d = {};
+    this.lookYaw = null;
     // 🎥 the room's own 3D camera to start on (camera3d.ts), snapped to where it should be
     this.cam3dUse = startCamera(room)?.id ?? null; this.cam3dPose = null;
     // 🎱 a new room, a new physics world (a carried copy's body goes into it at the next step); ⚔️ no battle going on
@@ -5169,6 +5202,26 @@ export class Game {
     if (Math.abs(dx) + Math.abs(dy) > 0.01) { const a = (Math.atan2(-dy, dx) * 180) / Math.PI; this.faced.set(inst.id, a); return a; }
     return this.faced.get(inst.id) ?? (inst.flipX ? 180 : 0);
   }
+  /** 🎥 Where the view looked last frame, as a bearing (0 up the room, 90 east): the 3D view's, or up the screen in 2D. */
+  private lookYaw: number | null = null;
+  get viewBearing(): number {
+    if (!this.is3d) return -(this.cam.rot || 0);
+    return this.lookYaw ?? this.cam3d.yaw ?? view3dOf(this.rooms[this.roomIndex]).yaw;
+  }
+  /** 🧍 Turn the room's own 3D view (no 3D camera in use) by so many degrees; false: there's no such view to turn. */
+  turnRoomView(degrees: number): boolean {
+    if (!this.is3d || this.cam3dUse) return false;
+    this.cam3d.yaw = (this.cam3d.yaw ?? view3dOf(this.rooms[this.roomIndex]).yaw) + degrees;
+    return true;
+  }
+  /** 🎥 The 3D camera in use is on this copy: at its eyes ('first'), behind it ('third'), or a static one riding along
+   *  with it ('ride'); '' otherwise. */
+  cam3dKindOn(inst: GameInstance): 'first' | 'third' | 'ride' | '' {
+    if (!this.is3d || !this.cam3dUse) return '';
+    const c = this.rooms[this.roomIndex]?.cameras3d?.find((x) => x.id === this.cam3dUse);
+    if (!c || this.cam3dOn(c.node) !== inst) return '';
+    return c.kind === 'first' || c.kind === 'third' ? c.kind : c.kind === 'static' && c.look === 'ride' ? 'ride' : '';
+  }
   /** 🎥 The copy a 3D camera is on: '@player' the one the player controls; a node's name its first copy. */
   private cam3dOn(name: string | undefined): GameInstance | null {
     if (!name) return null;
@@ -5203,7 +5256,10 @@ export class Game {
       if (cam3) {
         const on = camOn;
         const head = on && real ? this.live?.headOf(on.id) ?? null : null;
-        const want = cameraPose(cam3, on ? { x: on.cx, y: on.cy, z: this.zDrawn(on), h: on.h, facing: this.facingOf(on), head } : null, { x: this.width / 2, y: this.height / 2 });
+        // (🧍 walked by Human controls: a first- or third-person camera on it looks where the player looks -- GDM's
+        // turret over its tank)
+        const look = cam3.kind === 'first' || cam3.kind === 'third' ? on?.humanLook ?? null : null;
+        const want = cameraPose(cam3, on ? { x: on.cx, y: on.cy, z: this.zDrawn(on), h: on.h, facing: look ? look.facing : this.facingOf(on), lookPitch: look?.pitch ?? 0, head } : null, { x: this.width / 2, y: this.height / 2 });
         const k = !this.cam3dPose || this.s3dRoom !== this.roomIndex ? 1 : 1 - Math.pow(Math.max(0, Math.min(0.98, camNum(cam3, 'smooth'))), this.realDt * 60);
         // (👁 at a head bone: straight there, never eased -- GDM: "attached to the bone no damping")
         this.cam3dPose = this.cam3dPose && k < 1 && !head ? easePose(this.cam3dPose, want, k) : want;
@@ -5211,6 +5267,7 @@ export class Game {
         s3.place(this.cam3dPose, this.cam.sx, this.cam.sy);
         // (a live model's picture is turned as this camera sees it; 👁 at its own eyes, its own picture isn't drawn)
         view.yaw = poseYaw(this.cam3dPose);
+        this.lookYaw = view.yaw;
       } else {
         // what it looks at: what the camera follows, or the middle of what the camera shows
         const f = this.cam.follow && this.cam.follow.alive ? this.cam.follow : null;
@@ -5222,6 +5279,7 @@ export class Game {
         s3.target.y = 0;
         s3.target.z += (ty - s3.target.z) * k;
         s3.aim({ ...view, distance: view.distance / this.cam.zoom }, this.cam.sx, this.cam.sy);
+        this.lookYaw = view.yaw;
       }
     };
     // 👁 at its own eyes: a card is hidden whole; a real model keeps its body (look down: your belly, your hands) and
@@ -6349,27 +6407,66 @@ export class Game {
   /** On the screen's own pixels: the joystick, and the old room going away. */
   private drawScreen(ctx: CanvasRenderingContext2D, dpr: number, ch: number) {
     // On-screen joysticks (drawn in screen space, not game space): the left one, and the right one if it's used
-    const pad = (s: { ox: number; oy: number } | null, homeX: number, homeY: number, j: { x: number; y: number }) => {
+    const pad = (s: { ox: number; oy: number } | null, homeX: number, homeY: number, j: { x: number; y: number }, reach = 40) => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const baseX = s ? s.ox : homeX;
       const baseY = s ? s.oy : homeY;
       ctx.globalAlpha = s ? 0.5 : 0.22;
       ctx.fillStyle = '#fff';
       ctx.beginPath();
-      ctx.arc(baseX, baseY, 50, 0, Math.PI * 2);
+      ctx.arc(baseX, baseY, reach + 10, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = s ? 0.85 : 0.4;
       ctx.beginPath();
-      ctx.arc(baseX + j.x * 40, baseY + j.y * 40, 22, 0, Math.PI * 2);
+      ctx.arc(baseX + j.x * reach, baseY + j.y * reach, 22, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
     };
     const cw = this.canvas.getBoundingClientRect().width;
     // (🎮 a controller in play: the on-screen sticks step aside)
-    if (this.leftStickHere && !this.padActive) pad(this.stickL, 80, ch - 80, this.joyIn);
+    if (this.leftStickHere && !this.padActive) {
+      // 🧍 a person walked by Human controls: Galaxy Defenders' MOVE stick -- twice the reach, its five rings (how far
+      // it's pushed sets the pace) and the pace it's at over it
+      const hm = this.humanStick(), reach = this.leftReach(), home = reach + 40;
+      pad(this.stickL, home, ch - home, this.joyIn, reach);
+      if (hm) this.drawPaceRings(ctx, dpr, this.stickL ? this.stickL.ox : home, this.stickL ? this.stickL.oy : ch - home, !!this.stickL, hm, reach);
+    }
     if (this.joystickHere && this.rightStickHere && !this.padActive) pad(this.stickR, cw - 80, ch - 80, this.joy2In);
     // 🎬 the old room going away, over everything
     this.drawSnap(ctx);
+  }
+
+  /** 🧍 The MOVE stick's five rings round its middle (each a fifth of its push: the knob's 40 px), the ring it's in
+   *  lit, and the pace over it (Galaxy Defenders' MOVE stick; body/pace.ts PACE_TUNING.ringsFrom). */
+  /** 🧍 The person the MOVE stick walks with 🧍 Human controls (the one the player controls first), or null. */
+  private humanStick(): HumanMove | null {
+    return this.controlled?.humanDriving ?? this.instances.find((i) => i.alive && i.humanDriving)?.humanDriving ?? null;
+  }
+  /** 🕹 How far out the left stick's full push is (CSS px): 40, or 80 for a person walked by 🧍 Human controls. */
+  private leftReach(): number { return this.humanStick() ? 80 : 40; }
+  private drawPaceRings(ctx: CanvasRenderingContext2D, dpr: number, x: number, y: number, held: boolean, hm: HumanMove, reach: number) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineWidth = 1.5;
+    for (let r = 1; r <= 4; r++) {
+      ctx.globalAlpha = (held ? 0.35 : 0.18) + (hm.ring === r ? 0.35 : 0);
+      ctx.strokeStyle = hm.ring === r ? '#ffd76a' : '#fff';
+      ctx.beginPath();
+      ctx.arc(x, y, PACE_TUNING.ringsFrom[r - 1] * reach, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    const word = hm.paceName;
+    if (word) {
+      ctx.globalAlpha = 0.9;
+      ctx.font = '700 13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.strokeText(word.toUpperCase(), x, y - reach - 16);
+      ctx.fillStyle = word === 'Winded' ? '#ff9a7a' : '#fff';
+      ctx.fillText(word.toUpperCase(), x, y - reach - 16);
+    }
+    ctx.globalAlpha = 1;
   }
 
   /**
@@ -6594,8 +6691,10 @@ export class Game {
       }
       if (this.stickL && e.pointerId === this.stickL.id) {
         const r = c.getBoundingClientRect();
-        let dx = (e.clientX - r.left - this.stickL.ox) / 40;
-        let dy = (e.clientY - r.top - this.stickL.oy) / 40;
+        // (its full push: 40 px out -- 80 for a person walked by 🧍 Human controls, so its five rings have room)
+        const reach = this.leftReach();
+        let dx = (e.clientX - r.left - this.stickL.ox) / reach;
+        let dy = (e.clientY - r.top - this.stickL.oy) / reach;
         const len = Math.hypot(dx, dy);
         if (len > 1) { dx /= len; dy /= len; }
         this.joyIn.x = dx;

@@ -636,6 +636,11 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
     params: [WHO, { key: 'amount', label: 'How much danger it’s in, 0 calm to 1 terrifying (its fear follows)', kind: 'expr', default: 0.5 }],
     toCode: (a) => onWho(a, `vitals.threat = ${ex(a.amount, '0.5')}`),
   },
+  {
+    id: 'humanTopPace', category: 'Character', label: '{who}: 🏃 top pace {pace}',
+    params: [WHO, { key: 'pace', label: 'The fastest its 🧍 Human controls build up to', kind: 'choice', default: 'sprint', options: [['walk', '🚶 Walk'], ['jog', '🏃 Jog'], ['run', '🏃‍♀️ Run'], ['sprint', '💨 Sprint']] }],
+    toCode: (a) => onWho(a, `human.top = ${str(a.pace ?? 'sprint')}`),
+  },
 
   // ---------------- Animate (sprite sheets, e.g. from 3D models) ----------------
   {
