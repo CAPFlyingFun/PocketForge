@@ -55,6 +55,7 @@ import { blockHelp } from '../blockHelp';
 import { roomMusicSheet } from './soundsPanel';
 import { is3dViewOpen, lookThrough, throughId, toggle3dView } from './scene3dView';
 import { cameraPanel } from './cameraPanel';
+import { closeLive, liveCameraId, liveSync, toggleLive } from './liveCamera';
 import { CAMERA3D_KINDS, newCamera3d } from '../camera3d';
 import { sayBox } from './sayBox';
 import { hereNow, readingOps, sayNow } from './sayHere';
@@ -471,7 +472,9 @@ export function startEditor(root: HTMLElement) {
   function drawCamInsp(cam: Camera3D) {
     const room = editRoom();
     mount(roomInsp, cameraPanel(room, cam, {
-      changed: (whole) => { changed(whole ? 'inspector' : 'scene'); if (whole) drawTree5(); },
+      changed: (whole) => { changed(whole ? 'inspector' : 'scene'); if (whole) drawTree5(); liveSync(); },
+      live: (id) => toggleLive(id, () => {}),
+      liveOn: (id) => liveCameraId() === id,
       lookThrough: (id) => { lookThrough(id); if (env !== '3d') setEnv('3d'); if (upright()) openDock('insp'); },
       duplicate: () => {
         const list = room.cameras3d ?? [];
@@ -485,6 +488,7 @@ export function startEditor(root: HTMLElement) {
         if (!room.cameras3d.length) delete room.cameras3d;
         if (room.startCamera3d === cam.id) delete room.startCamera3d;
         if (throughId() === cam.id) lookThrough(null);
+        if (liveCameraId() === cam.id) closeLive();
         state.cam3dSel = null;
         changed('all');
       },
@@ -1355,6 +1359,7 @@ export function startEditor(root: HTMLElement) {
   function play(other?: Project) {
     // (one game at a time; and the ▶ button doesn't keep the keyboard's focus, so a Space or Enter later can't press it again)
     if (document.querySelector('.play-overlay')) return;
+    closeLive(); // (one game at a time: the live camera window's copy stops)
     (document.activeElement as HTMLElement | null)?.blur?.();
     // (an iPhone may have left the page scrolled or zoomed after its keyboard: the game would start a strip short)
     unshift();

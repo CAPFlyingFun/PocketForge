@@ -18,6 +18,10 @@ export interface CameraPanelHooks {
   changed(whole?: boolean): void;
   /** 🎥 The 🧊 3D view, seen by this camera. */
   lookThrough(id: string): void;
+  /** 🗺 The small live window (the game running, seen by this camera): open or close it. */
+  live(id: string): void;
+  /** Is the live window showing this camera? */
+  liveOn(id: string): boolean;
   /** ⧉ A copy of it, picked. */
   duplicate(): void;
   /** 🗑 It's gone (after the question). */
@@ -81,6 +85,12 @@ export function cameraPanel(room: Room, cam: Camera3D, hooks: CameraPanelHooks):
       cam.kind === 'static' ? h('div', { class: 'c3-chips' }, CAMERA3D_LOOKS.map((x) => chip(`cam3d-look-${x.look}`, x.label, look === x.look, () => { cam.look = x.look; hooks.changed(true); }))) : null,
       onNode ? h('label', { class: 'field' }, h('span', null, cam.kind === 'first' ? '👁 Whose eyes' : cam.kind === 'static' ? (look === 'track' ? '🎯 Looks at' : '🔗 Rides with') : '🎯 On'), nodeSel) : null,
       missing ? h('p', { class: 'hint tiny c3-miss' }, '⚠️ Pick what it’s on: until then it looks from the room’s middle.') : null),
+    // 🔭 its lens (FOV) and the live window, up where they are seen
+    sec('🔭 Lens & live view',
+      row('fov', 'Lens (FOV)', 'z', 15, 120, 1),
+      h('p', { class: 'hint tiny' }, 'Lens: its field of view in degrees: wide 90, normal 50, zoomed in 25.'),
+      h('div', { class: 'c3-chips' }, chip('cam3d-live', hooks.liveOn(cam.id) ? '🗺 Live view · on' : '🗺 Live view', hooks.liveOn(cam.id), () => { hooks.live(cam.id); hooks.changed(true); })),
+      h('p', { class: 'hint tiny' }, 'A small window running the game through this camera: change any setting here and it moves as you go.')),
     // 📍 where it stands (static, not riding)
     cam.kind === 'static' && look !== 'ride' ? sec('📍 Place',
       row('x', 'X', 'x', -RW * 0.5, RW * 1.5, 1),
@@ -132,8 +142,7 @@ export function cameraPanel(room: Room, cam: Camera3D, hooks: CameraPanelHooks):
               : 'From where it faces (0: straight ahead).')),
     sec('🎛 Feel',
       row('smooth', 'Smooth', 'x', 0, 0.95, 0.05),
-      row('fov', 'Lens', 'z', 15, 120, 1),
-      h('p', { class: 'hint tiny' }, 'Smooth: 0 snaps, 0.9 drifts after it. Lens: its field of view (°): wide 90, normal 50, zoomed 25.')),
+      h('p', { class: 'hint tiny' }, 'Smooth: 0 snaps, 0.9 drifts after it.')),
     h('div', { class: 'c3-chips c3-acts' },
       chip('cam3d-start', start ? '⭐ The room starts on it' : '☆ Start the room on it', start, () => { room.startCamera3d = cam.id; hooks.changed(true); }),
       h('button', { class: 'btn small', type: 'button', 'data-role': 'cam3d-through', onclick: () => hooks.lookThrough(cam.id) }, '🎥 Look through')),
