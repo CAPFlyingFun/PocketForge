@@ -25,7 +25,7 @@ import { GridBoard, type PieceSpot, type CellState } from './grids';
 import { toShape, turnShape as turnShapeOf, flipShape as flipShapeOf, STARTER_SHAPES, type Shape } from './shapes';
 import { Particles } from './particles';
 import { Scene3D, view3dOf, type Item3D } from './scene3d';
-import { cameraPose, camNum, easePose, poseYaw, startCamera, type Cam3DPose } from './camera3d';
+import { cameraPose, camNum, easePose, lookPitchRange, poseYaw, startCamera, LOOK_KINDS, PINCH_KINDS, ZOOM_MIN, type Cam3DPose } from './camera3d';
 import { drawTerrain2D, groundKind, terrainHeight } from './terrain';
 import { TILE_SIZE, cellKey, drawGridLines, drawTiles, findPath, groundAt, moveAgainstTiles, tileAt, tileDefs, tileHeight } from './tiles';
 import type { TileDef } from './types';
@@ -688,6 +688,7 @@ export class GameInstance {
       get facing() { return me.facingAngle; },
       get ownCamera() { return game.cam3dKindOn(me); },
       get viewBearing() { return game.viewBearing; },
+      get lookRange() { const c = game.cam3dKindOn(me) ? game.camera3dNow : null; return c ? lookPitchRange(c) : undefined; },
       turnRoomView: (deg: number) => game.turnRoomView(deg),
       get time() { return game.time; },
     };
@@ -1934,16 +1935,16 @@ export class Game {
   /** Fingers on the game itself (not on UI or a stick), by touch: where they are on the screen. */
   private freeTouch = new Map<number, { x: number; y: number }>();
   /** Two fingers held: their ids, how far apart they began, the zoom then, and their middle (screen px). */
-  private gesture: { a: number; b: number; d0: number; z0: number; mx: number; my: number; a0: number } | null = null;
+  private gesture: { a: number; b: number; d0: number; z0: number; z3: number; mx: number; my: number; a0: number } | null = null;
   /** (a finger of a pinch that's still down: its lift isn't a tap) */
   private gestureLeft = new Set<number>();
   private gestureStart() {
     const c = this.cam;
-    if (this.gesture || this.freeTouch.size !== 2 || !(c.pinch || c.look || this.listensFor('twoFingers') || this.listensFor('twoFingersEnd')) || this.stopped) return false;
+    if (this.gesture || this.freeTouch.size !== 2 || !(c.pinch || c.look || this.pinches3d() || this.listensFor('twoFingers') || this.listensFor('twoFingersEnd')) || this.stopped) return false;
     const [[a, pa], [b, pb]] = [...this.freeTouch.entries()];
     // (a finger already on a node -- dragging a piece -- is that node's: two pieces can be moved at once)
     if (this.fingers.get(a)?.inst || this.fingers.get(b)?.inst) return false;
-    this.gesture = { a, b, d0: Math.max(10, Math.hypot(pa.x - pb.x, pa.y - pb.y)), z0: c.zoom, mx: (pa.x + pb.x) / 2, my: (pa.y + pb.y) / 2, a0: Math.atan2(pb.y - pa.y, pb.x - pa.x) };
+    this.gesture = { a, b, d0: Math.max(10, Math.hypot(pa.x - pb.x, pa.y - pb.y)), z0: c.zoom, z3: this.zoom3dOf(), mx: (pa.x + pb.x) / 2, my: (pa.y + pb.y) / 2, a0: Math.atan2(pb.y - pa.y, pb.x - pa.x) };
     Object.assign(this.twoFingers, { active: true, scale: 1, angle: 0, dx: 0, dy: 0 });
     // (the first finger's touch is a pinch's now: cancelled as a touch)
     this.fingersCancel();
@@ -1957,6 +1958,9 @@ export class Game {
     if (!pa || !pb) return;
     const scale = Math.hypot(pa.x - pb.x, pa.y - pb.y) / g.d0;
     if (c.pinch) this.zoomTo(g.z0 * scale);
+    // (🤏 a 3D camera of Galaxy Defenders' styles: fingers apart bring it in, together take it out)
+    const c3 = this.pinches3d() ? this.cam3dNow() : null;
+    if (c3) this.cam3dZoom.set(c3.id, Math.max(ZOOM_MIN, Math.min(1, g.z3 - Math.log(Math.max(0.05, scale)) * 0.6)));
     const mx = (pa.x + pb.x) / 2, my = (pa.y + pb.y) / 2;
     const tf = this.twoFingers, turn = ((Math.atan2(pb.y - pa.y, pb.x - pa.x) - g.a0) * 180 / Math.PI + 540) % 360 - 180;
     tf.scale = scale; tf.angle = -turn; tf.dx += (mx - g.mx) / Math.max(0.01, this.scale); tf.dy += (my - g.my) / Math.max(0.01, this.scale);
@@ -2740,6 +2744,9 @@ export class Game {
     this.control[slot] = to;
     // 🎥 the camera goes with it (when it was following the one controlled before, or the player)
     if (slot === 0 && (this.cam.followName === '@player' || (from && this.cam.follow === from))) { this.cam.follow = to; if (this.cam.followName !== '@player') this.cam.followName = to.name; }
+    // (🎥 a 3D camera on the player's one: straight to this one, looking the way it last looked -- Galaxy Defenders'
+    //  🔄 swap: "they need to save and resume their last camera position per character")
+    if (slot === 0 && this.cam3dNow()?.node === '@player') this.snap3d();
     // (its events: "When I lose control" on the one before, "When I get control" on this one)
     if (from && from.alive) for (const ev of this.events.get(from.obj.id) ?? []) if (ev.def.type === 'lostControl') this.run(ev, from, to);
     for (const ev of this.events.get(to.obj.id) ?? []) if (ev.def.type === 'gotControl') this.run(ev, to, from);
@@ -4532,6 +4539,9 @@ export class Game {
     this.particles.step(this.dt);
     this.readKeys();
     this.readInputs();
+    // (👆 this frame's look round: what was dragged since the last one)
+    this.dragNow = this.inputOk() ? this.dragAcc : { x: 0, y: 0 };
+    this.dragAcc = { x: 0, y: 0 };
     this.inputSlots = this.control.slice();
     const tap = this.tapped;
     this.tapped = null;
@@ -5214,14 +5224,36 @@ export class Game {
     this.cam3d.yaw = (this.cam3d.yaw ?? view3dOf(this.rooms[this.roomIndex]).yaw) + degrees;
     return true;
   }
-  /** 🎥 The 3D camera in use is on this copy: at its eyes ('first'), behind it ('third'), or a static one riding along
-   *  with it ('ride'); '' otherwise. */
+  /** 🎥 The 3D camera in use is on this copy: at its eyes ('first'); behind or over it, looking where the player looks
+   *  ('third': third person, 🎮 follow, 🎯 shoulder, 🔝 top); or turning with its body ('ride': a static one riding
+   *  along with it, ↔️ a side view); '' otherwise. */
   cam3dKindOn(inst: GameInstance): 'first' | 'third' | 'ride' | '' {
-    if (!this.is3d || !this.cam3dUse) return '';
-    const c = this.rooms[this.roomIndex]?.cameras3d?.find((x) => x.id === this.cam3dUse);
+    const c = this.cam3dNow();
     if (!c || this.cam3dOn(c.node) !== inst) return '';
-    return c.kind === 'first' || c.kind === 'third' ? c.kind : c.kind === 'static' && c.look === 'ride' ? 'ride' : '';
+    if (c.kind === 'first') return 'first';
+    if (LOOK_KINDS.includes(c.kind)) return 'third';
+    return c.kind === 'side' || (c.kind === 'static' && c.look === 'ride') ? 'ride' : '';
   }
+  /** 🎥 The 3D camera in use in a 3D room, or null. */
+  get camera3dNow() { return this.cam3dNow(); }
+  private cam3dNow() {
+    if (!this.is3d || !this.cam3dUse) return null;
+    return this.rooms[this.roomIndex]?.cameras3d?.find((x) => x.id === this.cam3dUse) ?? null;
+  }
+  /** 🤏 How far the player has pinched each of Galaxy Defenders' camera styles (by camera; left out: its own zoom). */
+  private cam3dZoom = new Map<string, number>();
+  /** 🤏 A two-finger pinch zooms the 3D camera in use (🎮 follow, 🎯 shoulder, ↔️ side, 🔝 top). */
+  private pinches3d(): boolean { const c = this.cam3dNow(); return !!c && PINCH_KINDS.includes(c.kind); }
+  /** 🤏 Its zoom now. */
+  private zoom3dOf(): number { const c = this.cam3dNow(); return c ? this.cam3dZoom.get(c.id) ?? camNum(c, 'zoom') : 0; }
+  /**
+   * 👆 A LOOK ROUND: how far one finger (or the mouse) has been dragged across the game this frame, CSS pixels -- not on
+   * a joystick, the UI or a node it holds, and not as half a pinch. Galaxy Defenders turns its view by it
+   * (🧍 Human controls: `self.human.turnView`).
+   */
+  get lookDrag(): { x: number; y: number } { return this.dragNow; }
+  private dragAcc = { x: 0, y: 0 };
+  private dragNow = { x: 0, y: 0 };
   /** 🎥 The copy a 3D camera is on: '@player' the one the player controls; a node's name its first copy. */
   private cam3dOn(name: string | undefined): GameInstance | null {
     if (!name) return null;
@@ -5258,8 +5290,10 @@ export class Game {
         const head = on && real ? this.live?.headOf(on.id) ?? null : null;
         // (🧍 walked by Human controls: a first- or third-person camera on it looks where the player looks -- GDM's
         // turret over its tank)
-        const look = cam3.kind === 'first' || cam3.kind === 'third' ? on?.humanLook ?? null : null;
-        const want = cameraPose(cam3, on ? { x: on.cx, y: on.cy, z: this.zDrawn(on), h: on.h, facing: look ? look.facing : this.facingOf(on), lookPitch: look?.pitch ?? 0, head } : null, { x: this.width / 2, y: this.height / 2 });
+        const look = LOOK_KINDS.includes(cam3.kind) ? on?.humanLook ?? null : null;
+        // (🤏 Galaxy Defenders' styles: as far as the player has pinched it)
+        const zoom = this.cam3dZoom.get(cam3.id);
+        const want = cameraPose(cam3, on ? { x: on.cx, y: on.cy, z: this.zDrawn(on), h: on.h, facing: look ? look.facing : this.facingOf(on), lookPitch: look?.pitch ?? 0, head, zoom } : null, { x: this.width / 2, y: this.height / 2 });
         const k = !this.cam3dPose || this.s3dRoom !== this.roomIndex ? 1 : 1 - Math.pow(Math.max(0, Math.min(0.98, camNum(cam3, 'smooth'))), this.realDt * 60);
         // (👁 at a head bone: straight there, never eased -- GDM: "attached to the bone no damping")
         this.cam3dPose = this.cam3dPose && k < 1 && !head ? easePose(this.cam3dPose, want, k) : want;
@@ -6673,6 +6707,8 @@ export class Game {
       const st = this.stickTouch.get(e.pointerId);
       if (st) { const q = this.toGame(e.clientX, e.clientY); this.stickTo(st, q.sx, q.sy); return; }
       const ft = this.freeTouch.get(e.pointerId);
+      // (👆 one finger dragged across the game -- not on a node it holds, not half a pinch: a look round, game.lookDrag)
+      if (ft && !this.gesture && this.freeTouch.size === 1 && !this.fingers.get(e.pointerId)?.inst) { this.dragAcc.x += e.clientX - ft.x; this.dragAcc.y += e.clientY - ft.y; }
       if (ft) { ft.x = e.clientX; ft.y = e.clientY; }
       if (this.gesture) { if (ft) this.gestureMove(); return; }
       if (this.gestureLeft.has(e.pointerId)) return;

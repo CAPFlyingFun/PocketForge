@@ -1,14 +1,15 @@
 // editor/cameraPanel.ts
 // ------------------------------------------------------------
 // 🎥 A 3D CAMERA'S SETTINGS, in the inspector when it's picked (the room's tree › 🎥 Cameras, or its 🎥 in the room):
-// its kind (📍 Static · 🧍 Third person · 👁 First person · 🔄 Orbit), what it's on, where it is and how it's turned --
+// its kind (📍 Static · 🧍 Third person · 👁 First person · 🔄 Orbit · Galaxy Defenders' 🎮 Follow · 🎯 Over the shoulder ·
+// ↔️ Side view · 🔝 Top), what it's on, where it is and how it's turned --
 // "simple x/y/z controls like the animator editor" (Joshua, 2026-12-03): a slider, − / + and the number for each --
 // how smoothly it follows, its lens, whether the room starts on it, 🎥 Look through (the 🧊 3D view seen by it), ⧉ and 🗑.
 // Every control has a data-role (tests, the tutorial). The numbers' meanings: camera3d.ts.
 // ------------------------------------------------------------
 import { h } from '../ui';
 import type { Camera3D, Room } from '../types';
-import { CAMERA3D_KINDS, CAMERA3D_LOOKS, camNum, kindOf, needsNode, startCamera } from '../camera3d';
+import { CAMERA3D_KINDS, CAMERA3D_LOOKS, PINCH_KINDS, ZOOM_MIN, camNum, kindOf, needsNode, startCamera } from '../camera3d';
 import { state } from './state';
 import './cameraPanel.css';
 
@@ -23,7 +24,7 @@ export interface CameraPanelHooks {
   remove(): void;
 }
 
-type NumKey = 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll' | 'ox' | 'oy' | 'oz' | 'distance' | 'height' | 'eye' | 'fov' | 'smooth' | 'eyeAhead' | 'eyeUp';
+type NumKey = 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll' | 'ox' | 'oy' | 'oz' | 'distance' | 'height' | 'eye' | 'fov' | 'smooth' | 'eyeAhead' | 'eyeUp' | 'zoom';
 
 /** 🎥 A camera's panel. */
 export function cameraPanel(room: Room, cam: Camera3D, hooks: CameraPanelHooks): HTMLElement {
@@ -108,15 +109,27 @@ export function cameraPanel(room: Room, cam: Camera3D, hooks: CameraPanelHooks):
         chip('cam3d-hide', '🙈 Hide its own head', !cam.keep, () => { delete cam.keep; hooks.changed(true); }),
         chip('cam3d-keep', '🧍 Keep it', !!cam.keep, () => { cam.keep = true; hooks.changed(true); })) : null,
       cam.kind === 'first' && cam.keep ? h('p', { class: 'hint tiny' }, 'Kept: its whole model is drawn, head too (a real model: its head round the lens; a card: its card at the lens). Hidden: a real model shows its body without its head, a card is not drawn.') : null) : null,
+    // 🎮 Galaxy Defenders' styles: which side, how far (its zoom)
+    PINCH_KINDS.includes(cam.kind) ? sec('🎮 Galaxy Defenders’',
+      cam.kind === 'side' ? h('div', { class: 'c3-chips' },
+        chip('cam3d-side-left', '⬅️ Its left side', cam.side !== 'right', () => { delete cam.side; hooks.changed(true); }),
+        chip('cam3d-side-right', '➡️ Its right side', cam.side === 'right', () => { cam.side = 'right'; hooks.changed(true); })) : null,
+      row('zoom', 'Zoom', 'y', Math.floor(ZOOM_MIN * 100) / 100, 1, 0.01),
+      h('p', { class: 'hint tiny' }, cam.kind === 'follow' ? 'Behind and above it, as Galaxy Defenders’ third person: Zoom 0 is 3.2 m back, 1 is 23 m (its pivot rising from 2.1 to 9 m), below 0 on in to 0.8 m. It looks where the player looks (🧍 Human controls: a drag or the right stick) and never turns by itself; the player pinches the zoom.'
+        : cam.kind === 'shoulder' ? 'Behind its right shoulder at its head (0.75 m back at zoom 0, 2.6 m at 1), looking where the player looks; looking down it rises and comes back so its hands show.'
+          : cam.kind === 'side' ? 'Square to that side at its middle (1.8 m out at zoom 0, 7 m at 1), turning with it: its whole profile, its belly and back.'
+            : 'High above it looking down at its Tilt (60°: Galaxy Defenders’), 6 m back at zoom 0 and 34 m at 1, turned as the player looks.')) : null,
     // 🔄 how it's turned
     sec('🔄 Turn',
       look !== 'track' || cam.kind !== 'static' ? row('yaw', cam.kind === 'third' ? 'Round' : 'Yaw', 'y', -180, 180, 1) : null,
-      look !== 'track' || cam.kind !== 'static' ? row('pitch', 'Tilt', 'x', cam.kind === 'orbit' ? 5 : -89, 89, 1) : null,
+      look !== 'track' || cam.kind !== 'static' ? row('pitch', 'Tilt', 'x', cam.kind === 'orbit' || cam.kind === 'top' ? 5 : -89, 89, 1) : null,
       row('roll', 'Roll', 'z', -180, 180, 1),
       cam.kind === 'orbit' ? row('distance', 'Dist', 'y', 20, 3000, 1) : null,
       h('p', { class: 'hint tiny' }, cam.kind === 'static' && look === 'fixed' ? 'Yaw 0 looks north, into the room; 90 east. Tilt: down (minus: up).'
         : cam.kind === 'static' && look === 'track' ? 'It turns to look at what it tracks; Roll tips it.'
-          : cam.kind === 'orbit' ? 'Round it, tilted down, from a distance.' : 'From where it faces (0: straight ahead).')),
+          : cam.kind === 'orbit' ? 'Round it, tilted down, from a distance.'
+            : cam.kind === 'follow' || cam.kind === 'shoulder' ? 'From where the player looks (or it faces), and its tilt to start (Follow: −9, a little up, so it sits low with the sky over it).'
+              : 'From where it faces (0: straight ahead).')),
     sec('🎛 Feel',
       row('smooth', 'Smooth', 'x', 0, 0.95, 0.05),
       row('fov', 'Lens', 'z', 15, 120, 1),

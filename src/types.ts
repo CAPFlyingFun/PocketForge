@@ -1075,7 +1075,12 @@ export interface PathDef {
 export interface Camera3D {
   id: string;
   name: string;
-  kind: 'static' | 'third' | 'first' | 'orbit';
+  kind: 'static' | 'third' | 'first' | 'orbit' | 'follow' | 'shoulder' | 'side' | 'top';
+  /** ↔️ Side view: square to its left or its right side. */
+  side?: 'left' | 'right';
+  /** 🎮 🎯 ↔️ 🔝 Galaxy Defenders' zoom where it starts: 0 its usual nearest, 1 its farthest (below 0 on in to half its
+   *  nearest); the player pinches it while playing. */
+  zoom?: number;
   /** 📍 Where it stands (static). */
   x?: number;
   y?: number;

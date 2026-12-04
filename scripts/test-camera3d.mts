@@ -11,7 +11,7 @@
 //  🎥 Look through and 🎥 in the room are checked in a browser.)
 // ------------------------------------------------------------
 import assert from 'node:assert/strict';
-import { cameraPose, easePose, needsNode, newCamera3d, poseYaw, startCamera, type Cam3DSubject } from '../src/camera3d.ts';
+import { cameraPose, easePose, lookPitchRange, needsNode, newCamera3d, poseYaw, startCamera, ZOOM_MIN, type Cam3DSubject } from '../src/camera3d.ts';
 import type { Camera3D, Room } from '../src/types.ts';
 
 let passed = 0;
@@ -142,10 +142,63 @@ test('👁 🦴 first person at its HEAD BONE (GDM): its eyes 7.5 cm ahead of it
   near(cameraPose(cam({ kind: 'first', eye: 0.5 }), { ...s, head: null }, mid).py, 85, 'no head: its height share');
 });
 
+// (a person 170 px tall -- a metre is 100 px --, its feet at 100, 200, facing north)
+const gdm = (over: Partial<Cam3DSubject> = {}): Cam3DSubject => ({ x: 100, y: 200, z: 0, h: 170, facing: 90, ...over });
+test('🎮 follow (GDM\'s third person): a pivot 2.1 m over its feet, the camera 3.2 m behind it along the look, 9° up', () => {
+  const p = cameraPose(cam({ kind: 'follow' }), gdm({ zoom: 0 }), mid);
+  near(p.tx, 100, 'its pivot over it'); near(p.ty, 210, 'its pivot 2.1 m up'); near(p.tz, 200, 'its pivot over it');
+  near(Math.hypot(p.px - p.tx, p.py - p.ty, p.pz - p.tz), 320, 'the camera 3.2 m from it', 0.05);
+  const [, y, z] = way(p);
+  near(z, -Math.cos(9 * Math.PI / 180), 'looking north'); near(y, Math.sin(9 * Math.PI / 180), 'a little up');
+  // (zoomed out: 23 m, its pivot 9 m up; in past 0: down to 0.8 m)
+  const far = cameraPose(cam({ kind: 'follow' }), gdm({ zoom: 1 }), mid);
+  near(far.ty, 900, 'pivot 9 m'); near(Math.hypot(far.px - far.tx, far.py - far.ty, far.pz - far.tz), 2300, '23 m', 0.1);
+  const close = cameraPose(cam({ kind: 'follow' }), gdm({ zoom: ZOOM_MIN }), mid);
+  near(Math.hypot(close.px - close.tx, close.py - close.ty, close.pz - close.tz), 80, '0.8 m', 0.05);
+  // (looking far up: never under the ground -- it slides in along its line, to 0.4 m up)
+  const up = cameraPose(cam({ kind: 'follow' }), gdm({ zoom: 0, lookPitch: -60 }), mid);
+  assert.ok(up.py >= 40 - 0.01, `over the ground: ${up.py}`);
+  // (its own zoom, as set, when the player hasn't pinched)
+  near(cameraPose(cam({ kind: 'follow', zoom: 1 }), gdm(), mid).ty, 900, 'its own zoom');
+});
+test('🎯 shoulder: 0.38 m right of its head, 0.75 m back; looking down it rises and comes back', () => {
+  const p = cameraPose(cam({ kind: 'shoulder' }), gdm({ zoom: 0 }), mid);
+  // (no head bone: its head 1.65 m up; just under its eyes; looking north, its right is east)
+  near(p.px, 138, 'right of it'); near(p.py, 153, 'at its head, a little under its eyes'); near(p.pz, 275, '0.75 m behind');
+  const d = cameraPose(cam({ kind: 'shoulder' }), gdm({ zoom: 0, lookPitch: 45 }), mid), r = Math.PI / 4;
+  const back = 75 + r * 35;
+  near(d.py, 153 + r * 32 + Math.sin(r) * back, 'risen and back, looking down');
+  const head = cameraPose(cam({ kind: 'shoulder' }), gdm({ zoom: 0, head: { x: 100, y: 160, z: 200 } }), mid);
+  near(head.py, 148, 'at its head bone when it has one');
+});
+test('↔️ side: square to its left (or right) side at its middle, 1.8 m out, looking across at it', () => {
+  const l = cameraPose(cam({ kind: 'side' }), gdm({ zoom: 0 }), mid);
+  near(l.px, -80, 'facing north, its left is west'); near(l.py, 95, 'its middle'); near(l.pz, 200, 'level with it');
+  near(l.tx, 100, 'looking at it');
+  const r = cameraPose(cam({ kind: 'side', side: 'right' }), gdm({ zoom: 1 }), mid);
+  near(r.px, 800, 'its right, 7 m out at zoom 1');
+});
+test('🔝 top: looking down at 60°, 6 m back over a point 0.8 m up', () => {
+  const p = cameraPose(cam({ kind: 'top' }), gdm({ zoom: 0 }), mid);
+  const [, y] = way(p);
+  near(y, -Math.sin(60 * Math.PI / 180), 'down at 60°');
+  near(p.py, 80 + Math.sin(60 * Math.PI / 180) * 600, 'up');
+  near(p.pz, 200 + Math.cos(60 * Math.PI / 180) * 600, 'back from it (south)');
+});
+
+test('🧍 how far the player tips each camera\'s look: first person its neck (55 up, 75 down), follow 72 up to 26 down', () => {
+  assert.deepEqual(lookPitchRange(cam({ kind: 'first' })), [-55, 75]);
+  assert.deepEqual(lookPitchRange(cam({ kind: 'first', pitch: 10 })), [-65, 65]);
+  const f = lookPitchRange(cam({ kind: 'follow' }));
+  near(f[0], -71.6 + 9, 'follow up, from its own 9° up'); near(f[1], 25.8 + 9, 'follow down');
+  assert.deepEqual(lookPitchRange(cam({ kind: 'side' })), [0, 0]);
+});
+
 test('which need a node: third, first, and a static one tracking or riding', () => {
   assert.equal(needsNode(cam({ kind: 'third' })), true);
   assert.equal(needsNode(cam({ kind: 'first' })), true);
   assert.equal(needsNode(cam({ kind: 'orbit' })), false);
+  for (const k of ['follow', 'shoulder', 'side', 'top'] as const) assert.equal(needsNode(cam({ kind: k })), true, k);
   assert.equal(needsNode(cam({ kind: 'static' })), false);
   assert.equal(needsNode(cam({ kind: 'static', look: 'track' })), true);
   assert.equal(needsNode(cam({ kind: 'static', look: 'ride' })), true);

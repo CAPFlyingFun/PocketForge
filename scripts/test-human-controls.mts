@@ -167,6 +167,17 @@ test('3 right stick', 'the right stick turns her own look with a camera on her (
   for (let i = 0; i < 30; i++) q.h.turnView(0.5, 0, 1 / 60);
   near(q.s.turned, 10.05, 0.1, 'the room\'s view turned (a light push, slowly)');
 });
+test('3 drag', 'a drag across the screen turns the view as GDM\'s does: 0.15° a pixel, right looks right, up looks up; two people keep their own', () => {
+  const mary = person({ ownCamera: 'third' }), john = person({ ownCamera: 'third' });
+  mary.h.wayOf(0, 0); john.h.wayOf(0, 0);
+  mary.h.turnByDrag(300, -60);
+  near(mary.h.look, 46.4, 0.1, '300 px right');
+  near(mary.h.lookPitch, -9.3, 0.05, '60 px up: looking up');
+  near(john.h.look, 0, 1e-9, 'his own look, untouched');
+  const room = person();
+  room.h.turnByDrag(-100, 0);
+  near(room.s.turned, -15.47, 0.05, 'no camera of its own: the room\'s view turns');
+});
 test('3 tank and turret', 'pulled back she turns round toward the camera and loses a pace; standing she comes round to where the player looks (a quarter turn in 1.3 s)', () => {
   const p = person({ ownCamera: 'third' });
   hold(p, 1, 3);

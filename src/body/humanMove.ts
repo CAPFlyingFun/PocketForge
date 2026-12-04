@@ -13,10 +13,10 @@
 // her paces back one by one (a jog at 20% of her pool, a run at 30%, a sprint at 40%). Hunger and thirst slow her.
 //
 // THE VIEW SHE STEERS BY (GDM's camera heading): the stick moves her relative to where the player LOOKS, not to where
-// she faces -- the body a tank, the camera its turret. With a 🧍 third-person or 👁 first-person 3D camera on her, the
-// look is her own (`look`, turned by the RIGHT stick, GDM's CAMERA stick: about 80 degrees a second at a full push),
-// and that camera looks along it; in a 3D room without one, the room's own view (the right stick turns it); in a 2D
-// room, up the screen. Pulled back, she turns round and comes toward the camera (and loses a pace: nobody reverses at
+// she faces -- the body a tank, the camera its turret. With a camera of hers on her (👁 first person, 🧍 third person,
+// GDM's 🎮 follow, 🎯 shoulder, 🔝 top), the look is her own (`look`, turned by a DRAG across the screen, GDM's: 0.15
+// degrees a pixel; or by the RIGHT stick, GDM's CAMERA stick: about 80 degrees a second at a full push), and that camera
+// looks along it; in a 3D room without one, the room's own view turns; in a 2D room, up the screen. Pulled back, she turns round and comes toward the camera (and loses a pace: nobody reverses at
 // a sprint). She turns to the way she goes at GDM's rate (7 a second); standing with a camera on her, she comes round
 // to face where the player looks (at once in first person; in third a quarter turn in 1.3 s, as GDM's body catches
 // up with her head).
@@ -44,6 +44,8 @@ export interface MoveSubject {
   readonly ownCamera: 'first' | 'third' | 'ride' | '';
   /** Where the view looks, as a bearing (0 up the room, 90 east): the room's 3D view, or up the screen in 2D. */
   readonly viewBearing: number;
+  /** How far the player can tip its look up (-) and down (+) with the camera in use, degrees (left out: its neck's). */
+  readonly lookRange?: readonly [number, number];
   /** Turn the room's own 3D view (no 3D camera in use) by so many degrees; false: there's nothing to turn. */
   turnRoomView(degrees: number): boolean;
   /** Seconds since the game started (its controls count as driving the camera for a moment after they last ran). */
@@ -57,6 +59,9 @@ export const HUMAN_TUNING = {
   /** Standing in third person she comes round to face where the player looks, a quarter turn (her neck's 90 degrees)
    *  in this many seconds (bodyTurn.ts catchUpSeconds: her body catching up with her head). */
   catchUpSeconds: 1.3,
+  /** A drag across the screen turns the view this many degrees a pixel (GDM: 0.0045 radians a pixel at its camera
+   *  sensitivity's 60 %): dragged right it looks right, down it looks down. */
+  lookDrag: (0.0045 * 0.6 * 180) / Math.PI,
   /** The right stick at a full push turns the view this many degrees a second (GDM: a 520 px/s drag × 0.0045 rad/px at
    *  the camera sensitivity's 60 %); it answers as its push squared, so a light push turns slowly. */
   lookStick: (520 * 0.0045 * 0.6 * 180) / Math.PI,
@@ -119,12 +124,24 @@ export class HumanMove {
    * its neck's reach). Answers as its push squared: a light push turns slowly.
    */
   turnView(x: number, y: number, dt: number): void {
+    const t = HUMAN_TUNING;
+    this.turnBy(x * Math.abs(x) * t.lookStick * dt, y * Math.abs(y) * t.lookStick * dt);
+  }
+  /** 👆 A DRAG across the screen (CSS pixels, game.lookDrag) turns the view the same way: right looks right, down
+   *  looks down (GDM's look round). */
+  turnByDrag(px: number, py: number): void {
+    const t = HUMAN_TUNING;
+    if (px || py) this.turnBy((Number(px) || 0) * t.lookDrag, (Number(py) || 0) * t.lookDrag);
+  }
+  /** The view turned right (+) and tipped down (+), degrees: its own look with a camera on it, else the room's view. */
+  private turnBy(turn: number, tip: number): void {
     this.start();
-    const t = HUMAN_TUNING, turn = x * Math.abs(x) * t.lookStick * dt, tip = y * Math.abs(y) * t.lookStick * dt;
+    const t = HUMAN_TUNING;
     if (this.s.ownCamera) {
       this.look = wrap(this.look + turn);
-      // (the stick pushed up looks up: the screen's y is down, a pitch down is +)
-      this.lookPitch = clamp(this.lookPitch + tip, -t.lookUpMost, t.lookDownMost);
+      // (up on the stick or the drag looks up: the screen's y is down, a pitch down is +)
+      const [up, down] = this.s.lookRange ?? [-t.lookUpMost, t.lookDownMost];
+      this.lookPitch = clamp(this.lookPitch + tip, up, down);
     } else if (turn) this.s.turnRoomView(turn);
   }
 
