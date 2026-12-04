@@ -84,7 +84,9 @@ function stepCode(s: Settings): string {
     '    if (t && c.unseen === 0) {',
     `      // it sees it: up to it -- a little inside its attack range (${lit(range)} px), then it stands, facing it`,
     '      const near = gap(t);',
-    `      if (near > ${lit(range + 0.5)}) { tx = t.cx; ty = t.cy; far = near - ${lit(range * 0.8)}; }`,
+    range <= 0
+      ? '      // (attacks from 0: it goes on till it is really touching -- on it by a pixel -- so a touch event happens)\n      if (over(t) > -1) { tx = t.cx; ty = t.cy; far = Math.max(near, 1); }'
+      : `      if (near > ${lit(range + 0.5)}) { tx = t.cx; ty = t.cy; far = near - ${lit(range * 0.8)}; }`,
     '      else face(game.pointDirection(self.cx, self.cy, t.cx, t.cy));',
     '    } else if (c.seen) {',
     '      // out of sight: to where it last saw it (and it looks round there)',
