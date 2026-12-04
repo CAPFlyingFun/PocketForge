@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>🤖 Hunter AI Lab (PocketForge demo)</title>
+<style>
+  html,body{margin:0;height:100%;background:#0f1218;color:#e8ecf4;font-family:system-ui,sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+  #wrap{position:relative;width:100%;height:100%;display:flex;flex-direction:column}
+  canvas{flex:1;width:100%;min-height:0;display:block}
+  #bar{display:flex;gap:6px;padding:6px 8px;background:#161b24;align-items:center;font-size:13px}
+  #stat{flex:1;line-height:1.25;min-width:0}
+  button,select,input{font:inherit}
+  button{font-weight:700;border:0;border-radius:10px;padding:9px 11px;background:#2f6bff;color:#fff}
+  button.gray{background:#2a3140;color:#cfd7e6}
+  button.red{background:#c0392b}
+  #panel{display:none;background:#161b24;border-top:1px solid #2a3140;height:52%;flex-direction:column}
+  #panel.open{display:flex}
+  #tabs{display:flex;gap:4px;padding:6px 8px 0}
+  #tabs button{flex:1;background:#232a38;color:#9fb0cc;border-radius:10px 10px 0 0}
+  #tabs button.on{background:#2f6bff;color:#fff}
+  #body{flex:1;overflow:auto;padding:8px 10px 14px;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+  .row{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13px}
+  .row label{flex:1.3;color:#b9c5db}
+  .row input[type=text],.row select{flex:1;min-width:0;background:#0f1218;color:#e8ecf4;border:1px solid #2f3a50;border-radius:8px;padding:7px 8px}
+  .row input[type=checkbox]{width:22px;height:22px}
+  .hint{font-size:11.5px;color:#8c99b3;margin:2px 0 8px}
+  h4{margin:12px 0 4px;font-size:13px;color:#7fa8ff}
+  .node{background:#1c2331;border-radius:10px;padding:8px;margin:8px 0}
+  .node .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .node .grid div{font-size:11px;color:#8c99b3}
+  .node .grid input{width:100%;box-sizing:border-box;background:#0f1218;color:#e8ecf4;border:1px solid #2f3a50;border-radius:8px;padding:6px}
+  .node .top{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+  .node .top input{background:#0f1218;color:#e8ecf4;border:1px solid #2f3a50;border-radius:8px;padding:6px}
+  textarea{width:100%;height:90px;background:#0f1218;color:#e8ecf4;border:1px solid #2f3a50;border-radius:8px;box-sizing:border-box;font:11px monospace}
+</style></head><body>
+<div id="wrap">
+  <canvas id="c"></canvas>
+  <div id="bar">
+    <div id="stat"></div><span id="saveNote" style="font-size:11px;opacity:.7;margin-right:6px"></span>
+    <button id="bPause" class="gray">⏸</button>
+    <button id="bSpeed" class="gray">1×</button>
+    <button id="bGear">⚙️</button>
+  </div>
+  <div id="panel"><div id="tabs"></div><div id="body"></div></div>
+</div>
+<script>
+// =====================================================================================================
+// 🤖 HUNTER AI LAB — a stand-alone copy of PocketForge's 🤖 Hunter AI, on EVERY node, with live settings.
+// Every setting here has the same name and meaning as in PocketForge (sight, caution, alarm, margin,
+// closing, speed, fleeSpeed, fleeFor, range, every, skirt, wall, measure, hunts/flees/never lists), so
+// numbers you find here carry straight over. A number box also takes a { } like {Power} * 10, {HP} / 2 or
+// another node's stat: {Boss.Power}. Tap a node to select it (rings show its sight / caution / alarm).
+// =====================================================================================================
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const $ = (id) => document.getElementById(id);
+const KEY = 'hunterLab.v2';
+
+// ---------- data ----------
+const AI0 = () => ({ on: true, sight: 350, caution: 220, alarm: 110, margin: 10, closing: 40, speed: 150, fleeSpeed: 190,
+  fleeFor: 1.2, smooth: 8, range: 4, every: 1, target: 'smart', finish: 35, skirt: true, wander: true, wall: 'bounce', measure: 'edge', hunts: '', flees: '', never: '' });
+const T = (name, emoji, power, hp, dmg, count, size, ai) => ({ name, emoji, power, hp, dmg, count, size, ai: Object.assign(AI0(), ai || {}) });
+const LOOKS = [['idle', '🚶 Roaming / idle'], ['hunt', '👀 Found a target'], ['attack', '⚔️ Attacking'], ['skirt', '🌀 Circling a bigger one'], ['wait', '⏳ Waiting'], ['flee', '💨 Fleeing'], ['hurt', '🤕 Hurt (a flash)'], ['win', '🏆 Just won a kill']];
+const EXAMPLES = {
+  Player: { idle: '🧐', hunt: '😋', attack: '🤓', skirt: '😬', wait: '🙄', flee: '🫨', hurt: '🥴', win: '🤩' },
+  Prey: { idle: '🍔', hunt: '🍔', attack: '🍔', skirt: '🍔', wait: '🍔', flee: '🍔', hurt: '🍔', win: '🍔' },
+  Rock: { idle: '🪨', hunt: '🪨', attack: '💥', skirt: '🌋', wait: '🗿', flee: '💨', hurt: '💢', win: '⛰️' },
+  Boss: { idle: '👹', hunt: '😈', attack: '🔥', skirt: '👺', wait: '🧌', flee: '🫣', hurt: '🤬', win: '👑' },
+};
+const ANY_LOOKS = [{ idle: '😐', hunt: '🤔', attack: '😠', skirt: '😬', wait: '😑', flee: '😨', hurt: '😵', win: '😎' }, { idle: '🐢', hunt: '🐍', attack: '🦖', skirt: '🐊', wait: '🦎', flee: '🐸', hurt: '🐛', win: '🐉' }];
+const EXAMPLE_LOOKS = (name, i = 0) => Object.assign({}, EXAMPLES[name] || ANY_LOOKS[i % ANY_LOOKS.length]);
+const DEFAULTS = () => ({
+  types: [
+    Object.assign(T('Player', '🙂', 10, 30, 2, 1, 44, { sight: 380 }), { looks: EXAMPLE_LOOKS('Player') }),
+    Object.assign(T('Prey', '🍔', 3, 4, 1, 7, 34, { speed: 120, fleeSpeed: 200, sight: 380 }), { looks: EXAMPLE_LOOKS('Prey') }),
+    Object.assign(T('Rock', '🪨', 20, 20, 3, 3, 46, { speed: 85, sight: 300, skirt: false }), { looks: EXAMPLE_LOOKS('Rock') }),
+    Object.assign(T('Boss', '👹', 40, 60, 6, 1, 54, { speed: 105, sight: 420, skirt: false }), { looks: EXAMPLE_LOOKS('Boss') }),
+  ],
+  world: { w: 860, h: 1500, follow: 'Player', timeScale: 1, respawn: 4, moveScale: 40, lookFade: 0.5, absorb: 100, heal: 0, dropOn: true, dropKill: 35, dropEvery: 12, dropLife: 25, dropMax: 6, dropSeek: 60,
+    dropKinds: [{ emoji: '🧪', heal: 10, weight: 70 }, { emoji: '⛑️', heal: 50, weight: 25 }, { emoji: '🏥', heal: 100, weight: 5 }], fightBack: 100, reactFlee: 30, reactFight: 35, reactBoth: 35, growPower: 0, growHp: 1, rings: true, stats: true, control: 'ai' },
+});
+let cfg = DEFAULTS();
+// Saving: a phone's file viewer often blocks localStorage, so try three places in turn:
+// localStorage (kept for good), sessionStorage (kept while the tab lives), window.name (survives reloads of this tab).
+const STORES = [
+  ['localStorage', { get: () => localStorage.getItem(KEY), set: (v) => localStorage.setItem(KEY, v) }],
+  ['sessionStorage', { get: () => sessionStorage.getItem(KEY), set: (v) => sessionStorage.setItem(KEY, v) }],
+  ['window.name', { get: () => { const m = /^HUNTERLAB:(.*)$/s.exec(window.name || ''); return m ? m[1] : null; }, set: (v) => { window.name = 'HUNTERLAB:' + v; } }],
+];
+let saveWhere = '';
+const readSaved = () => {
+  for (const [, st] of STORES) { try { const s = JSON.parse(st.get() || 'null'); if (s && s.types && s.world) return s; } catch (e) {} }
+  return null;
+};
+{ const s = readSaved(); if (s) {   // fill anything a older save is missing from the defaults
+  const d = DEFAULTS(); cfg = s; cfg.world = Object.assign(d.world, s.world);
+  if (!s.world.dropsSeeded) { cfg.world.dropsSeeded = true; cfg.world.heal = 0; }   // health drops replace heal-on-kill (set it back in World if you want both)
+  cfg.types.forEach((t, i) => { t.ai = Object.assign(AI0(), t.ai || {});
+    // a save from before looks existed gets its example looks once (Clear looks stays cleared after that)
+    if (t.name === 'Prey' && t.looks && ((t.looks.flee === '🏃' && t.looks.hurt === '🤕') || (t.looks.flee === '🌮' && t.looks.hurt === '🍕'))) t.looks = EXAMPLE_LOOKS('Prey');   // a burger stays a burger
+    if (!t.looksSeeded) { t.looksSeeded = true; if (!Object.values(t.looks || {}).some(Boolean)) t.looks = EXAMPLE_LOOKS(t.name, i); } });
+} }
+const save = () => {
+  const text = JSON.stringify(cfg); saveWhere = '';
+  for (const [name, st] of STORES) { try { st.set(text); if (st.get() === text) { saveWhere = name; break; } } catch (e) {} }
+  const el = document.getElementById('saveNote');
+  if (el) el.textContent = saveWhere === 'localStorage' ? '💾 saved' : saveWhere ? '💾 saved (this tab only)' : '⚠️ can\'t save here';
+};
+addEventListener('pagehide', () => save()); document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+
+let drops = [], dropT = 0, nodes = [], pops = [], selected = null, paused = false, nextId = 1, W = 0, H = 0, cam = { x: 0, y: 0 }, steer = null;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const ident = (s) => String(s).replace(/[^A-Za-z0-9_$]/g, '_').replace(/^(\d)/, '_$1');
+
+// ---------- { } numbers ----------
+const fcache = {};
+function ev(v, n, fb) {
+  if (typeof v === 'number') return v;
+  const s = String(v == null ? '' : v).trim();
+  if (s === '') return fb;
+  const num = Number(s); if (isFinite(num)) return num;
+  try {
+    const f = fcache[s] || (fcache[s] = new Function('S', 'with(S){return (' + s.replace(/\{\s*([\w.$]+)\s*\}/g, '($1)') + ')}'));
+    const r = Number(f(n.S)); return isFinite(r) ? r : fb;
+  } catch (e) { return fb; }
+}
+const powerOf = (n) => ev(n.t.power, n, 1) + n.bonus;
+function refreshVars() {
+  const by = {};
+  for (const n of nodes) if (!n.dead) {
+    const o = { Power: powerOf(n), HP: n.hp, HPmax: n.hpMax, Dmg: ev(n.t.dmg, n, 1), W: n.t.size, x: n.x, y: n.y, Kills: n.kills };
+    n.S = o; const k = ident(n.t.name); if (!by[k]) by[k] = o;
+  }
+  for (const n of nodes) if (!n.dead) Object.assign(n.S, by, { World: { w: cfg.world.w, h: cfg.world.h } });
+}
+
+// ---------- nodes ----------
+function place(n) {
+  let tries = 0, x, y;
+  do { x = rnd(60, cfg.world.w - 60); y = rnd(60, cfg.world.h - 60); tries++; }
+  while (tries < 40 && nodes.some((o) => o !== n && !o.dead && Math.hypot(o.x - x, o.y - y) < 160));
+  n.x = x; n.y = y;
+}
+function spawn(t) {
+  const n = { id: nextId++, t, x: 0, y: 0, vx: 0, vy: 0, bonus: 0, kills: 0, dead: false, respawnT: 0, mode: 'idle', prev: {}, flee: 0,
+    bounceT: 0, dir: Math.random() < 0.5 ? 1 : -1, tgt: null, wait: 0, hx: 0, hy: 0, flash: 0, wanderA: rnd(0, 6.28), wanderT: 0, closingMax: 0, S: {} };
+  n.hpMax = 1; n.hp = 1; place(n); nodes.push(n); n.hpMax = Math.max(1, ev(t.hp, n, 1)); n.hp = n.hpMax; return n;
+}
+function rebuild() {
+  nodes = []; pops = []; drops = []; dropT = 0;
+  for (const t of cfg.types) for (let i = 0; i < Math.max(0, Math.round(+t.count || 0)); i++) spawn(t);
+  selected = nodes.find((n) => n.t.name === cfg.world.follow) || nodes[0] || null;
+}
+function syncCounts() { // counts edited live: add / remove copies of a node
+  for (const t of cfg.types) {
+    const mine = nodes.filter((n) => n.t === t), want = Math.max(0, Math.round(+t.count || 0));
+    for (let i = mine.length; i < want; i++) spawn(t);
+    for (let i = mine.length - 1; i >= want; i--) { nodes.splice(nodes.indexOf(mine[i]), 1); if (selected === mine[i]) selected = null; }
+  }
+  nodes = nodes.filter((n) => cfg.types.includes(n.t));
+}
+
+// ---------- the Hunter AI ----------
+const LOOK_AHEAD = 40, BOUNCE_FOR = 0.7;
+const names = (s) => String(s || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+function think(n, dt) {
+  const A = n.t.ai, k = (key, fb, lo, hi) => Math.max(lo, Math.min(hi, ev(A[key], n, fb)));
+  n.wait = Math.max(0, n.wait - dt); n.flee = Math.max(0, n.flee - dt); n.panic = Math.max(0, (n.panic || 0) - dt); n.bounceT = Math.max(0, n.bounceT - dt);
+  const sight = k('sight', 350, 0, 5000), caution = Math.min(k('caution', 220, 0, 5000), sight), alarm = Math.min(k('alarm', 110, 0, 5000), caution);
+  const margin = k('margin', 10, 0, 1000) / 100, closingThr = k('closing', 40, 0, 5000);
+  const sc = (cfg.world.moveScale === undefined ? 40 : Math.max(1, +cfg.world.moveScale || 100)) / 100; // 🐢 every speed is scaled by this (World tab)
+  const speed = k('speed', 150, 1, 1500) * sc, fleeSpeed = k('fleeSpeed', 190, 1, 1500) * sc, fleeFor = k('fleeFor', 1.2, 0, 60);
+  const range = k('range', 4, 0, 2000), every = k('every', 1, 0.05, 60);
+  const always = names(A.hunts), threats = names(A.flees), never = names(A.never), edge = A.measure !== 'point';
+  const mine = powerOf(n), band = Math.abs(mine) * margin;
+  const gap = (o) => Math.hypot(o.x - n.x, o.y - n.y) - (edge ? (n.t.size + o.t.size) / 2 : 0);
+  const seen = [], weak = [], strong = [];
+  for (const o of nodes) {
+    if (o === n || o.dead) continue;
+    const nm = o.t.name.toLowerCase(); if (never.includes(nm)) continue;
+    const dx = o.x - n.x, dy = o.y - n.y, mid = Math.hypot(dx, dy) || 0.001, d = gap(o); if (d > sight) continue;
+    const p = powerOf(o), kind = threats.includes(nm) ? 'strong' : always.includes(nm) ? 'weak' : p > mine + band ? 'strong' : p < mine - band ? 'weak' : 'even';
+    // how fast it closes on me (middle to middle, its own movement only, smoothed)
+    const prev = n.prev[o.id], ux = dx / mid, uy = dy / mid;
+    let closing = prev ? (prev.mid - mid) / dt - (n.vx * ux + n.vy * uy) : 0;
+    closing = prev ? prev.closing + (closing - prev.closing) * Math.min(1, dt * 6) : 0;
+    n.prev[o.id] = { mid, closing };
+    const r = { o, d, ux, uy, closing, kind }; seen.push(r); if (kind === 'weak') weak.push(r); else if (kind === 'strong') strong.push(r);
+  }
+  for (const id in n.prev) if (!nodes.some((o) => o.id == id && !o.dead)) delete n.prev[id];
+  const was = n.mode; let mx = 0, my = 0, mv = 0;
+  const danger = strong.filter((r) => r.d <= alarm || (r.closing > closingThr && r.d <= caution));
+  // 🧪 hurt enough and a health drop in sight: go and get it (danger still comes first)
+  let want = null;
+  if (cfg.world.dropOn && !danger.length && !(n.panic > 0) && n.hp / n.hpMax < (+cfg.world.dropSeek || 0) / 100)
+    for (const d of drops) { const dd = Math.hypot(d.x - n.x, d.y - n.y); if (dd <= sight && (!want || dd < want.dd)) want = { d, dd }; }
+  if (want) {
+    n.mode = 'hunt'; n.tgt = null; const l = Math.max(1, want.dd); mx = (want.d.x - n.x) / l; my = (want.d.y - n.y) / l; mv = speed;
+  } else if (n.panic > 0 && n.panicFrom && !n.panicFrom.dead) { // 😱 it was just hit and ran: away from whoever hit it, whatever their power
+    n.mode = 'flee'; n.flee = n.panic; const dx = n.x - n.panicFrom.x, dy = n.y - n.panicFrom.y, l = Math.hypot(dx, dy) || 1;
+    if (n.bounceT <= 0) { n.hx = dx / l; n.hy = dy / l; } mx = n.hx; my = n.hy; mv = fleeSpeed;
+  } else if (danger.length) { // 💨 flee
+    n.mode = 'flee'; n.flee = fleeFor;
+    if (n.bounceT <= 0) {
+      let ax = 0, ay = 0;
+      for (const r of danger) { const w = 1 + (caution - Math.min(r.d, caution)) / Math.max(caution, 1); ax -= r.ux * w; ay -= r.uy * w; }
+      const l = Math.hypot(ax, ay) || 1; n.hx = ax / l; n.hy = ay / l;
+    }
+    mx = n.hx; my = n.hy; mv = fleeSpeed;
+  } else if (n.flee > 0 && was === 'flee') { // run on for its whole 'keeps fleeing' time, so it never flickers flee/idle at the edge of danger
+    n.mode = 'flee';
+    mx = n.hx; my = n.hy; mv = fleeSpeed;
+  } else {
+    const near = strong.filter((r) => r.d <= caution).sort((a, b) => a.d - b.d)[0];
+    let done = false;
+    if (near && A.skirt) { // 🌀 circle round it at a hold distance, or ⏳ wait if boxed in
+      const hold = (alarm + caution) / 2;
+      const kk = Math.max(-1, Math.min(1, (hold - near.d) / Math.max(1, caution - alarm) * 2));
+      for (const dir of [n.dir, -n.dir]) {
+        let vx = -near.uy * dir - near.ux * kk, vy = near.ux * dir - near.uy * kk; const l = Math.hypot(vx, vy) || 1; vx /= l; vy /= l;
+        const px = n.x + vx * LOOK_AHEAD, py = n.y + vy * LOOK_AHEAD; let fine = true;
+        if (A.wall !== 'wrap' && (px < 20 || py < 20 || px > cfg.world.w - 20 || py > cfg.world.h - 20)) fine = false;
+        for (const r of strong) { const after = Math.hypot(r.o.x - px, r.o.y - py); const dd = after - (edge ? (n.t.size + r.o.t.size) / 2 : 0); if (dd < alarm) fine = false; }
+        if (fine) { n.dir = dir; mx = vx; my = vy; mv = speed; n.mode = 'skirt'; done = true; break; }
+      }
+      if (!done) { n.mode = 'wait'; done = true; }
+    } else if (near) { n.mode = 'wait'; done = true; }
+    if (!done) {
+      // 🎯 which prey: smart (finish a hurt one, else the lowest HP, ties the closest) · closest · farthest · locked until destroyed
+      const tm = A.target || 'smart', cur = weak.find((r) => r.o === n.tgt), byD = weak.slice().sort((a, b) => a.d - b.d); let t = byD[0];
+      if (tm === 'locked') t = cur || t;
+      else if (tm === 'farthest') { t = byD[byD.length - 1]; if (cur && cur !== t && t.d < cur.d * 1.25 + 5) t = cur; }
+      else if (tm === 'closest') { if (cur && cur !== t && t.d > cur.d * 0.75 - 5) t = cur; }
+      else { // smart
+        const fin = k('finish', 35, 0, 100) / 100;
+        if (cur && cur.o.hp / cur.o.hpMax < fin) t = cur; // it is nearly gone: stay on it till it is
+        else t = weak.slice().sort((a, b) => (Math.abs(a.o.hp - b.o.hp) < 0.5 ? a.d - b.d : a.o.hp - b.o.hp))[0];
+      }
+      if (t) {
+        n.tgt = t.o; n.mode = 'hunt';
+        if (t.d > range) { mx = t.ux; my = t.uy; mv = speed; }
+        if (t.d <= range + 0.5 && n.wait <= 0) { // ⚔️ attack
+          n.wait = every; n.atkT = Math.max(0.4, every * 0.8); const dmg = ev(n.t.dmg, n, 1); hurt(t.o, dmg, n);
+          if (!t.o.dead && !n.dead) { // 🎲 how the one that was hit reacts: flee (no damage back) · fight back · flee but hit as it goes
+            const W = cfg.world, a = +W.reactFlee, f = +W.reactFight, c = +W.reactBoth, tot = (a > 0 ? a : 0) + (f > 0 ? f : 0) + (c > 0 ? c : 0);
+            const fb = (W.fightBack === undefined ? 100 : +W.fightBack || 0) / 100; let roll = Math.random() * (tot || 1), flees = false, hits = true;
+            if (!tot) { flees = false; hits = true; } else if ((roll -= Math.max(0, a)) < 0) { flees = true; hits = false; } else if ((roll -= Math.max(0, f)) < 0) { flees = false; hits = true; } else { flees = true; hits = true; }
+            if (hits && fb > 0 && t.o.wait <= 0) { t.o.wait = Math.max(0.05, ev(t.o.t.ai.every, t.o, 1)); hurt(n, ev(t.o.t.dmg, t.o, 1) * fb, t.o); } // 🥊 only as fast as its own 'attacks every' allows
+            if (flees && !t.o.dead) { t.o.panic = Math.max(0.3, ev(t.o.t.ai.fleeFor, t.o, 1.2)); t.o.panicFrom = n; pops.push({ x: t.o.x, y: t.o.y - t.o.t.size, t: 0.7, txt: hits ? '💨⚔️' : '💨', c: '#9ad1ff' }); }
+          }
+        }
+      } else {
+        n.tgt = null; n.mode = 'idle';
+        if (A.wander) { // drift about, so nothing just stands there
+          n.wanderT -= dt; if (n.wanderT <= 0) { n.wanderA += rnd(-1.6, 1.6); n.wanderT = rnd(0.8, 2.2); }
+          mx = Math.cos(n.wanderA); my = Math.sin(n.wanderA); mv = speed * 0.35;
+        }
+      }
+    }
+  }
+  // 🧈 ease into the velocity it wants, so a change of mind turns it and never snaps it
+  const sm = k('smooth', 8, 0, 60), e = sm > 0 ? 1 - Math.exp(-sm * dt) : 1;
+  n.vx += (mx * mv - n.vx) * e; n.vy += (my * mv - n.vy) * e;
+  if (Math.abs(n.vx) + Math.abs(n.vy) < 0.5 && !mv) { n.vx = 0; n.vy = 0; }
+  n.seenCount = seen.length;
+  n.wallMode = A.wall; n.info = { sight, caution, alarm };
+}
+// ---------- 🧪 health drops ----------
+function pickKind() {
+  const ks = (cfg.world.dropKinds || []).filter((k) => ev(k.weight, null, 0) > 0 && k.emoji); if (!ks.length) return null;
+  let r = Math.random() * ks.reduce((a, k) => a + +k.weight, 0); for (const k of ks) { r -= +k.weight; if (r <= 0) return k; } return ks[ks.length - 1];
+}
+function dropAt(x, y) {
+  const w = cfg.world; if (!w.dropOn || drops.length >= Math.max(0, +w.dropMax || 0)) return;
+  const k = pickKind(); if (!k) return;
+  const m = 24; drops.push({ x: Math.max(m, Math.min(w.w - m, x)), y: Math.max(m, Math.min(w.h - m, y)), k, t: Math.max(1, +w.dropLife || 25), age: 0 });
+}
+function stepDrops(dt) {
+  const w = cfg.world;
+  if (w.dropOn && +w.dropEvery > 0) { dropT += dt; if (dropT >= +w.dropEvery) { dropT = 0; dropAt(rnd(40, w.w - 40), rnd(40, w.h - 40)); } }
+  for (const d of drops) { d.t -= dt; d.age += dt; }
+  for (const d of drops) {
+    if (d.t <= 0 || d.got) continue;
+    for (const n of nodes) {
+      if (n.dead || Math.hypot(n.x - d.x, n.y - d.y) > n.t.size / 2 + 16) continue;
+      if (n.hp >= n.hpMax && !w.dropFull) continue; // a full node leaves it for someone who needs it
+      const add = n.hpMax * (+d.k.heal || 0) / 100; n.hp = Math.min(n.hpMax, n.hp + add); n.healT = 0.8; d.got = true;
+      pops.push({ x: n.x, y: n.y - n.t.size, t: 0.9, txt: '+' + (Math.round(add * 10) / 10) + ' ' + d.k.emoji, c: '#7dff9b' }); break;
+    }
+  }
+  drops = drops.filter((d) => d.t > 0 && !d.got);
+}
+function hurt(o, dmg, by) {
+  o.hp -= dmg; o.flash = 0.25; o.hurtT = 0.5; pops.push({ x: o.x, y: o.y - o.t.size / 2, t: 0.8, txt: '-' + (Math.round(dmg * 10) / 10), c: '#ff6b6b' });
+  if (o.hp <= 0) {
+    o.dead = true; o.respawnT = Math.max(0, cfg.world.respawn); if (selected === o) selected = o;
+    if (by) { by.kills++; by.winT = 1.2; by.bonus += (powerOf(o) * (cfg.world.absorb === undefined ? 100 : +cfg.world.absorb || 0) / 100) + (+cfg.world.growPower || 0); by.hpMax += +cfg.world.growHp || 0; by.hp = Math.min(by.hpMax, by.hp + (+cfg.world.growHp || 0) * 2 + by.hpMax * (cfg.world.heal === undefined ? 100 : +cfg.world.heal || 0) / 100); pops.push({ x: by.x, y: by.y - by.t.size, t: 0.9, txt: '+⚡', c: '#7dff9b' }); }
+    if (Math.random() * 100 < (+cfg.world.dropKill || 0)) dropAt(o.x, o.y);
+  }
+}
+function move(n, dt) {
+  n.x += n.vx * dt; n.y += n.vy * dt;
+  const r = n.t.size / 2, w = cfg.world.w, h = cfg.world.h;
+  if (n.wallMode === 'wrap') { n.x = (n.x + w) % w; n.y = (n.y + h) % h; return; }
+  let hitX = false, hitY = false;
+  if (n.x < r) { n.x = r; hitX = true; } if (n.x > w - r) { n.x = w - r; hitX = true; }
+  if (n.y < r) { n.y = r; hitY = true; } if (n.y > h - r) { n.y = h - r; hitY = true; }
+  if (n.wallMode === 'bounce' && (hitX || hitY) && n.mode === 'flee') { // 🏀 bounce off the room's edge, then on away
+    if (hitX) n.hx = -n.hx; if (hitY) n.hy = -n.hy; n.bounceT = BOUNCE_FOR;
+    if (Math.abs(n.hx) < 0.15 && Math.abs(n.hy) < 0.15) { n.hx = w / 2 - n.x; n.hy = h / 2 - n.y; const l = Math.hypot(n.hx, n.hy) || 1; n.hx /= l; n.hy /= l; }
+  }
+}
+
+// ---------- loop ----------
+let last = 0, acc = 0;
+function frame(ts) {
+  const real = Math.min(0.05, (ts - last) / 1000 || 0); last = ts;
+  if (!paused) {
+    const dt = real * (+cfg.world.timeScale || 1); // one big step is split so a fast clock stays steady
+    const steps = Math.max(1, Math.ceil(dt / 0.033)), d = dt / steps;
+    for (let s = 0; s < steps; s++) tick(d);
+  }
+  draw(); requestAnimationFrame(frame);
+}
+function tick(dt) {
+  refreshVars();
+  for (const n of nodes) {
+    if (n.dead) { n.respawnT -= dt; if (n.respawnT <= 0) { n.dead = false; place(n); n.hp = n.hpMax; n.prev = {}; n.mode = 'idle'; } continue; }
+    n.flash = Math.max(0, n.flash - dt); n.hurtT = Math.max(0, (n.hurtT || 0) - dt); n.atkT = Math.max(0, (n.atkT || 0) - dt); n.winT = Math.max(0, (n.winT || 0) - dt);
+    const manual = cfg.world.control === 'drag' && n.t.name === cfg.world.follow && n === firstOf(cfg.world.follow);
+    if (manual) {
+      n.mode = 'manual'; n.vx = n.vy = 0;
+      if (steer) { const dx = steer.x - n.x, dy = steer.y - n.y, l = Math.hypot(dx, dy); if (l > 8) { const sp = ev(n.t.ai.speed, n, 150); n.vx = dx / l * sp; n.vy = dy / l * sp; } }
+      n.wallMode = 'slide';
+    } else if (n.t.ai.on) think(n, dt); else { n.vx = n.vy = 0; n.mode = 'off'; }
+    move(n, dt);
+    { // 🎭 which look it wears now, and a fade from the one before (blank look: the node's own emoji)
+      const L = n.t.looks || {}, pick = n.winT > 0 ? 'win' : n.hurtT > 0 ? 'hurt' : n.atkT > 0 ? 'attack' : n.mode;
+      const want = L[pick] || n.t.emoji, fd = Math.max(0.01, +cfg.world.lookFade >= 0 ? +cfg.world.lookFade : 0.5);
+      if (!n.face) n.face = { cur: want, prev: null, t: 1 };
+      if (n.face.cur !== want) { n.face.prev = n.face.cur; n.face.cur = want; n.face.t = 0; }
+      n.face.t = Math.min(1, n.face.t + dt / fd);
+    }
+  }
+  stepDrops(dt);
+  for (const p of pops) { p.t -= dt; p.y -= 30 * dt; } pops = pops.filter((p) => p.t > 0);
+}
+const firstOf = (name) => nodes.find((n) => n.t.name === name && !n.dead);
+
+// ---------- drawing ----------
+const MODE_ICON = { hunt: '🏹', flee: '💨', skirt: '🌀', wait: '⏳', idle: '', off: '💤', manual: '🕹' };
+function fit() { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; cv.width = Math.max(1, r.width * d); cv.height = Math.max(1, r.height * d); ctx.setTransform(d, 0, 0, d, 0, 0); W = r.width; H = r.height; }
+addEventListener('resize', fit);
+function draw() {
+  ctx.clearRect(0, 0, W, H); ctx.fillStyle = '#1d2a22'; ctx.fillRect(0, 0, W, H);
+  const f = firstOf(cfg.world.follow) || selected;
+  if (f) { cam.x += (f.x - W / 2 - cam.x) * 0.15; cam.y += (f.y - H / 2 - cam.y) * 0.15; }
+  cam.x = Math.max(Math.min(cam.x, cfg.world.w - W), 0); cam.y = Math.max(Math.min(cam.y, cfg.world.h - H), 0);
+  if (cfg.world.w < W) cam.x = (cfg.world.w - W) / 2; if (cfg.world.h < H) cam.y = (cfg.world.h - H) / 2;
+  ctx.save(); ctx.translate(-cam.x, -cam.y);
+  ctx.fillStyle = '#243629'; ctx.fillRect(0, 0, cfg.world.w, cfg.world.h);
+  ctx.strokeStyle = '#ffffff10'; ctx.lineWidth = 1; ctx.beginPath();
+  for (let x = 0; x <= cfg.world.w; x += 100) { ctx.moveTo(x, 0); ctx.lineTo(x, cfg.world.h); }
+  for (let y = 0; y <= cfg.world.h; y += 100) { ctx.moveTo(0, y); ctx.lineTo(cfg.world.w, y); }
+  ctx.stroke(); ctx.strokeStyle = '#7fa8ff'; ctx.lineWidth = 3; ctx.strokeRect(0, 0, cfg.world.w, cfg.world.h);
+  const live = nodes.filter((n) => !n.dead).sort((a, b) => a.y - b.y);
+  if (cfg.world.rings && selected && !selected.dead && selected.info) {
+    const i = selected.info, edge = selected.t.ai.measure !== 'point', add = edge ? selected.t.size / 2 : 0;
+    for (const [rad, c] of [[i.sight, '#ffffff55'], [i.caution, '#ffd54a99'], [i.alarm, '#ff5a5acc']]) {
+      ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.arc(selected.x, selected.y, rad + add, 0, 6.283); ctx.stroke();
+    } ctx.setLineDash([]);
+  }
+  for (const d of drops) {
+    const bob = Math.sin(d.age * 4) * 3, fade = d.t < 4 ? (Math.floor(d.t * 6) % 2 ? 0.35 : 1) : 1;
+    ctx.globalAlpha = fade; ctx.font = '30px "Apple Color Emoji","Segoe UI Emoji",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(d.k.emoji, d.x, d.y + bob); ctx.globalAlpha = 1;
+  }
+  for (const n of live) {
+    const s = n.t.size, rel = selected && n !== selected && !selected.dead ? powerOf(n) - powerOf(selected) : 0;
+    if (n === selected) { ctx.strokeStyle = '#7fa8ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(n.x, n.y, s / 2 + 6, 0, 6.283); ctx.stroke(); }
+    ctx.globalAlpha = n.flash > 0 && Math.floor(n.flash * 30) % 2 ? 0.4 : 1;
+    ctx.font = `${s}px "Apple Color Emoji","Segoe UI Emoji",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
+    { const f = n.face || { cur: n.t.emoji, prev: null, t: 1 }, base = ctx.globalAlpha;
+      if (f.prev && f.t < 1) { ctx.globalAlpha = base * (1 - f.t); ctx.fillText(f.prev, n.x, n.y + 2); }
+      ctx.globalAlpha = base * (f.prev && f.t < 1 ? f.t : 1); ctx.fillText(f.cur, n.x, n.y + 2); ctx.globalAlpha = 1; }
+    if (cfg.world.stats) {
+      const bw = Math.max(34, Math.min(64, s * 1.4)), by = n.y - s / 2 - 12, ratio = Math.max(0, n.hp / n.hpMax);
+      ctx.fillStyle = '#000a'; ctx.fillRect(n.x - bw / 2 - 1, by - 1, bw + 2, 9);
+      ctx.fillStyle = ratio < 0.34 ? '#e24b4a' : '#3ecf5a'; ctx.fillRect(n.x - bw / 2, by, bw * ratio, 7);
+      ctx.font = 'bold 11px system-ui'; ctx.fillStyle = '#fff'; ctx.textBaseline = 'alphabetic';
+      ctx.fillText(`${Math.ceil(n.hp)}/${Math.round(n.hpMax)}`, n.x, by - 3);
+      const col = !selected || n === selected ? '#ffe28a' : rel > 0 ? '#ff9a8a' : rel < 0 ? '#9affb0' : '#ffe28a';
+      ctx.fillStyle = col; ctx.fillText(`⚡${Math.round(powerOf(n) * 10) / 10}  ⚔${Math.round(ev(n.t.dmg, n, 1) * 10) / 10} ${MODE_ICON[n.mode] || ''}`, n.x, n.y + s / 2 + 14);
+    }
+  }
+  ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center';
+  for (const p of pops) { ctx.globalAlpha = Math.min(1, p.t * 2); ctx.fillStyle = p.c; ctx.fillText(p.txt, p.x, p.y); } ctx.globalAlpha = 1;
+  ctx.restore();
+  const s = selected;
+  $('stat').innerHTML = s ? (s.dead ? `${s.t.emoji} <b>${s.t.name}</b> · out, back in ${Math.ceil(s.respawnT)}s`
+    : `${s.t.emoji} <b>${s.t.name}</b> ⚡${Math.round(powerOf(s) * 10) / 10} ❤️${Math.ceil(s.hp)}/${Math.round(s.hpMax)} ⚔️${Math.round(ev(s.t.dmg, s, 1) * 10) / 10}<br><span style="color:#8c99b3">${MODE_ICON[s.mode] || ''} ${s.mode} · sees ${s.seenCount || 0} · ☠️ ${s.kills}</span>`)
+    : 'Tap a node';
+}
+
+// ---------- picking / steering ----------
+let down = null;
+const world = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left + cam.x, y: e.clientY - r.top + cam.y }; };
+cv.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: Date.now() }; if (cfg.world.control === 'drag') steer = world(e); });
+cv.addEventListener('pointermove', (e) => { if (down && cfg.world.control === 'drag') steer = world(e); });
+cv.addEventListener('pointerup', (e) => {
+  steer = null; if (!down) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null;
+  if (moved > 10 && cfg.world.control === 'drag') return;
+  const p = world(e); let best = null, bd = 48;
+  for (const n of nodes) { if (n.dead) continue; const d = Math.hypot(n.x - p.x, n.y - p.y) - n.t.size / 2; if (d < bd) { bd = d; best = n; } }
+  if (best) { selected = best; if ($('panel').classList.contains('open')) render(); }
+});
+
+// ---------- settings panel ----------
+const h = (tag, props, ...kids) => { const el = document.createElement(tag); Object.assign(el, props || {}); for (const k of kids.flat()) if (k != null) el.append(k); return el; };
+let tab = 'ai', aiType = null;
+function row(label, input, hint) { const r = h('div', { className: 'row' }, h('label', { textContent: label }), input); return hint ? [r, h('div', { className: 'hint', textContent: hint })] : [r]; }
+function numBox(obj, key, onchange) { const i = h('input', { type: 'text', value: String(obj[key]), inputMode: 'text', autocapitalize: 'off', spellcheck: false }); i.oninput = () => { const s = i.value.trim(); obj[key] = s !== '' && isFinite(Number(s)) ? Number(s) : i.value; save(); onchange && onchange(); }; return i; }
+function chk(obj, key) { const i = h('input', { type: 'checkbox', checked: !!obj[key] }); i.onchange = () => { obj[key] = i.checked; save(); }; return i; }
+function sel(obj, key, opts, onchange) { const s = h('select', {}, opts.map(([v, l]) => h('option', { value: v, textContent: l, selected: obj[key] === v }))); s.onchange = () => { obj[key] = s.value; save(); onchange && onchange(); }; return s; }
+function textBox(obj, key) { const i = h('input', { type: 'text', value: obj[key] || '', autocapitalize: 'off', spellcheck: false }); i.oninput = () => { obj[key] = i.value; save(); }; return i; }
+
+function render() {
+  const tabs = $('tabs'); tabs.textContent = '';
+  for (const [id, label] of [['ai', '🤖 AI'], ['nodes', '👥 Nodes'], ['world', '🌍 World']]) {
+    const b = h('button', { textContent: label, className: tab === id ? 'on' : '' }); b.onclick = () => { tab = id; render(); }; tabs.append(b);
+  }
+  const body = $('body'); const st = body.scrollTop; body.textContent = '';
+  if (tab === 'ai') renderAI(body); else if (tab === 'nodes') renderNodes(body); else renderWorld(body);
+  body.scrollTop = st;
+}
+function renderAI(b) {
+  if (!cfg.types.includes(aiType)) aiType = (selected && cfg.types.includes(selected.t) ? selected.t : cfg.types[0]);
+  const pick = h('select', {}, cfg.types.map((t) => h('option', { value: t.name, textContent: `${t.emoji} ${t.name}`, selected: t === aiType })));
+  pick.onchange = () => { aiType = cfg.types.find((t) => t.name === pick.value); render(); };
+  b.append(...row('Settings for', pick, 'Each node has its own Hunter AI settings. Tapping a node on the screen picks it here.'));
+  const A = aiType.ai;
+  b.append(...row('🤖 AI on', chk(A, 'on')));
+  b.append(h('h4', { textContent: 'Distances (px) — a number, or { } like {Power} * 10, {Boss.W}' }));
+  b.append(...row('👁 Sight', numBox(A, 'sight'), 'How far it can see another node.'));
+  b.append(...row('⚠️ Caution', numBox(A, 'caution'), 'Starts circling a stronger node that is closer than this, and flees if it is closing in.'));
+  b.append(...row('🚨 Alarm', numBox(A, 'alarm'), 'A stronger node closer than this always makes it flee.'));
+  b.append(...row('📈 Closing (px/s)', numBox(A, 'closing'), 'How fast a stronger node must be coming at it, inside Caution, to count as chasing.'));
+  b.append(h('h4', { textContent: 'Power & speed' }));
+  b.append(...row('⚖️ Margin (%)', numBox(A, 'margin'), 'Powers within this of each other are “even”: left alone.'));
+  b.append(...row('🏃 Hunt speed (px/s)', numBox(A, 'speed')));
+  b.append(...row('💨 Flee speed (px/s)', numBox(A, 'fleeSpeed')));
+  b.append(...row('⏱ Keeps fleeing (s)', numBox(A, 'fleeFor')));
+  b.append(...row('🧈 Smoothing (turns / s)', numBox(A, 'smooth'), 'How fast it changes direction and speed: low is a long gentle turn, high is quick, 0 is none.'));
+  b.append(h('h4', { textContent: 'Attack' }));
+  b.append(...row('⚔️ Range (px)', numBox(A, 'range'), 'Gap to its prey when it attacks (edge to edge).'));
+  b.append(...row('🔁 Attacks every (s)', numBox(A, 'every')));
+  b.append(...row('🎯 Goes for', sel(A, 'target', [['smart', '🧠 smart: finish the hurt, else lowest HP, else closest'], ['closest', '📍 the closest'], ['farthest', '🔭 the farthest'], ['locked', '🔒 one until destroyed']]), 'Smart: it never leaves a target that is nearly gone.'));
+  b.append(...row('🩹 Finish it when its HP is under (%)', numBox(A, 'finish'), 'Smart only: it stays on a target below this, however many others are around.'));
+  b.append(h('h4', { textContent: 'Behaviour' }));
+  b.append(...row('🌀 Skirt (circle round stronger)', chk(A, 'skirt'), 'Off: it only flees.'));
+  b.append(...row('🚶 Wander when nothing is near', chk(A, 'wander')));
+  b.append(...row('🧱 Room edge', sel(A, 'wall', [['bounce', '🏀 bounce'], ['slide', '➡️ slide'], ['wrap', '🔁 wrap']])));
+  b.append(...row('📏 Distance', sel(A, 'measure', [['edge', 'edge to edge'], ['point', 'middle to middle']])));
+  b.append(h('h4', { textContent: 'Nodes by name (comma list) — overrides power' }));
+  b.append(...row('🍽 Always hunts', textBox(A, 'hunts'), 'e.g. Prey, Rock'));
+  b.append(...row('😱 Always flees from', textBox(A, 'flees'), 'e.g. Boss'));
+  b.append(...row('🙈 Ignores', textBox(A, 'never')));
+  const all = h('button', { className: 'gray', textContent: '📋 Copy these settings to every node' });
+  all.onclick = () => { for (const t of cfg.types) t.ai = Object.assign({}, A, { hunts: t.ai.hunts, flees: t.ai.flees, never: t.ai.never }); save(); render(); };
+  b.append(h('div', { style: 'margin-top:10px' }, all));
+}
+function renderNodes(b) {
+  b.append(h('div', { className: 'hint', textContent: 'Power decides who hunts who. Power, HP and damage take a number or a { } (e.g. {HPmax} / 2). Counts apply at once.' }));
+  for (const t of cfg.types) {
+    const emo = h('input', { type: 'text', value: t.emoji, style: 'width:54px;font-size:20px;text-align:center' }); emo.oninput = () => { t.emoji = emo.value || '❓'; save(); };
+    const nm = h('input', { type: 'text', value: t.name, style: 'flex:1;min-width:0' }); nm.oninput = () => { const old = t.name; t.name = nm.value || 'Node'; if (cfg.world.follow === old) cfg.world.follow = t.name; save(); };
+    const del = h('button', { className: 'red', textContent: '🗑' }); del.onclick = () => { cfg.types.splice(cfg.types.indexOf(t), 1); if (cfg.world.follow === t.name) cfg.world.follow = (cfg.types[0] || {}).name || ''; save(); syncCounts(); render(); };
+    const g = h('div', { className: 'grid' });
+    for (const [label, key] of [['⚡ Power', 'power'], ['❤️ HP', 'hp'], ['⚔️ Damage', 'dmg'], ['👥 Count', 'count'], ['↔ Size px', 'size']]) {
+      const cell = h('div', {}, label, numBox(t, key, () => { if (key === 'count') syncCounts(); if (key === 'hp') for (const n of nodes) if (n.t === t) { n.hpMax = Math.max(1, ev(t.hp, n, 1)); n.hp = Math.min(n.hp, n.hpMax); } }));
+      g.append(cell);
+    }
+    const lk = h('div', { className: 'grid' });
+    for (const [key, label] of LOOKS) { const inp = h('input', { type: 'text', value: (t.looks || {})[key] || '', placeholder: '— (own emoji)', style: 'width:100%;font-size:20px;text-align:center' }); inp.oninput = () => { t.looks = t.looks || {}; t.looks[key] = inp.value.trim(); save(); }; lk.append(h('div', {}, label, inp)); }
+    const ex = h('button', { className: 'gray', textContent: '🎭 Fill example looks' }); ex.onclick = () => { t.looks = EXAMPLE_LOOKS(t.name, cfg.types.indexOf(t)); save(); render(); };
+    const cl = h('button', { className: 'gray', textContent: 'Clear looks', style: 'margin-left:8px' }); cl.onclick = () => { t.looks = {}; save(); render(); };
+    b.append(h('div', { className: 'node' }, h('div', { className: 'top' }, emo, nm, del), g, h('div', { className: 'hint', textContent: '🎭 Looks by action — blank keeps its own emoji' }), lk, h('div', { style: 'margin-top:6px' }, ex, cl)));
+  }
+  const add = h('button', { textContent: '＋ Add a node' });
+  add.onclick = () => { cfg.types.push(T('Node' + (cfg.types.length + 1), '🐺', 8, 10, 1, 2, 40)); save(); syncCounts(); render(); };
+  const reset = h('button', { className: 'gray', textContent: '↩️ Reset everything', style: 'margin-left:8px' });
+  reset.onclick = () => { cfg = DEFAULTS(); save(); aiType = null; rebuild(); render(); };
+  b.append(h('div', { style: 'margin-top:8px' }, add, reset));
+}
+function renderWorld(b) {
+  const w = cfg.world, ft = h('select', {}, cfg.types.map((t) => h('option', { value: t.name, textContent: `${t.emoji} ${t.name}`, selected: t.name === w.follow })));
+  ft.onchange = () => { w.follow = ft.value; selected = firstOf(w.follow) || selected; save(); };
+  b.append(...row('🎥 Camera follows', ft));
+  b.append(...row('🕹 The camera node is', sel(w, 'control', [['ai', '🤖 on autopilot'], ['drag', '👆 steered by dragging']]), 'Dragging: the node walks toward your finger (its AI is off).'));
+  b.append(...row('🎭 Look fade (s)', numBox(w, 'lookFade'), 'How long one look takes to fade into the next, so quick changes do not flicker.'));
+  b.append(...row('⏩ Time speed', numBox(w, 'timeScale'), 'Everything, attacks and timers too.'));
+  b.append(...row('🐢 Movement speed (%)', numBox(w, 'moveScale'), 'Scales every Speed and Flee speed: 40 is 60% slower, 100 is as typed. Attacks and timers are not slowed.'));
+  b.append(...row('📺 Draw stats over nodes', chk(w, 'stats')));
+  b.append(...row('⭕ Show rings of the selected', chk(w, 'rings'), 'White: sight · yellow: caution · red: alarm.'));
+  b.append(h('h4', { textContent: 'When a node is out' }));
+  b.append(...row('↩️ Comes back after (s)', numBox(w, 'respawn')));
+  b.append(...row('🍽 Winner absorbs (% of its power)', numBox(w, 'absorb'), '100: a 28 that beats a 24 becomes 52. 0: takes none of it.'));
+  b.append(...row('💚 Winner refills HP (% of max)', numBox(w, 'heal'), '100: a kill heals it all the way. 0: no refill.'));
+  b.append(h('h4', { textContent: '🧪 Health drops' }));
+  b.append(...row('Health drops on', chk(w, 'dropOn'), 'Pick-ups that give HP back. Replaces refilling on a kill (set the refill above back up if you want both).'));
+  b.append(...row('🎲 Chance a kill drops one (%)', numBox(w, 'dropKill')));
+  b.append(...row('⏱ A random one every (s, 0 off)', numBox(w, 'dropEvery')));
+  b.append(...row('🕒 Stays for (s)', numBox(w, 'dropLife')));
+  b.append(...row('📦 Most on the map', numBox(w, 'dropMax')));
+  b.append(...row('🩹 Nodes go for one below HP (%)', numBox(w, 'dropSeek'), 'A hurt node below this walks to the nearest one it can see (unless it is running from danger).'));
+  b.append(...row('🍬 Full-HP nodes can take them', chk(w, 'dropFull')));
+  (w.dropKinds = w.dropKinds || []).forEach((k, i) => {
+    const em = h('input', { type: 'text', value: k.emoji, style: 'width:56px;font-size:20px;text-align:center' }); em.oninput = () => { k.emoji = em.value.trim(); save(); };
+    const x = h('button', { className: 'gray', textContent: '✕', style: 'margin-left:6px' }); x.onclick = () => { w.dropKinds.splice(i, 1); save(); render(); };
+    b.append(h('div', { className: 'row' }, em, h('label', { textContent: 'heals %' }), numBox(k, 'heal'), h('label', { textContent: 'chance' }), numBox(k, 'weight'), x));
+  });
+  { const add = h('button', { className: 'gray', textContent: '➕ Add a drop kind' }); add.onclick = () => { w.dropKinds.push({ emoji: '💊', heal: 25, weight: 20 }); save(); render(); }; b.append(add); }
+  b.append(...row('🥊 Victim hits back (% of its damage)', numBox(w, 'fightBack'), 'Each time it is hit and survives, it hits the attacker back. 0: attacks are free.'));
+  b.append(h('h4', { textContent: 'When a node is hit (and survives)' }));
+  b.append(...row('💨 Flees, no damage back (%)', numBox(w, 'reactFlee'), 'The three are shares: 30 / 35 / 35 means 30% of hits.'));
+  b.append(...row('🥊 Fights back (%)', numBox(w, 'reactFight')));
+  b.append(...row('💨🥊 Flees but hits as it goes (%)', numBox(w, 'reactBoth')));
+  b.append(h('h4', { textContent: 'When a node is out' }));
+  b.append(...row('⚡ …plus a flat power', numBox(w, 'growPower'), 'Added on top of what is absorbed.'));
+  b.append(...row('❤️ …and max HP', numBox(w, 'growHp')));
+  b.append(h('h4', { textContent: 'Room' }));
+  b.append(...row('↔ Width', numBox(w, 'w')));
+  b.append(...row('↕ Height', numBox(w, 'h')));
+  const rs = h('button', { textContent: '🔄 Restart the room' }); rs.onclick = () => { rebuild(); render(); };
+  const ex = h('button', { className: 'gray', textContent: '📤 Show settings as text', style: 'margin-left:8px' });
+  const ta = h('textarea', { style: 'display:none;margin-top:8px' });
+  ex.onclick = () => { ta.style.display = 'block'; ta.value = JSON.stringify(cfg); ta.select(); };
+  const im = h('button', { className: 'gray', textContent: '📥 Use the text', style: 'margin-left:8px' });
+  im.onclick = () => { try { const s = JSON.parse(ta.value); if (s.types && s.world) { cfg = s; save(); rebuild(); render(); } } catch (e) { ta.value = 'That text is not settings.'; } };
+  const sh = h('button', { textContent: '📲 Share settings', style: 'margin-left:8px' });
+  sh.onclick = async () => {
+    const text = JSON.stringify(cfg, null, 1), file = new File([text], 'hunter-ai-settings.json', { type: 'application/json' });
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Hunter AI settings' }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text); sh.textContent = '✅ Copied to the clipboard'; setTimeout(() => { sh.textContent = '📲 Share settings'; }, 2500); return; } catch (e) {}
+    ta.style.display = 'block'; ta.value = text; ta.select();
+  };
+  const ld = h('button', { className: 'gray', textContent: '📂 Load a settings file', style: 'margin-left:8px' });
+  const fi = h('input', { type: 'file', accept: '.json,application/json', style: 'display:none' });
+  ld.onclick = () => fi.click();
+  fi.onchange = async () => { try { const s = JSON.parse(await fi.files[0].text()); if (s.types && s.world) { cfg = s; save(); rebuild(); render(); } else throw 0; } catch (e) { ta.style.display = 'block'; ta.value = 'That file is not settings.'; } };
+  b.append(h('div', { style: 'margin-top:10px' }, rs, sh, ld, ex, im), fi, ta);
+}
+$('bGear').onclick = () => { $('panel').classList.toggle('open'); fit(); render(); };
+$('bPause').onclick = () => { paused = !paused; $('bPause').textContent = paused ? '▶️' : '⏸'; };
+$('bSpeed').onclick = () => { const o = [1, 2, 4, 0.5], i = o.indexOf(+cfg.world.timeScale); cfg.world.timeScale = o[(i + 1) % o.length]; $('bSpeed').textContent = cfg.world.timeScale + '×'; save(); };
+new ResizeObserver(fit).observe(cv);
+$('bSpeed').textContent = (+cfg.world.timeScale || 1) + '×';
+fit(); rebuild(); requestAnimationFrame(frame);
+save();
+window.__lab = { get drops() { return drops; }, dropAt, get nodes() { return nodes; }, get cfg() { return cfg; }, set cfg(v) { cfg = v; save(); }, rebuild, hurt, powerOf };
+</script></body></html>
