@@ -1447,6 +1447,12 @@ function room3dSheet(room: Room) {
     num('Camera distance', 'distance', 520, 100, 3000, 10),
     num('Wall height (tiles)', 'wall', 1, 0.25, 4, 0.25),
     num('Lens (field of view °)', 'fov', 45, 20, 90, 1),
+    // 🧊 (Joshua, 2026-12-03: "real 3D models in 3D rooms instead of paper cards"; scene3d.ts View3D.models)
+    h('label', { class: 'field' }, h('span', null, '🧍 Live 3D models'), h('select', { 'data-role': 'room3d-models',
+      onchange: (e: Event) => { const m = (e.target as HTMLSelectElement).value; if (m === 'cards') v.models = 'cards'; else delete v.models; save(); } },
+      h('option', { value: 'real', selected: v.models !== 'cards' }, '🧊 Real 3D: each stands in the room as itself'),
+      h('option', { value: 'cards', selected: v.models === 'cards' }, '🃏 Paper cards: its picture, facing the camera'))),
+    h('p', { class: 'hint tiny' }, 'Real 3D: a first-person camera sits at a person’s head bone (look down: its body). A live Character Builder character is a card either way (its own room draws it): bake it to make it real.'),
     h('p', { class: 'hint tiny' }, 'Code changes it while playing: game.camera.yaw, .pitch, .distance (and .zoom brings it closer). Next: heights (stairs, ramps) and terrain.'),
   ));
 }

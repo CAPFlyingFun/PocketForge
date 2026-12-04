@@ -122,6 +122,26 @@ test('a new camera: the next free name; a static one at the room’s south edge,
   assert.equal(t.node, '@player'); assert.equal(t.x, undefined);
 });
 
+test('👁 🦴 first person at its HEAD BONE (GDM): its eyes 7.5 cm ahead of it and 5.1 cm above it, never at its height share', () => {
+  // (a person 170 px tall: a centimetre a pixel; its head bone at 100, 160, 200 in the scene; facing north)
+  const s: Cam3DSubject = { x: 100, y: 200, z: 0, h: 170, facing: 90, head: { x: 100, y: 160, z: 200 } };
+  const p = cameraPose(cam({ kind: 'first' }), s, mid);
+  near(p.px, 100, 'x'); near(p.py, 160 + 5.1, 'its eyes 5.1 cm over the bone'); near(p.pz, 200 - 7.5, '7.5 cm ahead (north: -Z)');
+  const [x, y, z] = way(p);
+  near(x, 0, 'looks north'); near(y, 0, 'level'); near(z, -1, 'looks north');
+  // (looking down as far as it goes, 89°: "ahead" is down, "up" is the way it faces)
+  const d = cameraPose(cam({ kind: 'first', pitch: 120 }), s, mid), r = 89 * Math.PI / 180;
+  near(d.py, 160 - 7.5 * Math.sin(r) + 5.1 * Math.cos(r), 'ahead is down'); near(d.pz, 200 - 7.5 * Math.cos(r) - 5.1 * Math.sin(r), 'its up is ahead');
+  // (a person twice as tall on the screen: twice the pixels a centimetre; its own offsets as set)
+  const big = cameraPose(cam({ kind: 'first', eyeAhead: 10, eyeUp: 0 }), { ...s, h: 340 }, mid);
+  near(big.pz, 200 - 20, '10 cm at 2 px a cm');
+  // ('off': at its eyes' share of its height, as before)
+  const off = cameraPose(cam({ kind: 'first', bone: 'off', eye: 0.5 }), s, mid);
+  near(off.py, 85, 'half its height');
+  // (no head bone found: as before)
+  near(cameraPose(cam({ kind: 'first', eye: 0.5 }), { ...s, head: null }, mid).py, 85, 'no head: its height share');
+});
+
 test('which need a node: third, first, and a static one tracking or riding', () => {
   assert.equal(needsNode(cam({ kind: 'third' })), true);
   assert.equal(needsNode(cam({ kind: 'first' })), true);

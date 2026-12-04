@@ -679,7 +679,7 @@ export interface Room {
   /** ⛰ Its terrain: grid points' heights ("x,y" → room pixels) and cells' grounds ("x,y" → 'grass', 'sand'…). */
   terrain?: Terrain;
   /** 🎬 Played in 3D (on), and its 3D camera: yaw, pitch, distance (room pixels), wall (a solid tile's height in cells), fov. */
-  view3d?: { on?: boolean; yaw?: number; pitch?: number; distance?: number; wall?: number; fov?: number };
+  view3d?: { on?: boolean; yaw?: number; pitch?: number; distance?: number; wall?: number; fov?: number; models?: 'real' | 'cards' };
   /** 🎥 Its 3D cameras (camera3d.ts), placed in it: the one it starts on is `startCamera3d` (left out: the first). With
    *  none, a room in 3D is seen by `view3d`'s orbit round what its camera follows, as it always was. */
   cameras3d?: Camera3D[];
@@ -1097,8 +1097,16 @@ export interface Camera3D {
   distance?: number;
   /** 🧍 How high over the node's feet. */
   height?: number;
-  /** 👁 Its eyes, as a share of the node's height. */
+  /** 👁 Its eyes, as a share of the node's height (a node that isn't a person standing as a real 3D model, or `bone` 'off'). */
   eye?: number;
+  /**
+   * 👁 🦴 At its HEAD BONE (Galaxy Defenders' first person: the camera fixed at her eyes on her skull): 'head' (left out)
+   * for a person standing in a 3D room as a real model, 'off' at its eyes' share of its height (`eye`) as before.
+   */
+  bone?: 'head' | 'off';
+  /** 👁 🦴 From the head bone: its eyes this far ahead of it and above it, cm on a 1.7 m person (GDM's 7.5 and 5.1). */
+  eyeAhead?: number;
+  eyeUp?: number;
   /** 👁 Its own picture kept (left out: hidden, so it isn't in front of the lens). */
   keep?: boolean;
   /** 0 snaps to where it should be, 0.95 drifts after it. */

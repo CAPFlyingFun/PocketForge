@@ -5193,54 +5193,85 @@ export class Game {
     s3.setRoom(room, this.width, this.height, room?.background ?? this.project.settings.background, this.tiles, this.images, view);
     // 🎥 the room's 3D camera in use (camera3d.ts): where it is and where it looks, eased after it by its smooth
     const cam3 = this.cam3dUse ? room?.cameras3d?.find((c) => c.id === this.cam3dUse) ?? null : null;
+    const camOn = cam3 ? this.cam3dOn(cam3.node) : null;
+    // 🧊 REAL 3D (the room's 3D view, Models: real -- the default): its live models stand in the room as themselves
+    // (live3d.ts `frame`'s world), each posed BEFORE the camera is placed, so a first-person camera can be at its head
+    // bone this very frame; a live Character Builder character (its own hidden room draws it) is a card either way
+    const real = !!this.live && view.models !== 'cards';
     let hidden = -1;
-    if (cam3) {
-      const on = this.cam3dOn(cam3.node);
-      const want = cameraPose(cam3, on ? { x: on.cx, y: on.cy, z: this.zDrawn(on), h: on.h, facing: this.facingOf(on) } : null, { x: this.width / 2, y: this.height / 2 });
-      const k = !this.cam3dPose || this.s3dRoom !== this.roomIndex ? 1 : 1 - Math.pow(Math.max(0, Math.min(0.98, camNum(cam3, 'smooth'))), this.realDt * 60);
-      this.cam3dPose = this.cam3dPose && k < 1 ? easePose(this.cam3dPose, want, k) : want;
-      this.s3dRoom = this.roomIndex;
-      s3.place(this.cam3dPose, this.cam.sx, this.cam.sy);
-      // (a live model's picture is turned as this camera sees it; 👁 at its own eyes, its own picture isn't drawn)
-      view.yaw = poseYaw(this.cam3dPose);
-      if (cam3.kind === 'first' && !cam3.keep && on) hidden = on.id;
-    } else {
-      // what it looks at: what the camera follows, or the middle of what the camera shows
-      const f = this.cam.follow && this.cam.follow.alive ? this.cam.follow : null;
-      const tx = f ? f.cx : this.cam.x + this.viewW / this.cam.zoom / 2, ty = f ? f.cy : this.cam.y + this.viewH / this.cam.zoom / 2;
-      // (smoothly after what it follows; straight there in a new room)
-      const k = this.s3dRoom !== this.roomIndex ? 1 : f ? 1 - Math.pow(this.cam.smooth, this.realDt * 60) : 1;
-      this.s3dRoom = this.roomIndex;
-      s3.target.x += (tx - s3.target.x) * k;
-      s3.target.y = 0;
-      s3.target.z += (ty - s3.target.z) * k;
-      s3.aim({ ...view, distance: view.distance / this.cam.zoom }, this.cam.sx, this.cam.sy);
-    }
-    // live 3D models: their pictures this frame, turned as the camera sees them
+    const placeCamera = () => {
+      if (cam3) {
+        const on = camOn;
+        const head = on && real ? this.live?.headOf(on.id) ?? null : null;
+        const want = cameraPose(cam3, on ? { x: on.cx, y: on.cy, z: this.zDrawn(on), h: on.h, facing: this.facingOf(on), head } : null, { x: this.width / 2, y: this.height / 2 });
+        const k = !this.cam3dPose || this.s3dRoom !== this.roomIndex ? 1 : 1 - Math.pow(Math.max(0, Math.min(0.98, camNum(cam3, 'smooth'))), this.realDt * 60);
+        // (👁 at a head bone: straight there, never eased -- GDM: "attached to the bone no damping")
+        this.cam3dPose = this.cam3dPose && k < 1 && !head ? easePose(this.cam3dPose, want, k) : want;
+        this.s3dRoom = this.roomIndex;
+        s3.place(this.cam3dPose, this.cam.sx, this.cam.sy);
+        // (a live model's picture is turned as this camera sees it; 👁 at its own eyes, its own picture isn't drawn)
+        view.yaw = poseYaw(this.cam3dPose);
+      } else {
+        // what it looks at: what the camera follows, or the middle of what the camera shows
+        const f = this.cam.follow && this.cam.follow.alive ? this.cam.follow : null;
+        const tx = f ? f.cx : this.cam.x + this.viewW / this.cam.zoom / 2, ty = f ? f.cy : this.cam.y + this.viewH / this.cam.zoom / 2;
+        // (smoothly after what it follows; straight there in a new room)
+        const k = this.s3dRoom !== this.roomIndex ? 1 : f ? 1 - Math.pow(this.cam.smooth, this.realDt * 60) : 1;
+        this.s3dRoom = this.roomIndex;
+        s3.target.x += (tx - s3.target.x) * k;
+        s3.target.y = 0;
+        s3.target.z += (ty - s3.target.z) * k;
+        s3.aim({ ...view, distance: view.distance / this.cam.zoom }, this.cam.sx, this.cam.sy);
+      }
+    };
+    // 👁 at its own eyes: a card is hidden whole; a real model keeps its body (look down: your belly, your hands) and
+    // hides only its head
+    const firstOn = cam3?.kind === 'first' && !cam3.keep && camOn ? camOn : null;
+    // live 3D models: their pictures this frame, turned as the camera sees them (or, real, posed where they stand)
     let cells: Map<number, Cell> | null = null;
+    const worldIds = new Set<number>();
     if (this.live) {
       this.liveItems.length = 0;
       // (its picture at the screen's sharpness: 2 to 3 pixels a game pixel)
       const cellRatio = Math.max(2, Math.min(this.sharpest(), dpr));
+      const cardDirs: { item: LiveDraw; dir: number }[] = [];
       for (const inst of this.instances) {
-        if (!inst.visible || !inst.isModel || !inst.alive || this.onScreen(inst) || inst.id === hidden) continue;
+        if (!inst.visible || !inst.isModel || !inst.alive || this.onScreen(inst)) continue;
+        const look = inst.ownLook ?? inst.obj.sprite.model!;
+        const inWorld = real && !look.ccbs;
+        if (!inWorld && firstOn === inst) { hidden = inst.id; continue; }
         const dx = inst.x - inst.xprevious, dy = inst.y - inst.yprevious;
         if (Math.abs(dx) + Math.abs(dy) > 0.01) inst.modelDir = (Math.atan2(-dy, dx) * 180) / Math.PI;
         const pace = this.dt > 0 ? Math.hypot(dx, dy) / this.dt / Math.max(1, inst.h) : 0;
         inst.idleW += ((pace < 0.05 ? 1 : 0) - inst.idleW) * Math.min(1, this.realDt * 3);
-        const dir = (inst.angleUsed ? inst.angle : inst.flipX ? 180 : inst.modelDir) + view.yaw;
-        const look = inst.ownLook ?? inst.obj.sprite.model!;
-        this.liveItems.push({ id: inst.id, look: { ...look, elevation: 0 }, pxW: inst.w * cellRatio, pxH: inst.h * cellRatio, dir, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B , bug: this.bugSignals(inst), ...(inst.gait ? { gait: inst.gait } : {}), ...(inst.liveBody ? { liveBody: true } : {}), ...(inst.pose ? { pose: inst.pose } : {}), ...(inst.over ? { over: inst.over } : {}) });
+        const facing = inst.angleUsed ? inst.angle : inst.flipX ? 180 : inst.modelDir;
+        const item: LiveDraw = { id: inst.id, look: inWorld ? { ...look, elevation: 0, toCamera: 0 } : { ...look, elevation: 0 }, pxW: inst.w * cellRatio, pxH: inst.h * cellRatio, dir: facing, pace, anim: inst.anim, playing: inst.imageSpeed !== 0, rate: 1, idleW: inst.idleW, time: this.time + inst.id * 1.7, padX: LIVE_PAD_X, padB: LIVE_PAD_B , bug: this.bugSignals(inst), ...(inst.gait ? { gait: inst.gait } : {}), ...(inst.liveBody ? { liveBody: true } : {}), ...(inst.pose ? { pose: inst.pose } : {}), ...(inst.over ? { over: inst.over } : {}) };
+        if (inWorld) {
+          // 🧊 where it stands, and about how tall it is on the screen (last frame's camera: its lighter copy)
+          const z = this.zDrawn(inst), feet = s3.project(inst.cx, inst.cy, z, cw, ch), top = s3.project(inst.cx, inst.cy, z + inst.h, cw, ch);
+          const screenH = feet && top ? Math.abs(feet.sy - top.sy) * dpr : inst.h * cellRatio;
+          item.at = { x: inst.cx, y: inst.cy, z, h: inst.h, screenH };
+          if (firstOn === inst) item.hideHead = true;
+          worldIds.add(inst.id);
+        } else cardDirs.push({ item, dir: facing });
+        this.liveItems.push(item);
       }
-      try { cells = this.live.frame(this.liveItems, this.dt); } catch (err) { this.log(`3D drawing failed: ${(err as Error).message}`, 'error'); this.live = null; }
+      // (the camera placed once the real models are posed -- a first-person camera at a head bone -- and the cards then
+      // turned to it, before they're drawn)
+      try {
+        cells = this.live.frame(this.liveItems, this.dt, real ? s3.models : null, () => { placeCamera(); for (const c of cardDirs) c.item.dir = c.dir + view.yaw; });
+      } catch (err) { this.log(`3D drawing failed: ${(err as Error).message}`, 'error'); this.live = null; placeCamera(); }
       this.lastCells = cells;
       this.readKicks();
       this.readClipMoments();
-    }
+    } else placeCamera();
+    // (👁 a card at the lens -- or the camera's own node with no live drawing: hidden)
+    if (firstOn && !worldIds.has(firstOn.id)) hidden = firstOn.id;
     const items: Item3D[] = [];
     for (const inst of this.instances) {
       if (!inst.visible || !inst.alive || this.onScreen(inst) || inst.id === hidden) continue;
       if (inst.isModel) {
+        if (worldIds.has(inst.id)) continue;   // (🧊 standing in the room as itself)
         const cell = cells?.get(inst.id);
         if (!cell || !this.live) continue;
         const live = this.live, px = LIVE_PAD_X * inst.h;

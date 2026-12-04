@@ -23,7 +23,7 @@ export interface CameraPanelHooks {
   remove(): void;
 }
 
-type NumKey = 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll' | 'ox' | 'oy' | 'oz' | 'distance' | 'height' | 'eye' | 'fov' | 'smooth';
+type NumKey = 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll' | 'ox' | 'oy' | 'oz' | 'distance' | 'height' | 'eye' | 'fov' | 'smooth' | 'eyeAhead' | 'eyeUp';
 
 /** 🎥 A camera's panel. */
 export function cameraPanel(room: Room, cam: Camera3D, hooks: CameraPanelHooks): HTMLElement {
@@ -88,6 +88,13 @@ export function cameraPanel(room: Room, cam: Camera3D, hooks: CameraPanelHooks):
       h('p', { class: 'hint tiny' }, 'X across the room, Y into it (as in the room’s view), Z its height. Drag its 🎥 in the room as well.')) : null,
     // ↪ from what it's on, in its own frame
     (cam.kind === 'static' && look === 'ride') || cam.kind === 'first' || cam.kind === 'third' ? sec(cam.kind === 'first' ? '👁 Eyes' : cam.kind === 'third' ? '🧍 Behind it' : '🔗 From it',
+      // 🦴 (GDM's first person: at the head bone, its eyes ahead of it and above it -- a person standing as a real 3D model)
+      cam.kind === 'first' ? h('div', { class: 'c3-chips' },
+        chip('cam3d-bone-head', '🦴 At its head bone', cam.bone !== 'off', () => { delete cam.bone; hooks.changed(true); }),
+        chip('cam3d-bone-off', '📏 At a height', cam.bone === 'off', () => { cam.bone = 'off'; hooks.changed(true); })) : null,
+      cam.kind === 'first' && cam.bone !== 'off' ? row('eyeAhead', 'Ahead', 'y', -10, 20, 0.5) : null,
+      cam.kind === 'first' && cam.bone !== 'off' ? row('eyeUp', 'Eye up', 'z', -10, 25, 0.5) : null,
+      cam.kind === 'first' && cam.bone !== 'off' ? h('p', { class: 'hint tiny' }, 'At a person’s head bone (a real 3D model in a 3D room), its eyes this many cm ahead of it and above it (on a 1.7 m person; 7.5 and 5.1 as Galaxy Defenders). Its head is hidden from its own camera; look down and you see its body. A node that isn’t a person: at its eyes’ height below.') : null,
       cam.kind === 'first' ? row('eye', 'Eyes', 'y', 0, 150, 1, (v) => v * 100, (v) => v / 100) : null,
       cam.kind === 'third' ? row('distance', 'Back', 'y', 20, 1500, 1) : null,
       cam.kind === 'third' ? row('height', 'Up', 'z', -100, 800, 1) : null,
@@ -98,9 +105,9 @@ export function cameraPanel(room: Room, cam: Camera3D, hooks: CameraPanelHooks):
         ? 'Eyes: % of its height. Right, forward and up from there, as it faces. Look through it to tune them.'
         : cam.kind === 'third' ? 'Back: how far behind it; Up: how high over its feet. Right and Lift move what it looks at.' : 'Right, forward and up from it, turned as it turns.'),
       cam.kind === 'first' ? h('div', { class: 'c3-chips' },
-        chip('cam3d-hide', '🙈 Hide its own model', !cam.keep, () => { delete cam.keep; hooks.changed(true); }),
+        chip('cam3d-hide', '🙈 Hide its own head', !cam.keep, () => { delete cam.keep; hooks.changed(true); }),
         chip('cam3d-keep', '🧍 Keep it', !!cam.keep, () => { cam.keep = true; hooks.changed(true); })) : null,
-      cam.kind === 'first' && cam.keep ? h('p', { class: 'hint tiny' }, 'In a 3D room every node is a picture on a standing card: kept, its card is at the lens. (Its 🦴 head bone and true 3D models come next.)') : null) : null,
+      cam.kind === 'first' && cam.keep ? h('p', { class: 'hint tiny' }, 'Kept: its whole model is drawn, head too (a real model: its head round the lens; a card: its card at the lens). Hidden: a real model shows its body without its head, a card is not drawn.') : null) : null,
     // 🔄 how it's turned
     sec('🔄 Turn',
       look !== 'track' || cam.kind !== 'static' ? row('yaw', cam.kind === 'third' ? 'Round' : 'Yaw', 'y', -180, 180, 1) : null,

@@ -44,6 +44,13 @@ export interface View3D {
   wall: number;
   /** Field of view (degrees). */
   fov: number;
+  /**
+   * 🧊 How its live 3D models are drawn: 'real' (the default since v2.5.2: each one stands in the room as itself, lit by
+   * the room, seen from wherever the camera is -- Joshua, 2026-12-03, "real 3D models in 3D rooms instead of paper
+   * cards") or 'cards' (as before: its picture on a standing card that faces the camera). A live Character Builder
+   * character (its own hidden room draws it) is a card either way.
+   */
+  models?: 'real' | 'cards';
 }
 export const VIEW3D_DEFAULT: View3D = { yaw: 0, pitch: 40, distance: 520, wall: 1, fov: 45 };
 export const view3dOf = (room: Room | undefined): View3D => ({ ...VIEW3D_DEFAULT, ...(room?.view3d ?? {}) });
@@ -62,6 +69,8 @@ export class Scene3D {
   private tilesGroup = new THREE.Group();
   private tilesKey = '';
   private cards = new Map<number | string, Card>();
+  /** 🧊 The room's real 3D models (live3d.ts `frame`'s world: each a posed model standing where it is). */
+  readonly models = new THREE.Group();
   private frameNo = 0;
   private ray = new THREE.Raycaster();
   /** What the camera looks at (room pixels on the floor). */
@@ -76,6 +85,7 @@ export class Scene3D {
     sun.position.set(-0.6, 1, -0.4);
     this.scene.add(sun);
     this.scene.add(this.tilesGroup);
+    this.scene.add(this.models);
   }
 
   /** The room's floor (its size and colour) and its tiles: built again only when they change. */

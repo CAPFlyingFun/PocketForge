@@ -120,6 +120,15 @@ export interface LiveDraw {
   padX?: number;
   padB?: number;
   time?: number;
+  /**
+   * 🧊 REAL 3D (a 3D room: Joshua, 2026-12-03, "real 3D models in 3D rooms instead of paper cards"): drawn as itself in
+   * the room's 3D scene (`frame`'s `world`), not into a cell -- its feet's middle (room x, its height off the floor z,
+   * room y, as Scene3D has them: X = x, Y = z, Z = y), how tall it stands (room pixels), and about how tall it is on the
+   * screen (device pixels, for its lighter copy). Its `dir` is then where it faces in the room (0 east, 90 north).
+   */
+  at?: { x: number; y: number; z: number; h: number; screenH: number };
+  /** 🙈 Its head (and hair) left out of the picture -- a first-person camera at its eyes -- the rest of it drawn. */
+  hideHead?: boolean;
 }
 
 /** Where an instance was drawn in the atlas (copy it with drawImage). */
@@ -240,6 +249,51 @@ interface Live {
   touchBody?: THREE.SkinnedMesh;
   /** 🧊 A baked character on this copy (bakedFor): her body's own pictures (her bare skin), what is worn now, her hair. */
   baked?: BakedOn;
+  /** 🦴 Its skull's bone (null: none found; undefined: not looked for yet). */
+  head?: THREE.Bone | null;
+  /** 🙈 Its head hidden from its own camera: the numbers its skin's shader reads (headHidden). */
+  headHide?: HeadUniforms;
+}
+
+/** How many of a skull's bones (the skull, its jaw, eyes...) the head-hiding shader reads. */
+const HEAD_BONES = 8;
+/** The numbers a head-hiding shader reads: hidden or not, and which bones are the head (-1: none). */
+interface HeadUniforms { uHideHead: { value: number }; uHeadBones: { value: number[] } }
+/** Materials already given the head-hiding lines. */
+const HEAD_PATCHED = new WeakSet<THREE.Material>();
+/**
+ * A copy of a material with the head-hiding lines (GDM's `hideHeadPatch`, unchanged in what it does): each point carries
+ * the share of it the head's bones move; where that is over half, the pixel is left out while `uHideHead` is on. What the
+ * material already adds to its shader (a live body's kicks) is kept, these lines after it.
+ */
+function patchHead(mat: THREE.Material, u: HeadUniforms): THREE.Material {
+  const m = mat.clone();
+  const before = mat.onBeforeCompile, key = mat.customProgramCacheKey;
+  m.onBeforeCompile = function (shader, renderer) {
+    before.call(this, shader, renderer);
+    Object.assign(shader.uniforms, u);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nuniform float uHideHead;\nuniform float uHeadBones[${HEAD_BONES}];\nvarying float vHeadShare;`)
+      .replace('#include <skinning_vertex>', `#include <skinning_vertex>
+vHeadShare = 0.0;
+#ifdef USE_SKINNING
+if (uHideHead > 0.5) {
+  for (int b = 0; b < ${HEAD_BONES}; b++) {
+    float bone = uHeadBones[b];
+    if (bone < 0.0) continue;
+    vHeadShare += (abs(skinIndex.x - bone) < 0.5 ? skinWeight.x : 0.0) + (abs(skinIndex.y - bone) < 0.5 ? skinWeight.y : 0.0)
+                + (abs(skinIndex.z - bone) < 0.5 ? skinWeight.z : 0.0) + (abs(skinIndex.w - bone) < 0.5 ? skinWeight.w : 0.0);
+  }
+}
+#endif`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform float uHideHead;\nvarying float vHeadShare;`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif (uHideHead > 0.5 && vHeadShare > 0.5) discard;`);
+  };
+  m.customProgramCacheKey = function () { return `${key.call(this)}|hidehead`; };
+  m.needsUpdate = true;
+  HEAD_PATCHED.add(m);
+  return m;
 }
 
 /** A baked character's state on one copy. */
@@ -523,7 +577,13 @@ export class LiveModels {
    * Draw every model of this frame into the atlas. Returns where each one is.
    * Instances not in `items` are let go.
    */
-  frame(items: LiveDraw[], dt: number): Map<number, Cell> {
+  /**
+   * Pose and draw this frame's models. Each one with `at` (🧊 a 3D room's real models) is posed and stood in `world`
+   * (Scene3D's `models`, drawn by the room's own camera); the rest are drawn into cells of the atlas, as ever.
+   * `between` is called once the real models are posed and before any cell is drawn: the game places its camera there
+   * (a first-person camera at a head bone posed this frame) and turns the cards to it.
+   */
+  frame(items: LiveDraw[], dt: number, world: THREE.Object3D | null = null, between?: () => void): Map<number, Cell> {
     this.frameNo++;
     const cells = new Map<number, Cell>();
     const r = this.renderer;
@@ -531,6 +591,7 @@ export class LiveModels {
     r.clear();
     // Pack the cells into the atlas in rows (shrinking them all if they don't fit).
     const todo: { item: LiveDraw; live: Live | null; src: Source | null; w: number; h: number }[] = [];
+    const inWorld: { item: LiveDraw; live: Live; src: Source }[] = [];
     this.ccbs?.beginFrame(new Set(items.filter((i) => i.look.ccbs).map((i) => i.of ?? i.id)));
     for (const item of items) {
       if (item.look.ccbs) {
@@ -562,6 +623,10 @@ export class LiveModels {
       const bs = item.look.baked?.shape, baked = bs ? this.shapeNow(item.look, bs) : null;
       const weights = shapeWeights(item.look), sk = JSON.stringify(weights) + (baked ? `|${bs}` : '');
       if (sk !== live.shapeKey) { live.parts = shapeLevels(src, weights, baked ? { id: bs!, shape: baked } : null); live.shapeKey = sk; live.level = -1; }
+      // 🧊 a real model in a 3D room: posed and stood in the room's own scene below, after the atlas
+      if (item.at && world) { inWorld.push({ item, live, src }); continue; }
+      // (back from a 3D room: drawn into the atlas again)
+      if (live.pivot.parent !== this.scene) { this.scene.add(live.pivot); live.pivot.position.set(0, 0, 0); live.pivot.scale.setScalar(1); this.headHidden(live, false); }
       const [cw, ch] = cellSize(item);
       const k = Math.min(1, CELL_MOST / Math.max(cw, ch, 1));
       todo.push({ item, live, src, w: Math.max(2, Math.round(cw * k)), h: Math.max(2, Math.round(ch * k)) });
@@ -582,6 +647,18 @@ export class LiveModels {
 
     let tris = 0;
     for (const live of this.lives.values()) live.pivot.visible = false;
+    // 🧊 the 3D room's real models: each posed, given its lighter copy for its size on the screen, and stood where it is
+    // in the room -- its feet at its place, as tall as its box, turned the way it faces (pose: 90 + dir round the up)
+    for (const { item, live, src } of inWorld) {
+      if (live.pivot.parent !== world) world!.add(live.pivot);
+      this.pose(live, src, item, dt);
+      tris += this.setDetail(live, src, item.look, item.at!.screenH);
+      live.pivot.position.set(item.at!.x, item.at!.z, item.at!.y);
+      live.pivot.scale.setScalar(item.at!.h / Math.max(1e-6, src.height));
+      live.pivot.visible = true;
+      this.headHidden(live, !!item.hideHead);
+    }
+    between?.();
     todo.forEach((t, i) => {
       const spot = spots[i];
       if (!spot) return;
@@ -1053,6 +1130,52 @@ export class LiveModels {
     live.touch.step(item.playing ? dt : 0, kick, mood, on, !running);
   }
   /** Her skin's shader shows her baby's kicks (the builder's own smooth bump round each: softBody.ts), on her own copy. */
+  // ============================================================
+  // 👁 Its head, for a first-person camera (Galaxy Defenders' way: Game/src/heroine/fast/fastHeroine.ts `eyeView`,
+  // `hideHeadPatch`): where its head bone is in the 3D room, and its head left out of the picture at its own eyes
+  // ============================================================
+  /**
+   * 🦴 Where its head bone is now in the 3D room (Scene3D's X, Y up, Z), as posed this frame -- a person standing in a
+   * 3D room (`at`); null for one that isn't (no human skeleton, or drawn into a cell).
+   */
+  headOf(id: number): THREE.Vector3 | null {
+    const live = this.lives.get(id);
+    const bone = live ? this.headBone(live) : null;
+    if (!live || !bone || live.pivot.parent === this.scene || !live.pivot.visible) return null;
+    bone.updateWorldMatrix(true, false);
+    return new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld);
+  }
+  /** Its skull's bone (a person's: the Character Builder's walk finds it by its place in the skeleton). */
+  private headBone(live: Live): THREE.Bone | null {
+    if (live.head !== undefined) return live.head;
+    const skin = live.measure ? findSkin(live.pivot) : null;
+    live.head = skin && live.measure ? skin.skeleton.bones[live.measure.joints.head] ?? null : null;
+    return live.head;
+  }
+  /**
+   * 🙈 ITS HEAD HIDDEN FROM ITS OWN CAMERA, NOT MOVED OR SHRUNK (GDM, Joshua 2026-11-20: "don't scale the head down or
+   * anything, just hide it"): every point its head's bones carry over half of is left out of the picture by a few lines
+   * in its skin's shader -- its neck, shoulders, belly and hands still drawn, so looking down shows them. Its hair
+   * (a baked character's, on its head) is simply not drawn. This copy's own materials (as a live body's kicks have).
+   */
+  private headHidden(live: Live, on: boolean) {
+    if (!on && !live.headHide) return;
+    if (on && !live.headHide) {
+      const bone = this.headBone(live), skin = bone ? findSkin(live.pivot) : null;
+      const bones: number[] = [];
+      bone?.traverse((b) => { const k = skin!.skeleton.bones.indexOf(b as THREE.Bone); if (k >= 0 && bones.length < HEAD_BONES) bones.push(k); });
+      live.headHide = { uHideHead: { value: 0 }, uHeadBones: { value: Array.from({ length: HEAD_BONES }, (_, i) => bones[i] ?? -1) } };
+    }
+    const u = live.headHide!;
+    u.uHideHead.value = on ? 1 : 0;
+    // (each of its materials patched once -- again if something gave it a new one since: a live body's kicks do)
+    if (on) for (const mesh of live.meshes) {
+      const one = (mat: THREE.Material) => (HEAD_PATCHED.has(mat) ? mat : patchHead(mat, u));
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(one) : one(mesh.material);
+    }
+    for (const h of live.baked?.hair ?? []) h.visible = !on;
+  }
+
   private attachKicks(live: Live) {
     const rest = new THREE.Matrix4();
     const kick: KickUniforms = {
@@ -1302,7 +1425,7 @@ export class LiveModels {
 
   private drop(live: Live) {
     for (const h of [...(live.baked?.hair ?? []), ...(live.baked?.cloth ?? [])]) for (const m of Array.isArray(h.material) ? h.material : [h.material]) m.dispose();
-    this.scene.remove(live.pivot);
+    live.pivot.removeFromParent();   // (the atlas's scene, or a 3D room's)
     live.mixer?.stopAllAction();
     live.rig?.dispose();
     this.lives.delete(live.id);

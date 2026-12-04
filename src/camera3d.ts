@@ -5,6 +5,7 @@
 // static cameras in the room that looks/tracks at nodes, fixed at an angle, lock it relative to a node"; "let's get a
 // 3D camera system working before adding a lot of stuff"). The first step: 📍 Static (fixed, tracking a node, or riding
 // along with one), 🧍 Third person, 👁 First person, 🔄 Orbit. (Chase, drone, cinematic and blends: next.)
+// v2.5.2 (Galaxy Defenders' first person, Joshua 2026-12-03): 👁 at a person's 🦴 head bone in a room of real 3D models.
 //
 // Pure: where a camera is and where it looks, from the camera and what it's on -- the game (runtime.ts draw3d) and the
 // editor's 🧊 3D view ("🎥 Look through") ask the same. A room in 3D draws x across, y into the room, z up; the 3D
@@ -35,12 +36,12 @@ export const CAMERA3D_LOOKS: readonly { look: NonNullable<Camera3D['look']>; lab
 export const CAM3D_DEFAULT = {
   static: { z: 160, yaw: 0, pitch: 20, roll: 0, fov: 50, smooth: 0, ox: 0, oy: -160, oz: 120 },
   third: { yaw: 0, pitch: 0, distance: 220, height: 120, fov: 55, smooth: 0.85, ox: 0, oy: 0, oz: 0 },
-  first: { yaw: 0, pitch: 0, eye: 0.85, fov: 70, smooth: 0.5, ox: 0, oy: 0, oz: 0 },
+  first: { yaw: 0, pitch: 0, eye: 0.85, fov: 70, smooth: 0.5, ox: 0, oy: 0, oz: 0, eyeAhead: 7.5, eyeUp: 5.1 },
   orbit: { yaw: 0, pitch: 40, distance: 520, fov: 45, smooth: 0.85 },
 } as const;
 
 /** A camera's number, or its kind's default. */
-export function camNum(cam: Camera3D, key: 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll' | 'ox' | 'oy' | 'oz' | 'distance' | 'height' | 'eye' | 'fov' | 'smooth'): number {
+export function camNum(cam: Camera3D, key: 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll' | 'ox' | 'oy' | 'oz' | 'distance' | 'height' | 'eye' | 'fov' | 'smooth' | 'eyeAhead' | 'eyeUp'): number {
   const v = cam[key];
   if (typeof v === 'number' && Number.isFinite(v)) return v;
   const d = CAM3D_DEFAULT[cam.kind] as Record<string, number>;
@@ -49,7 +50,13 @@ export function camNum(cam: Camera3D, key: 'x' | 'y' | 'z' | 'yaw' | 'pitch' | '
 
 /** What a camera is on, as the game (or the editor) has it now: its middle on the floor, its feet's height, how tall it
  *  is, and where it faces (degrees: 0 east, 90 north -- up the room -- as a node's angle). */
-export interface Cam3DSubject { x: number; y: number; z: number; h: number; facing: number }
+export interface Cam3DSubject {
+  x: number; y: number; z: number; h: number; facing: number;
+  /** 🦴 Its head bone, where it is now in the 3D scene (X, Y up, Z) -- a person standing in a 3D room as a real model. */
+  head?: { x: number; y: number; z: number } | null;
+}
+/** How tall a person a node's box stands for (m): a camera's centimetres (eyes ahead, up) are its share of the box. */
+export const PERSON_METRES = 1.7;
 
 /** Where a camera is and what it looks at -- in the 3D scene's own X (room x), Y (up), Z (room y) -- its roll and lens. */
 export interface Cam3DPose { px: number; py: number; pz: number; tx: number; ty: number; tz: number; roll: number; fov: number }
@@ -90,6 +97,16 @@ export function cameraPose(cam: Camera3D, s: Cam3DSubject | null, mid: { x: numb
   if (cam.kind === 'first') {
     if (!s) return ahead(mid.x, 80, mid.y, camNum(cam, 'yaw'), camNum(cam, 'pitch'));
     const f = frame(s), ox = camNum(cam, 'ox'), oy = camNum(cam, 'oy'), oz = camNum(cam, 'oz');
+    if (s.head && cam.bone !== 'off') {
+      // 🦴 AT ITS HEAD BONE (GDM: the camera fixed at her eyes, 7.5 cm ahead of the base of her skull and 5.1 cm above
+      // it, along her face and her head's own up -- her head held to look where the camera looks): looking where it faces
+      // and the camera's own turn and tilt say; its eyes ahead and up along that look, then its offsets as it faces
+      const yaw = yawOfFacing(s.facing) + camNum(cam, 'yaw'), pitch = Math.max(-89, Math.min(89, camNum(cam, 'pitch')));
+      const [lx, ly, lz] = lookWay(yaw, pitch);
+      const yr = yaw * RAD, pr = pitch * RAD, ux = Math.sin(yr) * Math.sin(pr), uy = Math.cos(pr), uz = -Math.cos(yr) * Math.sin(pr);
+      const cm = s.h / (PERSON_METRES * 100), a = camNum(cam, 'eyeAhead') * cm, u = camNum(cam, 'eyeUp') * cm;
+      return ahead(s.head.x + lx * a + ux * u + f.rx * ox + f.fx * oy, s.head.y + ly * a + uy * u + oz, s.head.z + lz * a + uz * u + f.rz * ox + f.fz * oy, yaw, pitch);
+    }
     const eye = s.z + s.h * Math.max(0, Math.min(2, camNum(cam, 'eye'))) + oz;
     return ahead(s.x + f.rx * ox + f.fx * oy, eye, s.y + f.rz * ox + f.fz * oy, yawOfFacing(s.facing) + camNum(cam, 'yaw'), camNum(cam, 'pitch'));
   }
