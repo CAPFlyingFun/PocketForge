@@ -1244,3 +1244,10 @@ button.off-tag { cursor: pointer; min-height: 24px; }
 .body-row input[type=range] { flex: 1; }
 .body-reset { flex: none; width: 36px; height: 36px; }
 
+
+/* 🚫 Press-and-hold never selects or copies the app (the room, headers, toolbars, buttons, windows' title bars); typing
+   boxes and the code editor stay selectable so text can still be copied there. */
+html, body { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+canvas, button, img, header, nav, .scene-wrap, .scene-wrap *, .ws-room-body, .ws-room-body *, .ws-bar, .ws-bar *,
+.ws-dock-head, .stage, .stage * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, select, [contenteditable], [contenteditable] *, .cm-content, .cm-content *, .ws-code, .ws-code *, pre, code { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
