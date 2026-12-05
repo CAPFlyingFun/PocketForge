@@ -6,7 +6,7 @@
 // the window scrolls, so the colours and the numbers never go out of step with it.
 // ------------------------------------------------------------
 import { h } from '../../ui';
-import { withAutocomplete } from '../codeHelp';
+import { withAutocomplete, BUILT_IN } from '../codeHelp';
 import { checkCode, type Diag, type Known } from './codeCheck';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -24,6 +24,7 @@ export function highlight(code: string): string {
   return out + esc(code.slice(last)) + '\n';
 }
 
+export interface Hit { title: string; text: string; go: () => void }
 export interface CodeEditor { el: HTMLElement; focusLine(line: number): void; refresh(): void }
 
 export function createCodeEditor(opts: {
@@ -32,6 +33,9 @@ export function createCodeEditor(opts: {
   set?: (code: string) => void;
   known: () => Known;
   onDiag?: (d: Diag[]) => void;
+  /** where a name is made (go to definition) and where it is used (where used) */
+  define?: (word: string) => Hit[];
+  usages?: (word: string) => Hit[];
 }): CodeEditor {
   const readOnly = !opts.set;
   const gut = h('pre', { class: 'ce-gut', 'aria-hidden': 'true' });
@@ -105,12 +109,49 @@ export function createCodeEditor(opts: {
   findIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); next(e.shiftKey); } });
   function toggleFind(on?: boolean) { findBar.hidden = on === undefined ? !findBar.hidden : !on; if (!findBar.hidden) { findIn.focus(); const s = ta.value.slice(ta.selectionStart, ta.selectionEnd); if (s && !s.includes('\n')) findIn.value = s; showCount(); } }
 
+  // ---- the name under the caret: signature, go to definition, where used ----
+  const wordHere = () => {
+    const t = ta.value, at = ta.selectionStart; let s = at, e = at;
+    while (s > 0 && /[\w$]/.test(t[s - 1])) s--; while (e < t.length && /[\w$]/.test(t[e])) e++;
+    return t.slice(s, e);
+  };
+  const sig = h('div', { class: 'ce-sig', hidden: true });
+  const showSig = () => {
+    // (the call the caret is inside: the nearest "name(" to the left that is not closed yet)
+    const t = ta.value.slice(0, ta.selectionStart); let depth = 0, i = t.length - 1;
+    for (; i >= 0; i--) { if (t[i] === ')') depth++; else if (t[i] === '(') { if (depth === 0) break; depth--; } }
+    let item;
+    if (i > 0) { const m = /([\w$.]+)$/.exec(t.slice(0, i)); const nm = m?.[1]; if (nm) item = BUILT_IN.find((b) => b.insert === nm + '(' || b.insert === 'self.' + nm + '(' || b.insert.endsWith('.' + nm + '(')); }
+    sig.hidden = !item; if (item) sig.textContent = `${item.label} — ${item.desc}`;
+  };
+  ta.addEventListener('keyup', showSig); ta.addEventListener('click', showSig);
+  const results = h('div', { class: 'ce-res', hidden: true });
+  const showHits = (title: string, hits: Hit[]) => {
+    results.hidden = false;
+    results.replaceChildren(h('div', { class: 'ce-res-h' }, title, h('button', { class: 'ce-b', type: 'button', 'aria-label': 'Close', onclick: () => { results.hidden = true; } }, '✕')),
+      ...(hits.length ? hits.map((x) => h('button', { class: 'ce-d', type: 'button', onclick: x.go }, h('b', null, x.title), ` ${x.text}`)) : [h('div', { class: 'ce-ok' }, 'Nothing found.')]));
+  };
+  const ask = (kind: 'define' | 'usages') => {
+    const w = wordHere(); if (!w) { showHits('Put the caret on a name first', []); return; }
+    const f = opts[kind]; showHits(kind === 'define' ? `Where “${w}” is made` : `Where “${w}” is used`, f ? f(w) : []);
+  };
+  // the keys a phone's keyboard hides
+  const keys = ['Tab', '(', ')', '{', '}', '[', ']', ';', '.', '=', '"', "'", '+', '-', '!', '&', '|', '<', '>'];
+  const keyBar = h('div', { class: 'ce-keys', hidden: readOnly }, ...keys.map((k) =>
+    h('button', { class: 'ce-k', type: 'button', onpointerdown: (e: Event) => e.preventDefault(), onclick: () => {
+      const ins = k === 'Tab' ? '  ' : k, s = ta.selectionStart, t = ta.selectionEnd;
+      edit(ta.value.slice(0, s) + ins + ta.value.slice(t), [s + ins.length, s + ins.length]); ta.focus({ preventScroll: true }); showSig();
+    } }, k)));
+
   const bar = h('div', { class: 'ce-bar' },
     !readOnly && h('button', { class: 'ce-b', type: 'button', title: 'Undo', 'aria-label': 'Undo', onclick: undo }, '↶'),
     !readOnly && h('button', { class: 'ce-b', type: 'button', title: 'Redo', 'aria-label': 'Redo', onclick: redo }, '↷'),
     h('button', { class: 'ce-b', type: 'button', title: 'Find and replace', onclick: () => toggleFind() }, '🔍 Find'),
+    h('button', { class: 'ce-b', type: 'button', title: 'Where the name under the caret is made', onclick: () => ask('define') }, '➜ Definition'),
+    h('button', { class: 'ce-b', type: 'button', title: 'Where the name under the caret is used', onclick: () => ask('usages') }, '🔗 Used'),
     readOnly && h('span', { class: 'ce-ro' }, 'read only: the code these blocks make'));
   root.prepend(bar, findBar);
+  root.append(results, sig, keyBar);
 
   function scrollToLine(line: number) {
     const sc = root.querySelector<HTMLElement>('.ce-scroll')!;

@@ -12,6 +12,8 @@ import { knownVars } from '../../names';
 import { SELF_PROPS } from '../../names';
 import { createCodeEditor, type CodeEditor } from './codeEditor';
 import type { ObjectDef } from '../../types';
+import type { Hit } from './codeEditor';
+import { openCodeHook } from './codeHook';
 
 const picked = new Map<string, number>(); // (which event each node's window shows)
 
@@ -29,6 +31,23 @@ export function renderCodeWindow(body: HTMLElement, obj: ObjectDef): void {
     for (const v of state.project.globals ?? []) names.add(v.name);
     return { names };
   };
+  const codeOf = (e: ObjectDef['events'][number]) => e.actions.length === 1 && e.actions[0].block === 'code' ? String(e.actions[0].args.code ?? '') : eventToCode(e);
+  const scan = (word: string, onlyMake: boolean): Hit[] => {
+    const re = new RegExp(`(?<![\\w$])${word.replace(/\$/g, '\\$')}(?![\\w$])`);
+    const make = new RegExp(`(?:\\b(?:var|let|const|function)\\s+${word.replace(/\$/g, '\\$')}\\b|(?<![\\w$.])${word.replace(/\$/g, '\\$')}\\s*(?:[-+*/]?=)(?!=)|\\b(?:self(?:\\.vars)?|global|game\\.vars)(?:\\.|\\[["'])${word.replace(/\$/g, '\\$')}["']?\\]?\\s*(?:[-+*/]?=)(?!=))`);
+    const out: Hit[] = [];
+    for (const o of state.project.objects) o.events.forEach((e, k) => codeOf(e).split('\n').forEach((ln, li) => {
+      if ((onlyMake ? make : re).test(ln)) out.push({ title: `${o.name} › ${eventTitle(e)} · line ${li + 1}`, text: ln.trim().slice(0, 80), go: () => { picked.set(o.id, k); (openCodeHook.open?.(o.id)); renderCodeWindow(body, o.id === obj.id ? obj : o); } }) ;
+    }));
+    return out;
+  };
+  const define = (word: string): Hit[] => {
+    const out = scan(word, true);
+    for (const v of obj.vars ?? []) if (v.name === word) out.push({ title: `${obj.name} › Variables`, text: `${word} starts at ${JSON.stringify(v.value)}`, go: () => openCodeHook.open?.(obj.id) });
+    for (const v of state.project.globals ?? []) if (v.name === word) out.push({ title: 'Game variables', text: `${word} starts at ${JSON.stringify(v.value)}`, go: () => {} });
+    for (const o of state.project.objects) if (o.name === word) out.push({ title: 'Node', text: `${o.name}: tap to open its windows`, go: () => openCodeHook.node?.(o.id) });
+    return out;
+  };
   const chips = h('div', { class: 'ws-code-evs' }, ...evs.map((ev, k) =>
     h('button', { class: 'ws-chip' + (k === i ? ' on' : '') + (ev.actions.length === 1 && ev.actions[0].block === 'code' ? '' : ' ro'), type: 'button', onclick: () => { picked.set(obj.id, k); renderCodeWindow(body, obj); } }, eventTitle(ev))));
   root.append(chips);
@@ -37,9 +56,9 @@ export function renderCodeWindow(body: HTMLElement, obj: ObjectDef): void {
   let ed: CodeEditor;
   if (onlyCode) {
     const a = ev.actions[0];
-    ed = createCodeEditor({ get: () => String(a.args.code ?? ''), set: (c) => { a.args.code = c; changed('inspector'); }, known });
+    ed = createCodeEditor({ get: () => String(a.args.code ?? ''), set: (c) => { a.args.code = c; changed('inspector'); }, known, define, usages: (w) => scan(w, false) });
   } else {
-    ed = createCodeEditor({ get: () => eventToCode(ev) || '// (no blocks yet)', known });
+    ed = createCodeEditor({ get: () => eventToCode(ev) || '// (no blocks yet)', known, define, usages: (w) => scan(w, false) });
     root.append(h('button', { class: 'ce-b ce-turn', type: 'button', onclick: () => {
       if (ev.actions.length && !confirm('Replace these blocks with one Custom code block?')) return;
       ev.actions = [{ block: 'code', args: { code: (eventToCode(ev) ? eventToCode(ev) + '\n' : '') } }];

@@ -10,6 +10,7 @@ import { state, selectedObject } from '../state';
 import { roomsOf } from '../../rooms';
 import { currentGameId } from '../../home/homeLink';
 import { renderEventsWindow, renderObjectWindow } from '../inspector';
+import { openCodeHook } from './codeHook';
 import { renderCodeWindow } from './codeWindow';
 import { nodeIcon } from '../roomStage';
 import { Board, WORLD, type BoardSave, type WinSpec } from './board';
@@ -250,5 +251,6 @@ export function createWorkspace(): Workspace {
       else save();
     },
   };
+  openCodeHook.open = (id) => ws.openCode(id); openCodeHook.node = (id) => ws.openNode(id);
   return ws;
 }
