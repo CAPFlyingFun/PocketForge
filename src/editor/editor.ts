@@ -779,6 +779,19 @@ export function startEditor(root: HTMLElement) {
     ]);
     if (!obj) toast('Pick a node in the room or Select menu to edit its logic.');
   }
+  /** </> The Code button on a held copy: how do you want to open its logic? */
+  function codeActionSheet() {
+    const obj = selectedObject();
+    if (!obj) { toast('Pick a node first.'); return; }
+    tiles5('Code', [
+      { title: `Code · ${obj.name}`, tiles: [
+        { icon: '🧩', label: 'Blocks', sub: 'when / do blocks', act: () => setEnv('events') },
+        { icon: '</>', label: 'Code', sub: 'its script, in the inspector', act: () => { setEnv('room'); state.tab = 'code'; changed('inspector'); openDock('insp'); } },
+        { icon: '⚡', label: 'Hybrid', sub: 'blocks and code side by side', act: () => { setEnv('workspace'); workspace.openCode(obj.id); } },
+      ] },
+    ]);
+  }
+  window.addEventListener('pf:code', codeActionSheet);
   function goRoom(id: string) { state.roomId = id; state.selectedInstanceId = null; state.selectedIds = []; changed('all'); }
   function copyRoom() {
     const p = state.project, rooms = roomsOf(p), room = editRoom(), at = rooms.indexOf(room);

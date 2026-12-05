@@ -9,6 +9,7 @@
 //                  to resize it (the UI is drawn in every tool, as the game will)
 // ------------------------------------------------------------
 import { searchHooks } from './search';
+import { icon } from '../icons';
 import { gridCells } from '../grids';
 import { drawSprite } from '../runtime';
 import { lookOf } from '../copies';
@@ -543,6 +544,15 @@ export class SceneView {
         this.canvas.setPointerCapture(e.pointerId);
         return;
       }
+      // ✥ the drag handle (below the copy): a grip to move a copy too small to grab by its middle
+      const g = this.dragHandle(sel, w, h);
+      if (Math.hypot(pt.x - g.x, pt.y - g.y) < reach) {
+        const room = editRoom();
+        const starts = pickedIds().map((id) => room.scene.find((i) => i.id === id)).filter((i): i is Instance => !!i && !i.locked).map((i) => ({ id: i.id, x: i.x, y: i.y }));
+        this.drag = { id: sel.id, dx: pt.x - sel.x, dy: pt.y - sel.y, x0: pt.x, y0: pt.y, starts, moved: false, again: false };
+        this.canvas.setPointerCapture(e.pointerId);
+        return;
+      }
       if (!sel.own?.angle) {
         // (a corner is taken from round it; on the copy itself only right at the corner, so a small copy can still be
         // dragged by its middle)
@@ -816,34 +826,37 @@ export class SceneView {
   private trashEl: HTMLElement | null = null;
   private trashTimer = 0;
   private hideTrash() { clearTimeout(this.trashTimer); this.trashEl?.remove(); this.trashEl = null; }
-  /** 📋 🗑 A held copy gets a Duplicate and a trash can by it: tap one to copy or delete what's picked. */
+  /** 📋 🗑 </> A held copy gets a little bar: Duplicate, Delete and Code (its blocks, code or both). */
   private showTrash(id: string) {
     this.hideTrash();
     const b = this.screenBox(id); if (!b) return;
     const r = this.canvas.getBoundingClientRect();
     const wrap = document.createElement('div');
-    const btn = (icon: string, label: string, color: string, bg: string, act: () => void) => {
+    const btn = (name: string, label: string, color: string, bg: string, act: () => void) => {
       const el = document.createElement('button');
-      el.type = 'button'; el.textContent = icon; el.setAttribute('aria-label', label);
-      el.style.cssText = `width:52px;height:52px;border-radius:26px;border:2px solid ${color};background:${bg};font-size:26px;box-shadow:0 4px 14px rgba(0,0,0,.5)`;
+      el.type = 'button'; el.setAttribute('aria-label', label); el.title = label;
+      const ic = icon(name); if (ic) el.append(ic); else el.textContent = label;
+      el.style.cssText = `width:52px;height:52px;border-radius:26px;border:2px solid ${color};background:${bg};color:${color};display:flex;align-items:center;justify-content:center;padding:0;box-shadow:0 4px 14px rgba(0,0,0,.5)`;
+      const svg = el.querySelector('svg'); if (svg) { svg.style.width = '26px'; svg.style.height = '26px'; }
       el.addEventListener('click', () => { this.hideTrash(); act(); });
       return el;
     };
     wrap.append(
-      btn('📋', 'Duplicate', '#3b82f6', '#13203a', () => void import('./roomStage').then((m) => m.duplicatePicked())),
-      btn('🗑', 'Delete', '#ef4444', '#2a1417', () => {
+      btn('duplicate', 'Duplicate', '#5aa7ff', '#13203a', () => void import('./roomStage').then((m) => m.duplicatePicked())),
+      btn('delete', 'Delete', '#ff6b6b', '#2a1417', () => {
         const ids = new Set(pickedIds()), room = editRoom();
         room.scene = room.scene.filter((i) => !ids.has(i.id));
         state.selectedInstanceId = null; state.selectedIds = [];
         changed('scene'); toast('🗑 Deleted (↩ Undo brings it back)', 1800);
-      }));
-    const w = 52 * 2 + 10;
+      }),
+      btn('code', 'Code', '#4ddc8a', '#12261c', () => window.dispatchEvent(new CustomEvent('pf:code'))));
+    const w = 52 * 3 + 10 * 2;
     const x = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + b.x + b.w / 2 - w / 2));
     let y = r.top + b.y - 66; if (y < 8) y = r.top + b.y + b.h + 14;
     wrap.style.cssText = `position:fixed;left:${x}px;top:${y}px;display:flex;gap:10px;z-index:90`;
     wrap.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     document.body.appendChild(wrap); this.trashEl = wrap;
-    this.trashTimer = window.setTimeout(() => this.hideTrash(), 5000);
+    this.trashTimer = window.setTimeout(() => this.hideTrash(), 6000);
   }
   private endPress() { if (this.press) { clearTimeout(this.press.timer); this.press = null; } }
 
@@ -857,6 +870,11 @@ export class SceneView {
     if (deg) (inst.own ??= {}).angle = deg;
     else if (inst.own) { delete inst.own.angle; if (!Object.keys(inst.own).length) delete inst.own; }
     this.draw();
+  }
+
+  /** ✥ Where a copy's drag handle is: under its bottom middle. */
+  private dragHandle(inst: Instance, w: number, h: number) {
+    return { x: inst.x + w / 2, y: inst.y + h + 26 / this.scale };
   }
 
   /** 🔄 Where a copy's turn handle is: over its 📍 pivot, past its top, turned with it (it turns round its pivot). */
@@ -1169,8 +1187,20 @@ export class SceneView {
           const pv = pivotOf(obj.sprite), t = this.turnHandle(inst, w, h), a = (look.angle * Math.PI) / 180, top = { x: inst.x + pv.x * w - (pv.y * h + 3) * Math.sin(a), y: inst.y + pv.y * h - (pv.y * h + 3) * Math.cos(a) };
           ctx.strokeStyle = '#4da3ff'; ctx.lineWidth = 2 / this.scale;
           ctx.beginPath(); ctx.moveTo(top.x, top.y); ctx.lineTo(t.x, t.y); ctx.stroke();
-          ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#4da3ff'; ctx.lineWidth = 2.5 / this.scale;
-          ctx.beginPath(); ctx.arc(t.x, t.y, r * 1.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          const knob = (x: number, y: number, glyph: (k: number) => void) => {
+            const k = 1 / this.scale;
+            ctx.setLineDash([]); ctx.fillStyle = '#16233a'; ctx.strokeStyle = '#4da3ff'; ctx.lineWidth = 2 * k;
+            ctx.beginPath(); ctx.arc(x, y, 13 * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.save(); ctx.translate(x, y); ctx.strokeStyle = '#ffffff'; ctx.fillStyle = '#ffffff'; ctx.lineWidth = 1.8 * k; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+            glyph(k); ctx.restore();
+          };
+          // 🔄 Rotate: a circling arrow
+          knob(t.x, t.y, (k) => { ctx.beginPath(); ctx.arc(0, 0, 6 * k, -Math.PI * 0.15, Math.PI * 1.45); ctx.stroke(); ctx.beginPath(); ctx.moveTo(5.5 * k, -6.5 * k); ctx.lineTo(7.5 * k, -1.5 * k); ctx.lineTo(2.5 * k, -3 * k); ctx.closePath(); ctx.fill(); });
+          // ✥ Drag: four arrows
+          const dg = this.dragHandle(inst, w, h);
+          knob(dg.x, dg.y, (k) => { ctx.beginPath(); ctx.moveTo(-7 * k, 0); ctx.lineTo(7 * k, 0); ctx.moveTo(0, -7 * k); ctx.lineTo(0, 7 * k); ctx.stroke(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.beginPath(); ctx.moveTo(dx * 7.5 * k, dy * 7.5 * k); ctx.lineTo(dx * 4 * k - dy * 2.5 * k, dy * 4 * k + dx * 2.5 * k); ctx.lineTo(dx * 4 * k + dy * 2.5 * k, dy * 4 * k - dx * 2.5 * k); ctx.closePath(); ctx.fill(); } });
+          // ⤡ Resize: a diagonal two-headed arrow on the bottom-right corner
+          if (!look.angle) knob(inst.x + w, inst.y + h, (k) => { ctx.beginPath(); ctx.moveTo(-5 * k, -5 * k); ctx.lineTo(5 * k, 5 * k); ctx.stroke(); for (const sgn of [1, -1]) { ctx.beginPath(); ctx.moveTo(sgn * 6.5 * k, sgn * 6.5 * k); ctx.lineTo(sgn * 1.5 * k, sgn * 6.5 * k); ctx.lineTo(sgn * 6.5 * k, sgn * 1.5 * k); ctx.closePath(); ctx.fill(); } });
           ctx.restore();
         }
       }
