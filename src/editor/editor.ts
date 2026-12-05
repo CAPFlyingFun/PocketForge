@@ -414,6 +414,8 @@ export function startEditor(root: HTMLElement) {
     // (the room editor is lent to the Workspace's Room window while it's shown, and goes back to its own place after)
     if (e !== 'workspace' && center.parentElement !== shell) shell.prepend(center);
     workspace.setShown(e === 'workspace');
+    // (an empty board shows the Room window, so Workspace is never a blank page)
+    if (e === 'workspace' && !workspace.board.all().length) workspace.openRoom();
     markShell();
     if (evWas !== ev || was !== e) changed('inspector');
     requestAnimationFrame(() => fitStage());
