@@ -496,6 +496,7 @@ export class SceneView {
   private snap(v: number) { return state.snap ? Math.round(v / 10) * 10 : Math.round(v); }
 
   private down(e: PointerEvent) {
+    const barWasUp = !!this.trashEl;
     this.hideTrash();
     // (👻 a ghost preview is only looked at -- its bar applies it or not -- a finger moves the view)
     if (state.ghost) { this.panning = { x: e.clientX, y: e.clientY, px: this.panX, py: this.panY, moved: false }; this.canvas.setPointerCapture(e.pointerId); return; }
@@ -538,7 +539,7 @@ export class SceneView {
       // (on the copy itself it's the copy -- to drag, or tapped again for its settings -- not its turn handle: on a
       // phone a small copy's handle reached over its middle)
       const onIt = pt.x > sel.x && pt.x < sel.x + w && pt.y > sel.y && pt.y < sel.y + h;
-      if (!onIt && Math.hypot(pt.x - t.x, pt.y - t.y) < reach) {
+      if (!barWasUp && !onIt && Math.hypot(pt.x - t.x, pt.y - t.y) < reach) {
         const pv = pivotOf(selObj.sprite);
         this.turning = { id: sel.id, cx: sel.x + pv.x * w, cy: sel.y + pv.y * h };
         this.canvas.setPointerCapture(e.pointerId);
@@ -816,7 +817,7 @@ export class SceneView {
   }
   private trashEl: HTMLElement | null = null;
   private trashTimer = 0;
-  private hideTrash() { clearTimeout(this.trashTimer); this.trashEl?.remove(); this.trashEl = null; }
+  private hideTrash() { clearTimeout(this.trashTimer); const was = !!this.trashEl; this.trashEl?.remove(); this.trashEl = null; if (was) this.draw(); }
   /** 📋 🗑 </> A held copy gets a little bar: Duplicate, Delete and Code (its blocks, code or both). */
   private showTrash(id: string) {
     this.hideTrash();
@@ -846,7 +847,7 @@ export class SceneView {
     let y = r.top + b.y - 66; if (y < 8) y = r.top + b.y + b.h + 14;
     wrap.style.cssText = `position:fixed;left:${x}px;top:${y}px;display:flex;gap:10px;z-index:90`;
     wrap.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-    document.body.appendChild(wrap); this.trashEl = wrap;
+    document.body.appendChild(wrap); this.trashEl = wrap; this.draw();
     this.trashTimer = window.setTimeout(() => this.hideTrash(), 6000);
   }
   private endPress() { if (this.press) { clearTimeout(this.press.timer); this.press = null; } }
@@ -1171,8 +1172,9 @@ export class SceneView {
             ctx.beginPath(); ctx.rect(cx - r, cy - r, r * 2, r * 2); ctx.fill(); ctx.stroke();
           }
           const pv = pivotOf(obj.sprite), t = this.turnHandle(inst, w, h), a = (look.angle * Math.PI) / 180, top = { x: inst.x + pv.x * w - (pv.y * h + 3) * Math.sin(a), y: inst.y + pv.y * h - (pv.y * h + 3) * Math.cos(a) };
+          const holding = !!this.trashEl; // (the hold bar is up: Rotate steps aside until it goes)
           ctx.strokeStyle = '#4da3ff'; ctx.lineWidth = 2 / this.scale;
-          ctx.beginPath(); ctx.moveTo(top.x, top.y); ctx.lineTo(t.x, t.y); ctx.stroke();
+          if (!holding) { ctx.beginPath(); ctx.moveTo(top.x, top.y); ctx.lineTo(t.x, t.y); ctx.stroke(); }
           const knob = (x: number, y: number, glyph: (k: number) => void) => {
             const k = 1 / this.scale;
             ctx.setLineDash([]); ctx.fillStyle = '#16233a'; ctx.strokeStyle = '#4da3ff'; ctx.lineWidth = 2 * k;
@@ -1181,7 +1183,7 @@ export class SceneView {
             glyph(k); ctx.restore();
           };
           // 🔄 Rotate: a circling arrow
-          knob(t.x, t.y, (k) => { ctx.beginPath(); ctx.arc(0, 0, 6 * k, -Math.PI * 0.15, Math.PI * 1.45); ctx.stroke(); ctx.beginPath(); ctx.moveTo(5.5 * k, -6.5 * k); ctx.lineTo(7.5 * k, -1.5 * k); ctx.lineTo(2.5 * k, -3 * k); ctx.closePath(); ctx.fill(); });
+          if (!holding) knob(t.x, t.y, (k) => { ctx.beginPath(); ctx.arc(0, 0, 6 * k, -Math.PI * 0.15, Math.PI * 1.45); ctx.stroke(); ctx.beginPath(); ctx.moveTo(5.5 * k, -6.5 * k); ctx.lineTo(7.5 * k, -1.5 * k); ctx.lineTo(2.5 * k, -3 * k); ctx.closePath(); ctx.fill(); });
           ctx.restore();
         }
       }
