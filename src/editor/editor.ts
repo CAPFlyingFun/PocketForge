@@ -30,6 +30,7 @@ import { buildHtml, download, downloadEditorHtml, openProjectFile, openSpriteFil
 import { h, menu, mount, pickFile, sheet, toast } from '../ui';
 import { renderInspector, unfoldEvent } from './inspector';
 import { createWorkspace } from './workspace';
+import { outputHook } from './workspace/outputHook';
 import { setOpen } from './folds';
 import { assetTree, folderOf, pickFolder, setFolder, type TreeKind } from './assetTree';
 import { addUiPiece, placeTemplate } from './uiPanel';
@@ -184,7 +185,9 @@ export function startEditor(root: HTMLElement) {
     h('button', { class: 'btn small', title: 'Clear it', onclick: () => { outLines.length = 0; drawOut(); } }, '🧹 Clear'),
     h('button', { class: 'icon-btn', 'aria-label': 'Close the output', onclick: () => { setOut(false); consoleEl.classList.remove('has'); } }, '✕'));
   const consoleEl = h('div', { class: 'console out5' }, outHead, outList);
+  outputHook.lines = outLines; outputHook.clear = () => { outLines.length = 0; drawOut(); };
   function drawOut() {
+    outputHook.changed?.();
     const errs = outLines.filter((l) => l.kind === 'error').length;
     const last = outLines[outLines.length - 1];
     outLast.textContent = last ? `${errs ? `⚠️ ${errs} · ` : ''}${last.msg}` : 'nothing yet';
@@ -222,6 +225,7 @@ export function startEditor(root: HTMLElement) {
       el.classList.add('err-flash5'); setTimeout(() => el.classList.remove('err-flash5'), 2400);
     }));
   }
+  outputHook.goTo = (w) => goToError(w);
   function setOut(open: boolean) { outOpen = open; consoleEl.classList.toggle('open', open); if (open) consoleEl.classList.add('has'); drawOut(); requestAnimationFrame(() => fitStage()); }
   const toolbar = h('div', { class: 'scene-toolbar bar5' });
   // (under the bar: the tool in use and its own controls -- ▦ the tiles to paint with, 🛤 the path, ＋ the node placed)

@@ -11,6 +11,8 @@ import { roomsOf } from '../../rooms';
 import { currentGameId } from '../../home/homeLink';
 import { renderEventsWindow, renderObjectWindow } from '../inspector';
 import { renderAssetsWindow, showAssets, type AssetTab } from './assetsWindow';
+import { renderVarsWindow, renderOutputWindow } from './varsWindow';
+import { outputHook } from './outputHook';
 import { openCodeHook } from './codeHook';
 import { renderCodeWindow } from './codeWindow';
 import { nodeIcon } from '../roomStage';
@@ -30,6 +32,8 @@ export interface Workspace {
   openCode(objId: string): void;
   /** Open (or bring up) the one Assets window on a tab. */
   openAssets(tab: 'sprites' | 'sounds', pick?: string): void;
+  /** Open (or bring up) one of the single windows: Variables or Output. */
+  openTool(which: 'vars' | 'output'): void;
   /** The workspace is shown / hidden (it saves when hidden). */
   setShown(on: boolean): void;
 }
@@ -60,6 +64,10 @@ export function createWorkspace(): Workspace {
     title: () => '🖼 Assets',
     render: (body) => renderAssetsWindow(body, () => board.refresh()),
   });
+
+  board.register('vars', { color: '#7ee787', minW: 260, minH: 180, title: () => '📊 Variables', render: (body) => renderVarsWindow(body, () => board.refresh()) });
+  board.register('output', { color: '#ff7b72', live: true, minW: 260, minH: 160, title: () => '🐞 Output', render: (body) => renderOutputWindow(body, () => board.refresh()) });
+  outputHook.changed = () => { if (board.has('output')) board.refresh(); };
 
   // ---------- keeping the layout, per game ----------
   const projectKey = () => KEY + (currentGameId() ?? state.project.name ?? '');
@@ -152,6 +160,7 @@ export function createWorkspace(): Workspace {
       group('sprites', '🖼 Sprites', imgs.map((a) => row(h('img', { src: a.dataUrl, alt: '' }), a.name, () => { ws.openAssets('sprites', a.id); if (narrow()) closeDrawer(); }))),
       group('sounds', '🔊 Sounds', snds.map((a) => row('🔊', a.name, () => { ws.openAssets('sounds', a.id); if (narrow()) closeDrawer(); }))),
       group('rooms', '🗺 Rooms', rooms.map((r) => row('🗺', r.name, soon('Rooms')))),
+      group('tools', '🧰 Tools', [row('📊', 'Variables', () => { ws.openTool('vars'); if (narrow()) closeDrawer(); }), row('🐞', 'Output', () => { ws.openTool('output'); if (narrow()) closeDrawer(); })]),
       group('scripts', '📜 Scripts', [], undefined),
       group('windows', '🪟 Windows', winRows, find),
       group('recent', '🕘 Recent windows', recents));
@@ -248,6 +257,15 @@ export function createWorkspace(): Workspace {
         board.open({ id: 'assets', kind: 'assets', x, y, w, h: hh }, false);
       } else board.refresh();
       const g = board.get('assets')!; board.fitRect(g.x, g.y, g.w, g.h, 1); board.focus('assets'); board.cull();
+    },
+    openTool(which) {
+      if (!board.has(which)) {
+        const all = board.all(); const w = which === 'vars' ? 340 : 380, hh = 360, gap = 24;
+        const free = (x: number, y: number) => !all.some((o) => x < o.x + o.w + gap && x + w + gap > o.x && y < o.y + (o.fold ? 24 : o.h) + gap && y + hh + gap > o.y);
+        let x = 200, y = 200; search: for (let r = 0; r < 8; r++) for (let q = 0; q < 6; q++) { const xx = 200 + q * (w + gap), yy = 200 + r * (hh + gap); if (free(xx, yy)) { x = xx; y = yy; break search; } }
+        board.open({ id: which, kind: which, x, y, w, h: hh }, false);
+      } else board.refresh();
+      const g = board.get(which)!; board.fitRect(g.x, g.y, g.w, g.h, 1); board.focus(which); board.cull();
     },
     openCode(id) {
       const o = obj(id); if (!o) return;
