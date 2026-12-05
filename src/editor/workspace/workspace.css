@@ -143,3 +143,7 @@ html.pf-playing .ws5 { visibility: hidden; }
 .ce-keys { flex: none; display: flex; gap: 4px; overflow-x: auto; padding: 5px 6px; background: #1d1f25; border-top: 1px solid var(--line); scrollbar-width: none; }
 .ce-k { flex: none; min-width: 38px; min-height: 36px; background: #2c2f38; border: 1px solid var(--line); color: var(--text); border-radius: 8px; font: 15px ui-monospace, Menlo, monospace; }
 .ce-k:active { background: var(--accent); }
+
+.ws-code-modes { display: flex; gap: 5px; align-items: center; padding: 5px 6px; flex: none; overflow-x: auto; border-bottom: 1px solid var(--line); background: #1d1f25; scrollbar-width: none; } .ws-code-modes .sp { flex: 1; }
+.ws-code-card { flex: 1; min-height: 0; overflow: auto; }
+.ws-both-a { flex: 1 1 50%; } .ws-both-b { flex: 1 1 50%; min-height: 90px; border-top: 2px solid var(--line); }

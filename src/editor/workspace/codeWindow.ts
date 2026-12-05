@@ -14,7 +14,11 @@ import { createCodeEditor, type CodeEditor } from './codeEditor';
 import type { ObjectDef } from '../../types';
 import type { Hit } from './codeEditor';
 import { openCodeHook } from './codeHook';
+import { renderEventCard } from '../inspector';
+import { turnIntoCode, backToBlocks, canGoBack, codeEdited, isOnlyCode } from '../codeBackup';
 
+type Mode = 'blocks' | 'code' | 'both';
+const modes = new Map<string, Mode>(); // (how each node's window shows its event: kept while the page is open)
 const picked = new Map<string, number>(); // (which event each node's window shows)
 
 export function renderCodeWindow(body: HTMLElement, obj: ObjectDef): void {
@@ -52,18 +56,32 @@ export function renderCodeWindow(body: HTMLElement, obj: ObjectDef): void {
     h('button', { class: 'ws-chip' + (k === i ? ' on' : '') + (ev.actions.length === 1 && ev.actions[0].block === 'code' ? '' : ' ro'), type: 'button', onclick: () => { picked.set(obj.id, k); renderCodeWindow(body, obj); } }, eventTitle(ev))));
   root.append(chips);
   const ev = evs[i];
-  const onlyCode = ev.actions.length === 1 && ev.actions[0].block === 'code';
-  let ed: CodeEditor;
-  if (onlyCode) {
-    const a = ev.actions[0];
-    ed = createCodeEditor({ get: () => String(a.args.code ?? ''), set: (c) => { a.args.code = c; changed('inspector'); }, known, define, usages: (w) => scan(w, false) });
-  } else {
-    ed = createCodeEditor({ get: () => eventToCode(ev) || '// (no blocks yet)', known, define, usages: (w) => scan(w, false) });
-    root.append(h('button', { class: 'ce-b ce-turn', type: 'button', onclick: () => {
-      if (ev.actions.length && !confirm('Replace these blocks with one Custom code block?')) return;
-      ev.actions = [{ block: 'code', args: { code: (eventToCode(ev) ? eventToCode(ev) + '\n' : '') } }];
-      changed('inspector'); toast('Turned into code ✏️');
-    } }, ev.actions.length ? 'Turn into code to edit' : 'Start writing code'));
-  }
-  root.append(ed.el);
+  const onlyCode = isOnlyCode(ev);
+  const mode: Mode = modes.get(obj.id) ?? (onlyCode ? 'code' : 'both');
+  const seg = (m: Mode, label: string) => h('button', { class: 'ws-chip' + (m === mode ? ' on' : ''), type: 'button', onclick: () => { modes.set(obj.id, m); renderCodeWindow(body, obj); } }, label);
+  root.append(h('div', { class: 'ws-code-modes' }, seg('blocks', '🧩 Blocks'), seg('code', '</> Code'), seg('both', '◫ Both'), h('span', { class: 'sp' }),
+    canGoBack(ev) && h('button', { class: 'ce-b', type: 'button', title: 'Give the blocks this event had before it was turned into code', onclick: () => {
+      if (codeEdited(ev) && !confirm('You changed the code since it was made from blocks. Going back to the blocks drops those code changes. Go back?')) return;
+      backToBlocks(ev); modes.delete(obj.id); changed('inspector'); toast('Back to blocks 🧩');
+    } }, '↩ Back to blocks'),
+    !onlyCode && h('button', { class: 'ce-b', type: 'button', onclick: () => {
+      if (ev.actions.length && !confirm('Turn these blocks into code? You can come back to the blocks with "Back to blocks".')) return;
+      turnIntoCode(ev); modes.set(obj.id, 'code'); changed('inspector'); toast('Turned into code ✏️');
+    } }, ev.actions.length ? 'Turn into code' : 'Start writing code')));
+  const card = () => h('div', { class: 'inspector-body ws-insp ws-code-card' }, onlyCode
+    ? h('div', { class: 'ws-none', style: { padding: '12px' } }, 'This event is code. Press “Back to blocks” (when it has blocks to go back to), or keep writing code.')
+    : renderEventCard(obj, ev, i));
+  const code = () => {
+    let ed: CodeEditor;
+    if (onlyCode) {
+      const a = ev.actions[0];
+      ed = createCodeEditor({ get: () => String(a.args.code ?? ''), set: (c) => { a.args.code = c; changed('inspector'); }, known, define, usages: (w) => scan(w, false) });
+    } else ed = createCodeEditor({ get: () => eventToCode(ev) || '// (no blocks yet)', known, define, usages: (w) => scan(w, false) });
+    return ed.el;
+  };
+  // (one source of truth: the game runs the event's actions only; the code beside blocks is made from them, read only)
+  if (mode === 'blocks') root.append(card());
+  else if (mode === 'code') root.append(code());
+  else if (onlyCode) root.append(code());
+  else { const a = card(), b = code(); a.classList.add('ws-both-a'); b.classList.add('ws-both-b'); root.append(a, b); }
 }

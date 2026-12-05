@@ -63,6 +63,7 @@ import { uid } from '../sample';
 import { STARTER_SHAPES, toShape } from '../shapes';
 import { gridCells } from '../grids';
 import { h, menu, mount, pickFile, sheet, toast } from '../ui';
+import { turnIntoCode } from './codeBackup';
 import { changed, editRoom, selectedObject, state } from './state';
 import { nodeView } from '../views';
 import { viewPick } from './viewPick';
@@ -1287,6 +1288,7 @@ function renderGroup(obj: ObjectDef, name: string, from: number, to: number) {
   );
 }
 
+export { renderEvent as renderEventCard };
 function renderEvent(obj: ObjectDef, ev: EventDef, ei: number) {
   const objNames = state.project.objects.map((o) => o.name);
 
@@ -1812,7 +1814,7 @@ function renderCodeTab(body: HTMLElement, obj: ObjectDef) {
             class: 'btn small',
             onclick: () => {
               if (!confirm(`Replace these blocks with one Custom code block? (You can still add blocks after.)${offBlocks ? `\n\n⏸ ${offBlocks === 1 ? 'The switched-off block is' : `The ${offBlocks} switched-off blocks are`} left out.` : ''}`)) return;
-              ev.actions = [{ block: 'code', args: { code: eventToCode(ev) + '\n' } }];
+              turnIntoCode(ev);
               changed('inspector');
               toast('Turned into code ✏️');
             },

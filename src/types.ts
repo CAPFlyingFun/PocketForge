@@ -34,6 +34,8 @@ export interface EventDef {
   /** 🧩 Made by a mechanic copied onto the node (mechanics/): its use's id and the mechanic's -- so the mechanic is
    *  never put on twice, and what it made can be found and changed. Only the editor reads it. */
   from?: { use: string; mechanic: string };
+  /** ↔ The blocks this event had before it was turned into code, and the code they made (editor only; never runs). */
+  blocksBackup?: { actions: Action[]; code: string };
 }
 
 /** How an object looks. */
