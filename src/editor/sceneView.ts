@@ -495,6 +495,7 @@ export class SceneView {
   private snap(v: number) { return state.snap ? Math.round(v / 10) * 10 : Math.round(v); }
 
   private down(e: PointerEvent) {
+    this.hideTrash();
     // (👻 a ghost preview is only looked at -- its bar applies it or not -- a finger moves the view)
     if (state.ghost) { this.panning = { x: e.clientX, y: e.clientY, px: this.panX, py: this.panY, moved: false }; this.canvas.setPointerCapture(e.pointerId); return; }
     const pt = this.toScene(e);
@@ -599,6 +600,8 @@ export class SceneView {
       const inst = { id: uid(), objectId: obj.id, x: this.snap(pt.x - obj.sprite.w / 2), y: this.snap(pt.y - obj.sprite.h / 2) };
       editRoom().scene.push(inst);
       state.selectedInstanceId = inst.id;
+      // (one at a time unless ＋ Many is on: back to 👆 Select with the new copy picked, ready to move)
+      if (!state.placeMany) { state.tool = 'move'; state.selectedIds = [inst.id]; state.selectedObjectId = obj.id; changed('all'); return; }
       changed('scene');
       return;
     }
@@ -808,6 +811,30 @@ export class SceneView {
     navigator.vibrate?.(15);
     toast(state.selectedIds.length > 1 ? `☑ ${state.selectedIds.length} picked: drag one to move them all` : '☑ One picked', 1400);
     changed('selection');
+    if (state.selectedInstanceId) this.showTrash(state.selectedInstanceId);
+  }
+  private trashEl: HTMLButtonElement | null = null;
+  private trashTimer = 0;
+  private hideTrash() { clearTimeout(this.trashTimer); this.trashEl?.remove(); this.trashEl = null; }
+  /** 🗑 A held copy gets a trash can by it: tap it to delete what's picked. */
+  private showTrash(id: string) {
+    this.hideTrash();
+    const b = this.screenBox(id); if (!b) return;
+    const r = this.canvas.getBoundingClientRect();
+    const el = document.createElement('button');
+    el.type = 'button'; el.textContent = '🗑'; el.setAttribute('aria-label', 'Delete');
+    const x = Math.max(8, Math.min(window.innerWidth - 60, r.left + b.x + b.w / 2 - 26));
+    let y = r.top + b.y - 66; if (y < 8) y = r.top + b.y + b.h + 14;
+    el.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:52px;height:52px;border-radius:26px;border:2px solid #ef4444;background:#2a1417;font-size:26px;z-index:90;box-shadow:0 4px 14px rgba(0,0,0,.5)`;
+    el.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    el.addEventListener('click', () => {
+      const ids = new Set(pickedIds()), room = editRoom();
+      room.scene = room.scene.filter((i) => !ids.has(i.id));
+      state.selectedInstanceId = null; state.selectedIds = [];
+      this.hideTrash(); changed('scene'); toast('🗑 Deleted (↩ Undo brings it back)', 1800);
+    });
+    document.body.appendChild(el); this.trashEl = el;
+    this.trashTimer = window.setTimeout(() => this.hideTrash(), 5000);
   }
   private endPress() { if (this.press) { clearTimeout(this.press.timer); this.press = null; } }
 

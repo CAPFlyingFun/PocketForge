@@ -29,6 +29,8 @@ export const state = {
   /** 🔹 The node whose copies the inspector changes one at a time (This copy); otherwise its changes go to every copy. */
   thisCopyOf: null as string | null,
   tool: 'move' as Tool,
+  /** ＋ Place keeps going (many copies) when on; off (the default) it places ONE and goes back to 👆 Select with it picked. */
+  placeMany: false,
   /** ⤢ Scale: width and height together (keeps its shape) or each on its own. */
   scaleLinked: true,
   /** 🧱 The tile painted with the Tiles tool ('' rubs out). */

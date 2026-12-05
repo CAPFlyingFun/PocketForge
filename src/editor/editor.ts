@@ -1180,7 +1180,7 @@ export function startEditor(root: HTMLElement) {
       if (obj && !state.selectedInstanceId && !roomPicked && state.tab !== 'game')
         parts = [h('button', { class: 'tool tool-pick place5', 'data-tut': 'tool-place', title: `Place ${obj.name}: tap the room to put copies in`, onclick: () => { state.viewPan = false; state.tool = 'place'; changed('selection'); } },
           '＋ Place ', nodeIcon(obj), ` ${obj.name}`)];
-    } else if (t === 'place') parts = obj ? [h('span', { class: 'row5-lbl' }, '＋ Placing ', nodeIcon(obj), ` ${obj.name}: tap the room`), h('span', { class: 'spacer' }), done] : [lbl('＋ Pick a node in 📁 Library first'), h('span', { class: 'spacer' }), done];
+    } else if (t === 'place') parts = obj ? [h('span', { class: 'row5-lbl' }, '＋ Placing ', nodeIcon(obj), ` ${obj.name}: tap the room`), h('span', { class: 'spacer' }), h('button', { class: 'tool' + (state.placeMany ? ' on' : ''), title: 'Many: keep placing copies until Done. Off: one copy, then back to Select', onclick: () => { state.placeMany = !state.placeMany; changed('selection'); } }, state.placeMany ? '＋ Many: on' : '＋ Many: off'), done] : [lbl('＋ Pick a node in 📁 Library first'), h('span', { class: 'spacer' }), done];
     else if (t === 'scale') parts = [lbl('⤢ Size'), ...scaleControls(), h('span', { class: 'spacer' }), done];
     else if (t === 'tiles') parts = [lbl('▦'), ...tileControls(), h('span', { class: 'spacer' }), done];
     else if (t === 'path') parts = [lbl('〰'), ...pathControls(), h('span', { class: 'spacer' }), done];
