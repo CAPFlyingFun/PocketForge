@@ -150,8 +150,14 @@ export function startEditor(root: HTMLElement) {
     envBtn('events', '🧩', 'Events', 'The picked node’s events, big'),
     envBtn('workspace', '🪟', 'Workspace', 'Floating windows on one big board: a node’s settings and events side by side'),
     envBtn('packs', '📦', 'Packs', 'Packs from PocketForge (mechanics and words), and My Library'));
+  const viewName = h('span', null, 'Scene');
+  const viewsBtn = h('button', {
+    type: 'button', class: 'tool mobile-view-btn', 'data-role': 'views-menu',
+    'aria-label': 'Views', title: 'Choose an editor view', onclick: () => viewsSheet(),
+  }, h('span', { 'aria-hidden': 'true' }, '▦'), viewName, h('span', { 'aria-hidden': 'true' }, '⌄'));
   const topbar = h('header', { class: 'topbar top5' },
     menuBtn,
+    viewsBtn,
     // (🏠 a tap on ⚒️ opens Home, as the name did; sideways it has the game's name beside it)
     h('span', { class: 'logo logo5', role: 'button', tabindex: 0, title: '🏠 Home: your games', style: { cursor: 'pointer' }, onclick: () => openHome(),
       onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openHome(); } } }, '⚒️'),
@@ -314,6 +320,14 @@ export function startEditor(root: HTMLElement) {
   const dockTab = (d: Dock, icon: string, label: string) => h('button', { type: 'button', class: 'dock-tab', 'data-dock': d, 'aria-label': label, onclick: () => tapDock(d) },
     h('i', null, icon), h('span', null, h('b', null, label), dockSub[d]));
   const dockTabs = h('nav', { class: 'docktabs', 'aria-label': 'Panels' }, dockTab('tree', '🌳', 'In this room'), dockTab('lib', '📁', 'Library'), dockTab('insp', '🔧', 'Inspector'));
+  const phoneAction = (id: string, icon: string, label: string, act: () => void) => h('button', {
+    type: 'button', class: 'phone-action', 'data-phone-action': id, 'aria-label': label, title: label, onclick: act,
+  }, h('i', { 'aria-hidden': 'true' }, icon), h('span', null, label));
+  const phoneActions = h('nav', { class: 'phone-actions', 'aria-label': 'Create, select, edit, and logic' },
+    phoneAction('create', '＋', 'Create', createActionSheet),
+    phoneAction('select', '⌖', 'Select', selectActionSheet),
+    phoneAction('edit', '✎', 'Edit', editAction),
+    phoneAction('logic', '🧩', 'Logic', logicActionSheet));
   // ↔ SIDEWAYS, THE TWO SIDE COLUMNS: a bar on each one's inner edge drags it wider or narrower (dragged almost shut:
   // it folds); « » fold one to a thin rail of its buttons, a tap on the rail opens it again. Kept on this device.
   const railBtn = (icon: string, title: string, act: () => void) => h('button', { type: 'button', class: 'rail5-b', title, 'aria-label': title, onclick: act }, icon);
@@ -350,7 +364,7 @@ export function startEditor(root: HTMLElement) {
   };
   const workspace = createWorkspace();
   roomHost.el = center; roomHost.fit = () => fitStage();
-  const shell = h('div', { class: 'shell5' }, center, pTree, pLib, pInsp, dockTabs, railL, railR, colGrip('l'), colGrip('r'), workspace.el);
+  const shell = h('div', { class: 'shell5' }, center, pTree, pLib, pInsp, dockTabs, phoneActions, railL, railR, colGrip('l'), colGrip('r'), workspace.el);
   shell.style.setProperty('--dock-share', String(dockShare));
   for (const side of ['l', 'r'] as const) if (colW[side]) shell.style.setProperty(side === 'l' ? '--lw-user' : '--rw-user', `${colW[side]}px`);
   function setCol(side: 'l' | 'r', folded: boolean) {
@@ -366,6 +380,7 @@ export function startEditor(root: HTMLElement) {
     shell.dataset.left = leftTab;
     shell.dataset.foldL = colFold.l ? '1' : '';
     shell.dataset.foldR = colFold.r ? '1' : '';
+    viewName.textContent = env === 'room' ? 'Scene' : env === '3d' ? '3D' : env === 'events' ? 'Events' : 'Workspace';
     envBar.querySelectorAll<HTMLElement>('[data-env]').forEach((b) => { const on = b.dataset.env === env; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     dockTabs.querySelectorAll<HTMLElement>('[data-dock]').forEach((b) => b.classList.toggle('on', b.dataset.dock === dock && !(env === 'events' && dock === 'insp')));
   }
@@ -389,6 +404,7 @@ export function startEditor(root: HTMLElement) {
   function setEnv(e: Env) {
     const was = env;
     env = e;
+    if (upright()) { dock = null; keepShell(); }
     if (was === '3d' && e !== '3d' && is3dViewOpen()) toggle3dView(sceneWrap, scene.pictures, renderToolbar);
     if (e === '3d' && !is3dViewOpen()) toggle3dView(sceneWrap, scene.pictures, renderToolbar);
     const ev = e === 'events';
@@ -585,6 +601,13 @@ export function startEditor(root: HTMLElement) {
   function mainMenu() {
     const sample = (what: string, make: () => Project) => () => { if (confirm(`Load ${what}? ${keepNote()}`)) void keepAndSet(make()); };
     tiles5(`⚒️ ${state.project.name || 'PocketForge'}`, [
+      { title: 'Views', tiles: [
+        { icon: '🗺', label: 'Scene', sub: 'select and arrange', act: () => setEnv('room') },
+        { icon: '🧊', label: '3D', sub: 'look round the room', act: () => setEnv('3d') },
+        { icon: '🧩', label: 'Events', sub: 'blocks for the selected node', act: () => setEnv('events') },
+        { icon: '🪟', label: 'Workspace', sub: 'advanced board', act: () => setEnv('workspace') },
+        { icon: '📦', label: 'Packs', sub: 'PocketForge library', act: () => { void import('./libraryLink').then((m) => m.openPacks()); } },
+      ] },
       { title: 'Your games', tiles: [
         { icon: '🏠', label: 'Home', sub: 'your games', act: () => openHome() },
         { icon: '📄', label: 'New game', sub: 'empty', act: () => { if (confirm(`Start a new empty project? ${keepNote()}`)) { void autoSnapshot('before a new project'); void newBlank().then((ok) => { if (ok) homeHooks.gameBasics(); }); } } },
@@ -631,6 +654,18 @@ export function startEditor(root: HTMLElement) {
     ], null,
     // (what the phone tells of its memory and screen, and the version: a screenshot of it says what an iPhone did)
     h('div', { class: 'menu5-foot' }, h('div', null, memoryLine()), h('div', null, screenLine()), h('div', null, `PocketForge ${__PF_VERSION__} · ${navigator.onLine ? '● online' : '● offline'}`)));
+  }
+  /** The existing editor areas, kept reachable from one Views menu on phones. */
+  function viewsSheet() {
+    tiles5('Views', [
+      { title: 'Editor areas', tiles: [
+        { icon: '🗺', label: 'Scene', sub: 'select and arrange', on: env === 'room', act: () => setEnv('room') },
+        { icon: '🧊', label: '3D', sub: 'look round the room', on: env === '3d', act: () => setEnv('3d') },
+        { icon: '🧩', label: 'Events', sub: 'blocks for the selected node', on: env === 'events', act: () => setEnv('events') },
+        { icon: '🪟', label: 'Workspace', sub: 'advanced board', on: env === 'workspace', act: () => setEnv('workspace') },
+        { icon: '📦', label: 'Packs', sub: 'PocketForge library', act: () => { void import('./libraryLink').then((m) => m.openPacks()); } },
+      ] },
+    ]);
   }
   async function saveZip() {
     // (models kept only on this device go inside the zip, so it opens anywhere; downloadable ones stay links)
@@ -695,6 +730,52 @@ export function startEditor(root: HTMLElement) {
       ] },
     ]);
   }
+  function createActionSheet() {
+    tiles5('Create', [
+      { title: 'Add to this game', tiles: [
+        { icon: '🔷', label: 'Object', sub: 'make and place a node', act: () => { setEnv('room'); addObject(); } },
+        { icon: '🎨', label: 'Sprite', sub: 'draw a new sprite', act: () => { setEnv('room'); paintSprite(); } },
+        { icon: '🚪', label: 'Room', sub: 'add a new room', act: () => {
+          const p = state.project, room = { id: uid(), name: newRoomName(p), scene: [] };
+          roomsOf(p).push(room); goRoom(room.id); setEnv('room'); pickRoom(true); openDock('insp');
+        } },
+        { icon: '🗂', label: 'Manage rooms', sub: 'open, duplicate, rename, delete', act: () => openRoomsOverview() },
+        { icon: '🖼', label: 'Screen UI', sub: 'buttons, text, health bars', act: () => { setEnv('room'); openDock(null); uiAdd(); } },
+      ] },
+      { title: 'Assets', tiles: [
+        { icon: '🎞', label: 'Import sprite sheet', sub: 'make an animated node', act: () => { setEnv('room'); void importSprite(); } },
+        { icon: '🔊', label: 'Sounds', sub: 'add or pick audio', act: () => { setEnv('workspace'); workspace.openAssets('sounds'); } },
+        { icon: '🖼', label: 'Sprites & images', sub: 'browse or draw', act: () => { setEnv('workspace'); workspace.openAssets('sprites'); } },
+      ] },
+    ]);
+  }
+  function selectActionSheet() {
+    tiles5('Select', [
+      { title: 'Find something to work on', tiles: [
+        { icon: '🌳', label: 'In this room', sub: 'objects and screen UI', act: () => { state.viewPan = false; state.tool = 'move'; setEnv('room'); openDock('tree'); } },
+        { icon: '📁', label: 'Whole project', sub: 'objects, rooms, and assets', act: () => { setEnv('room'); openDock('lib'); } },
+        { icon: '🔍', label: 'Search everything', sub: 'settings, blocks, code, rooms', act: () => openFinder() },
+        { icon: '🗺', label: 'Select in scene', sub: 'tap an object to pick it', act: () => { state.viewPan = false; state.tool = 'move'; setEnv('room'); } },
+      ] },
+    ]);
+  }
+  function editAction() {
+    if (env !== 'room') setEnv('room');
+    if (state.tab === 'game' && !roomPicked) state.tab = 'object';
+    openDock('insp');
+    changed('inspector');
+  }
+  function logicActionSheet() {
+    const obj = selectedObject();
+    tiles5('Logic', [
+      { title: obj ? `Logic · ${obj.name}` : 'Choose a node first', tiles: [
+        { icon: '🧩', label: 'Blocks & events', sub: 'edit when / do blocks', disabled: !obj, act: () => { if (obj) setEnv('events'); } },
+        { icon: '</>', label: 'Code + blocks', sub: 'open linked code editor', disabled: !obj, act: () => { if (obj) { setEnv('workspace'); workspace.openCode(obj.id); } } },
+        { icon: '🚪', label: 'Room settings', sub: 'this room’s own settings', act: () => { setEnv('room'); pickRoom(true); openDock('insp'); } },
+      ] },
+    ]);
+    if (!obj) toast('Pick a node in the room or Select menu to edit its logic.');
+  }
   function goRoom(id: string) { state.roomId = id; state.selectedInstanceId = null; state.selectedIds = []; changed('all'); }
   function copyRoom() {
     const p = state.project, rooms = roomsOf(p), room = editRoom(), at = rooms.indexOf(room);
@@ -742,9 +823,10 @@ export function startEditor(root: HTMLElement) {
 
   mount(root, topbar, shell);
   markShell();
-  // the Workspace is the main layout now; the old Room layout is one tab away (its editor lives in the Workspace's Room window)
-  setEnv('workspace');
-  setTimeout(() => { if (env === 'workspace') workspace.openRoom(); }, 0);
+  // Start on the scene on phones; keep the full Workspace as the desktop starting view.
+  const startInWorkspace = !upright();
+  setEnv(startInWorkspace ? 'workspace' : 'room');
+  if (startInWorkspace) setTimeout(() => { if (env === 'workspace') workspace.openRoom(); }, 0);
 
   // ---------- redraw functions ----------
   function renderTop() {
@@ -1286,6 +1368,31 @@ export function startEditor(root: HTMLElement) {
     state.tool = 'place';
     changed('all');
     toast(`Made ${obj.name} — tap the scene to place it`);
+  }
+
+  /** 🎨 Paint a sprite and immediately turn it into a placeable object. */
+  function paintSprite() {
+    void import('./spritePainter').then(({ openSpritePainter }) => openSpritePainter({
+      name: 'Sprite', w: 32, h: 32, title: '🎨 New sprite',
+      onSave: (url, name, w, h) => {
+        const p = state.project;
+        const asset = { id: uid(), name, mime: 'image/png', dataUrl: url };
+        p.assets.push(asset);
+        const base = name.trim().replace(/[^\w]+/g, '') || 'Sprite';
+        let nodeName = base, suffix = 2;
+        while (p.objects.some((o) => o.name === nodeName)) nodeName = `${base}${suffix++}`;
+        const obj: ObjectDef = {
+          id: uid(), name: nodeName,
+          sprite: { shape: 'image', assetId: asset.id, color: '#ffffff', w, h, mask: { kind: 'precise' } },
+          events: [],
+        };
+        p.objects.push(obj);
+        state.selectedObjectId = obj.id; state.selectedInstanceId = null; state.selectedIds = [];
+        state.tab = 'object'; state.tool = 'place'; state.viewPan = false;
+        changed('all');
+        toast(`Made ${nodeName} — tap the scene to place it`);
+      },
+    })).catch((err) => toast(`Could not open the sprite painter: ${(err as Error).message}`, 3000));
   }
 
   function duplicateObject() {
