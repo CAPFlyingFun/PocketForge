@@ -6,6 +6,7 @@
   /* over the editor and a game being played (40); under sheets (50), menus (60) and toasts (80): Home's own ⋯,
      its questions and the 📸 Snapshots sheet come up over it */
   position: fixed; inset: 0; z-index: 45;
+  padding: var(--st, 0px) var(--sr, 0px) var(--sb, 0px) var(--sl, 0px); box-sizing: border-box;
   display: flex; flex-direction: column;
   background: var(--bg); color: var(--text);
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;

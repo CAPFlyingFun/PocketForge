@@ -736,7 +736,7 @@ export function startEditor(root: HTMLElement) {
     tiles5('Create', [
       { title: 'Add to this game', tiles: [
         { icon: '🔷', label: 'Object', sub: 'make and place a node', act: () => { setEnv('room'); addObject(); } },
-        { icon: '🎨', label: 'Sprite', sub: 'draw a new sprite', act: () => { setEnv('room'); paintSprite(); } },
+        { icon: '🎨', label: 'Sprite', sub: 'draw one, or add a picture, GIF, emoji or 3D model', act: () => { setEnv('room'); void import('./spriteAdd').then((m) => m.openSpriteAdd()); } },
         { icon: '🚪', label: 'Room', sub: 'add a new room', act: () => {
           const p = state.project, room = { id: uid(), name: newRoomName(p), scene: [] };
           roomsOf(p).push(room); goRoom(room.id); setEnv('room'); pickRoom(true); openDock('insp');

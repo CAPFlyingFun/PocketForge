@@ -41,12 +41,13 @@ const MAX_SIDE = 1024;
 
 // 🎨 the styles, added once
 const CSS = `
-.sp-root{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;background:#14161c;color:#e8eaf0;font:13px system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.sp-root{position:fixed;inset:0;z-index:1000;padding:var(--st,0px) var(--sr,0px) var(--sb,0px) var(--sl,0px);display:flex;flex-direction:column;background:#14161c;color:#e8eaf0;font:13px system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 .sp-root *{box-sizing:border-box}
 .sp-top{display:flex;gap:6px;align-items:center;padding:4px 6px;background:#1a1d24;border-bottom:1px solid #262a34;white-space:nowrap;flex:none;min-height:48px}
 .sp-top-scroll{flex:1 1 auto;min-width:0;overflow-x:auto;display:flex;gap:6px;align-items:center}
 .sp-top-scroll>*{flex:none}
 .sp-top>*{flex:none}
+.sp-top>.sp-top-scroll{flex:1 1 0}
 .sp-body{flex:1;display:flex;min-height:0}
 .sp-tools{display:flex;flex-wrap:wrap;align-content:flex-start;gap:4px;padding:4px;width:96px;background:#1a1d24;border-right:1px solid #262a34;overflow-y:auto;flex:none}
 .sp-side{width:190px;background:#1a1d24;border-left:1px solid #262a34;overflow-y:auto;padding:6px;flex:none}
@@ -69,6 +70,14 @@ const CSS = `
 .sp-row{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
 .sp-cur{width:100%;height:30px;border-radius:6px;border:1px solid #262a34;margin-bottom:4px}
 .sp-info{font-size:11px;opacity:.7;margin-left:4px}
+/* upright phone: colours on top, the picture in the middle, tools along the bottom (both always clear of the notch and home bar) */
+@media (orientation:portrait) and (max-width:700px){
+.sp-body{flex-direction:column}
+.sp-side{order:1;width:auto;max-height:30%;border-left:0;border-bottom:1px solid #262a34}
+.sp-view{order:2}
+.sp-tools{order:3;width:auto;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;border-right:0;border-top:1px solid #262a34;padding:4px 6px}
+.sp-tools>*{flex:none}
+}
 `;
 
 export function openSpritePainter(opts: PainterOptions): void {

@@ -36,6 +36,7 @@ export function renderAssetsWindow(body: HTMLElement, redraw: () => void): void 
       }
       again();
     } }, '＋ Import'),
+    isSprites && h('button', { class: 'ce-b', type: 'button', onclick: () => void import('../spriteAdd').then((m) => m.openSpriteAdd(again)) }, '➕ Add…'),
     isSprites && h('button', { class: 'ce-b', type: 'button', onclick: () => openSpritePainter({ name: 'sprite', w: 32, h: 32, onSave: (url, name) => { const a = { id: uid(), name, mime: 'image/png', dataUrl: url }; p.assets.push(a); view.sel = a.id; again(); } }) }, '🎨 Draw'));
   const find = h('input', { class: 'ws-find', type: 'search', placeholder: '🔍 Find by name', value: view.q, 'aria-label': 'Find an asset', oninput: (e: Event) => { view.q = (e.target as HTMLInputElement).value; redraw(); requestAnimationFrame(() => body.querySelector<HTMLInputElement>('.ws-find')?.focus()); } });
 
