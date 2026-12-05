@@ -10,6 +10,7 @@ import { state, selectedObject } from '../state';
 import { roomsOf } from '../../rooms';
 import { currentGameId } from '../../home/homeLink';
 import { renderEventsWindow, renderObjectWindow } from '../inspector';
+import { renderAssetsWindow, showAssets, type AssetTab } from './assetsWindow';
 import { openCodeHook } from './codeHook';
 import { renderCodeWindow } from './codeWindow';
 import { nodeIcon } from '../roomStage';
@@ -27,6 +28,8 @@ export interface Workspace {
   openNode(objId: string): void;
   /** Open (or bring up) a node's Code window, linked to its Events window. */
   openCode(objId: string): void;
+  /** Open (or bring up) the one Assets window on a tab. */
+  openAssets(tab: 'sprites' | 'sounds', pick?: string): void;
   /** The workspace is shown / hidden (it saves when hidden). */
   setShown(on: boolean): void;
 }
@@ -50,6 +53,12 @@ export function createWorkspace(): Workspace {
     color: '#c792ea', live: true, minW: 280, minH: 200,
     title: (s) => `</> ${obj(s.ref)?.name ?? '(gone)'} · code`,
     render: (body, s) => { const o = obj(s.ref); if (o) renderCodeWindow(body, o); else body.textContent = 'This node is gone.'; },
+  });
+
+  board.register('assets', {
+    color: '#ffb84d', minW: 260, minH: 220,
+    title: () => '🖼 Assets',
+    render: (body) => renderAssetsWindow(body, () => board.refresh()),
   });
 
   // ---------- keeping the layout, per game ----------
@@ -140,8 +149,8 @@ export function createWorkspace(): Workspace {
     const find = h('input', { class: 'ws-find', type: 'search', placeholder: '🔍 Find a window', value: winQuery, 'aria-label': 'Find a window', oninput: (e: Event) => { winQuery = (e.target as HTMLInputElement).value; drawDock(); requestAnimationFrame(() => dockBody.querySelector<HTMLInputElement>('.ws-find')?.focus()); } });
     dockBody.replaceChildren(
       group('objects', '🧱 Objects', objs.map((o) => row(nodeIcon(o), o.name, () => { ws.openNode(o.id); if (narrow()) closeDrawer(); }, board.focused === 'obj:' + o.id || board.focused === 'ev:' + o.id))),
-      group('sprites', '🖼 Sprites', imgs.map((a) => row(h('img', { src: a.dataUrl, alt: '' }), a.name, soon('Sprites')))),
-      group('sounds', '🔊 Sounds', snds.map((a) => row('🔊', a.name, soon('Sounds')))),
+      group('sprites', '🖼 Sprites', imgs.map((a) => row(h('img', { src: a.dataUrl, alt: '' }), a.name, () => { ws.openAssets('sprites', a.id); if (narrow()) closeDrawer(); }))),
+      group('sounds', '🔊 Sounds', snds.map((a) => row('🔊', a.name, () => { ws.openAssets('sounds', a.id); if (narrow()) closeDrawer(); }))),
       group('rooms', '🗺 Rooms', rooms.map((r) => row('🗺', r.name, soon('Rooms')))),
       group('scripts', '📜 Scripts', [], undefined),
       group('windows', '🪟 Windows', winRows, find),
@@ -229,6 +238,16 @@ export function createWorkspace(): Workspace {
       board.fitRect(x0, y0, x1 - x0, y1 - y0, 1);
       board.focus(eid);
       board.cull();
+    },
+    openAssets(tab, pick) {
+      showAssets(tab as AssetTab, pick);
+      if (!board.has('assets')) {
+        const all = board.all(); const w = 380, hh = 460, gap = 24;
+        const free = (x: number, y: number) => !all.some((o) => x < o.x + o.w + gap && x + w + gap > o.x && y < o.y + (o.fold ? 24 : o.h) + gap && y + hh + gap > o.y);
+        let x = 200, y = 200; search: for (let r = 0; r < 8; r++) for (let q = 0; q < 6; q++) { const xx = 200 + q * (w + gap), yy = 200 + r * (hh + gap); if (free(xx, yy)) { x = xx; y = yy; break search; } }
+        board.open({ id: 'assets', kind: 'assets', x, y, w, h: hh }, false);
+      } else board.refresh();
+      const g = board.get('assets')!; board.fitRect(g.x, g.y, g.w, g.h, 1); board.focus('assets'); board.cull();
     },
     openCode(id) {
       const o = obj(id); if (!o) return;
