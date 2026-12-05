@@ -544,15 +544,6 @@ export class SceneView {
         this.canvas.setPointerCapture(e.pointerId);
         return;
       }
-      // ✥ the drag handle (below the copy): a grip to move a copy too small to grab by its middle
-      const g = this.dragHandle(sel, w, h);
-      if (Math.hypot(pt.x - g.x, pt.y - g.y) < reach) {
-        const room = editRoom();
-        const starts = pickedIds().map((id) => room.scene.find((i) => i.id === id)).filter((i): i is Instance => !!i && !i.locked).map((i) => ({ id: i.id, x: i.x, y: i.y }));
-        this.drag = { id: sel.id, dx: pt.x - sel.x, dy: pt.y - sel.y, x0: pt.x, y0: pt.y, starts, moved: false, again: false };
-        this.canvas.setPointerCapture(e.pointerId);
-        return;
-      }
       if (!sel.own?.angle) {
         // (a corner is taken from round it; on the copy itself only right at the corner, so a small copy can still be
         // dragged by its middle)
@@ -870,11 +861,6 @@ export class SceneView {
     if (deg) (inst.own ??= {}).angle = deg;
     else if (inst.own) { delete inst.own.angle; if (!Object.keys(inst.own).length) delete inst.own; }
     this.draw();
-  }
-
-  /** ✥ Where a copy's drag handle is: under its bottom middle. */
-  private dragHandle(inst: Instance, w: number, h: number) {
-    return { x: inst.x + w / 2, y: inst.y + h + 26 / this.scale };
   }
 
   /** 🔄 Where a copy's turn handle is: over its 📍 pivot, past its top, turned with it (it turns round its pivot). */
@@ -1196,11 +1182,6 @@ export class SceneView {
           };
           // 🔄 Rotate: a circling arrow
           knob(t.x, t.y, (k) => { ctx.beginPath(); ctx.arc(0, 0, 6 * k, -Math.PI * 0.15, Math.PI * 1.45); ctx.stroke(); ctx.beginPath(); ctx.moveTo(5.5 * k, -6.5 * k); ctx.lineTo(7.5 * k, -1.5 * k); ctx.lineTo(2.5 * k, -3 * k); ctx.closePath(); ctx.fill(); });
-          // ✥ Drag: four arrows
-          const dg = this.dragHandle(inst, w, h);
-          knob(dg.x, dg.y, (k) => { ctx.beginPath(); ctx.moveTo(-7 * k, 0); ctx.lineTo(7 * k, 0); ctx.moveTo(0, -7 * k); ctx.lineTo(0, 7 * k); ctx.stroke(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.beginPath(); ctx.moveTo(dx * 7.5 * k, dy * 7.5 * k); ctx.lineTo(dx * 4 * k - dy * 2.5 * k, dy * 4 * k + dx * 2.5 * k); ctx.lineTo(dx * 4 * k + dy * 2.5 * k, dy * 4 * k - dx * 2.5 * k); ctx.closePath(); ctx.fill(); } });
-          // ⤡ Resize: a diagonal two-headed arrow on the bottom-right corner
-          if (!look.angle) knob(inst.x + w, inst.y + h, (k) => { ctx.beginPath(); ctx.moveTo(-5 * k, -5 * k); ctx.lineTo(5 * k, 5 * k); ctx.stroke(); for (const sgn of [1, -1]) { ctx.beginPath(); ctx.moveTo(sgn * 6.5 * k, sgn * 6.5 * k); ctx.lineTo(sgn * 1.5 * k, sgn * 6.5 * k); ctx.lineTo(sgn * 6.5 * k, sgn * 1.5 * k); ctx.closePath(); ctx.fill(); } });
           ctx.restore();
         }
       }
