@@ -108,3 +108,7 @@
   .ws-drawer-x { display: block; position: absolute; right: 6px; top: 4px; z-index: 6; background: #2c2f38; border: 1px solid var(--line); color: var(--text); width: 36px; height: 30px; border-radius: 8px; }
   .ws-main.focusing .ws-win.ws-max { bottom: var(--ws-kb, 0px); }
 }
+
+/* its own layer, under the game: the Play overlay covers it completely */
+.ws5 { position: relative; z-index: 1; isolation: isolate; }
+html.pf-playing .ws5 { visibility: hidden; }

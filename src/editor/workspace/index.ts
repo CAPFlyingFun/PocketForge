@@ -194,22 +194,28 @@ export function createWorkspace(): Workspace {
     },
     openNode(id) {
       const o = obj(id); if (!o) return;
-      const s = board.size, z = board.view.z, c = board.centre();
       const ow = 300, oh = 380, ew = 440, eh = 420;
       const oid = 'obj:' + id, eid = 'ev:' + id;
-      const had = board.has(oid) || board.has(eid);
-      if (!board.has(oid)) {
-        const n = board.all().length;
-        board.open({ id: oid, kind: 'object', ref: id, x: Math.max(0, c.x - (ow + ew + 24) / 2 + n * 16), y: Math.max(0, c.y - oh / 2 + n * 16), w: ow, h: oh }, false);
+      if (!board.has(oid) || !board.has(eid)) {
+        // (a new pair goes in the first free cell of a grid, with room round it: never on top of another window)
+        const gap = 40, cw = ow + 24 + ew, chh = Math.max(oh, eh);
+        const all = board.all();
+        const free = (x: number, y: number, w: number, hh: number) => !all.some((o) => x < o.x + o.w + gap && x + w + gap > o.x && y < o.y + (o.fold ? 24 : o.h) + gap && y + hh + gap > o.y);
+        let px = 200, py = 200;
+        search: for (let r = 0; r < 8; r++) for (let q = 0; q < 6; q++) {
+          const x = 200 + q * (cw + gap), y = 200 + r * (chh + gap);
+          if (x + cw > WORLD - 100 || y + chh > WORLD - 100) continue;
+          if (free(x, y, cw, chh)) { px = x; py = y; break search; }
+        }
+        if (!board.has(oid)) board.open({ id: oid, kind: 'object', ref: id, x: px, y: py, w: ow, h: oh }, false);
       }
       const og = board.get(oid)!;
       if (!board.has(eid)) board.open({ id: eid, kind: 'events', ref: id, x: og.x + og.w + 24, y: og.y, w: ew, h: eh, link: oid }, false);
       const eg = board.get(eid)!;
       // (both in view at a readable size: the zoom kept if they already fit)
       const x0 = Math.min(og.x, eg.x), y0 = Math.min(og.y, eg.y), x1 = Math.max(og.x + og.w, eg.x + eg.w), y1 = Math.max(og.y + og.h, eg.y + eg.h);
-      const sx0 = x0 * z + board.view.x, sy0 = y0 * z + board.view.y;
-      const fits = had && sx0 >= 0 && sy0 >= 0 && x1 * z + board.view.x <= s.w && y1 * z + board.view.y <= s.h;
-      if (!fits) board.fitRect(x0, y0, x1 - x0, y1 - y0, 1);
+      // (tapping a node always brings its windows to the middle of the screen)
+      board.fitRect(x0, y0, x1 - x0, y1 - y0, 1);
       board.focus(eid);
       board.cull();
     },
