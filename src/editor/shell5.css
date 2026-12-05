@@ -191,6 +191,8 @@
   }
   .phone-action i { font-style: normal; font-size: 19px; line-height: 1.15; }
   .phone-action:active { background: var(--panel-2); color: var(--text); }
+  .phone-action .pf-icon, .phone-action .pf-icon svg { display: block; width: 28px; height: 28px; }
+  .phone-action:active .pf-icon { transform: scale(.92); }
   .shell5[data-docked="tree"], .shell5[data-docked="lib"], .shell5[data-docked="insp"] {
     grid-template-rows: minmax(0, 1fr) auto;
     grid-template-areas: "dock" "tabs";

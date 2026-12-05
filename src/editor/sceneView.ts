@@ -813,27 +813,36 @@ export class SceneView {
     changed('selection');
     if (state.selectedInstanceId) this.showTrash(state.selectedInstanceId);
   }
-  private trashEl: HTMLButtonElement | null = null;
+  private trashEl: HTMLElement | null = null;
   private trashTimer = 0;
   private hideTrash() { clearTimeout(this.trashTimer); this.trashEl?.remove(); this.trashEl = null; }
-  /** 🗑 A held copy gets a trash can by it: tap it to delete what's picked. */
+  /** 📋 🗑 A held copy gets a Duplicate and a trash can by it: tap one to copy or delete what's picked. */
   private showTrash(id: string) {
     this.hideTrash();
     const b = this.screenBox(id); if (!b) return;
     const r = this.canvas.getBoundingClientRect();
-    const el = document.createElement('button');
-    el.type = 'button'; el.textContent = '🗑'; el.setAttribute('aria-label', 'Delete');
-    const x = Math.max(8, Math.min(window.innerWidth - 60, r.left + b.x + b.w / 2 - 26));
+    const wrap = document.createElement('div');
+    const btn = (icon: string, label: string, color: string, bg: string, act: () => void) => {
+      const el = document.createElement('button');
+      el.type = 'button'; el.textContent = icon; el.setAttribute('aria-label', label);
+      el.style.cssText = `width:52px;height:52px;border-radius:26px;border:2px solid ${color};background:${bg};font-size:26px;box-shadow:0 4px 14px rgba(0,0,0,.5)`;
+      el.addEventListener('click', () => { this.hideTrash(); act(); });
+      return el;
+    };
+    wrap.append(
+      btn('📋', 'Duplicate', '#3b82f6', '#13203a', () => void import('./roomStage').then((m) => m.duplicatePicked())),
+      btn('🗑', 'Delete', '#ef4444', '#2a1417', () => {
+        const ids = new Set(pickedIds()), room = editRoom();
+        room.scene = room.scene.filter((i) => !ids.has(i.id));
+        state.selectedInstanceId = null; state.selectedIds = [];
+        changed('scene'); toast('🗑 Deleted (↩ Undo brings it back)', 1800);
+      }));
+    const w = 52 * 2 + 10;
+    const x = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + b.x + b.w / 2 - w / 2));
     let y = r.top + b.y - 66; if (y < 8) y = r.top + b.y + b.h + 14;
-    el.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:52px;height:52px;border-radius:26px;border:2px solid #ef4444;background:#2a1417;font-size:26px;z-index:90;box-shadow:0 4px 14px rgba(0,0,0,.5)`;
-    el.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-    el.addEventListener('click', () => {
-      const ids = new Set(pickedIds()), room = editRoom();
-      room.scene = room.scene.filter((i) => !ids.has(i.id));
-      state.selectedInstanceId = null; state.selectedIds = [];
-      this.hideTrash(); changed('scene'); toast('🗑 Deleted (↩ Undo brings it back)', 1800);
-    });
-    document.body.appendChild(el); this.trashEl = el;
+    wrap.style.cssText = `position:fixed;left:${x}px;top:${y}px;display:flex;gap:10px;z-index:90`;
+    wrap.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    document.body.appendChild(wrap); this.trashEl = wrap;
     this.trashTimer = window.setTimeout(() => this.hideTrash(), 5000);
   }
   private endPress() { if (this.press) { clearTimeout(this.press.timer); this.press = null; } }

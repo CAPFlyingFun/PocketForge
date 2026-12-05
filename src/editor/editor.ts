@@ -9,6 +9,7 @@
 //   │         │   console (errors)            │                  │
 //   └─────────┴──────────────────────────────┴──────────────────┘
 // ------------------------------------------------------------
+import { icon as pfIcon } from '../icons';
 import { earn } from '../progress';
 import { usesOf } from '../whereUsed';
 import { helloAcademy, openAcademy } from '../tutorial/academyScreen';
@@ -322,7 +323,7 @@ export function startEditor(root: HTMLElement) {
   const dockTabs = h('nav', { class: 'docktabs', 'aria-label': 'Panels' }, dockTab('tree', '🌳', 'In this room'), dockTab('lib', '📁', 'Library'), dockTab('insp', '🔧', 'Inspector'));
   const phoneAction = (id: string, icon: string, label: string, act: () => void) => h('button', {
     type: 'button', class: 'phone-action', 'data-phone-action': id, 'aria-label': label, title: label, onclick: act,
-  }, h('i', { 'aria-hidden': 'true' }, icon), h('span', null, label));
+  }, h('i', { 'aria-hidden': 'true' }, pfIcon(id) ?? icon), h('span', null, label));
   const phoneActions = h('nav', { class: 'phone-actions', 'aria-label': 'Create, select, edit, and logic' },
     phoneAction('create', '＋', 'Create', createActionSheet),
     phoneAction('select', '⌖', 'Select', selectActionSheet),
