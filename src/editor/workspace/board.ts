@@ -42,7 +42,7 @@ export interface WinKind {
   title(spec: WinSpec): string;
   /** Draw the window's content into `body` (called again when the project changes). */
   render(body: HTMLElement, spec: WinSpec): void;
-  minW?: number; minH?: number;
+  minW?: number; live?: boolean; minH?: number;
   /** A colour for its connecting lines. */
   color?: string;
 }
@@ -245,6 +245,8 @@ export class Board {
     l.titleEl.textContent = kind ? kind.title(l.spec) : l.spec.kind;
     l.el.querySelector<HTMLElement>('.ws-ph')!.textContent = kind ? kind.title(l.spec) : '';
     if (l.off) { l.dirty = true; return; }
+    // (a window being typed in is left alone: drawing it again would drop the caret and the keyboard)
+    if (kind?.live && l.body.contains(document.activeElement) && document.activeElement?.tagName === 'TEXTAREA') return;
     const sc = l.body.querySelector<HTMLElement>('.inspector-body')?.scrollTop ?? l.body.scrollTop;
     kind?.render(l.body, l.spec);
     const ib = l.body.querySelector<HTMLElement>('.inspector-body');

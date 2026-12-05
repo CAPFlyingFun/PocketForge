@@ -6,10 +6,11 @@
 // ------------------------------------------------------------
 import './workspace.css';
 import { h, toast } from '../../ui';
-import { state } from '../state';
+import { state, selectedObject } from '../state';
 import { roomsOf } from '../../rooms';
 import { currentGameId } from '../../home/homeLink';
 import { renderEventsWindow, renderObjectWindow } from '../inspector';
+import { renderCodeWindow } from './codeWindow';
 import { nodeIcon } from '../roomStage';
 import { Board, WORLD, type BoardSave, type WinSpec } from './board';
 
@@ -23,6 +24,8 @@ export interface Workspace {
   refresh(): void;
   /** Open a node's windows (Object + Events), or bring them into view if they are already open. */
   openNode(objId: string): void;
+  /** Open (or bring up) a node's Code window, linked to its Events window. */
+  openCode(objId: string): void;
   /** The workspace is shown / hidden (it saves when hidden). */
   setShown(on: boolean): void;
 }
@@ -40,6 +43,12 @@ export function createWorkspace(): Workspace {
     color: '#3ccf7a', minW: 260, minH: 160,
     title: (s) => `⚡ ${obj(s.ref)?.name ?? '(gone)'} · events`,
     render: (body, s) => { const o = obj(s.ref); if (o) renderEventsWindow(body, o); else body.textContent = 'This node is gone.'; },
+  });
+
+  board.register('code', {
+    color: '#c792ea', live: true, minW: 280, minH: 200,
+    title: (s) => `</> ${obj(s.ref)?.name ?? '(gone)'} · code`,
+    render: (body, s) => { const o = obj(s.ref); if (o) renderCodeWindow(body, o); else body.textContent = 'This node is gone.'; },
   });
 
   // ---------- keeping the layout, per game ----------
@@ -64,6 +73,7 @@ export function createWorkspace(): Workspace {
     zoomLbl,
     h('button', { class: 'ws-tb', type: 'button', 'aria-label': 'Zoom in', onclick: () => { const r = board.size; board.zoomAt(board.view.z * 1.25, r.w / 2, r.h / 2); } }, '＋'),
     h('button', { class: 'ws-tb', type: 'button', title: 'Fit every window on the screen', onclick: () => board.fitAll() }, '⤢ Fit all'),
+    h('button', { class: 'ws-tb', type: 'button', title: 'Open the Code window of the picked node', onclick: () => { const id = (board.focused ? board.get(board.focused)?.ref : undefined) ?? selectedObject()?.id; if (id) ws.openCode(id); else toast('Tap a node in the dock first.'); } }, '</> Code'),
     h('button', { class: 'ws-tb', type: 'button', title: 'Arrange the windows in rows', onclick: () => board.arrange() }, '🧲 Arrange'));
 
   const mini = h('div', { class: 'ws-mini' });
@@ -218,6 +228,22 @@ export function createWorkspace(): Workspace {
       board.fitRect(x0, y0, x1 - x0, y1 - y0, 1);
       board.focus(eid);
       board.cull();
+    },
+    openCode(id) {
+      const o = obj(id); if (!o) return;
+      ws.openNode(id);
+      const eg = board.get('ev:' + id)!, cid = 'code:' + id;
+      if (!board.has(cid)) {
+        const all = board.all(), cw = 520, ch = 460, gap = 24;
+        const free = (x: number, y: number) => !all.some((w) => x < w.x + w.w + gap && x + cw + gap > w.x && y < w.y + (w.fold ? 24 : w.h) + gap && y + ch + gap > w.y);
+        let x = eg.x + eg.w + gap, y = eg.y;
+        if (!free(x, y)) { x = eg.x; y = eg.y + eg.h + gap; }
+        if (!free(x, y)) for (let r = 0; r < 8; r++) { const yy = 200 + r * (ch + gap); if (free(200, yy)) { x = 200; y = yy; break; } }
+        board.open({ id: cid, kind: 'code', ref: id, x, y, w: cw, h: ch, link: 'ev:' + id }, false);
+      }
+      const g = board.get(cid)!, og = board.get('obj:' + id)!;
+      board.fitRect(Math.min(og.x, g.x), Math.min(og.y, g.y), Math.max(g.x + g.w, eg.x + eg.w) - Math.min(og.x, g.x), Math.max(g.y + g.h, eg.y + eg.h) - Math.min(og.y, g.y), 1);
+      board.focus(cid); board.cull();
     },
     setShown(on) {
       if (on) { if (projectKey() !== keyNow) { load(); } requestAnimationFrame(() => { board.cull(); board.refresh(); drawDock(); drawMini(); }); }

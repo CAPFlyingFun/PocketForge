@@ -112,3 +112,27 @@
 /* its own layer, under the game: the Play overlay covers it completely */
 .ws5 { position: relative; z-index: 1; isolation: isolate; }
 html.pf-playing .ws5 { visibility: hidden; }
+
+/* the Code window */
+.ws-code { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.ws-code-evs { display: flex; gap: 5px; overflow-x: auto; padding: 6px; flex: none; border-bottom: 1px solid var(--line); background: #1d1f25; scrollbar-width: none; }
+.ws-code-evs .ws-chip.ro { opacity: .7; }
+.ce { display: flex; flex-direction: column; flex: 1; min-height: 0; background: #14151a; }
+.ce-bar, .ce-row { display: flex; align-items: center; gap: 5px; padding: 5px 6px; flex: none; }
+.ce-find { flex: none; border-bottom: 1px solid var(--line); background: #1d1f25; } .ce-find[hidden] { display: none; }
+.ce-row .ce-in { flex: 1; min-width: 0; font-size: 16px; padding: 4px 8px; }
+.ce-b { background: #2c2f38; border: 1px solid var(--line); color: var(--text); border-radius: 8px; min-width: 34px; min-height: 32px; padding: 0 9px; font-size: 13px; }
+.ce-b:active { background: var(--accent); } .ce-count, .ce-ro { color: var(--dim); font-size: 12px; }
+.ce-scroll { flex: 1; min-height: 0; overflow: auto; display: flex; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
+.ce-gut, .ce-hl, .ce-ta { margin: 0; font: 13px/20px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 2; white-space: pre; }
+.ce-gut { position: sticky; left: 0; z-index: 2; flex: none; min-width: 34px; padding: 8px 6px 8px 8px; text-align: right; color: #6c7384; background: #1a1c21; border-right: 1px solid #2a2d35; user-select: none; -webkit-user-select: none; }
+.ce-gut span { display: inline-block; }
+.ce-bad-error { color: #ff6b6b; font-weight: 700; } .ce-bad-warning { color: #ffc24a; font-weight: 700; }
+.ce-wrap { position: relative; flex: 1; }
+.ce-hl { position: absolute; inset: 0; padding: 8px; color: #d6dbe6; pointer-events: none; overflow: hidden; }
+.ce-ta { position: absolute; inset: 0; width: 100%; height: 100%; padding: 8px; color: transparent; caret-color: #fff; background: transparent; border: 0; outline: 0; resize: none; overflow: hidden; -webkit-text-fill-color: transparent; }
+.ce-ta::selection { background: #3d8bff66; -webkit-text-fill-color: transparent; }
+.ce-c { color: #6c9a6c; font-style: italic; } .ce-s { color: #e6b673; } .ce-n { color: #8fd0ff; } .ce-k { color: #c792ea; } .ce-o { color: #5ad1a3; } .ce-f { color: #82aaff; }
+.ce-diag { flex: none; max-height: 30%; overflow: auto; border-top: 1px solid var(--line); background: #1b1d22; font-size: 12px; }
+.ce-d { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid #2a2d35; color: var(--text); padding: 6px 8px; line-height: 1.35; }
+.ce-d.error b { color: #ff6b6b; } .ce-d.warning b { color: #ffc24a; } .ce-ok { color: #5ad1a3; padding: 5px 8px; }
