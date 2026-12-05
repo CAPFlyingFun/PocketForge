@@ -158,3 +158,8 @@ html.pf-playing .ws5 { visibility: hidden; }
 .wv-h { display: flex; align-items: center; justify-content: space-between; margin: 4px 0; } .wv-row { display: grid; grid-template-columns: minmax(60px, 1fr) minmax(70px, 1.2fr) minmax(50px, 1fr); gap: 6px; align-items: center; margin: 3px 0; }
 .wv-name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; } .wv-live { font-size: 12px; color: #7ee787; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wo-list { flex: 1; overflow: auto; padding: 6px 8px; } .wo .log { padding: 4px 0; font-size: 12px; border-bottom: 1px solid var(--line); } .wo .log.error { color: #ff8b8b; }
+
+/* the room editor lives in a window: it fills it */
+.ws-room-body { padding: 0 !important; overflow: hidden !important; position: relative; }
+.ws-room-body > .center { position: absolute; inset: 0; width: auto; height: auto; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ws-room-body .scene-wrap { flex: 1; min-height: 0; position: relative; }

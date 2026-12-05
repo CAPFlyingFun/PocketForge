@@ -6,7 +6,7 @@
 // ------------------------------------------------------------
 import './workspace.css';
 import { h, toast } from '../../ui';
-import { state, selectedObject } from '../state';
+import { state, selectedObject, changed } from '../state';
 import { roomsOf } from '../../rooms';
 import { currentGameId } from '../../home/homeLink';
 import { renderEventsWindow, renderObjectWindow } from '../inspector';
@@ -21,6 +21,9 @@ import { Board, WORLD, type BoardSave, type WinSpec } from './board';
 const KEY = 'pocketforge-workspace-v1:';
 const DOCK_KEY = 'pocketforge-workspace-dock';
 
+/** The room editor (the editor's own centre: tools, room map, output), lent to the Room window. Set by editor.ts. */
+export const roomHost: { el?: HTMLElement; fit?: () => void } = {};
+
 export interface Workspace {
   el: HTMLElement;
   board: Board;
@@ -32,6 +35,8 @@ export interface Workspace {
   openCode(objId: string): void;
   /** Open (or bring up) the one Assets window on a tab. */
   openAssets(tab: 'sprites' | 'sounds', pick?: string): void;
+  /** Open (or bring up) the Room window (the room editor), on a room if one is given. */
+  openRoom(roomId?: string): void;
   /** Open (or bring up) one of the single windows: Variables or Output. */
   openTool(which: 'vars' | 'output'): void;
   /** The workspace is shown / hidden (it saves when hidden). */
@@ -59,6 +64,14 @@ export function createWorkspace(): Workspace {
     render: (body, s) => { const o = obj(s.ref); if (o) renderCodeWindow(body, o); else body.textContent = 'This node is gone.'; },
   });
 
+  // 🗺 the Room window: the editor's own room editor (tools, the room's map, placing things) moved into a window --
+  // not a copy: the same element, so every tool, pick and shortcut keeps working. It stays whole when the board redraws.
+  board.register('room', {
+    color: '#5ad1c8', live: true, minW: 300, minH: 260,
+    title: () => `🗺 ${(state.project.rooms?.find((r) => r.id === state.roomId) ?? state.project.rooms?.[0])?.name ?? 'Room'}`,
+    render: (body) => { const el = roomHost.el; if (!el) { body.textContent = 'The room editor is not ready.'; return; } if (el.parentElement !== body) { body.replaceChildren(el); body.classList.add('ws-room-body'); } requestAnimationFrame(() => roomHost.fit?.()); },
+  });
+
   board.register('assets', {
     color: '#ffb84d', minW: 260, minH: 220,
     title: () => '🖼 Assets',
@@ -79,7 +92,8 @@ export function createWorkspace(): Workspace {
   const load = () => {
     keyNow = projectKey();
     let s: BoardSave | null = null;
-    try { s = JSON.parse(localStorage.getItem(keyNow) ?? 'null'); } catch { s = null; }
+    // (a game gets its id after the page opens: a layout kept under its name is still its layout)
+    try { s = JSON.parse(localStorage.getItem(keyNow) ?? localStorage.getItem(KEY + (state.project.name ?? '')) ?? 'null'); } catch { s = null; }
     board.restore(s, (w) => !w.ref || !!obj(w.ref));
     if (!s) board.setView(30, 30, 1);
   };
@@ -159,7 +173,7 @@ export function createWorkspace(): Workspace {
       group('objects', '🧱 Objects', objs.map((o) => row(nodeIcon(o), o.name, () => { ws.openNode(o.id); if (narrow()) closeDrawer(); }, board.focused === 'obj:' + o.id || board.focused === 'ev:' + o.id))),
       group('sprites', '🖼 Sprites', imgs.map((a) => row(h('img', { src: a.dataUrl, alt: '' }), a.name, () => { ws.openAssets('sprites', a.id); if (narrow()) closeDrawer(); }))),
       group('sounds', '🔊 Sounds', snds.map((a) => row('🔊', a.name, () => { ws.openAssets('sounds', a.id); if (narrow()) closeDrawer(); }))),
-      group('rooms', '🗺 Rooms', rooms.map((r) => row('🗺', r.name, soon('Rooms')))),
+      group('rooms', '🗺 Rooms', rooms.map((r) => row('🗺', r.name, () => { ws.openRoom(r.id); if (narrow()) closeDrawer(); }, board.focused === 'room' && state.roomId === r.id))),
       group('tools', '🧰 Tools', [row('📊', 'Variables', () => { ws.openTool('vars'); if (narrow()) closeDrawer(); }), row('🐞', 'Output', () => { ws.openTool('output'); if (narrow()) closeDrawer(); })]),
       group('scripts', '📜 Scripts', [], undefined),
       group('windows', '🪟 Windows', winRows, find),
@@ -257,6 +271,16 @@ export function createWorkspace(): Workspace {
         board.open({ id: 'assets', kind: 'assets', x, y, w, h: hh }, false);
       } else board.refresh();
       const g = board.get('assets')!; board.fitRect(g.x, g.y, g.w, g.h, 1); board.focus('assets'); board.cull();
+    },
+    openRoom(roomId) {
+      if (roomId && state.roomId !== roomId) { state.roomId = roomId; changed('all'); }
+      if (!board.has('room')) {
+        const all = board.all(); const w = 520, hh = 520, gap = 24;
+        const free = (x: number, y: number) => !all.some((o) => x < o.x + o.w + gap && x + w + gap > o.x && y < o.y + (o.fold ? 24 : o.h) + gap && y + hh + gap > o.y);
+        let x = 200, y = 200; search: for (let r = 0; r < 8; r++) for (let q = 0; q < 6; q++) { const xx = 200 + q * (w + gap), yy = 200 + r * (hh + gap); if (free(xx, yy)) { x = xx; y = yy; break search; } }
+        board.open({ id: 'room', kind: 'room', x, y, w, h: hh }, false);
+      } else board.refresh();
+      const g = board.get('room')!; board.fitRect(g.x, g.y, g.w, g.h, 1); board.focus('room'); board.cull();
     },
     openTool(which) {
       if (!board.has(which)) {

@@ -29,7 +29,7 @@ import { TEMPLATES } from '../samples/templates';
 import { buildHtml, download, downloadEditorHtml, openProjectFile, openSpriteFile, saveProject } from '../files';
 import { h, menu, mount, pickFile, sheet, toast } from '../ui';
 import { renderInspector, unfoldEvent } from './inspector';
-import { createWorkspace } from './workspace';
+import { createWorkspace, roomHost } from './workspace';
 import { outputHook } from './workspace/outputHook';
 import { setOpen } from './folds';
 import { assetTree, folderOf, pickFolder, setFolder, type TreeKind } from './assetTree';
@@ -349,6 +349,7 @@ export function startEditor(root: HTMLElement) {
     return g;
   };
   const workspace = createWorkspace();
+  roomHost.el = center; roomHost.fit = () => fitStage();
   const shell = h('div', { class: 'shell5' }, center, pTree, pLib, pInsp, dockTabs, railL, railR, colGrip('l'), colGrip('r'), workspace.el);
   shell.style.setProperty('--dock-share', String(dockShare));
   for (const side of ['l', 'r'] as const) if (colW[side]) shell.style.setProperty(side === 'l' ? '--lw-user' : '--rw-user', `${colW[side]}px`);
@@ -394,6 +395,8 @@ export function startEditor(root: HTMLElement) {
     if (ev) { if (state.tab === 'game') state.tab = 'object'; if (state.tool === 'ui') state.tool = 'move'; roomPicked = false; }
     const evWas = state.eventsView;
     state.eventsView = ev;
+    // (the room editor is lent to the Workspace's Room window while it's shown, and goes back to its own place after)
+    if (e !== 'workspace' && center.parentElement !== shell) shell.prepend(center);
     workspace.setShown(e === 'workspace');
     markShell();
     if (evWas !== ev || was !== e) changed('inspector');
@@ -739,6 +742,9 @@ export function startEditor(root: HTMLElement) {
 
   mount(root, topbar, shell);
   markShell();
+  // the Workspace is the main layout now; the old Room layout is one tab away (its editor lives in the Workspace's Room window)
+  setEnv('workspace');
+  setTimeout(() => { if (env === 'workspace') workspace.openRoom(); }, 0);
 
   // ---------- redraw functions ----------
   function renderTop() {
