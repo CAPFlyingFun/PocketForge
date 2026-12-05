@@ -82,3 +82,29 @@
   .env5 .env5-b.on[data-env="workspace"] span { display: none; }
   .ws-dock.folded .ws-dock-head .ws-tb { min-width: 0; width: 32px; padding: 4px 0; }
 }
+
+/* Focus mode: a strip on top (back to the board, and the other windows to swap to) */
+.ws-focusbar { display: none; position: absolute; left: 0; right: 0; top: 0; height: 36px; z-index: 70; background: #202228; border-bottom: 1px solid var(--line); align-items: center; gap: 6px; padding: 0 6px; }
+.ws-main.focusing .ws-focusbar { display: flex; }
+.ws-chips { display: flex; gap: 5px; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: none; }
+.ws-chip { flex: none; background: #2c2f38; border: 1px solid var(--line); color: var(--text); border-radius: 14px; padding: 4px 10px; min-height: 28px; font-size: 12px; white-space: nowrap; }
+.ws-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.ws-back { font-weight: 700; }
+.ws-main.focusing .ws-win.ws-max { top: 36px; bottom: var(--ws-kb, 0px); }
+.ws-main.focusing .ws-toolbar, .ws-main.focusing .ws-mini { display: none; }
+.ws-nav, .ws-drawer-x { display: none; }
+@media (max-width: 600px) {
+  .ws5 { position: relative; flex-direction: column; }
+  .ws-nav { display: flex; flex: none; background: #1b1d22; border-top: 1px solid var(--line); height: 50px; z-index: 80; padding-bottom: env(safe-area-inset-bottom, 0); }
+  .ws5:has(.ws-main.focusing) > .ws-nav { display: none; }
+  .ws-navb { flex: 1; background: none; border: 0; color: var(--dim); font-size: 11px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+  .ws-navb i { font-style: normal; font-size: 18px; } .ws-navb.on { color: var(--accent); }
+  .ws-toolbar { display: none; }
+  /* the dock becomes a drawer rising from the bottom bar */
+  .ws-dock, .ws-dock.folded { position: absolute !important; left: 0; right: 0; bottom: 50px; top: auto; width: auto !important; height: 58%; z-index: 90; border-left: 0; border-top: 2px solid var(--accent); border-radius: 14px 14px 0 0; box-shadow: 0 -10px 30px #000a; transform: translateY(110%); visibility: hidden; transition: transform .18s ease, visibility 0s .18s; }
+  .ws-dock.drawer-open { transform: none; visibility: visible; transition: transform .18s ease; }
+  .ws-dock .ws-dock-grip, .ws-dock .ws-dock-head .ws-tb { display: none; }
+  .ws-dock.folded .ws-dock-body, .ws-dock.folded .ws-dock-head b { display: block; }
+  .ws-drawer-x { display: block; position: absolute; right: 6px; top: 4px; z-index: 6; background: #2c2f38; border: 1px solid var(--line); color: var(--text); width: 36px; height: 30px; border-radius: 8px; }
+  .ws-main.focusing .ws-win.ws-max { bottom: var(--ws-kb, 0px); }
+}

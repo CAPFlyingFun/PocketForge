@@ -74,6 +74,8 @@ export class Board {
   onLayout: () => void = () => {};
   /** Called when the view moves (the mini-map follows). */
   onView: () => void = () => {};
+  /** a window went full-screen (Focus) or came back */
+  onMax: () => void = () => {};
   private zoomTimer = 0;
 
   constructor() {
@@ -288,6 +290,8 @@ export class Board {
     const l = this.wins.get(id); if (!l) return;
     l.spec.fold = !l.spec.fold; this.place(l); this.relink(); this.changed();
   }
+  /** the window that is in Focus now (full screen), if any */
+  get maxed(): string | null { for (const w of this.wins.values()) if (w.spec.max) return w.spec.id; return null; }
   toggleMax(id: string) {
     const l = this.wins.get(id); if (!l) return;
     for (const w of this.wins.values()) if (w !== l && w.spec.max) this.setMax(w, false);
@@ -301,7 +305,7 @@ export class Board {
     // (a maximized window is lifted out of the zoomed layer so it fills the real screen, at full size)
     if (on) { this.el.appendChild(l.el); l.el.style.cssText = ''; } else { this.world.appendChild(l.el); this.place(l); }
     this.el.classList.toggle('ws-has-max', [...this.wins.values()].some((w) => w.spec.max));
-    this.cull();
+    this.cull(); this.onMax();
   }
 
   private dragTitle(bar: HTMLElement, id: string) {

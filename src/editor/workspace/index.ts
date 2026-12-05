@@ -128,7 +128,7 @@ export function createWorkspace(): Workspace {
       .map((w) => row(board.titleOf(w).split(' ')[0], board.titleOf(w).split(' ').slice(1).join(' '), () => board.reveal(w.id), w.id === board.focused));
     const find = h('input', { class: 'ws-find', type: 'search', placeholder: '🔍 Find a window', value: winQuery, 'aria-label': 'Find a window', oninput: (e: Event) => { winQuery = (e.target as HTMLInputElement).value; drawDock(); requestAnimationFrame(() => dockBody.querySelector<HTMLInputElement>('.ws-find')?.focus()); } });
     dockBody.replaceChildren(
-      group('objects', '🧱 Objects', objs.map((o) => row(nodeIcon(o), o.name, () => ws.openNode(o.id), board.focused === 'obj:' + o.id || board.focused === 'ev:' + o.id))),
+      group('objects', '🧱 Objects', objs.map((o) => row(nodeIcon(o), o.name, () => { ws.openNode(o.id); if (narrow()) closeDrawer(); }, board.focused === 'obj:' + o.id || board.focused === 'ev:' + o.id))),
       group('sprites', '🖼 Sprites', imgs.map((a) => row(h('img', { src: a.dataUrl, alt: '' }), a.name, soon('Sprites')))),
       group('sounds', '🔊 Sounds', snds.map((a) => row('🔊', a.name, soon('Sounds')))),
       group('rooms', '🗺 Rooms', rooms.map((r) => row('🗺', r.name, soon('Rooms')))),
@@ -137,7 +137,48 @@ export function createWorkspace(): Workspace {
       group('recent', '🕘 Recent windows', recents));
   }
 
-  const el = h('div', { class: 'ws5' }, h('div', { class: 'ws-main' }, board.el, bar, mini), dock);
+  // ---------- Focus mode: one window fills the screen, a strip on top says where you are and swaps windows ----------
+  const narrow = () => window.innerWidth < 600;
+  const focusBar = h('div', { class: 'ws-focusbar' });
+  const main = h('div', { class: 'ws-main' }, board.el, focusBar, bar, mini);
+  function drawFocus() {
+    const cur = board.maxed;
+    main.classList.toggle('focusing', !!cur);
+    if (!cur) { focusBar.replaceChildren(); return; }
+    const chips = board.all().map((w) => h('button', { class: 'ws-chip' + (w.id === cur ? ' on' : ''), type: 'button', onclick: () => { if (w.id !== cur) board.toggleMax(w.id); } }, board.titleOf(w)));
+    focusBar.replaceChildren(
+      h('button', { class: 'ws-chip ws-back', type: 'button', 'aria-label': 'Back to the board', onclick: () => board.toggleMax(cur) }, '‹ Board'),
+      h('div', { class: 'ws-chips' }, ...chips));
+  }
+  board.onMax = () => { drawFocus(); drawMini(); };
+
+  // ---------- phone navigation: the dock is a drawer from the bottom, opened from a bottom bar ----------
+  const closeDrawer = () => { dock.classList.remove('drawer-open'); navAssets.classList.remove('on'); };
+  const navAssets = h('button', { class: 'ws-navb', type: 'button', onclick: () => { const on = dock.classList.toggle('drawer-open'); navAssets.classList.toggle('on', on); if (on) drawDock(); } }, h('i', null, '🧱'), 'Assets');
+  const nav = h('nav', { class: 'ws-nav', 'aria-label': 'Workspace' }, navAssets,
+    h('button', { class: 'ws-navb', type: 'button', onclick: () => { closeDrawer(); board.fitAll(); } }, h('i', null, '⤢'), 'Fit all'),
+    h('button', { class: 'ws-navb', type: 'button', onclick: () => { closeDrawer(); board.arrange(); } }, h('i', null, '🧲'), 'Arrange'),
+    h('button', { class: 'ws-navb', type: 'button', onclick: () => { const c = board.focused; if (c) board.toggleMax(c); else toast('Open an object first.'); } }, h('i', null, '⛶'), 'Focus'));
+  const el = h('div', { class: 'ws5' }, main, nav, dock);
+  dock.append(h('button', { class: 'ws-drawer-x', type: 'button', 'aria-label': 'Close', onclick: closeDrawer }, '✕'));
+
+  // ---------- the keyboard must never cover what is typed ----------
+  // (the page keeps its size when the phone's keyboard comes up; the visible part shrinks: the Focus window stops above it)
+  const vv = window.visualViewport;
+  const keyboard = () => {
+    const kb = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
+    el.style.setProperty('--ws-kb', `${kb > 80 ? kb : 0}px`);
+    if (kb > 80) requestAnimationFrame(() => (document.activeElement as HTMLElement | null)?.scrollIntoView?.({ block: 'nearest' }));
+  };
+  vv?.addEventListener('resize', keyboard); vv?.addEventListener('scroll', keyboard);
+  // (on a phone, typing into a small floating window opens it in Focus first, so it is big and above the keyboard)
+  el.addEventListener('focusin', (e) => {
+    if (!narrow()) return;
+    const t = e.target as HTMLElement;
+    if (!t.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), textarea, [contenteditable="true"]') || t.closest('.ws-dock')) return;
+    const w = t.closest<HTMLElement>('.ws-win:not(.ws-max)');
+    if (w?.dataset.id) { const id = w.dataset.id; board.toggleMax(id); requestAnimationFrame(() => t.focus({ preventScroll: true })); }
+  });
 
   let drawT = 0;
   board.onLayout = () => { save(); clearTimeout(drawT); drawT = window.setTimeout(() => { drawDock(); drawMini(); }, 60); };
