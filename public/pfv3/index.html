@@ -68,7 +68,7 @@ async function start3d(){
     const dispose=await mountRoom3D(host,{room:r,metric,objects:model.objects,selection:selected,pose:cameraPoses.get(r.id),heightOf,
       onPick:id=>{selected=id},
       onMove:(id,x,y)=>{const p=r.pieces.find(p=>p.id===id);if(p){p.x=x;p.y=y}},
-      onDone:()=>{save();render()}
+      onDone:()=>{save();refreshRoomAside()}
     });
     if(!host.isConnected)dispose();else cleanupRoomView=dispose;
   }catch(err){
@@ -92,6 +92,11 @@ function selectedPanel(p,m){
 
 function render(){ clearRoomView(); $('nav').innerHTML=tabs.map(([n,i])=>'<button data-act="tab" data-val="'+n+'" class="'+(page===n?'active':'')+'"><span>'+i+'</span>'+n+'</button>').join(''); const m=$('main'); if(page==='Room')renderRoom(m);else if(page==='Characters')renderCharacters(m);else if(page==='Rules')renderRules(m);else if(page==='Screens')renderScreens(m);else if(page==='Play')renderPlay(m);else renderMore(m); }
 
+function roomAsideHTML(r,metric,p){
+  return '<div class="panel"><h2>In this room · '+r.pieces.length+'</h2>'+r.pieces.map(x=>btn((obj(x.object)?.icon||'')+' '+(obj(x.object)?.name||'?'),'pick',x.id,x.id===selected)).join(' ')+'</div>'+
+  (p?selectedPanel(p,metric):'')+(settings?roomPanel(r,metric):'');
+}
+function refreshRoomAside(){const aside=$('roomAside');if(aside){const r=room();aside.innerHTML=roomAsideHTML(r,metricFor(r),r.pieces.find(x=>x.id===selected))}}
 function renderRoom(m){
   const r=room(),metric=metricFor(r),p=r.pieces.find(x=>x.id===selected);
   m.innerHTML='<div class="row"><div class="grow"><h1>🌍 Build your room</h1><p>Arrange only the things in this room.</p></div><select id="roomSelect">'+model.rooms.map(x=>opt(x.id,x.name,r.id)).join('')+'</select>'+btn('＋ Room','newRoom')+'</div>'+
@@ -99,8 +104,7 @@ function renderRoom(m){
   '<div class="world room-world" id="world">'+(view==='3D'?'<div class="room-loading">Loading 3D room…</div>':'<div id="ground2d">'+r.pieces.map(x=>{const o=obj(x.object);return o?'<button class="piece '+(x.id===selected?'active':'')+'" data-piece="'+esc(x.id)+'" style="left:'+x.x+'%;top:'+x.y+'%;transform:translate(-50%,-50%) rotate('+x.angle+'deg) scale('+x.scale+')">'+esc(o.icon)+'<small>'+esc(o.name)+'</small></button>':''}).join('')+'</div>')+'</div>'+
   (view==='3D'?'<div class="row room-controls"><button id="zoomIn3d" aria-label="Zoom in">＋</button><button id="zoomOut3d" aria-label="Zoom out">−</button><button id="reset3d">Reset view</button><span class="status">Drag ground to orbit · drag objects to move · pinch to zoom</span></div>':'<p class="status">Drag objects to move · icons are symbolic</p>')+
   '<div class="row room-controls">'+btn('＋ Add to room','add')+btn('Room settings','settings')+'</div>'+
-  (adding?'<div class="panel"><h2>Choose something to place</h2>'+tiles(model.objects,'place','')+btn('Create something new','newObject')+'</div>':'')+'</section><aside><div class="panel"><h2>In this room · '+r.pieces.length+'</h2>'+r.pieces.map(x=>btn((obj(x.object)?.icon||'')+' '+(obj(x.object)?.name||'?'),'pick',x.id,x.id===selected)).join(' ')+'</div>'+
-  (p?selectedPanel(p,metric):'')+(settings?roomPanel(r,metric):'')+'</aside></div>';
+  (adding?'<div class="panel"><h2>Choose something to place</h2>'+tiles(model.objects,'place','')+btn('Create something new','newObject')+'</div>':'')+'</section><aside id="roomAside">'+roomAsideHTML(r,metric,p)+'</aside></div>';
   if(view==='3D')void start3d();else mount2d();
 }
 function bindDrag(){const w=$('ground2d');let drag=null;w.addEventListener('pointerdown',e=>{const el=e.target.closest('[data-piece]');if(!el)return;const p=room().pieces.find(x=>x.id===el.dataset.piece);if(!p)return;selected=p.id;w.querySelectorAll('.piece').forEach(b=>b.classList.toggle('active',b===el));drag={p,el,x:e.clientX,y:e.clientY,ox:p.x,oy:p.y};w.setPointerCapture(e.pointerId);e.preventDefault()});w.addEventListener('pointermove',e=>{if(!drag)return;const b=w.getBoundingClientRect();drag.p.x=Math.max(0,Math.min(100,drag.ox+(e.clientX-drag.x)/b.width*100));drag.p.y=Math.max(0,Math.min(100,drag.oy+(e.clientY-drag.y)/b.height*100));drag.el.style.left=drag.p.x+'%';drag.el.style.top=drag.p.y+'%'});const end=()=>{if(drag){drag=null;save();render()}};w.addEventListener('pointerup',end);w.addEventListener('pointercancel',end)}
