@@ -33,3 +33,9 @@ The lab's room.metric stores width/depth/wall height in metres, with display uni
 - Classic PocketForge starts and loads existing games normally.
 
 Syntax parsing and the isolated metric helper checks were performed in JS; real browser/WebGL rendering, iPhone touch, CDN availability and full build have not been verified. This remains a design lab, not a production runtime or terrain system.
+
+
+## Room Lab 3 — elevation and placement
+Selected copy offers Touching, AGL and MSL, a quick Snap to ground action, a grid toggle, and resolved base readouts. Room settings provide flat Ground MSL datum and metric grid spacing. Touching defaults to ground; custom surface is a manual height above ground for demonstrating future support surfaces, not collision or mesh detection. AGL follows ground; MSL remains absolute. Existing nonzero elevationM migrates to MSL, zero/absent to Touching. Switching to AGL/MSL preserves current base where possible; Touching snaps. Grid snap applies to drag, place, duplicate and coordinate edits. Display rounds to six significant digits; stored coordinates retain precision. The primitive renderer measures transformed Three.js geometry bounds and normalizes base height, then aligns the lowest geometry point with resolved elevation. Imported GLB/skinned meshes, sprite alpha bounds, terrain raycasts, contact point overrides, solid-object snapping and runtime physics remain future integration tasks. Flat datum is a prototype, not terrain sculpting.
+
+Ten isolated placement helper checks passed, both JS scripts parsed. Browser, actual iPhone touch, Three.js geometry behavior and full build not executed. Same permanent /pfv3/ URL after merge/deploy; no Classic changes. 
