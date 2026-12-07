@@ -21,13 +21,14 @@ export async function mountRoom3D(host, options) {
   // Normalize render coordinates for tiny or very large metric rooms.
   // Stored dimensions remain in metres; the renderer never changes them.
   const k=20/Math.max(metric.w,metric.d), w=metric.w*k, d=metric.d*k;
+  const groundY=(Number(metric.groundM)||0)*k;
   const camera = new T.PerspectiveCamera(48,1,.025,400);
   scene.add(new T.HemisphereLight(0xe0f0ff,0x63705a,2.0));
   const sun=new T.DirectionalLight(0xfff3d9,2.3);
   sun.position.set(-10,18,8);scene.add(sun);
   const mesh=(geo,color)=>new T.Mesh(geo,new T.MeshStandardMaterial({color,roughness:.85}));
   const floor=mesh(new T.PlaneGeometry(w,d),0x507b53);
-  floor.rotation.x=-Math.PI/2;scene.add(floor);
+  floor.rotation.x=-Math.PI/2;floor.position.y=groundY;scene.add(floor);
   const gridPoints=[];
   // Keep at most 20 divisions per axis to avoid mobile rendering overhead.
   const raw=Math.max(metric.w,metric.d)/20;
@@ -38,17 +39,17 @@ export async function mountRoom3D(host, options) {
   for(let z=0;z<=d+1e-7;z+=gridStep)gridPoints.push(-w/2,.008,z-d/2,w/2,.008,z-d/2);
   const gridGeo=new T.BufferGeometry();
   gridGeo.setAttribute('position',new T.Float32BufferAttribute(gridPoints,3));
-  scene.add(new T.LineSegments(gridGeo,new T.LineBasicMaterial({color:0xa4c0a1,transparent:true,opacity:.55})));
+  const grid=new T.LineSegments(gridGeo,new T.LineBasicMaterial({color:0xa4c0a1,transparent:true,opacity:.55}));grid.position.y=groundY;scene.add(grid);
   const boundary=new T.BufferGeometry().setFromPoints([
     new T.Vector3(-w/2,.018,-d/2),new T.Vector3(w/2,.018,-d/2),
     new T.Vector3(w/2,.018,d/2),new T.Vector3(-w/2,.018,d/2)]);
-  scene.add(new T.LineLoop(boundary,new T.LineBasicMaterial({color:0xb7d6bf})));
+  const edge=new T.LineLoop(boundary,new T.LineBasicMaterial({color:0xb7d6bf}));edge.position.y=groundY;scene.add(edge);
   if(metric.walls){
     const h=metric.wallHeight*k, thick=Math.min(w,d)*.012;
     const back=mesh(new T.BoxGeometry(w,h,thick),0x83939f);
-    back.position.set(0,h/2,-d/2);scene.add(back);
+    back.position.set(0,groundY+h/2,-d/2);scene.add(back);
     const left=mesh(new T.BoxGeometry(thick,h,d),0x91a4ad);
-    left.position.set(-w/2,h/2,0);scene.add(left);
+    left.position.set(-w/2,groundY+h/2,0);scene.add(left);
   }
   const groups=new Map();
   function figure(o){
@@ -71,9 +72,17 @@ export async function mountRoom3D(host, options) {
     return g;
   }
   function place(g,p){
-    g.position.set((p.x/100-.5)*w,(p.elevationM||0)*k,(p.y/100-.5)*d);
+    g.position.set((p.x/100-.5)*w,0,(p.y/100-.5)*d);
     g.rotation.y=-p.angle*Math.PI/180;
-    g.scale.setScalar(heightOf(p)*p.scale*k);
+    g.scale.setScalar(1);
+    g.updateMatrixWorld(true);
+    const bounds=new T.Box3().setFromObject(g,true);
+    const height=bounds.max.y-bounds.min.y;
+    g.scale.setScalar(heightOf(p)*p.scale*k/Math.max(height,1e-8));
+    g.updateMatrixWorld(true);
+    const scaledBounds=new T.Box3().setFromObject(g,true);
+    g.position.y=(p.elevationM||0)*k-scaledBounds.min.y;
+    g.updateMatrixWorld(true);
   }
   for(const p of room.pieces){
     const o=objects.find(x=>x.id===p.object);if(!o)continue;
@@ -85,8 +94,8 @@ export async function mountRoom3D(host, options) {
   function draw(){
     if(disposed)return;
     const dist=pose.distance;
-    camera.position.set(Math.sin(pose.yaw)*Math.cos(pose.pitch)*dist,Math.sin(pose.pitch)*dist,Math.cos(pose.yaw)*Math.cos(pose.pitch)*dist);
-    camera.lookAt(0,0,0);highlight();renderer.render(scene,camera);
+    camera.position.set(Math.sin(pose.yaw)*Math.cos(pose.pitch)*dist,groundY+Math.sin(pose.pitch)*dist,Math.cos(pose.yaw)*Math.cos(pose.pitch)*dist);
+    camera.lookAt(0,groundY,0);highlight();renderer.render(scene,camera);
   }
   function resize(){
     if(disposed)return;
