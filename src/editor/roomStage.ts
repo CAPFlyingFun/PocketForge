@@ -55,7 +55,8 @@ const keep = (k: Kept) => { try { localStorage.setItem(KEPT, JSON.stringify({ ..
 export function nodeIcon(o: ObjectDef): HTMLElement {
   const s = o.sprite;
   if (s.shape === 'emoji') return h('span', { class: 'tray-ico' }, s.emoji || '❓');
-  if (s.shape === 'model') return h('span', { class: 'tray-ico' }, '🧍');
+  // (🧊 a 3D model: its own snapshot, small; an older model with none keeps the stand-in)
+  if (s.shape === 'model') return h('span', { class: 'tray-ico' }, s.model?.thumb ? h('img', { src: s.model.thumb, alt: '' }) : '🧍');
   if (s.shape === 'none') return h('span', { class: 'tray-ico' }, '👻');
   const asset = s.assetId ? state.project.assets.find((a) => a.id === s.assetId) : undefined;
   if (asset && (s.shape === 'image' || s.shape === 'sheet')) return h('span', { class: 'tray-ico' }, h('img', { src: asset.dataUrl, alt: '' }));
