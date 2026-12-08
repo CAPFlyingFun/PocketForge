@@ -104,7 +104,7 @@ function markSub(strip: HTMLElement, id: string) {
 // ============================================================
 export type NodeSection = 'look' | 'move' | 'shape' | 'stats' | 'all';
 export const NODE_SECTIONS: { id: Exclude<NodeSection, 'all'>; icon: string; label: string; cards: string[] }[] = [
-  { id: 'look', icon: '🎨', label: 'Look', cards: ['ID', 'Where this copy goes', 'Name & look'] },
+  { id: 'look', icon: '🎨', label: 'Look', cards: ['ID', 'Where it goes', 'Name & look'] },
   { id: 'move', icon: '🕹', label: 'Move', cards: ['Controls', 'Behaviours'] },
   { id: 'shape', icon: '🎯', label: 'Shape', cards: ['Collision mask', 'Pivot & points', 'Joint', 'Grid'] },
   { id: 'stats', icon: '📊', label: 'Stats', cards: ['Variables', 'Mechanics'] },

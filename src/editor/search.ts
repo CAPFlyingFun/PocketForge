@@ -145,8 +145,8 @@ const SETTINGS: SettingDef[] = [
   n('Vehicle steering (behaviour)', 'vehicle car drive steer race tank gas brake reverse drift grip skid joystick arrow keys wasd crash bump wall', 'Node › 🧲 Behaviours › 🚗 Vehicle steering', 'Behaviours'),
   n('Grid board', 'grid board cells chess tiles tetris rows columns', 'Node › Grid (a board)', 'Grid'),
   n('Node shapes', 'shape cells pieces', 'Node › Shapes', 'Shapes'),
-  n('Copy ID', 'id name placed copy Ship1 identifier', 'Node › This copy’s ID', 'ID'),
-  n('Player prefix', 'prefix player name controlled id', 'Node › This copy’s ID', 'ID'),
+  n('Copy ID', 'id name placed copy Ship1 identifier', 'Node › Its ID', 'ID'),
+  n('Player prefix', 'prefix player name controlled id', 'Node › Its ID', 'ID'),
   n('Physics / solid tiles', 'physics solid tiles wall bounce gravity collide', 'Node › Events', 'Events'),
 ];
 

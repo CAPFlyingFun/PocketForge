@@ -1278,11 +1278,7 @@ export function startEditor(root: HTMLElement) {
   searchHooks.toGameCard = (has) => { try { localStorage.setItem('pocketforge-game-section', 'All'); } catch { /* fine */ } roomPicked = false; state.tab = 'game'; showTab('game'); changed('inspector'); toCard('game', has); };
   searchHooks.toNodeCard = (id, has) => {
     roomPicked = false; state.selectedObjectId = id; state.tab = 'object'; state.eventsView = false; if (!has) setNodeSection('all');
-    // (🏷️ a copy's ID and 📌 where it goes are under 🔹 This copy: a copy of it picked, that's where the card is)
-    const copy = editRoom().scene.find((i) => i.id === state.selectedInstanceId && i.objectId === id);
-    const own = !!has && copy && /\bID\b|Where this copy/.test(has);
-    if (own) state.thisCopyOf = id;
-    showTab('node'); changed('all'); if (has) toCard(own ? `${id}:copy` : id, has);
+    showTab('node'); changed('all'); if (has) toCard(id, has);
   };
   // (a piece of UI picked -- by a search, or tapped in the room: the 🖼 UI tool, the piece picked, its settings)
   searchHooks.selectUi = (owner, id) => { roomPicked = false; state.tool = 'ui'; state.tab = 'object'; state.uiSel = { owner, id }; if (owner !== 'room') state.selectedObjectId = owner; if (env !== 'room') setEnv('room'); changed('all'); pingInsp(); };
@@ -1292,8 +1288,8 @@ export function startEditor(root: HTMLElement) {
   /** The inspector at a card ("A|B": the first of them there is): a drawer sideways, the sheet pulled up upright. */
   const openPanel = (card?: string, opts?: { thisCopy?: boolean }) => {
     const o = selectedObject();
-    if (opts?.thisCopy === true && o) state.thisCopyOf = o.id;
-    if (opts?.thisCopy === false) state.thisCopyOf = null;
+    void opts; // (v2.5.37: one page for the picked object: no 🔹 This copy / 🔷 Every choice)
+    state.thisCopyOf = null;
     state.tab = 'object';
     state.eventsView = false;
     // (🎮 Playable is in 🕹 Move's 🎮 Controls card now, as well as in 🧩 Name & look)
@@ -1308,7 +1304,7 @@ export function startEditor(root: HTMLElement) {
     if (!card || !o) return;
     // (a setting that isn't a card of its own: 🎮 Playable, in Name & look)
     const want = card.split('|').find((c) => [...right.querySelectorAll('.card > .section-title')].some((t) => (t.textContent ?? '').includes(c)));
-    toCard(state.thisCopyOf === o.id ? `${o.id}:copy` : o.id, want ?? card);
+    toCard(o.id, want ?? card);
   };
   const stage = roomStage(sceneWrap, {
     scene,

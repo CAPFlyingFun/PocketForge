@@ -260,9 +260,11 @@ export function field(label: string, input: HTMLElement) {
 function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
   const s = obj.sprite;
   const project = state.project;
-  // 🔹 a copy of it picked in the room, and "This copy" chosen: what that one copy has of its own
+  // 🔹 a copy of it picked in the room: ONE page for it (v2.5.37: no 🔹 This copy / 🔷 Every switch). Its look, size, turn,
+  // layer, starting values, ID and place are that one object's own; its events, code and the rest are its node's.
   const copy = editRoom().scene.find((i) => i.id === state.selectedInstanceId && i.objectId === obj.id);
-  if (copy && state.thisCopyOf === obj.id) { renderCopyTab(body, obj, copy); return; }
+  state.thisCopyOf = null;
+  const extra = copy ? copyExtras(obj, copy) : null;
 
   // --- Name + look ---
   const look = h('div', { class: 'card' },
@@ -292,8 +294,9 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
     s.shape === 'model' && s.model && liveSlot(obj),
     s.shape === 'sheet' && s.sheet && sheetInfo(obj),
     s.shape === 'none' && h('p', { class: 'hint tiny' }, '👻 Nothing is drawn in play: good for a spawner, a score keeper or a game manager. In the room it shows as a dashed box with its name, so you can still find it. (Its minimap setting: not shown.)'),
-    s.shape === 'emoji' && field('Emoji', h('input', { 'data-tut': 'obj-emoji', value: s.emoji ?? '', oninput: (e: Event) => { s.emoji = (e.target as HTMLInputElement).value; changed('scene'); } })),
-    (s.shape === 'rect' || s.shape === 'circle') && field('Color', h('input', { 'data-tut': 'obj-color', type: 'color', value: s.color, oninput: (e: Event) => { s.color = (e.target as HTMLInputElement).value; changed('scene'); } })),
+    // (a picked object: its own emoji / colour -- the others keep theirs; none picked: the node's)
+    s.shape === 'emoji' && field('Emoji', h('input', { 'data-tut': 'obj-emoji', value: copy?.own?.emoji ?? s.emoji ?? '', oninput: (e: Event) => { const v = (e.target as HTMLInputElement).value; if (copy) setOwn(copy, 'emoji', v || undefined); else s.emoji = v; changed('scene'); } })),
+    (s.shape === 'rect' || s.shape === 'circle') && field('Color', h('input', { 'data-tut': 'obj-color', type: 'color', value: copy?.own?.color ?? s.color, oninput: (e: Event) => { const v = (e.target as HTMLInputElement).value; if (copy) setOwn(copy, 'color', v); else s.color = v; changed('scene'); } })),
     s.shape === 'image' && field('Image', h('button', {
       class: 'btn small',
       onclick: async () => {
@@ -368,14 +371,14 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
   const clip = readClip();
 
   mount(body,
-    copySwitch(obj, copy),
-    ownSummary(obj),
-    // (v2.4: 🏷️ this copy's ID and 📌 where it goes are this copy's alone -- under 🔹 This copy, not 🔷 Every …, so the
-    // switch at the top always says what a change reaches)
     look,
+    // (v2.5.37: the picked object's own size / turn / layer, its ID, its place and its own starting values, right under
+    // its name and look)
+    ...(extra?.beforeVars ?? []),
     varsCard('📦 Variables', `Each ${obj.name} starts with these (its own: just its name, or self.name). 💾 = saved on this device. Others reach them as ${codeName(obj.name)}.name (every ${obj.name}), nearest(${codeName(obj.name)}).name, or by a copy's 🏷️ ID.`, () => (obj.vars ??= []), () => { if (!obj.vars?.length) delete obj.vars; },
       // (🔹 copies with their own value for it keep it under its new name)
       (from, to) => renameOwnVar(copiesOf(roomsOf(state.project), obj.id), from, to), obj.id),
+    extra?.vars ?? null,
     clashNote(obj.name),
     gridCard(obj),
     pointsCard(obj, { changed: () => changed('inspector'), field }),
@@ -397,14 +400,12 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
       clip?.kind === 'events' && h('button', { class: 'btn paste-btn', title: `Paste what you copied from ${clip.from}`, onclick: () => { addEvents(obj, pasteCopies(clip.items)); changed('inspector'); toast(`Pasted ${clipCount(clip)}`); } }, `📋 Paste ${clipCount(clip)}`)),
     // (🔷 held upright, on a sub-tab but ☰ All: its events are 🧩 Events' -- one tap there)
     h('button', { class: 'btn small node-ev-link', type: 'button', onclick: () => editorHooks.showEvents() }, `🧩 Its events (${obj.events.length}) ›`),
+    extra?.foot ?? null,
   );
   // ▸ the cards fold (kept on this device): Name & look starts open, and a card in use (variables, a grid)
-  foldCards(body, obj.id, (t) => t.includes('Name & look') || t.includes('ID') || t.includes('Controls') || t.includes('Behaviours') || (t.includes('Mechanics') && !!obj.mechanics?.length) || (t.includes('Variables') && !!obj.vars?.length) || (t.includes('Grid') && !!obj.grid) || (t.includes('Pivot & points') && (!!obj.sprite.points?.length || !!obj.sprite.pivot)) || (t.includes('Joint') && !!obj.behaviours?.some((u) => u.id === 'joint')));
+  foldCards(body, obj.id, (t) => t.includes('Name & look') || t.includes('ID') || t.includes('its own') || t.includes('Where it goes') || t.includes('Move · Rotate') || t.includes('Height') || t.includes('Controls') || t.includes('Behaviours') || (t.includes('Mechanics') && !!obj.mechanics?.length) || (t.includes('Variables') && !!obj.vars?.length) || (t.includes('Grid') && !!obj.grid) || (t.includes('Pivot & points') && (!!obj.sprite.points?.length || !!obj.sprite.pivot)) || (t.includes('Joint') && !!obj.behaviours?.some((u) => u.id === 'joint')));
   // 🗂 its sub-tabs (🎨 Look · 🕹 Move · 🎯 Shape · 📊 Stats · </> Code · ☰ All): its cards a sub-tab at a time
   nodeSections(body, { code: false, toCode: () => { state.tab = 'code'; changed('inspector'); }, toNode: () => {} });
-  // (🔹 / 🔷 stays first, over the sub-tabs)
-  const sw = body.querySelector(':scope > .copy-switch');
-  if (sw) body.prepend(sw);
 }
 
 /**
@@ -477,7 +478,7 @@ function placeCard(obj: ObjectDef): HTMLElement | null {
   const pin = inst.at?.pin ?? '';
   const val = (axis: 'x' | 'y') => (inst.at ? `${inst.at[axis]}${inst.at.pin === 'pct' ? '%' : ''}` : String(qtr(inst[axis])));
   return h('div', { class: 'card' },
-    h('div', { class: 'section-title' }, '📌 Where this copy goes'),
+    h('div', { class: 'section-title' }, '📌 Where it goes'),
     h('p', { class: 'hint tiny' }, inst.at
       ? (inst.at.pin === 'pct' ? `Its middle at ${inst.at.x}% across, ${inst.at.y}% down the room: it moves with the screen's size and shape.` : `Pinned: x / y in from the ${PLACE_PINS.find(([k]) => k === pin)?.[1].replace(/^\S+\s/, '')}. It keeps that place on any screen.`)
       : 'At x / y in the room. Type a % (50%) to keep it there on any screen, or pin it below.'),
@@ -516,7 +517,7 @@ function moveCard(obj: ObjectDef): HTMLElement | null {
   const S = nudgeStep;
   return h('div', { class: 'card', 'data-role': 'move-card' },
     h('div', { class: 'section-title' }, '🎛️ Move · Rotate · Resize'),
-    pinned ? h('p', { class: 'hint tiny' }, 'This copy is pinned to the screen: unpin it below to move it with the arrows.') : null,
+    pinned ? h('p', { class: 'hint tiny' }, 'This one is pinned to the screen: unpin it below to move it with the arrows.') : null,
     h('div', { class: 'row2' },
       btn('◀', `Left ${S}`, () => move(-S, 0), 'move-left'), btn('▲', `Up ${S}`, () => move(0, -S), 'move-up'),
       btn('▼', `Down ${S}`, () => move(0, S), 'move-down'), btn('▶', `Right ${S}`, () => move(S, 0), 'move-right')),
@@ -531,7 +532,7 @@ function moveCard(obj: ObjectDef): HTMLElement | null {
       field('Step for the arrows (world units; 0.25 and up, or type any number)', h('input', { type: 'number', inputmode: 'decimal', min: 0.001, step: 'any', value: String(S), 'data-role': 'nudge-step',
         onchange: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); if (n > 0) { nudgeStep = qtr(n); changed('inspector'); } } })),
       h('button', { class: 'btn small', 'data-role': 'snap-to-grid', onclick: () => { inst.x = qtr(Math.round(inst.x / S) * S); inst.y = qtr(Math.round(inst.y / S) * S); changed('all'); toast('🧲 On the grid', 1000); } }, '🧲 Snap position to the step'),
-      h('p', { class: 'hint tiny' }, 'Exact x / y are in 📌 Where this copy goes' + (is3d ? ', and exact height in 📏 Height.' : '.'))));
+      h('p', { class: 'hint tiny' }, 'Exact x / y are in 📌 Where it goes' + (is3d ? ', and exact height in 📏 Height.' : '.'))));
 }
 
 /** 📏 Height & Placement (3D rooms only): beginner first, precision in a fold. Heights are kept in world units; the unit is
@@ -583,7 +584,7 @@ function heightCard(obj: ObjectDef): HTMLElement | null {
 function idCard(obj: ObjectDef): HTMLElement | null {
   const inst = editRoom().scene.find((i) => i.id === state.selectedInstanceId && i.objectId === obj.id);
   if (!inst) return null;
-  const msg = h('p', { class: 'hint tiny' }, `In code: ${inst.name}.x, ${inst.name}.hp… — just this copy. ${codeName(obj.name)}.hp is every ${obj.name}.`);
+  const msg = h('p', { class: 'hint tiny' }, `In code: ${inst.name}.x, ${inst.name}.hp… — just this one. ${codeName(obj.name)}.hp is every ${obj.name}.`);
   const box = h('input', {
     class: 'mono', value: inst.name ?? '', spellcheck: false, autocapitalize: 'off', autocorrect: 'off', 'aria-label': 'ID',
     onchange: (e: Event) => {
@@ -602,7 +603,7 @@ function idCard(obj: ObjectDef): HTMLElement | null {
       changed('all');
     },
   });
-  return h('div', { class: 'card id-card' }, h('div', { class: 'section-title' }, '🏷️ This copy’s ID'), box, msg);
+  return h('div', { class: 'card id-card' }, h('div', { class: 'section-title' }, '🏷️ Its ID'), box, msg);
 }
 /** ⚠️ This node's own variables that hide a 🌐 global of the same name. */
 function clashNote(node: string): HTMLElement | null {
@@ -614,37 +615,6 @@ function clashNote(node: string): HTMLElement | null {
 // ============================================================
 // 🔹 This copy / 🔷 Every copy (copies.ts)
 // ============================================================
-
-/** 🔹 / 🔷 Where the Node tab's changes go while one of its copies is picked in the room: to that copy, or to the
- *  node (every copy that hasn't its own). */
-function copySwitch(obj: ObjectDef, copy: Instance | undefined): HTMLElement | null {
-  if (!copy) return null;
-  const mine = state.thisCopyOf === obj.id;
-  const n = copiesOf(roomsOf(state.project), obj.id).length;
-  const set = (on: boolean) => { state.thisCopyOf = on ? obj.id : null; changed('inspector'); };
-  return h('div', { class: 'copy-switch', role: 'tablist', 'aria-label': 'Change this copy or every copy' },
-    h('button', { class: 'copy-opt' + (mine ? ' on' : ''), role: 'tab', 'aria-selected': String(mine), 'data-tut': 'this-copy', onclick: () => set(true) },
-      h('b', null, '🔹 This copy'), h('small', null, copy.name ?? obj.name)),
-    h('button', { class: 'copy-opt' + (mine ? '' : ' on'), role: 'tab', 'aria-selected': String(!mine), 'data-tut': 'every-copy', onclick: () => set(false) },
-      h('b', null, `🔷 Every ${obj.name}`), h('small', null, n === 1 ? '1 copy' : `${n} copies`)));
-}
-
-/** 🔹 The copies of it with settings of their own (a change to the node leaves those alone): each one a tap away. */
-function ownSummary(obj: ObjectDef): HTMLElement | null {
-  const rooms = roomsOf(state.project);
-  const mine = rooms.flatMap((r) => r.scene.filter((c) => c.objectId === obj.id && hasOwn(c, obj)).map((c) => ({ c, r })));
-  if (!mine.length) return null;
-  const pick = (c: Instance, roomId: string) => { state.roomId = roomId; state.selectedInstanceId = c.id; state.thisCopyOf = obj.id; changed('all'); };
-  return h('div', { class: 'own-summary' },
-    h('p', { class: 'hint tiny' }, `🔹 ${mine.length === 1 ? '1 copy has' : `${mine.length} copies have`} settings of ${mine.length === 1 ? 'its' : 'their'} own: a change here doesn't change those. Tap one to see it.`),
-    h('div', { class: 'own-chips' }, mine.slice(0, 12).map(({ c, r }) => h('button', { class: 'chip own-chip', title: `${c.name}: its own ${ownList(c, obj).join(', ')}`, onclick: () => pick(c, r.id) },
-      h('b', null, c.name ?? obj.name), ` ${ownList(c, obj).join(', ')}`)),
-      mine.length > 12 ? h('span', { class: 'hint tiny' }, `+${mine.length - 12} more`) : null,
-      h('button', { class: 'btn small', onclick: () => {
-        if (!confirm(`Give every ${obj.name} back all of its settings? (${mine.length === 1 ? 'The copy keeps' : `The ${mine.length} copies keep`} their places and IDs.)`)) return;
-        mine.forEach(({ c }) => resetAllOwn(c)); changed('all'); toast(`↺ Every ${obj.name} is its node's again`);
-      } }, '↺ All back to the node')));
-}
 
 /** A value typed for one of a node's variables, as the variable's own kind: a list, true / false, a number, or text. */
 function parseLike(text: string, like: VarDef['value']): VarDef['value'] {
@@ -672,10 +642,12 @@ function ownRow(label: string, own: boolean, input: HTMLElement, reset: () => vo
 }
 
 /**
- * 🔹 THIS COPY: what one copy has of its own -- its look (colour or emoji), size, turn, mirror, layer, starting
- * hidden, and its own starting values for the node's variables. A box left as the node's shows the node's in grey.
+ * 🔹 THE PICKED OBJECT'S OWN: its size, turn, mirror, layer, starting hidden, its own starting values for the node's
+ * variables, its ID and its place -- cards for the ONE Inspector page (no 🔹 This copy / 🔷 Every switch: Joshua,
+ * 2026-12-08, "each object is different"). A box left as the node's shows the node's in grey. `foot` is ♻️ Apply to
+ * every object with the same name.
  */
-function renderCopyTab(body: HTMLElement, obj: ObjectDef, copy: Instance) {
+function copyExtras(obj: ObjectDef, copy: Instance): { beforeVars: (HTMLElement | null)[]; vars: HTMLElement; foot: HTMLElement } {
   const s = obj.sprite, own = copy.own ?? {}, look = lookOf(copy, obj);
   const { w, h: hh } = { w: Math.round(s.w * (copy.sx ?? 1)), h: Math.round(s.h * (copy.sy ?? 1)) };
   // (as it's typed: the room redraws, the panel stays, so the keyboard stays up; done: the panel too)
@@ -688,16 +660,11 @@ function renderCopyTab(body: HTMLElement, obj: ObjectDef, copy: Instance) {
     done();
   };
   const turnTo = (deg: number) => { const d = ((Math.round(deg) % 360) + 360) % 360; setOwn(copy, 'angle', d ? d : undefined); done(); };
+  void look; void typing;
   const lookCard = h('div', { class: 'card own-card' },
-    h('div', { class: 'section-title' }, `🔹 ${copy.name ?? obj.name}: its own`),
-    h('p', { class: 'hint tiny' }, `Its own settings, over ${obj.name}'s. One you leave is ${obj.name}'s, so a change to ${obj.name} reaches it; ↺ gives one back.`),
-    s.shape === 'emoji' && ownRow('Emoji', own.emoji !== undefined,
-      h('input', { value: own.emoji ?? '', placeholder: s.emoji ?? '', 'aria-label': 'This copy’s emoji', oninput: (e: Event) => { setOwn(copy, 'emoji', (e.target as HTMLInputElement).value || undefined); typing(); }, onchange: done }),
-      () => resetOwn(copy, 'emoji')),
-    (s.shape === 'rect' || s.shape === 'circle') && ownRow('Colour', own.color !== undefined,
-      h('input', { type: 'color', value: look.color, 'aria-label': 'This copy’s colour', oninput: (e: Event) => { setOwn(copy, 'color', (e.target as HTMLInputElement).value); typing(); }, onchange: done }),
-      () => resetOwn(copy, 'color')),
-    s.shape !== 'emoji' && s.shape !== 'rect' && s.shape !== 'circle' && h('p', { class: 'hint tiny' }, `Its picture is every ${obj.name}'s (🔷 Every ${obj.name} › Look).`),
+    h('div', { class: 'section-title' }, `📐 ${copy.name ?? obj.name}: size, turn & layer (its own)`),
+    h('p', { class: 'hint tiny' }, `Just this one. A box left alone is ${obj.name}'s; ↺ gives one back.`),
+    s.shape !== 'emoji' && s.shape !== 'rect' && s.shape !== 'circle' && h('p', { class: 'hint tiny' }, `Its picture is ${obj.name}'s: changing it in Look changes every ${obj.name}.`),
     // 🎥 a live 3D model: the camera angle it's seen from, over its node's (views.ts)
     s.shape === 'model' && s.model && (() => {
       const before = nodeView(state.project, editRoom(), s.model);
@@ -726,10 +693,10 @@ function renderCopyTab(body: HTMLElement, obj: ObjectDef, copy: Instance) {
   );
   const vars = obj.vars ?? [];
   const varsBox = h('div', { class: 'card own-card' },
-    h('div', { class: 'section-title' }, `📦 ${copy.name ?? obj.name}'s variables`),
+    h('div', { class: 'section-title' }, `📦 ${copy.name ?? obj.name}: its own Variables`),
     vars.length
-      ? h('p', { class: 'hint tiny' }, `Its own starting values. Grey: ${obj.name}'s (a change to ${obj.name} reaches it).`)
-      : h('p', { class: 'hint tiny' }, `${obj.name} has no variables yet: add them in 🔷 Every ${obj.name} › 📦 Variables, then give this copy its own values here.`),
+      ? h('p', { class: 'hint tiny' }, `Its own starting values. Grey: ${obj.name}'s.`)
+      : h('p', { class: 'hint tiny' }, `${obj.name} has no variables yet: add them in 📦 Variables above, then give this one its own values here.`),
     vars.map((v) => {
       const mineV = own.vars && v.name in own.vars ? own.vars[v.name] : undefined;
       const has = mineV !== undefined;
@@ -739,20 +706,26 @@ function renderCopyTab(body: HTMLElement, obj: ObjectDef, copy: Instance) {
         () => resetOwn(copy, { variable: v.name }));
     }));
   const anyOwn = hasOwn(copy, obj);
-  // (its own settings first: they're why "This copy" was picked; then its ID and its place)
-  mount(body,
-    copySwitch(obj, copy),
-    lookCard,
-    varsBox,
-    idCard(obj),
-    moveCard(obj),
-    placeCard(obj),
-    heightCard(obj),
-    h('div', { class: 'own-foot' },
-      anyOwn ? h('button', { class: 'btn small', onclick: () => { resetAllOwn(copy); changed('all'); toast(`↺ ${copy.name ?? 'It'} is ${obj.name}'s again`); } }, `↺ All of it back to ${obj.name}`) : null,
-      h('p', { class: 'hint tiny' }, `🔷 Its events, its picture and its other settings are every ${obj.name}'s: tap 🔷 Every ${obj.name} to change those.`)),
-  );
-  foldCards(body, `${obj.id}:copy`, () => true);
+  const others = copiesOf(roomsOf(state.project), obj.id).filter((c) => c.id !== copy.id);
+  const foot = h('div', { class: 'own-foot', 'data-role': 'apply-all' },
+    others.length ? h('button', { class: 'btn small', 'data-role': 'apply-to-all', onclick: () => {
+      if (!confirm(`Apply ${copy.name ?? obj.name}'s size, turn, layer, look and starting values to all ${others.length} other ${obj.name}${others.length === 1 ? '' : 's'}? (Their places and IDs stay.)`)) return;
+      applyOwnToAll(copy, others);
+      changed('all'); toast(`♻️ ${others.length} other ${obj.name}${others.length === 1 ? '' : 's'} now match ${copy.name ?? obj.name}`);
+    } }, `♻️ Apply to all objects with the same name (${others.length})?`) : null,
+    anyOwn ? h('button', { class: 'btn small', onclick: () => { resetAllOwn(copy); changed('all'); toast(`↺ ${copy.name ?? 'It'} is ${obj.name}'s again`); } }, `↺ Back to ${obj.name}'s settings`) : null,
+    h('p', { class: 'hint tiny' }, `🔷 Its picture, events, code and the settings in the other tabs are ${obj.name}'s: every ${obj.name} shares them.`));
+  return { beforeVars: [lookCard, idCard(obj), placeCard(obj), moveCard(obj), heightCard(obj)], vars: varsBox, foot };
+}
+
+/** ♻️ Give every other copy of a node this one's own settings (its size, turn, layer, mirror, hidden, look and starting
+ *  values). Places and IDs are each one's own and are left alone. */
+function applyOwnToAll(from: Instance, to: Instance[]) {
+  for (const c of to) {
+    if (from.sx !== undefined) c.sx = from.sx; else delete c.sx;
+    if (from.sy !== undefined) c.sy = from.sy; else delete c.sy;
+    if (from.own) c.own = JSON.parse(JSON.stringify(from.own)); else delete c.own;
+  }
 }
 
 /** Fold all / Open all: every event, and every group (🗂) they're in. */

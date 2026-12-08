@@ -49,7 +49,8 @@ export const SEL = {
   /** A box or circle's Color (🔷 the node). */
   objColor: '[data-tut="obj-color"]',
   /** 🔹 This copy's own colour, and ↺ by a setting of its own. */
-  ownColour: '.own-card .own-row input[type="color"]',
+  ownColour: '[data-tut="obj-color"]',
+  applyAll: '[data-role="apply-to-all"]',
   ownReset: '.own-row.is-own .own-reset',
   /** 🧲 ＋ Add behaviour (the node's 🧲 Behaviours card), and the picker it opens. */
   bhAdd: '.bh-add',
