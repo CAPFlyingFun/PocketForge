@@ -322,3 +322,34 @@
   .shell5[data-fold-l="1"] > .colgrip5-l, .shell5[data-fold-r="1"] > .colgrip5-r, .shell5[data-env="events"] > .colgrip5-r { display: none; }
 }
 .tr5.soft { background: rgba(38, 64, 112, 0.45); }
+
+/* ---------- 🌍 📦 🧠 🖼️ 🧰 the goal bar (v2.5.27, goalNav.ts): one bar on every screen, under the editor ---------- */
+.goal-nav {
+  flex: none; display: flex; gap: 2px; min-height: 60px;
+  padding: 3px max(4px, var(--sr, 0px)) calc(3px + var(--sb, 0px)) max(4px, var(--sl, 0px));
+  background: #17181c; border-top: 1px solid var(--line);
+}
+.goal-tab {
+  flex: 1; min-width: 0; min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  border: 0; border-radius: 10px; background: transparent; color: var(--dim); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer;
+}
+.goal-tab i { font-style: normal; font-size: 22px; line-height: 1.1; }
+.goal-tab span { white-space: nowrap; }
+.goal-tab.on { background: #264070; color: #fff; }
+.goal-tab:active { background: var(--panel-2); color: var(--text); }
+/* (Classic: the older ＋ ⌖ ✎ 🧩 bar, as it was) */
+.shell5[data-nav="classic"] ~ .goal-nav { display: none; }
+.shell5[data-nav="goal"] > .phone-actions { display: none !important; }
+.shell5[data-nav="goal"] { padding-bottom: 0 !important; }
+/* (turned sideways, a tablet, a computer: the same five, side by side with their names beside them, a slimmer bar) */
+@media (orientation: landscape) {
+  .goal-nav { min-height: 44px; justify-content: center; }
+  .goal-tab { flex: 0 1 150px; flex-direction: row; gap: 7px; min-height: 40px; font-size: 13px; }
+  .goal-tab i { font-size: 18px; }
+}
+/* (the 🔍 bar on top of each sheet, and its one line of what the tab is for) */
+.goal-top { margin-bottom: 6px; }
+.goal-hint { margin: 0 2px 8px; color: var(--dim); font-size: 12px; }
+.goal-find { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+.goal-find-in { flex: 1; min-width: 0; min-height: 40px; border: 0; background: none; color: var(--text); font: inherit; font-size: 15px; outline: none; }
+.goal-find .btn { min-height: 34px; }

@@ -47,6 +47,7 @@ import { changed, editRoom, loadAutosave, onChange, saveNow, selectedObject, set
 (window as any).pfEditor = { state, changed: (w?: Parameters<typeof changed>[0]) => changed(w) };
 import { openSearch } from './codeHelp';
 import { openSearch as openFinder, searchHooks } from './search';
+import { buildGoalNav, classicNavOn, keepClassicNav, openGoal, type GoalArea } from './goalNav';
 import { openControlKits } from './controlKits';
 import { openRoomsOverview } from './roomsOverview';
 import { autoSnapshot, openSnapshots } from './snapshots';
@@ -84,6 +85,8 @@ function keepAndSet(p: Project): Promise<boolean> {
 }
 
 export function startEditor(root: HTMLElement) {
+  // (🌍 📦 🧠 🖼️ 🧰: the goal bar says which tab is lit whenever what you work on changes; goalNav.ts)
+  let goalRefresh: () => void = () => {};
   // Reopen what you were working on last time (if anything).
   const saved = loadAutosave();
   if (saved) state.project = saved;
@@ -367,6 +370,50 @@ export function startEditor(root: HTMLElement) {
   roomHost.el = center; roomHost.fit = () => fitStage();
   const shell = h('div', { class: 'shell5' }, center, pTree, pLib, pInsp, dockTabs, phoneActions, railL, railR, colGrip('l'), colGrip('r'), workspace.el);
   shell.style.setProperty('--dock-share', String(dockShare));
+  // 🌍 📦 🧠 🖼️ 🧰 THE GOAL BAR (v3 Phase 1): the editor's areas by what you want to do. Each tile calls what was already
+  // here, so no project state moves when you switch tabs; Classic (the old four-button bar) stays in 🧰 More.
+  const goalHooks = {
+    node: () => { const o = selectedObject(); return o ? { id: o.id, name: o.name } : null; },
+    find: (q?: string) => openFinder(q),
+    viewScene: () => setEnv('room'), view3d: () => setEnv('3d'), rooms: () => roomsSheet(),
+    roomSettings: () => { setEnv('room'); pickRoom(true); openDock('insp'); }, tools: () => toolsSheet(),
+    addObject: () => { setEnv('room'); addObject(); },
+    addSprite: () => { setEnv('room'); void import('./spriteAdd').then((m) => m.openSpriteAdd()); },
+    manageRooms: () => openRoomsOverview(), copyRoom: () => copyRoom(),
+    snapToggle: () => ({ on: state.snap, flip: () => { state.snap = !state.snap; renderToolbar(); stage.draw(); toast(state.snap ? '🧲 Snap on' : '🧲 Snap off', 1000); } }),
+    inRoom: () => { state.viewPan = false; state.tool = 'move'; setEnv('room'); openDock('tree'); },
+    wholeProject: () => { setEnv('room'); openDock('lib'); }, settings: () => editAction(),
+    card: (name: 'Behaviours' | 'Mechanics') => { const o = selectedObject(); if (!o) return; setEnv('room'); searchHooks.toNodeCard?.(o.id, name); if (upright()) openDock('insp'); },
+    blocks: () => setEnv('events'), code: () => { setEnv('room'); state.tab = 'code'; changed('inspector'); openDock('insp'); },
+    hybrid: () => { const o = selectedObject(); if (o) { setEnv('workspace'); workspace.openCode(o.id); } },
+    say: () => { setEnv('room'); stage.toggleSay(true); },
+    assistant: () => { void import('./assistantLink').then((m) => m.toggleAssistant()); },
+    checkGame: () => { void import('./checkerLink').then((m) => m.openGameCheck()); },
+    addUi: () => { setEnv('room'); openDock(null); uiAdd(); },
+    arrangeUi: () => { setEnv('room'); state.viewPan = false; state.tool = 'ui'; state.tab = 'object'; roomPicked = false; changed('selection'); },
+    previewDevice: () => { sheet('📱 Preview on a device', h('div', { class: 'field' }, previewPicker())); },
+    play: () => play(),
+    sounds: () => { setEnv('workspace'); workspace.openAssets('sounds'); }, images: () => { setEnv('workspace'); workspace.openAssets('sprites'); },
+    packs: () => { void import('./libraryLink').then((m) => m.openPacks()); }, library: () => { void import('./libraryLink').then((m) => m.openMyLibrary()); },
+    sayWords: () => { void import('./sayPacks').then((m) => m.openSayPacks()); }, academy: () => openAcademy(),
+    workspace: () => setEnv('workspace'), allMenu: () => mainMenu(),
+    output: () => { if (env !== 'room') setEnv('room'); setOut(!outOpen); },
+    playtest: () => { void import('./checkerLink').then((m) => m.openGamePlaytest()); },
+    whereIs: () => { void import('../tutorial/finder').then((m) => m.openFinder()); }, help: () => showHelp(),
+    classic: () => classicNavOn(),
+    setClassic: (on: boolean) => { keepClassicNav(on); shell.dataset.nav = on ? 'classic' : 'goal'; toast(on ? '🕹 Classic bar on' : '🌍 Room · Objects · Rules · Screens · More', 1800); requestAnimationFrame(() => fitStage()); },
+  };
+  /** Which tab is lit: where you are, as far as the editor knows it. */
+  const goalArea = (): GoalArea => {
+    if (env === 'events') return 'rules';
+    if (env === 'workspace') return 'more';
+    if (state.tool === 'ui' && !roomPicked) return 'screens';
+    if (upright() && (dock === 'tree' || dock === 'lib' || (dock === 'insp' && !roomPicked))) return 'objects';
+    return 'room';
+  };
+  const goal = buildGoalNav((a) => openGoal(a, goalHooks), goalArea);
+  goalRefresh = goal.refresh;
+  shell.dataset.nav = classicNavOn() ? 'classic' : 'goal';
   for (const side of ['l', 'r'] as const) if (colW[side]) shell.style.setProperty(side === 'l' ? '--lw-user' : '--rw-user', `${colW[side]}px`);
   function setCol(side: 'l' | 'r', folded: boolean) {
     colFold[side] = folded;
@@ -384,6 +431,7 @@ export function startEditor(root: HTMLElement) {
     viewName.textContent = env === 'room' ? 'Scene' : env === '3d' ? '3D' : env === 'events' ? 'Events' : 'Workspace';
     envBar.querySelectorAll<HTMLElement>('[data-env]').forEach((b) => { const on = b.dataset.env === env; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     dockTabs.querySelectorAll<HTMLElement>('[data-dock]').forEach((b) => b.classList.toggle('on', b.dataset.dock === dock && !(env === 'events' && dock === 'insp')));
+    goalRefresh();
   }
   function openDock(d: Dock | null) {
     dock = d; keepShell(); markShell();
@@ -837,7 +885,7 @@ export function startEditor(root: HTMLElement) {
     ] }]);
   }
 
-  mount(root, topbar, shell);
+  mount(root, topbar, shell, goal.el);
   markShell();
   // Start on the scene on phones; keep the full Workspace as the desktop starting view.
   const startInWorkspace = !upright();
@@ -1301,6 +1349,7 @@ export function startEditor(root: HTMLElement) {
   onChange((what) => {
     // (🧩 the events opened or closed some other way: what you work on follows)
     syncEnv();
+    goalRefresh();
     // (another copy, a piece of UI or the game picked: the room no longer is)
     if (roomPicked && (state.selectedInstanceId || (state.tool === 'ui' && state.uiSel) || state.tab === 'game')) roomPicked = false;
     // (🎥 the same for a camera: or another node picked, or it isn't in this room)
