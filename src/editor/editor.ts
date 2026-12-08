@@ -379,6 +379,7 @@ export function startEditor(root: HTMLElement) {
     roomSettings: () => { setEnv('room'); pickRoom(true); openDock('insp'); }, tools: () => toolsSheet(),
     addObject: () => { setEnv('room'); addObject(); },
     addSprite: () => { setEnv('room'); void import('./spriteAdd').then((m) => m.openSpriteAdd()); },
+    paste: () => { setEnv('room'); void import('./pasteIn').then((m) => m.openPaste()); },
     manageRooms: () => openRoomsOverview(), copyRoom: () => copyRoom(),
     snapToggle: () => ({ on: state.snap, flip: () => { state.snap = !state.snap; renderToolbar(); stage.draw(); toast(state.snap ? '🧲 Snap on' : '🧲 Snap off', 1000); } }),
     inRoom: () => { state.viewPan = false; state.tool = 'move'; setEnv('room'); openDock('tree'); },

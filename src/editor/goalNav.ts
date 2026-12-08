@@ -18,7 +18,7 @@ export interface GoalHooks {
   find(query?: string): void;
   // 🌍 Room
   viewScene(): void; view3d(): void; rooms(): void; roomSettings(): void; tools(): void;
-  addObject(): void; addSprite(): void; manageRooms(): void; copyRoom(): void;
+  addObject(): void; addSprite(): void; paste(): void; manageRooms(): void; copyRoom(): void;
   snapToggle(): { on: boolean; flip(): void };
   // 📦 Objects
   inRoom(): void; wholeProject(): void; settings(): void; card(name: 'Behaviours' | 'Mechanics'): void;
@@ -82,6 +82,7 @@ export function openGoal(area: GoalArea, hk: GoalHooks): void {
       { title: 'Put things in', tiles: [
         { icon: '🔷', label: 'Object', sub: 'make and place one', act: hk.addObject },
         { icon: '🎨', label: 'Sprite', sub: 'draw, picture, GIF, 3D model', act: hk.addSprite },
+        { icon: '📋', label: 'Paste', sub: 'a picture or emoji from your clipboard', act: hk.paste },
         { icon: '🛠', label: 'Tools', sub: 'tiles, paths, terrain, cameras', act: hk.tools },
       ] },
       { title: 'Arrange', tiles: [
