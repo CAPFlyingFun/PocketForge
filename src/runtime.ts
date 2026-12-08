@@ -27,6 +27,7 @@ import { Particles } from './particles';
 import { Scene3D, view3dOf, type Item3D } from './scene3d';
 import { cameraPose, camNum, easePose, lookPitchRange, poseYaw, startCamera, LOOK_KINDS, PINCH_KINDS, ZOOM_MIN, type Cam3DPose } from './camera3d';
 import { drawTerrain2D, groundKind, terrainHeight } from './terrain';
+import { startZ } from './placement';
 import { TILE_SIZE, cellKey, drawGridLines, drawTiles, findPath, groundAt, moveAgainstTiles, tileAt, tileDefs, tileHeight } from './tiles';
 import type { TileDef } from './types';
 import { movesParts } from './partMotion';
@@ -4058,6 +4059,8 @@ export class Game {
       const made1 = this.addPlaced(obj, placed);
       // 📌 pinned: where its pin puts it in this room, whatever the screen's size
       if (placed.at && made1) { const q = placedAt(placed.at, made1.w, made1.h, this.width, this.height); made1.x = made1.xprevious = q.x; made1.y = made1.yprevious = q.y; }
+      // 📏 Height & Placement: a 3D copy starts where its height says (touching: on the surface, as before)
+      if (placed.height && made1 && this.is3d) made1.z = startZ(placed, this.groundAt(made1.cx, made1.cy));
       made.push(made1);
     }
     // 🎥 its camera, straight onto what it follows (no drift in from the last room)

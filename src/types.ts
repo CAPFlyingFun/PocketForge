@@ -407,6 +407,9 @@ export interface Instance {
   /** 🔒 Locked in the room editor: it can't be dragged, sized or turned by accident (a background, a board). The
    *  game doesn't know about it. */
   locked?: boolean;
+  /** 📏 How high it starts in a 3D room (placement.ts): left out = touching the surface under it. 'agl' is `v` above that
+   *  surface (it follows the ground), 'msl' is `v` above the world's zero (it stays at that altitude). `v` in world units. */
+  height?: { mode: 'agl' | 'msl'; v: number };
 }
 
 /** 🔹 A placed copy's own settings (Instance.own): each one left out is its node's. */
@@ -449,6 +452,10 @@ export interface GameAction {
 }
 
 export interface ProjectSettings {
+  /** 📏 How lengths are SHOWN and typed (mm, cm, m, km; left out: m), and how many world units a metre is (left out: 32).
+   *  Changing the unit never resizes the world. placement.ts */
+  unit?: 'mm' | 'cm' | 'm' | 'km';
+  pxPerM?: number;
   /** 🎮 Who the player controls as the game starts: a copy's ID or a node's name (left out: the first playable copy). */
   startControl?: string;
   /** 👆 Touches on nodes: how far a finger may move and still be a tap / hold (screen px, 10; further, it's a drag),

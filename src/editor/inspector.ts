@@ -17,6 +17,10 @@ import { openSpritePainter } from './spritePainter';
 import { gameSections, nodeSections } from './cardNav';
 import { anchorFor, PLACE_PINS, type PlacePin } from '../anchor';
 import { sizeOf } from './sceneView';
+import { fromUnit, LENGTH_UNITS, modeOf, pxPerM, readings, setHeight, setMode, showLength, snapToGround, toUnit, unitOf, type HeightMode } from '../placement';
+import { view3dOf } from '../scene3d';
+import { groundAt as tileGroundAt, tileDefs } from '../tiles';
+import { terrainHeight } from '../terrain';
 import { PART_NAMES } from '../partMotion';
 import { openSearch, withAutocomplete } from './codeHelp';
 import { sentence, openKeyPicker, openActionPicker } from './chips';
@@ -489,6 +493,52 @@ function placeCard(obj: ObjectDef): HTMLElement | null {
   );
 }
 
+
+/** 📏 Height & Placement (3D rooms only): beginner first, precision in a fold. Heights are kept in world units; the unit is
+ *  only how they are shown and typed (changing it never resizes the world). placement.ts */
+function heightCard(obj: ObjectDef): HTMLElement | null {
+  const room = editRoom(), p = state.project;
+  if (!room.view3d?.on) return null;
+  const inst = room.scene.find((i) => i.id === state.selectedInstanceId && i.objectId === obj.id);
+  if (!inst) return null;
+  const { w, h: hh } = sizeOf(inst, obj);
+  const gx = inst.x + w / 2, gy = inst.y + hh / 2;
+  const ground = Math.max(terrainHeight(room.terrain, gx, gy), tileGroundAt(room.tiles, tileDefs(p.tiles), gx, gy, view3dOf(room).wall));
+  const perM = pxPerM(p.settings), unit = unitOf(p.settings), mode = modeOf(inst), r = readings(inst, ground);
+  const MODES: [HeightMode, string, string][] = [
+    ['touch', '⤓ Touching', 'Rests on the surface under it (the default).'],
+    ['agl', '↕ Above ground', 'A set height above the surface under it: moves with the ground.'],
+    ['msl', '🌐 Altitude', 'A set height above the world\'s zero: stays at that altitude if the ground changes.'],
+  ];
+  const typed = mode === 'msl' ? r.msl : r.agl;
+  return h('div', { class: 'card', 'data-role': 'height-card' },
+    h('div', { class: 'section-title' }, '📏 Height'),
+    h('p', { class: 'hint tiny' }, MODES.find((m) => m[0] === mode)![2]),
+    h('div', { class: 'row2' }, MODES.map(([k, label, tip]) => h('button', {
+      class: 'btn small' + (mode === k ? ' active' : ''), title: tip, 'data-height-mode': k,
+      onclick: () => { setMode(inst, k, ground); changed('all'); },
+    }, label))),
+    h('div', { class: 'row2' },
+      mode === 'touch' ? null : field(mode === 'msl' ? `Altitude (${unit})` : `Above ground (${unit})`, h('input', {
+        value: String(Math.round(toUnit(typed, unit, perM) * 1000) / 1000), inputmode: 'decimal', 'data-role': 'height-input',
+        onchange: (e: Event) => {
+          const n = Number((e.target as HTMLInputElement).value);
+          if (!Number.isFinite(n)) return;
+          const world = fromUnit(n, unit, perM);
+          if (mode === 'msl') inst.height = { mode: 'msl', v: Math.max(0, world) }; else setHeight(inst, world);
+          changed('all');
+        } })),
+      h('button', { class: 'btn small', 'data-role': 'snap-ground', title: 'Put it back on the surface under it', onclick: () => { snapToGround(inst); changed('all'); toast('⤓ On the ground', 1000); } }, '⤓ Snap to Ground')),
+    h('details', { class: 'adv-place', 'data-role': 'advanced-placement' },
+      h('summary', null, 'Advanced Placement'),
+      h('p', { class: 'hint tiny' }, `Ground here: ${showLength(ground, unit, perM)} · above ground: ${showLength(r.agl, unit, perM)} · altitude: ${showLength(r.msl, unit, perM)}`),
+      field('Show lengths in', h('select', { 'data-role': 'unit', onchange: (e: Event) => { p.settings.unit = (e.target as HTMLSelectElement).value as typeof unit; changed('all'); } },
+        LENGTH_UNITS.map((u) => h('option', { value: u, selected: u === unit }, u)))),
+      field('World units in one metre', h('input', { type: 'number', inputmode: 'decimal', min: 1, value: String(perM), 'data-role': 'px-per-m',
+        onchange: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); if (n > 0) { p.settings.pxPerM = n; changed('all'); } } })),
+      h('p', { class: 'hint tiny' }, 'Changing the unit only changes how heights are shown and typed. It never resizes the world.')));
+}
+
 /** 🏷️ The selected copy's ID (Ship1): code reaches that one copy by it. Renaming it changes the code that uses it. */
 function idCard(obj: ObjectDef): HTMLElement | null {
   const inst = editRoom().scene.find((i) => i.id === state.selectedInstanceId && i.objectId === obj.id);
@@ -656,6 +706,7 @@ function renderCopyTab(body: HTMLElement, obj: ObjectDef, copy: Instance) {
     varsBox,
     idCard(obj),
     placeCard(obj),
+    heightCard(obj),
     h('div', { class: 'own-foot' },
       anyOwn ? h('button', { class: 'btn small', onclick: () => { resetAllOwn(copy); changed('all'); toast(`↺ ${copy.name ?? 'It'} is ${obj.name}'s again`); } }, `↺ All of it back to ${obj.name}`) : null,
       h('p', { class: 'hint tiny' }, `🔷 Its events, its picture and its other settings are every ${obj.name}'s: tap 🔷 Every ${obj.name} to change those.`)),
