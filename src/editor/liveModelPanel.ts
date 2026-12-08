@@ -43,6 +43,26 @@ function getStudio() {
   return studio;
 }
 
+/**
+ * 🧍 A node's own picture, made from its REAL model once it has loaded (Joshua, 2026-12-08: "why not show the real model
+ * after it loads in?"). Models a sample or a lesson builds have no snapshot yet; the first time one is asked for, the
+ * drawer loads the model, takes its picture and keeps it on the node (`thumb`), so the room, the Place button and the
+ * node's card all show it. One try per node: a model that won't load keeps its stand-in.
+ */
+const pictured = new Set<string>();
+export async function pictureOfNode(obj: ObjectDef): Promise<string | null> {
+  const look = obj.sprite.model;
+  if (!look || look.ccbs) return null;
+  if (look.thumb) return look.thumb;
+  if (pictured.has(obj.id)) return null;
+  pictured.add(obj.id);
+  try {
+    look.thumb = await getStudio().picture(look, 96);
+    changed('picture');
+    return look.thumb;
+  } catch { return null; }
+}
+
 const mb = (bytes: number) => `${(bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)} MB`;
 
 // ============================================================
