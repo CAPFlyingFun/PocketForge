@@ -33,6 +33,7 @@ import type { PartName } from '../types';
 import type { IdleMotion, Project, Story } from '../types';
 import type { Action, CollisionMask, EventDef, Instance, ObjectDef, VarDef } from '../types';
 import { artFacesField } from './artFacing';
+import { angleForHeading, COMPASS_POINTS, headingOf } from './heading';
 import { copiesOf, hasOwn, lookOf, ownList, renameOwnVar, resetAllOwn, resetOwn, setOwn, setOwnVar } from '../copies';
 import { drawSprite, saveKey } from '../runtime';
 import { OUTFITS } from '@ccbs/sarahlab/sarahLabTool';
@@ -659,7 +660,8 @@ function copyExtras(obj: ObjectDef, copy: Instance): { beforeVars: (HTMLElement 
     if (k === 1) delete copy[axis]; else copy[axis] = k;
     done();
   };
-  const turnTo = (deg: number) => { const d = ((Math.round(deg) % 360) + 360) % 360; setOwn(copy, 'angle', d ? d : undefined); done(); };
+  // (🧭 shown and typed as a compass heading: the way it faces, 0 = North, clockwise; what is kept is its turn)
+  const turnTo = (heading: number) => { const d = angleForHeading(heading, obj); setOwn(copy, 'angle', d ? d : undefined); done(); };
   void look; void typing;
   const lookCard = h('div', { class: 'card own-card' },
     h('div', { class: 'section-title' }, `📐 ${copy.name ?? obj.name}: size, turn & layer (its own)`),
@@ -677,11 +679,11 @@ function copyExtras(obj: ObjectDef, copy: Instance): { beforeVars: (HTMLElement 
         h('input', { type: 'number', inputmode: 'numeric', value: w, 'aria-label': 'Width', placeholder: String(s.w), onchange: (e: Event) => size('sx', (e.target as HTMLInputElement).value) }),
         h('input', { type: 'number', inputmode: 'numeric', value: hh, 'aria-label': 'Height', placeholder: String(s.h), onchange: (e: Event) => size('sy', (e.target as HTMLInputElement).value) })),
       () => resetOwn(copy, 'size')),
-    ownRow('Turned (degrees; 90 is a quarter turn left)', own.angle !== undefined,
-      h('input', { type: 'number', inputmode: 'numeric', value: own.angle ?? 0, 'aria-label': 'Turned, in degrees', onchange: (e: Event) => turnTo(Number((e.target as HTMLInputElement).value) || 0) }),
+    ownRow('Facing (compass: 0° is North, 90° East, clockwise)', own.angle !== undefined,
+      h('input', { type: 'number', inputmode: 'decimal', step: 'any', value: headingOf(copy, obj), 'aria-label': 'Facing, as a compass heading in degrees', onchange: (e: Event) => turnTo(Number((e.target as HTMLInputElement).value) || 0) }),
       () => resetOwn(copy, 'angle'),
       h('div', null,
-        h('span', { class: 'own-turns' }, [90, 180, 270].map((d) => h('button', { class: 'chip' + ((own.angle ?? 0) === d ? ' on' : ''), onclick: () => turnTo((own.angle ?? 0) === d ? 0 : d) }, `${d}°`))),
+        h('span', { class: 'own-turns' }, COMPASS_POINTS.map(([d, n]) => h('button', { class: 'chip' + (headingOf(copy, obj) === d ? ' on' : ''), title: `${d}°`, onclick: () => turnTo(d) }, `${n} ${d}°`))),
         turnSnapRow(() => changed('all')))),
     ownRow('Layer (higher is drawn on top)', own.layer !== undefined,
       h('input', { type: 'number', inputmode: 'numeric', value: own.layer ?? '', placeholder: String(obj.layer ?? 0), 'aria-label': 'This copy’s layer', onchange: (e: Event) => { const t = (e.target as HTMLInputElement).value.trim(); setOwn(copy, 'layer', t === '' ? undefined : Math.round(Number(t) || 0)); done(); } }),

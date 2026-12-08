@@ -28,6 +28,8 @@ import { grow, nudge, previewEval, uiSelected, placeTarget, previewUpright } fro
 import { markPlacedPoints } from './pointsEditor';
 import { pivotOf, turnArt } from '../points';
 import { toast } from '../ui';
+import { effectiveFacing } from './artFacing';
+import { faceHeading } from './heading';
 
 /** 🔍 How far the view zooms out and in (1: the room and everything in it fit). */
 export const VIEW_ZOOM = { min: 0.2, max: 16 };
@@ -858,9 +860,12 @@ export class SceneView {
     if (!inst) return;
     let deg = (Math.atan2(-(pt.x - t.cx), -(pt.y - t.cy)) * 180) / Math.PI;
     deg = ((deg % 360) + 360) % 360;
-    deg = state.turnSnap ? Math.round(deg / state.turnSnap) * state.turnSnap % 360 : Math.round(deg * 10) / 10 % 360;
-    if (deg) (inst.own ??= {}).angle = deg;
-    else if (inst.own) { delete inst.own.angle; if (!Object.keys(inst.own).length) delete inst.own; }
+    // (🧭 the snap is on the compass heading it makes the copy face, 0 = North, clockwise)
+    const obj = state.project.objects.find((o) => o.id === inst.objectId);
+    if (!obj) return;
+    let heading = ((90 - deg - effectiveFacing(obj.sprite)) % 360 + 360) % 360;
+    heading = state.turnSnap ? Math.round(heading / state.turnSnap) * state.turnSnap % 360 : Math.round(heading * 10) / 10 % 360;
+    faceHeading(inst, obj, heading);
     this.draw();
   }
 

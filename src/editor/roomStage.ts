@@ -19,6 +19,7 @@ import { sizeOf } from './sceneView';
 import { hasOwn, resetAllOwn } from '../copies';
 import { uid } from '../sample';
 import { view3dOf } from '../scene3d';
+import { faceHeading, headingOf } from './heading';
 import { groundAt as tileGroundAt, tileDefs } from '../tiles';
 import { terrainHeight } from '../terrain';
 import { readings, setHeight } from '../placement';
@@ -229,12 +230,12 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
       } }, h('span', { class: 'ro-n' }, name), h('span', { class: 'ro-v' }, `${shown}${unit}`));
       return box;
     };
-    const ang = inst.own?.angle ?? 0;
+    const ang = headingOf(inst, obj);
     return h('div', { class: 'stage-readout', 'data-role': 'readout' },
       cell('X', r1(inst.x), '', (v) => { inst.x = v; changed('all'); }),
       cell('Y', r1(inst.y), '', (v) => { inst.y = v; changed('all'); }),
       ...(is3d ? [cell('Z', r1(readings(inst, ground()).agl), '', (v) => { setHeight(inst, v); changed('all'); })] : []),
-      cell('°', r1(ang), '°', (v) => { const a = ((v % 360) + 360) % 360; if (a) (inst.own ??= {}).angle = a; else if (inst.own) { delete inst.own.angle; if (!Object.keys(inst.own).length) delete inst.own; } changed('all'); }));
+      cell('°', r1(ang), '°', (v) => { faceHeading(inst, obj, v); changed('all'); }));
   }
 
   function drawBar() {
@@ -354,7 +355,7 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
         chip('Size', `${Math.round(w)}×${Math.round(hh)}`, () => hooks.openPanel('its own')),
         h('span', { class: 'card-turn' },
           h('button', { class: 'card-chip', 'aria-label': `Turn left ${turnStep()} degrees`, onclick: () => turnOne(one, turnStep()) }, h('b', null, '⟲')),
-          chip('Turn', `${one.own?.angle ?? 0}°`, () => hooks.openPanel('its own')),
+          chip('Faces', `${headingOf(one, obj)}°`, () => hooks.openPanel('its own')),
           h('button', { class: 'card-chip', 'aria-label': `Turn right ${turnStep()} degrees`, onclick: () => turnOne(one, -turnStep()) }, h('b', null, '⟳'))),
         chip('Layer', String(one.own?.layer ?? obj.layer ?? 0), () => hooks.openPanel('its own')),
         h('button', { class: 'card-chip card-lock' + (one.locked ? ' on' : ''), title: one.locked ? 'Unlock it' : 'Lock it in place', 'aria-label': one.locked ? 'Unlock' : 'Lock', onclick: lockPicked }, one.locked ? '🔒' : '🔓')),
