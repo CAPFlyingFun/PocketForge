@@ -229,16 +229,16 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
       );
     } else if (one && obj && compact) {
       bar.classList.remove('mini');
-      bar.replaceChildren(barBtn('⟲', 'Turn left 15°', () => turnOne(one, 15)), barBtn('⟳', 'Turn right 15°', () => turnOne(one, -15)),
+      bar.replaceChildren(barBtn('⟲', `Turn left ${turnStep()}°`, () => turnOne(one, turnStep())), barBtn('⟳', `Turn right ${turnStep()}°`, () => turnOne(one, -turnStep())),
         barBtn('🔧', 'Its settings', () => hooks.openPanel('Name & look')));
     } else if (one && obj) {
       bar.classList.toggle('mini', !barOpen);
       bar.replaceChildren(...(!barOpen
-        ? [barBtn('⟲', 'Turn left', () => turnOne(one, 15)), barBtn('⟳', 'Turn right', () => turnOne(one, -15)),
+        ? [barBtn('⟲', 'Turn left', () => turnOne(one, turnStep())), barBtn('⟳', 'Turn right', () => turnOne(one, -turnStep())),
            h('button', { class: 'bar-btn bar-open', title: 'Its toolbar', onclick: () => { barOpen = true; keep({ bar: true }); drawBar(); } }, h('span', { class: 'bar-ico' }, '🧰'), h('span', { class: 'bar-lbl' }, one.name ?? obj.name))]
         : [
-          barBtn('⟲', 'Turn left', () => turnOne(one, 15)),
-          barBtn('⟳', 'Turn right', () => turnOne(one, -15)),
+          barBtn('⟲', 'Turn left', () => turnOne(one, turnStep())),
+          barBtn('⟳', 'Turn right', () => turnOne(one, -turnStep())),
           barBtn('🎨', 'Look', () => hooks.openPanel('Name & look'), 'bar-look'),
           barBtn('🎮', 'Controls', () => hooks.openPanel('Playable')),
           barBtn('🧲', 'Behaviours', () => hooks.openPanel('Behaviours')),
@@ -296,6 +296,8 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
   }
 
   /** ⟲ ⟳ Turn the picked copy a step (15°): its own turn, as 🔹 This copy › Turned sets it (nothing else moves). */
+  /** One ⟲ ⟳ step: the Turn snap (Off steps 1°). */
+  function turnStep() { return state.turnSnap || 1; }
   function turnOne(inst: Instance, d: number) {
     const a = (((inst.own?.angle ?? 0) + d) % 360 + 360) % 360;
     if (a) (inst.own ??= {}).angle = a; else if (inst.own) { delete inst.own.angle; if (!Object.keys(inst.own).length) delete inst.own; }
@@ -318,9 +320,9 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
         chip('Y', String(Math.round(one.y)), () => hooks.openPanel('Where it goes')),
         chip('Size', `${Math.round(w)}×${Math.round(hh)}`, () => hooks.openPanel('its own')),
         h('span', { class: 'card-turn' },
-          h('button', { class: 'card-chip', 'aria-label': 'Turn left 15 degrees', onclick: () => turnOne(one, 15) }, h('b', null, '⟲')),
+          h('button', { class: 'card-chip', 'aria-label': `Turn left ${turnStep()} degrees`, onclick: () => turnOne(one, turnStep()) }, h('b', null, '⟲')),
           chip('Turn', `${one.own?.angle ?? 0}°`, () => hooks.openPanel('its own')),
-          h('button', { class: 'card-chip', 'aria-label': 'Turn right 15 degrees', onclick: () => turnOne(one, -15) }, h('b', null, '⟳'))),
+          h('button', { class: 'card-chip', 'aria-label': `Turn right ${turnStep()} degrees`, onclick: () => turnOne(one, -turnStep()) }, h('b', null, '⟳'))),
         chip('Layer', String(one.own?.layer ?? obj.layer ?? 0), () => hooks.openPanel('its own')),
         h('button', { class: 'card-chip card-lock' + (one.locked ? ' on' : ''), title: one.locked ? 'Unlock it' : 'Lock it in place', 'aria-label': one.locked ? 'Unlock' : 'Lock', onclick: lockPicked }, one.locked ? '🔒' : '🔓')),
     );

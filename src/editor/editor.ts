@@ -765,6 +765,7 @@ export function startEditor(root: HTMLElement) {
       })() },
       { title: 'View', tiles: [
         { icon: '🧲', label: 'Snap to grid', sub: state.snap ? 'on' : 'off', on: state.snap, act: () => { state.snap = !state.snap; renderToolbar(); stage.draw(); toast(state.snap ? '🧲 Snap on' : '🧲 Snap off', 1000); } },
+        { icon: '🫰', label: 'Turn snap', sub: state.turnSnap ? `${state.turnSnap}°` : 'off', act: () => { const o = [0, 1, 5, 10, 15, 30, 90]; state.turnSnap = o[(o.indexOf(state.turnSnap) + 1) % o.length]; try { localStorage.setItem('pocketforge-turn-snap', String(state.turnSnap)); } catch { /* fine */ } renderToolbar(); stage.draw(); toast(`🫰 Turn snap ${state.turnSnap ? state.turnSnap + '°' : 'off'}`, 1000); } },
         { icon: '▦', label: 'Grid', sub: `${editRoom().tiles?.size ?? TILE_SIZE} px cells`, act: () => gridSheet() },
         { icon: '📱', label: 'Preview', sub: state.preview ? state.preview.name : 'on a device', on: !!state.preview, act: () => { sheet('📱 Preview on a device', h('div', { class: 'field' }, previewPicker())); } },
         { icon: '🎬', label: 'Show me', sub: 'record what you do', act: () => { void import('./recordLink').then((m) => m.toggleRecording()); } },

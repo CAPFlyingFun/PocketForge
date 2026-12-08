@@ -858,7 +858,7 @@ export class SceneView {
     if (!inst) return;
     let deg = (Math.atan2(-(pt.x - t.cx), -(pt.y - t.cy)) * 180) / Math.PI;
     deg = ((deg % 360) + 360) % 360;
-    deg = state.snap ? Math.round(deg / 15) * 15 % 360 : Math.round(deg);
+    deg = state.turnSnap ? Math.round(deg / state.turnSnap) * state.turnSnap % 360 : Math.round(deg * 10) / 10 % 360;
     if (deg) (inst.own ??= {}).angle = deg;
     else if (inst.own) { delete inst.own.angle; if (!Object.keys(inst.own).length) delete inst.own; }
     this.draw();

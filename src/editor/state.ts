@@ -49,6 +49,8 @@ export const state = {
   /** 🛤 The path being drawn with the Path tool (its id). */
   pathId: '' as string,
   snap: true,
+  /** 🫰 Turn snap: degrees one turn step / the turn handle rounds to (0 = off: any whole degree; 1, 5, 10, 15, 30, 90). Kept on the device. */
+  turnSnap: ((): number => { try { const v = Number(localStorage.getItem('pocketforge-turn-snap')); return [0, 1, 5, 10, 15, 30, 90].includes(v) && localStorage.getItem('pocketforge-turn-snap') !== null ? v : 15; } catch { return 15; } })(),
   tab: 'object' as InspectorTab,
   showLeft: true,
   showRight: true,

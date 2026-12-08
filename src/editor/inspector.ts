@@ -522,7 +522,7 @@ function moveCard(obj: ObjectDef): HTMLElement | null {
       btn('◀', `Left ${S}`, () => move(-S, 0), 'move-left'), btn('▲', `Up ${S}`, () => move(0, -S), 'move-up'),
       btn('▼', `Down ${S}`, () => move(0, S), 'move-down'), btn('▶', `Right ${S}`, () => move(S, 0), 'move-right')),
     h('div', { class: 'row2' },
-      btn('⟲ 15°', 'Turn left', () => turn(15), 'rotate-left'), btn('⟳ 15°', 'Turn right', () => turn(-15), 'rotate-right'),
+      btn(`⟲ ${state.turnSnap || 1}°`, 'Turn left', () => turn(state.turnSnap || 1), 'rotate-left'), btn(`⟳ ${state.turnSnap || 1}°`, 'Turn right', () => turn(-(state.turnSnap || 1)), 'rotate-right'),
       btn('➖ Smaller', 'Make it smaller', () => size(1 / 1.1), 'resize-down'), btn('➕ Bigger', 'Make it bigger', () => size(1.1), 'resize-up')),
     is3d ? h('div', { class: 'row2' },
       btn('⬆ Up', `Up ${S}`, () => lift(S), 'move-z-up'), btn('⬇ Down', `Down ${S}`, () => lift(-S), 'move-z-down'),
@@ -680,7 +680,9 @@ function copyExtras(obj: ObjectDef, copy: Instance): { beforeVars: (HTMLElement 
     ownRow('Turned (degrees; 90 is a quarter turn left)', own.angle !== undefined,
       h('input', { type: 'number', inputmode: 'numeric', value: own.angle ?? 0, 'aria-label': 'Turned, in degrees', onchange: (e: Event) => turnTo(Number((e.target as HTMLInputElement).value) || 0) }),
       () => resetOwn(copy, 'angle'),
-      h('span', { class: 'own-turns' }, [90, 180, 270].map((d) => h('button', { class: 'chip' + ((own.angle ?? 0) === d ? ' on' : ''), onclick: () => turnTo((own.angle ?? 0) === d ? 0 : d) }, `${d}°`)))),
+      h('div', null,
+        h('span', { class: 'own-turns' }, [90, 180, 270].map((d) => h('button', { class: 'chip' + ((own.angle ?? 0) === d ? ' on' : ''), onclick: () => turnTo((own.angle ?? 0) === d ? 0 : d) }, `${d}°`))),
+        turnSnapRow(() => changed('all')))),
     ownRow('Layer (higher is drawn on top)', own.layer !== undefined,
       h('input', { type: 'number', inputmode: 'numeric', value: own.layer ?? '', placeholder: String(obj.layer ?? 0), 'aria-label': 'This copy’s layer', onchange: (e: Event) => { const t = (e.target as HTMLInputElement).value.trim(); setOwn(copy, 'layer', t === '' ? undefined : Math.round(Number(t) || 0)); done(); } }),
       () => resetOwn(copy, 'layer')),
@@ -2290,4 +2292,14 @@ export function idleFields(target: { idle?: IdleMotion; closeUp?: number }, mode
     slider('Sway', 'sway'), slider('Bob', 'bob'), slider('Breathe', 'breathe'), slider('Lean', 'lean'), slider('Look around', 'look'),
     slider('Speed', 'speed', 3, 0.1, '×', 1),
   );
+}
+
+/** 🫰 Turn snap: how far one ⟲ ⟳ step goes and what the turn handle rounds to (Off = any whole degree). Kept on the device. */
+export function turnSnapRow(after: () => void): HTMLElement {
+  return h('div', { class: 'own-turns', 'data-role': 'turn-snap' }, [
+    h('span', { class: 'hint tiny' }, '🫰 Turn snap'),
+    ...([0, 1, 5, 10, 15, 30, 90] as const).map((d) => h('button', { class: 'chip' + (state.turnSnap === d ? ' on' : ''), onclick: () => {
+      state.turnSnap = d; try { localStorage.setItem('pocketforge-turn-snap', String(d)); } catch { /* fine */ } after();
+    } }, d ? `${d}°` : 'Off')),
+  ]);
 }
