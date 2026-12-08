@@ -38,6 +38,7 @@
 .row5-lbl { display: inline-flex; align-items: center; gap: 4px; color: #cfd6e4; font-weight: 600; white-space: nowrap; padding: 0 4px; }
 .row5-lbl .tray-ico, .place5 .tray-ico { width: 20px; height: 20px; font-size: 16px; line-height: 1; overflow: hidden; }
 /* (a picture node's icon fits its 20px box and sits in the middle of it: it used to be 30px wide, spilling over the name beside it) */
+.row5-lbl .tray-swatch, .place5 .tray-swatch { width: 18px; height: 18px; margin: 1px; }
 .row5-lbl .tray-ico img, .place5 .tray-ico img { display: block; width: 20px; height: 20px; max-width: 20px; max-height: 20px; object-fit: contain; margin: 0 auto; }
 .place5 { display: inline-flex; align-items: center; gap: 4px; border-color: var(--accent) !important; color: #cfe0ff; }
 .done5 { background: var(--accent) !important; border-color: var(--accent) !important; color: #fff; font-weight: 700; }
