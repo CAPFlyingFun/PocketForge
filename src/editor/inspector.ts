@@ -494,6 +494,43 @@ function placeCard(obj: ObjectDef): HTMLElement | null {
 }
 
 
+/** 🎛️ Move · Rotate · Resize · Snap to Ground: the beginner buttons for the selected copy. The step (and snapping it to a
+ *  grid, and typing exact x / y / height) sit in Advanced Placement; nothing here is new data: x / y, own.angle, sx / sy, height. */
+let nudgeStep = 10;
+function moveCard(obj: ObjectDef): HTMLElement | null {
+  const room = editRoom(), p = state.project;
+  const inst = room.scene.find((i) => i.id === state.selectedInstanceId && i.objectId === obj.id);
+  if (!inst) return null;
+  const is3d = !!room.view3d?.on;
+  const pinned = !!inst.at;
+  const { w, h: hh } = sizeOf(inst, obj);
+  const ground = () => { const gx = inst.x + w / 2, gy = inst.y + hh / 2; return Math.max(terrainHeight(room.terrain, gx, gy), tileGroundAt(room.tiles, tileDefs(p.tiles), gx, gy, view3dOf(room).wall)); };
+  const move = (dx: number, dy: number) => { inst.x = Math.round(inst.x + dx); inst.y = Math.round(inst.y + dy); changed('all'); };
+  const lift = (d: number) => { const r = readings(inst, ground()); setHeight(inst, Math.max(0, r.agl + d)); changed('all'); };
+  const turn = (d: number) => { inst.own = { ...inst.own, angle: (((inst.own?.angle ?? 0) + d) % 360 + 360) % 360 }; changed('all'); };
+  const size = (f: number) => { inst.sx = Math.max(0.05, Math.round((inst.sx ?? 1) * f * 100) / 100); inst.sy = Math.max(0.05, Math.round((inst.sy ?? 1) * f * 100) / 100); changed('all'); };
+  const btn = (label: string, title: string, act: () => void, role: string) => h('button', { class: 'btn small', title, 'data-role': role, disabled: pinned && /^move/.test(role), onclick: act }, label);
+  const S = nudgeStep;
+  return h('div', { class: 'card', 'data-role': 'move-card' },
+    h('div', { class: 'section-title' }, '🎛️ Move · Rotate · Resize'),
+    pinned ? h('p', { class: 'hint tiny' }, 'This copy is pinned to the screen: unpin it below to move it with the arrows.') : null,
+    h('div', { class: 'row2' },
+      btn('◀', `Left ${S}`, () => move(-S, 0), 'move-left'), btn('▲', `Up ${S}`, () => move(0, -S), 'move-up'),
+      btn('▼', `Down ${S}`, () => move(0, S), 'move-down'), btn('▶', `Right ${S}`, () => move(S, 0), 'move-right')),
+    h('div', { class: 'row2' },
+      btn('⟲ 15°', 'Turn left', () => turn(15), 'rotate-left'), btn('⟳ 15°', 'Turn right', () => turn(-15), 'rotate-right'),
+      btn('➖ Smaller', 'Make it smaller', () => size(1 / 1.1), 'resize-down'), btn('➕ Bigger', 'Make it bigger', () => size(1.1), 'resize-up')),
+    is3d ? h('div', { class: 'row2' },
+      btn('⬆ Up', `Up ${S}`, () => lift(S), 'move-z-up'), btn('⬇ Down', `Down ${S}`, () => lift(-S), 'move-z-down'),
+      h('button', { class: 'btn small', 'data-role': 'move-snap-ground', onclick: () => { snapToGround(inst); changed('all'); toast('⤓ On the ground', 1000); } }, '⤓ Snap to Ground')) : null,
+    h('details', { class: 'adv-place', 'data-role': 'move-advanced' },
+      h('summary', null, 'Advanced Placement'),
+      field('Step for the arrows (world units)', h('input', { type: 'number', inputmode: 'decimal', min: 1, value: String(S), 'data-role': 'nudge-step',
+        onchange: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); if (n > 0) { nudgeStep = n; changed('inspector'); } } })),
+      h('button', { class: 'btn small', 'data-role': 'snap-to-grid', onclick: () => { inst.x = Math.round(inst.x / S) * S; inst.y = Math.round(inst.y / S) * S; changed('all'); toast('🧲 On the grid', 1000); } }, '🧲 Snap position to the step'),
+      h('p', { class: 'hint tiny' }, 'Exact x / y are in 📌 Where this copy goes' + (is3d ? ', and exact height in 📏 Height.' : '.'))));
+}
+
 /** 📏 Height & Placement (3D rooms only): beginner first, precision in a fold. Heights are kept in world units; the unit is
  *  only how they are shown and typed (changing it never resizes the world). placement.ts */
 function heightCard(obj: ObjectDef): HTMLElement | null {
@@ -705,6 +742,7 @@ function renderCopyTab(body: HTMLElement, obj: ObjectDef, copy: Instance) {
     lookCard,
     varsBox,
     idCard(obj),
+    moveCard(obj),
     placeCard(obj),
     heightCard(obj),
     h('div', { class: 'own-foot' },
