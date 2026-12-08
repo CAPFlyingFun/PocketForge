@@ -230,7 +230,7 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
     } else if (one && obj && compact) {
       bar.classList.remove('mini');
       bar.replaceChildren(barBtn('⟲', 'Turn left 15°', () => turnOne(one, 15)), barBtn('⟳', 'Turn right 15°', () => turnOne(one, -15)),
-        barBtn('🔧', 'Its settings', () => hooks.openPanel('its own')));
+        barBtn('🔧', 'Its settings', () => hooks.openPanel('Name & look')));
     } else if (one && obj) {
       bar.classList.toggle('mini', !barOpen);
       bar.replaceChildren(...(!barOpen
