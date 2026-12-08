@@ -6,7 +6,7 @@
 // action sheets, the docks, the Events / Workspace views, the search). Nothing here owns project state, so switching
 // tabs never loses a thing. Classic (the old ＋ Create · ⌖ Select · ✎ Edit · 🧩 Logic bar) stays one tile away in
 // 🧰 More and is kept on this device.
-import { h } from '../ui';
+import { h, toast } from '../ui';
 import { tileSheet, type TileGroup } from './shell5';
 
 export type GoalArea = 'room' | 'objects' | 'rules' | 'screens' | 'more';
@@ -41,6 +41,7 @@ export const GOAL_TABS: { id: GoalArea; icon: string; label: string; hint: strin
   { id: 'more', icon: '🧰', label: 'More', hint: 'Assets, audio, settings, help' },
 ];
 
+import { keepPasteTextPref, nextPasteTextPref, pasteTextPref, PASTE_TEXT_NAMES } from './pastePrefs';
 const NAV_KEY = 'pocketforge-classic-nav';
 export const classicNavOn = (): boolean => { try { return localStorage.getItem(NAV_KEY) === '1'; } catch { return false; } };
 export const keepClassicNav = (on: boolean) => { try { if (on) localStorage.setItem(NAV_KEY, '1'); else localStorage.removeItem(NAV_KEY); } catch { /* not kept */ } };
@@ -142,6 +143,7 @@ export function openGoal(area: GoalArea, hk: GoalHooks): void {
         { icon: '🎓', label: 'Academy', sub: 'tutorials, lessons', act: hk.academy },
         { icon: '❓', label: 'How it works', act: hk.help },
         { icon: '🪟', label: 'Advanced Workspace', sub: 'the full board', act: hk.workspace },
+        { icon: '📋', label: 'Pasted text', sub: PASTE_TEXT_NAMES[pasteTextPref()] + ' · tap to change', act: () => { keepPasteTextPref(nextPasteTextPref(pasteTextPref())); toast(`📋 Pasted text: ${PASTE_TEXT_NAMES[pasteTextPref()]}`, 1600); } },
         { icon: '🕹', label: 'Classic bar', sub: hk.classic() ? 'on · tap to go back' : 'the older ＋ ⌖ ✎ 🧩 bar', on: hk.classic(), act: () => hk.setClassic(!hk.classic()) },
       ] },
     ],

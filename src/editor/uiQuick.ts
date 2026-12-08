@@ -92,11 +92,11 @@ function add(kind: UiNode['kind']) {
 }
 
 /** 🔤 📊 A text or a bar's three quick questions, then it's placed. */
-export function quickSetup(piece: 'text' | 'bar', first: Kind) {
+export function quickSetup(piece: 'text' | 'bar', first: Kind, startText?: string) {
   const nodes = ridable();
   const st = {
     kind: first as Kind,
-    text: first === 'coins' ? `🪙 {${coinsName()}}` : KINDS[first].text,
+    text: startText ?? (first === 'coins' ? `🪙 {${coinsName()}}` : KINDS[first].text),
     value: KINDS[first].value ?? 'hp', max: KINDS[first].max ?? 'maxHp',
     spot: (first === 'lives' || first === 'coins' ? 'tr' : 'tl') as Pin,
     // (a health bar rides on the player by itself, if there's one here)
