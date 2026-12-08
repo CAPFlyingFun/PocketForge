@@ -471,11 +471,11 @@ function placeCard(obj: ObjectDef): HTMLElement | null {
       const at = inst.at?.pin === 'pct' ? inst.at : anchorFor('pct', inst.x, inst.y, w, hh, W, H);
       at[axis] = n; inst.at = at;
     } else if (inst.at) { inst.at = { ...inst.at, [axis]: n }; }
-    else inst[axis] = Math.round(n);
+    else inst[axis] = qtr(n);
     changed('all');
   };
   const pin = inst.at?.pin ?? '';
-  const val = (axis: 'x' | 'y') => (inst.at ? `${inst.at[axis]}${inst.at.pin === 'pct' ? '%' : ''}` : String(Math.round(inst[axis])));
+  const val = (axis: 'x' | 'y') => (inst.at ? `${inst.at[axis]}${inst.at.pin === 'pct' ? '%' : ''}` : String(qtr(inst[axis])));
   return h('div', { class: 'card' },
     h('div', { class: 'section-title' }, '📌 Where this copy goes'),
     h('p', { class: 'hint tiny' }, inst.at
@@ -497,6 +497,9 @@ function placeCard(obj: ObjectDef): HTMLElement | null {
 /** 🎛️ Move · Rotate · Resize · Snap to Ground: the beginner buttons for the selected copy. The step (and snapping it to a
  *  grid, and typing exact x / y / height) sit in Advanced Placement; nothing here is new data: x / y, own.angle, sx / sy, height. */
 let nudgeStep = 10;
+/** What a typed number is kept as: exactly what was typed (to a thousandth, so 0.1 + 0.2 never shows 0.30000000000000004).
+ *  Only the arrow BUTTONS have a floor: their step is never under a quarter unless a number is typed (Joshua, 2026-12-08). */
+const qtr = (n: number) => Math.round(n * 1000) / 1000;
 function moveCard(obj: ObjectDef): HTMLElement | null {
   const room = editRoom(), p = state.project;
   const inst = room.scene.find((i) => i.id === state.selectedInstanceId && i.objectId === obj.id);
@@ -505,8 +508,8 @@ function moveCard(obj: ObjectDef): HTMLElement | null {
   const pinned = !!inst.at;
   const { w, h: hh } = sizeOf(inst, obj);
   const ground = () => { const gx = inst.x + w / 2, gy = inst.y + hh / 2; return Math.max(terrainHeight(room.terrain, gx, gy), tileGroundAt(room.tiles, tileDefs(p.tiles), gx, gy, view3dOf(room).wall)); };
-  const move = (dx: number, dy: number) => { inst.x = Math.round(inst.x + dx); inst.y = Math.round(inst.y + dy); changed('all'); };
-  const lift = (d: number) => { const r = readings(inst, ground()); setHeight(inst, Math.max(0, r.agl + d)); changed('all'); };
+  const move = (dx: number, dy: number) => { inst.x = qtr(inst.x + dx); inst.y = qtr(inst.y + dy); changed('all'); };
+  const lift = (d: number) => { const r = readings(inst, ground()); setHeight(inst, r.agl + d); changed('all'); };
   const turn = (d: number) => { inst.own = { ...inst.own, angle: (((inst.own?.angle ?? 0) + d) % 360 + 360) % 360 }; changed('all'); };
   const size = (f: number) => { inst.sx = Math.max(0.05, Math.round((inst.sx ?? 1) * f * 100) / 100); inst.sy = Math.max(0.05, Math.round((inst.sy ?? 1) * f * 100) / 100); changed('all'); };
   const btn = (label: string, title: string, act: () => void, role: string) => h('button', { class: 'btn small', title, 'data-role': role, disabled: pinned && /^move/.test(role), onclick: act }, label);
@@ -525,9 +528,9 @@ function moveCard(obj: ObjectDef): HTMLElement | null {
       h('button', { class: 'btn small', 'data-role': 'move-snap-ground', onclick: () => { snapToGround(inst); changed('all'); toast('⤓ On the ground', 1000); } }, '⤓ Snap to Ground')) : null,
     h('details', { class: 'adv-place', 'data-role': 'move-advanced' },
       h('summary', null, 'Advanced Placement'),
-      field('Step for the arrows (world units)', h('input', { type: 'number', inputmode: 'decimal', min: 1, value: String(S), 'data-role': 'nudge-step',
-        onchange: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); if (n > 0) { nudgeStep = n; changed('inspector'); } } })),
-      h('button', { class: 'btn small', 'data-role': 'snap-to-grid', onclick: () => { inst.x = Math.round(inst.x / S) * S; inst.y = Math.round(inst.y / S) * S; changed('all'); toast('🧲 On the grid', 1000); } }, '🧲 Snap position to the step'),
+      field('Step for the arrows (world units; 0.25 and up, or type any number)', h('input', { type: 'number', inputmode: 'decimal', min: 0.001, step: 'any', value: String(S), 'data-role': 'nudge-step',
+        onchange: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); if (n > 0) { nudgeStep = qtr(n); changed('inspector'); } } })),
+      h('button', { class: 'btn small', 'data-role': 'snap-to-grid', onclick: () => { inst.x = qtr(Math.round(inst.x / S) * S); inst.y = qtr(Math.round(inst.y / S) * S); changed('all'); toast('🧲 On the grid', 1000); } }, '🧲 Snap position to the step'),
       h('p', { class: 'hint tiny' }, 'Exact x / y are in 📌 Where this copy goes' + (is3d ? ', and exact height in 📏 Height.' : '.'))));
 }
 
@@ -562,7 +565,7 @@ function heightCard(obj: ObjectDef): HTMLElement | null {
           const n = Number((e.target as HTMLInputElement).value);
           if (!Number.isFinite(n)) return;
           const world = fromUnit(n, unit, perM);
-          if (mode === 'msl') inst.height = { mode: 'msl', v: Math.max(0, world) }; else setHeight(inst, world);
+          if (mode === 'msl') inst.height = { mode: 'msl', v: world }; else setHeight(inst, world);
           changed('all');
         } })),
       h('button', { class: 'btn small', 'data-role': 'snap-ground', title: 'Put it back on the surface under it', onclick: () => { snapToGround(inst); changed('all'); toast('⤓ On the ground', 1000); } }, '⤓ Snap to Ground')),

@@ -31,12 +31,12 @@ export function showLength(world: number, unit: LengthUnit, perM: number): strin
 
 export const modeOf = (i: Pick<Instance, 'height'>): HeightMode => i.height?.mode ?? 'touch';
 
-/** How high (above the surface under it) a copy STARTS, given the surface's height there. Never under the surface. */
+/** How high (above the surface under it) a copy STARTS, given the surface's height there. Below 0 is allowed (a pit, a cellar, below sea level). */
 export function startZ(i: Pick<Instance, 'height'>, ground: number): number {
   const h = i.height;
   if (!h) return 0;
   const v = Number.isFinite(h.v) ? (h.v as number) : 0;
-  return h.mode === 'agl' ? Math.max(0, v) : Math.max(0, v - ground);
+  return h.mode === 'agl' ? v : v - ground;
 }
 /** The same copy's two readings: above the surface (relative / AGL) and above the world's zero (absolute / MSL). */
 export function readings(i: Pick<Instance, 'height'>, ground: number): { agl: number; msl: number } {
@@ -54,7 +54,7 @@ export function setMode(i: Instance, mode: HeightMode, ground: number): void {
 /** Type a height (world units) in the current mode; typing one while touching makes it 'above ground'. */
 export function setHeight(i: Instance, world: number): void {
   const mode = i.height?.mode ?? 'agl';
-  const v = Math.max(0, world);
+  const v = Number.isFinite(world) ? world : 0;
   if (!i.height && v === 0) return;
   i.height = { mode, v };
 }

@@ -7,7 +7,7 @@ describe('placement', () => {
   it('above ground follows the ground; altitude stays put', () => {
     expect(startZ(inst({ mode: 'agl', v: 10 }), 40)).toBe(10);
     expect(startZ(inst({ mode: 'msl', v: 100 }), 40)).toBe(60);
-    expect(startZ(inst({ mode: 'msl', v: 100 }), 150)).toBe(0); // never under the surface
+    expect(startZ(inst({ mode: 'msl', v: 100 }), 150)).toBe(-50); // below the surface is allowed
   });
   it('readings give both ways', () => { expect(readings(inst({ mode: 'agl', v: 10 }), 40)).toEqual({ agl: 10, msl: 50 }); });
   it('switching mode keeps where it is', () => {
@@ -16,7 +16,7 @@ describe('placement', () => {
   });
   it('snap to ground and typing a height', () => {
     const i = inst({ mode: 'agl', v: 9 }); snapToGround(i); expect(i.height).toBeUndefined();
-    setHeight(i, 12); expect(i.height).toEqual({ mode: 'agl', v: 12 }); setHeight(i, -3); expect(i.height?.v).toBe(0);
+    setHeight(i, 12); expect(i.height).toEqual({ mode: 'agl', v: 12 }); setHeight(i, -3); expect(i.height?.v).toBe(-3);
   });
   it('units convert the display, not the world', () => {
     expect(toUnit(32, 'm', 32)).toBe(1); expect(toUnit(32, 'cm', 32)).toBe(100); expect(fromUnit(1, 'km', 32)).toBe(32000);
