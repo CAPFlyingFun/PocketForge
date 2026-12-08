@@ -59,7 +59,9 @@ let shown: { area: GoalArea; close: () => void } | null = null;
 /** A tab is a switch: tap it to open its sheet, tap it again (or ✕) to close; another tab swaps the sheet. */
 export function toggleGoal(area: GoalArea, hk: GoalHooks): void {
   const was = shown;
-  if (was) { shown = null; was.close(); }
+  // (any sheet open, the ☰ menu too, closes by its own ✕ so it tidies up after itself)
+  document.querySelectorAll<HTMLElement>('.sheet-backdrop .sheet-head .icon-btn').forEach((b) => b.click());
+  shown = null;
   if (was?.area === area) return;
   openGoal(area, hk);
 }
@@ -159,5 +161,9 @@ export function buildGoalNav(open: (a: GoalArea) => void, active: () => GoalArea
     buttons.forEach((b) => { const on = b.dataset.goal === a; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   };
   refresh();
+  // (the bar's height, for sheets to stop above it: 0 when Classic hides it)
+  const tell = () => document.documentElement.style.setProperty('--goal-h', `${el.offsetHeight}px`);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(tell).observe(el);
+  requestAnimationFrame(tell);
   return { el, refresh };
 }
