@@ -55,6 +55,14 @@ function findBar(hk: GoalHooks, close: () => void): HTMLElement {
 }
 
 /** Open one tab's sheet: its tiles in plain groups, the search on top. */
+let shown: { area: GoalArea; close: () => void } | null = null;
+/** A tab is a switch: tap it to open its sheet, tap it again (or ✕) to close; another tab swaps the sheet. */
+export function toggleGoal(area: GoalArea, hk: GoalHooks): void {
+  const was = shown;
+  if (was) { shown = null; was.close(); }
+  if (was?.area === area) return;
+  openGoal(area, hk);
+}
 export function openGoal(area: GoalArea, hk: GoalHooks): void {
   const node = hk.node();
   const tab = GOAL_TABS.find((t) => t.id === area)!;
@@ -135,7 +143,9 @@ export function openGoal(area: GoalArea, hk: GoalHooks): void {
       ] },
     ],
   };
-  close = tileSheet(`${tab.icon} ${tab.label}`, groups[area], top);
+  const me = { area, close: () => {} };
+  close = tileSheet(`${tab.icon} ${tab.label}`, groups[area], top, null, () => { if (shown === me) shown = null; });
+  me.close = close; shown = me;
 }
 
 /** The bar itself. `active()` says which tab is lit; call `refresh()` when what you're working on changes. */

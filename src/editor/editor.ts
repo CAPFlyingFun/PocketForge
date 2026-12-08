@@ -47,7 +47,7 @@ import { changed, editRoom, loadAutosave, onChange, saveNow, selectedObject, set
 (window as any).pfEditor = { state, changed: (w?: Parameters<typeof changed>[0]) => changed(w) };
 import { openSearch } from './codeHelp';
 import { openSearch as openFinder, searchHooks } from './search';
-import { buildGoalNav, classicNavOn, keepClassicNav, openGoal, type GoalArea } from './goalNav';
+import { buildGoalNav, classicNavOn, keepClassicNav, toggleGoal, type GoalArea } from './goalNav';
 import { openControlKits } from './controlKits';
 import { openRoomsOverview } from './roomsOverview';
 import { autoSnapshot, openSnapshots } from './snapshots';
@@ -411,7 +411,7 @@ export function startEditor(root: HTMLElement) {
     if (upright() && (dock === 'tree' || dock === 'lib' || (dock === 'insp' && !roomPicked))) return 'objects';
     return 'room';
   };
-  const goal = buildGoalNav((a) => openGoal(a, goalHooks), goalArea);
+  const goal = buildGoalNav((a) => toggleGoal(a, goalHooks), goalArea);
   goalRefresh = goal.refresh;
   shell.dataset.nav = classicNavOn() ? 'classic' : 'goal';
   for (const side of ['l', 'r'] as const) if (colW[side]) shell.style.setProperty(side === 'l' ? '--lw-user' : '--rw-user', `${colW[side]}px`);

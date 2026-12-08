@@ -40,7 +40,7 @@ export interface Tile {
 export interface TileGroup { title?: string; tiles: (Tile | null | false | undefined)[] }
 
 /** A sheet of tiles in groups (☰, 🛠 Tools, 🚪 Rooms, 💬 Ask): a tap does its thing and the sheet goes. */
-export function tileSheet(title: string, groups: TileGroup[], top?: Node | null, foot?: Node | null): () => void {
+export function tileSheet(title: string, groups: TileGroup[], top?: Node | null, foot?: Node | null, onClose?: () => void): () => void {
   let close = () => {};
   const tileEl = (t: Tile): HTMLElement => {
     const b = h('button', {
@@ -56,7 +56,7 @@ export function tileSheet(title: string, groups: TileGroup[], top?: Node | null,
       return tiles.length ? h('div', { class: 'tile-group5' }, g.title ? h('div', { class: 'sec5' }, g.title) : null, h('div', { class: 'tile-grid5' }, tiles.map(tileEl))) : null;
     }),
     foot ?? null);
-  close = sheet(title, body);
+  close = sheet(title, body, { onClose });
   return close;
 }
 
