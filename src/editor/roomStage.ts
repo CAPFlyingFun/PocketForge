@@ -18,6 +18,10 @@ import type { SceneView } from './sceneView';
 import { sizeOf } from './sceneView';
 import { hasOwn, resetAllOwn } from '../copies';
 import { uid } from '../sample';
+import { view3dOf } from '../scene3d';
+import { groundAt as tileGroundAt, tileDefs } from '../tiles';
+import { terrainHeight } from '../terrain';
+import { readings, setHeight } from '../placement';
 
 /** What the stage asks of the editor round it. */
 export interface StageHooks {
@@ -206,6 +210,33 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
 
   const barBtn = (icon: string, label: string, act: (e: Event) => void, tut?: string) => h('button', { class: 'bar-btn', title: label, 'aria-label': label, ...(tut ? { 'data-tut': tut } : {}), onclick: (e: Event) => act(e) }, h('span', { class: 'bar-ico' }, icon), h('span', { class: 'bar-lbl' }, label));
 
+  /** 📍 X / Y / ° (and Z in a 3D room): where it is and how it's turned. Shows the numbers; tap one to type a new one (like Blender). */
+  function readout(inst: Instance, obj: ObjectDef): HTMLElement {
+    const room = editRoom();
+    const is3d = !!room.view3d?.on;
+    const { w, h: hh } = sizeOf(inst, obj);
+    const ground = () => { const gx = inst.x + w / 2, gy = inst.y + hh / 2; return Math.max(terrainHeight(room.terrain, gx, gy), tileGroundAt(room.tiles, tileDefs(state.project.tiles), gx, gy, view3dOf(room).wall)); };
+    const r1 = (v: number) => Math.round(v * 10) / 10;
+    const cell = (name: string, shown: number, unit: string, commit: (v: number) => void) => {
+      const box = h('button', { class: 'ro-cell', 'data-ro': name, 'aria-label': `${name}: ${shown}${unit}. Tap to type a number`, onclick: () => {
+        const inp = h('input', { class: 'ro-in', type: 'number', inputmode: 'decimal', step: 'any', value: shown, 'aria-label': name }) as HTMLInputElement;
+        let done = false;
+        const finish = (save: boolean) => { if (done) return; done = true; const v = Number(inp.value); if (save && inp.value.trim() !== '' && Number.isFinite(v)) commit(v); else drawBar(); };
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(true); else if (e.key === 'Escape') finish(false); });
+        inp.addEventListener('blur', () => finish(true));
+        box.replaceChildren(h('span', { class: 'ro-n' }, name), inp);
+        inp.focus(); inp.select();
+      } }, h('span', { class: 'ro-n' }, name), h('span', { class: 'ro-v' }, `${shown}${unit}`));
+      return box;
+    };
+    const ang = inst.own?.angle ?? 0;
+    return h('div', { class: 'stage-readout', 'data-role': 'readout' },
+      cell('X', r1(inst.x), '', (v) => { inst.x = v; changed('all'); }),
+      cell('Y', r1(inst.y), '', (v) => { inst.y = v; changed('all'); }),
+      ...(is3d ? [cell('Z', r1(readings(inst, ground()).agl), '', (v) => { setHeight(inst, v); changed('all'); })] : []),
+      cell('°', r1(ang), '°', (v) => { const a = ((v % 360) + 360) % 360; if (a) (inst.own ??= {}).angle = a; else if (inst.own) { delete inst.own.angle; if (!Object.keys(inst.own).length) delete inst.own; } changed('all'); }));
+  }
+
   function drawBar() {
     const ids = pickedIds();
     const room = editRoom();
@@ -216,6 +247,7 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
     // (…and one copy still gets a small bar of its own: ⟲ ⟳ to turn it, 🔧 for the rest -- a turn is a tap away, not a trip to the inspector)
     const compact = ids.length === 1 && !!hooks.openTools;
     bar.classList.toggle('on', show);
+    if (!compact || ids.length !== 1) bar.classList.remove('has-readout');
     if (!show) { bar.replaceChildren(); card.classList.remove('on'); return; }
     if (ids.length > 1) {
       const all = ids.map((id) => room.scene.find((i) => i.id === id)).filter((i): i is Instance => !!i);
@@ -229,7 +261,8 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
       );
     } else if (one && obj && compact) {
       bar.classList.remove('mini');
-      bar.replaceChildren(barBtn('⟲', `Turn left ${turnStep()}°`, () => turnOne(one, turnStep())), barBtn('⟳', `Turn right ${turnStep()}°`, () => turnOne(one, -turnStep())),
+      bar.classList.add('has-readout');
+      bar.replaceChildren(readout(one, obj), barBtn('⟲', `Turn left ${turnStep()}°`, () => turnOne(one, turnStep())), barBtn('⟳', `Turn right ${turnStep()}°`, () => turnOne(one, -turnStep())),
         barBtn('🔧', 'Its settings', () => hooks.openPanel('Name & look')));
     } else if (one && obj) {
       bar.classList.toggle('mini', !barOpen);

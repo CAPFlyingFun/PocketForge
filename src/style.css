@@ -881,6 +881,12 @@ button.off-tag { cursor: pointer; min-height: 24px; }
 .stage-tool .st-cap { font-size: 9px; font-weight: 700; line-height: 1; color: #cfd6e4; letter-spacing: 0.01em; }
 .stage-bar { position: absolute; display: none; gap: 2px; padding: 4px; border-radius: 14px; background: rgba(22,24,30,0.95); border: 1px solid rgba(255,255,255,0.13); box-shadow: 0 6px 22px rgba(0,0,0,0.5); max-width: calc(100% - 12px); overflow-x: auto; scrollbar-width: none; }
 .stage-bar::-webkit-scrollbar { display: none; }
+.stage-bar.has-readout { flex-wrap: wrap; overflow-x: visible; width: max-content; min-width: 250px; }
+.stage-readout { flex: 1 0 100%; display: flex; gap: 4px; padding: 2px 2px 4px; border-bottom: 1px solid rgba(255,255,255,0.1); margin-bottom: 2px; }
+.ro-cell { flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; justify-content: center; gap: 6px; padding: 7px 6px; border-radius: 9px; background: rgba(255,255,255,0.06); border: 0; color: inherit; font: inherit; cursor: pointer; }
+.ro-n { font-size: 12px; opacity: 0.6; font-weight: 700; }
+.ro-v { font-size: 15px; font-variant-numeric: tabular-nums; }
+.ro-in { width: 100%; min-width: 0; font-size: 15px; padding: 0 2px; background: transparent; color: inherit; border: 0; border-bottom: 1px solid #5b9bff; outline: none; text-align: center; }
 .stage-bar.on { display: flex; }
 .bar-btn { flex: none; min-width: 56px; height: 54px; border: 0; border-radius: 10px; background: none; color: #e8edf5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0 5px; font: inherit; cursor: pointer; }
 .bar-btn:active { background: var(--accent); }
