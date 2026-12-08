@@ -206,7 +206,9 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
     const one = ids.length === 1 ? room.scene.find((i) => i.id === ids[0]) : undefined;
     const obj = one && state.project.objects.find((o) => o.id === one.objectId);
     // (v2.4: one copy's settings are in 🔧 Inspector -- the bar is for several picked at once)
-    const show = ids.length > (hooks.openTools ? 1 : 0) && (state.tool === 'move' || state.tool === 'scale');
+    const show = ids.length > 0 && (state.tool === 'move' || state.tool === 'scale');
+    // (…and one copy still gets a small bar of its own: ⟲ ⟳ to turn it, 🔧 for the rest -- a turn is a tap away, not a trip to the inspector)
+    const compact = ids.length === 1 && !!hooks.openTools;
     bar.classList.toggle('on', show);
     if (!show) { bar.replaceChildren(); card.classList.remove('on'); return; }
     if (ids.length > 1) {
@@ -219,11 +221,18 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
         barBtn('🗑', 'Delete', () => { if (confirm(`Delete these ${ids.length} copies?`)) deletePicked(); }),
         barBtn('✕', 'Unpick', () => { state.selectedIds = []; state.selectedInstanceId = null; changed('selection'); }),
       );
+    } else if (one && obj && compact) {
+      bar.classList.remove('mini');
+      bar.replaceChildren(barBtn('⟲', 'Turn left 15°', () => turnOne(one, 15)), barBtn('⟳', 'Turn right 15°', () => turnOne(one, -15)),
+        barBtn('🔧', 'Its settings', () => hooks.openPanel('its own', { thisCopy: true })));
     } else if (one && obj) {
       bar.classList.toggle('mini', !barOpen);
       bar.replaceChildren(...(!barOpen
-        ? [h('button', { class: 'bar-btn bar-open', title: 'Its toolbar', onclick: () => { barOpen = true; keep({ bar: true }); drawBar(); } }, h('span', { class: 'bar-ico' }, '🧰'), h('span', { class: 'bar-lbl' }, one.name ?? obj.name))]
+        ? [barBtn('⟲', 'Turn left', () => turnOne(one, 15)), barBtn('⟳', 'Turn right', () => turnOne(one, -15)),
+           h('button', { class: 'bar-btn bar-open', title: 'Its toolbar', onclick: () => { barOpen = true; keep({ bar: true }); drawBar(); } }, h('span', { class: 'bar-ico' }, '🧰'), h('span', { class: 'bar-lbl' }, one.name ?? obj.name))]
         : [
+          barBtn('⟲', 'Turn left', () => turnOne(one, 15)),
+          barBtn('⟳', 'Turn right', () => turnOne(one, -15)),
           barBtn('🎨', 'Look', () => hooks.openPanel('Name & look'), 'bar-look'),
           barBtn('🎮', 'Controls', () => hooks.openPanel('Playable')),
           barBtn('🧲', 'Behaviours', () => hooks.openPanel('Behaviours')),
@@ -281,6 +290,13 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
     bar.style.top = `${top}px`;
   }
 
+  /** ⟲ ⟳ Turn the picked copy a step (15°): its own turn, as 🔹 This copy › Turned sets it (nothing else moves). */
+  function turnOne(inst: Instance, d: number) {
+    const a = (((inst.own?.angle ?? 0) + d) % 360 + 360) % 360;
+    if (a) (inst.own ??= {}).angle = a; else if (inst.own) { delete inst.own.angle; if (!Object.keys(inst.own).length) delete inst.own; }
+    changed('all');
+  }
+
   /** Upright: the picked copy's card over the tray (its place, turn, layer, 🔒, and Edit node). */
   function drawCard(one?: Instance, obj?: ObjectDef) {
     card.classList.toggle('on', !!(one && obj));
@@ -296,7 +312,10 @@ export function roomStage(wrap: HTMLElement, hooks: StageHooks) {
         chip('X', String(Math.round(one.x)), () => hooks.openPanel('Where this copy goes', { thisCopy: true })),
         chip('Y', String(Math.round(one.y)), () => hooks.openPanel('Where this copy goes', { thisCopy: true })),
         chip('Size', `${Math.round(w)}×${Math.round(hh)}`, () => hooks.openPanel('its own', { thisCopy: true })),
-        chip('Turn', `${one.own?.angle ?? 0}°`, () => hooks.openPanel('its own', { thisCopy: true })),
+        h('span', { class: 'card-turn' },
+          h('button', { class: 'card-chip', 'aria-label': 'Turn left 15 degrees', onclick: () => turnOne(one, 15) }, h('b', null, '⟲')),
+          chip('Turn', `${one.own?.angle ?? 0}°`, () => hooks.openPanel('its own', { thisCopy: true })),
+          h('button', { class: 'card-chip', 'aria-label': 'Turn right 15 degrees', onclick: () => turnOne(one, -15) }, h('b', null, '⟳'))),
         chip('Layer', String(one.own?.layer ?? obj.layer ?? 0), () => hooks.openPanel('its own', { thisCopy: true })),
         h('button', { class: 'card-chip card-lock' + (one.locked ? ' on' : ''), title: one.locked ? 'Unlock it' : 'Lock it in place', 'aria-label': one.locked ? 'Unlock' : 'Lock', onclick: lockPicked }, one.locked ? '🔒' : '🔓')),
     );

@@ -934,6 +934,7 @@ button.off-tag { cursor: pointer; min-height: 24px; }
   .card-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
   .card-chips::-webkit-scrollbar { display: none; }
   .card-chip { flex: none; display: flex; align-items: baseline; gap: 6px; min-height: 36px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line); background: #262932; color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
+  .card-turn { display: flex; gap: 6px; flex: none; }
   .card-chip small { color: var(--dim); }
   .card-chip b { font-family: ui-monospace, monospace; font-weight: 600; }
   .card-lock { font-size: 15px; }

@@ -36,7 +36,9 @@
 .tool-row5[hidden] { display: none; }
 .tool-row5 .tool { flex: none; }
 .row5-lbl { display: inline-flex; align-items: center; gap: 4px; color: #cfd6e4; font-weight: 600; white-space: nowrap; padding: 0 4px; }
-.row5-lbl .tray-ico, .place5 .tray-ico { width: 20px; height: 20px; font-size: 16px; }
+.row5-lbl .tray-ico, .place5 .tray-ico { width: 20px; height: 20px; font-size: 16px; line-height: 1; overflow: hidden; }
+/* (a picture node's icon fits its 20px box and sits in the middle of it: it used to be 30px wide, spilling over the name beside it) */
+.row5-lbl .tray-ico img, .place5 .tray-ico img { display: block; width: 20px; height: 20px; max-width: 20px; max-height: 20px; object-fit: contain; margin: 0 auto; }
 .place5 { display: inline-flex; align-items: center; gap: 4px; border-color: var(--accent) !important; color: #cfe0ff; }
 .done5 { background: var(--accent) !important; border-color: var(--accent) !important; color: #fff; font-weight: 700; }
 
@@ -356,4 +358,5 @@
 
 /* sheets stop above the goal bar (its height is --goal-h): nothing of a sheet hides behind it, and the bar stays tappable */
 .sheet-backdrop { bottom: var(--goal-h, 0px); padding-bottom: 8px; }
-html.pf-tall .sheet-backdrop { bottom: auto; height: calc(var(--app-h) - var(--goal-h, 0px)); }
+/* (!important: style.css's own pf-tall rule sets the full height and was winning, so the sheet's last row hid behind the bar) */
+html.pf-tall .sheet-backdrop { bottom: auto !important; height: calc(var(--app-h) - var(--goal-h, 0px)) !important; }

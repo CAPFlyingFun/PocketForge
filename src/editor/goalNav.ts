@@ -18,7 +18,7 @@ export interface GoalHooks {
   find(query?: string): void;
   // 🌍 Room
   viewScene(): void; view3d(): void; rooms(): void; roomSettings(): void; tools(): void;
-  addObject(): void; addSprite(): void; paste(): void; manageRooms(): void; copyRoom(): void;
+  addObject(): void; addSprite(): void; paste(): void; backToRoom(): boolean; manageRooms(): void; copyRoom(): void;
   snapToggle(): { on: boolean; flip(): void };
   // 📦 Objects
   inRoom(): void; wholeProject(): void; settings(): void; card(name: 'Behaviours' | 'Mechanics'): void;
@@ -60,6 +60,8 @@ let shown: { area: GoalArea; close: () => void } | null = null;
 /** A tab is a switch: tap it to open its sheet, tap it again (or ✕) to close; another tab swaps the sheet. */
 export function toggleGoal(area: GoalArea, hk: GoalHooks): void {
   const was = shown;
+  // (🌍 Room tapped while somewhere else -- the inspector pulled up, Screens' arranging, the blocks: first it takes you back to the room itself)
+  if (area === 'room' && !was && hk.backToRoom()) return;
   // (any sheet open, the ☰ menu too, closes by its own ✕ so it tidies up after itself)
   document.querySelectorAll<HTMLElement>('.sheet-backdrop .sheet-head .icon-btn').forEach((b) => b.click());
   shown = null;
