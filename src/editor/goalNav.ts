@@ -167,8 +167,16 @@ export function buildGoalNav(open: (a: GoalArea) => void, active: () => GoalArea
   };
   refresh();
   // (the bar's height, for sheets to stop above it: 0 when Classic hides it)
-  const tell = () => document.documentElement.style.setProperty('--goal-h', `${el.offsetHeight}px`);
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(tell).observe(el);
+  // (its whole box, safe area included: a ResizeObserver on the default content box never hears the iPhone's bottom
+  //  safe-area padding arrive, so a sheet stopped 34 pt too low and its last row hid behind the bar -- Joshua, 2026-12-08)
+  const tell = () => document.documentElement.style.setProperty('--goal-h', `${Math.ceil(el.getBoundingClientRect().height)}px`);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(tell).observe(el, { box: 'border-box' });
+  window.addEventListener('resize', tell);
+  window.addEventListener('orientationchange', tell);
+  window.visualViewport?.addEventListener('resize', tell);
+  // (and each time a sheet opens or the page is shown again: a Home Screen app's insets can settle late)
+  new MutationObserver(tell).observe(document.body, { childList: true });
+  document.addEventListener('visibilitychange', tell);
   requestAnimationFrame(tell);
   return { el, refresh };
 }
