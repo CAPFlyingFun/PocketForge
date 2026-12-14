@@ -1,6 +1,7 @@
 // create/newProject.ts
 // ------------------------------------------------------------
 // ✨ NEW PROJECT: every way to start a game, a card each, with a line on what it's for:
+//   💬 Build with Say it          say what game you want and it walks you through, a step at a time (create/sayBuild.ts)
 //   🆕 Start from scratch         an empty game: you add everything
 //   ⚡ Quick Create               a kind of game and a few questions: a playable game in seconds (create/quickCreate.ts)
 //   🧭 With the assistant         it asks what you want and builds it with you, a part at a time
@@ -20,6 +21,7 @@ import type { WorkflowApi } from '../workflows/types';
 import { h, sheet } from '../ui';
 import { emptyGame } from '../sample';
 import { openQuickCreate } from './quickCreate';
+import { openSayBuild } from './sayBuild';
 
 /** What ✨ New project asks of the editor: each way to start, done its own way. */
 export interface NewProjectHooks {
@@ -44,7 +46,7 @@ export interface NewProjectHooks {
 
 /** One way to start: its card. */
 export interface StartWay {
-  id: 'scratch' | 'quick' | 'assistant' | 'template' | 'academy' | 'import' | 'ai';
+  id: 'say' | 'scratch' | 'quick' | 'assistant' | 'template' | 'academy' | 'import' | 'ai';
   icon: string;
   title: string;
   /** What it's for, in a line. */
@@ -53,6 +55,7 @@ export interface StartWay {
 
 /** ✨ The ways to start, in the order they're offered (🤖 With AI last, and only when it's ready). */
 export const START_WAYS: StartWay[] = [
+  { id: 'say', icon: '💬', title: 'Build with Say it', line: 'Say what game you want; it walks you through it, a small step at a time. Skip or cancel any time.' },
   { id: 'scratch', icon: '🆕', title: 'Start from scratch', line: 'An empty game: you add every node, event and room yourself.' },
   { id: 'quick', icon: '⚡', title: 'Quick Create', line: 'Pick a kind of game and answer a few questions (or none): it’s made, ready to play.' },
   { id: 'assistant', icon: '🧭', title: 'With the assistant', line: 'Say what you want; it asks a little and builds it with you, a part at a time.' },
@@ -72,6 +75,7 @@ export function openNewProject(hooks: NewProjectHooks, opts: { api?: WorkflowApi
   let ready = false;
   try { ready = !!hooks.aiReady(); } catch { /* (not ready) */ }
   const go: Record<StartWay['id'], () => void> = {
+    say: () => { openSayBuild({ open: (p, made) => hooks.open(p, made), back: () => openNewProject(hooks, opts) }, { api: opts.api }); },
     scratch: () => (hooks.scratch ? hooks.scratch() : void hooks.open(emptyGame())),
     quick: () => { openQuickCreate({ open: (p, made) => hooks.open(p, made), back: () => openNewProject(hooks, opts) }, { api: opts.api }); },
     assistant: () => hooks.assistant(),
@@ -84,7 +88,7 @@ export function openNewProject(hooks: NewProjectHooks, opts: { api?: WorkflowApi
     h('p', { class: 'np-lead' }, 'How would you like to start? Every way ends in a game that’s all yours.'),
     h('div', { class: 'np-ways', role: 'list' },
       startWays(ready).map((w) => h('button', {
-        class: 'np-way' + (w.id === 'quick' ? ' np-way-star' : ''), role: 'listitem', 'data-role': `new-${w.id}`, 'aria-label': `${w.title}: ${w.line}`,
+        class: 'np-way' + (w.id === 'say' ? ' np-way-star' : ''), role: 'listitem', 'data-role': `new-${w.id}`, 'aria-label': `${w.title}: ${w.line}`,
         onclick: () => { close(); go[w.id](); },
       },
       h('span', { class: 'np-way-icon', 'aria-hidden': 'true' }, w.icon),

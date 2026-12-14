@@ -41,6 +41,41 @@ export function nudge(q: WorkflowStep, value: unknown, by: number): number {
   return Math.max(lo, Math.min(hi, base + by));
 }
 
+/** One question as the sheet draws it (chips, − ＋, a box or text): `pick` hears each answer. Also the 💬 Say it builder's. */
+export function questionRow(q: WorkflowStep, value: unknown, pick: (q: WorkflowStep, value: unknown) => void): HTMLElement {
+  const label = h('span', { class: 'qc-ask', id: `qc-ask-${q.id}` }, q.ask);
+  let control: HTMLElement;
+  if (q.kind === 'choice' || q.kind === 'bool') {
+    const options = q.kind === 'bool' ? [{ value: 'true', label: 'Yes', icon: '✅' }, { value: 'false', label: 'No', icon: '🚫' }] : (q.options ?? []);
+    control = h('div', { class: 'qc-chips', role: 'radiogroup', 'aria-labelledby': `qc-ask-${q.id}` },
+      options.map((o) => {
+        const on = String(value) === o.value;
+        return h('button', {
+          class: 'qc-chip' + (on ? ' on' : ''), role: 'radio', 'aria-checked': String(on), 'data-role': 'qc-option', 'data-question': q.id, 'data-value': o.value,
+          onclick: () => pick(q, q.kind === 'bool' ? o.value === 'true' : o.value),
+        }, o.icon && h('span', { class: 'qc-chip-icon', 'aria-hidden': 'true' }, o.icon), o.label);
+      }));
+  } else if (q.kind === 'number') {
+    const step = stepOf(q);
+    const input = h('input', {
+      class: 'qc-num-input', type: 'number', inputmode: 'decimal', value: String(value ?? ''), min: q.min, max: q.max, step,
+      'aria-labelledby': `qc-ask-${q.id}`, 'data-role': 'qc-number', 'data-question': q.id,
+      onchange: () => pick(q, input.value),
+    }) as HTMLInputElement;
+    control = h('div', { class: 'qc-num' },
+      h('button', { class: 'qc-num-btn', 'aria-label': 'Less', 'data-role': 'qc-less', 'data-question': q.id, disabled: q.min !== undefined && Number(value) <= q.min, onclick: () => pick(q, nudge(q, value, -step)) }, '−'),
+      input,
+      h('button', { class: 'qc-num-btn', 'aria-label': 'More', 'data-role': 'qc-more', 'data-question': q.id, disabled: q.max !== undefined && Number(value) >= q.max, onclick: () => pick(q, nudge(q, value, step)) }, '＋'));
+  } else {
+    const input = h('input', {
+      class: 'qc-text', type: 'text', value: String(value ?? ''), 'aria-labelledby': `qc-ask-${q.id}`, 'data-role': 'qc-text', 'data-question': q.id,
+      onchange: () => pick(q, input.value),
+    }) as HTMLInputElement;
+    control = input;
+  }
+  return h('div', { class: 'qc-q', 'data-question': q.id }, label, control);
+}
+
 /**
  * ⚡ Open Quick Create (over whatever is on the screen). `start`: a genre's id, to open on its questions.
  * Returns close().
@@ -90,39 +125,7 @@ export function openQuickCreate(hooks: QuickCreateHooks, opts: { start?: string;
     };
     const pick = (q: WorkflowStep, value: unknown) => { given[q.id] = value; drawQuestions(); };
 
-    function question(q: WorkflowStep, value: unknown): HTMLElement {
-      const label = h('span', { class: 'qc-ask', id: `qc-ask-${q.id}` }, q.ask);
-      let control: HTMLElement;
-      if (q.kind === 'choice' || q.kind === 'bool') {
-        const options = q.kind === 'bool' ? [{ value: 'true', label: 'Yes', icon: '✅' }, { value: 'false', label: 'No', icon: '🚫' }] : (q.options ?? []);
-        control = h('div', { class: 'qc-chips', role: 'radiogroup', 'aria-labelledby': `qc-ask-${q.id}` },
-          options.map((o) => {
-            const on = String(value) === o.value;
-            return h('button', {
-              class: 'qc-chip' + (on ? ' on' : ''), role: 'radio', 'aria-checked': String(on), 'data-role': 'qc-option', 'data-question': q.id, 'data-value': o.value,
-              onclick: () => pick(q, q.kind === 'bool' ? o.value === 'true' : o.value),
-            }, o.icon && h('span', { class: 'qc-chip-icon', 'aria-hidden': 'true' }, o.icon), o.label);
-          }));
-      } else if (q.kind === 'number') {
-        const step = stepOf(q);
-        const input = h('input', {
-          class: 'qc-num-input', type: 'number', inputmode: 'decimal', value: String(value ?? ''), min: q.min, max: q.max, step,
-          'aria-labelledby': `qc-ask-${q.id}`, 'data-role': 'qc-number', 'data-question': q.id,
-          onchange: () => pick(q, input.value),
-        }) as HTMLInputElement;
-        control = h('div', { class: 'qc-num' },
-          h('button', { class: 'qc-num-btn', 'aria-label': 'Less', 'data-role': 'qc-less', 'data-question': q.id, disabled: q.min !== undefined && Number(value) <= q.min, onclick: () => pick(q, nudge(q, value, -step)) }, '−'),
-          input,
-          h('button', { class: 'qc-num-btn', 'aria-label': 'More', 'data-role': 'qc-more', 'data-question': q.id, disabled: q.max !== undefined && Number(value) >= q.max, onclick: () => pick(q, nudge(q, value, step)) }, '＋'));
-      } else {
-        const input = h('input', {
-          class: 'qc-text', type: 'text', value: String(value ?? ''), 'aria-labelledby': `qc-ask-${q.id}`, 'data-role': 'qc-text', 'data-question': q.id,
-          onchange: () => pick(q, input.value),
-        }) as HTMLInputElement;
-        control = input;
-      }
-      return h('div', { class: 'qc-q', 'data-question': q.id }, label, control);
-    }
+    const question = (q: WorkflowStep, value: unknown) => questionRow(q, value, pick);
 
     const nameInput = h('input', {
       class: 'qc-text qc-name', type: 'text', value: name, maxlength: 80, autocomplete: 'off', 'aria-label': 'Its name', 'data-role': 'qc-name',

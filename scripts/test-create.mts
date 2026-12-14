@@ -521,6 +521,8 @@ page.documentElement.appendChild(page.body);
 (globalThis as any).Node = FakeNode;
 const { openNewProject, startWays, START_WAYS } = await import('../src/create/newProject.ts');
 const { openQuickCreate, stepOf, nudge } = await import('../src/create/quickCreate.ts');
+const { STYLES, matchStyles, checkStyles } = await import('../src/create/styles.ts');
+const { unreachedGenres } = await import('../src/create/sayBuild.ts');
 /** What's on the page now (by a selector), and a tap on the first. */
 const $$ = (sel: string) => page.body.querySelectorAll(sel);
 const $ = (sel: string) => { const e = page.body.querySelector(sel); assert.ok(e, `on the page: ${sel}`); return e!; };
@@ -545,7 +547,7 @@ test('✨ New project: a card for each way, with a line on what it’s for; 🤖
   openNewProject(hooks);
   assert.equal(sheets(), 1);
   const ids = $$('.np-way').map((e) => e.getAttribute('data-role'));
-  assert.deepEqual(ids, ['new-scratch', 'new-quick', 'new-assistant', 'new-template', 'new-academy', 'new-import']);
+  assert.deepEqual(ids, ['new-say', 'new-scratch', 'new-quick', 'new-assistant', 'new-template', 'new-academy', 'new-import']);
   for (const w of START_WAYS) assert.ok(w.line.length > 20 && /[.:]/.test(w.line), `${w.id} says what it's for`);
   clear();
   openNewProject(stand(true).hooks);
@@ -553,7 +555,7 @@ test('✨ New project: a card for each way, with a line on what it’s for; 🤖
   clear();
   openNewProject(stand(() => { throw new Error('no AI here'); }).hooks);
   assert.equal($$('[data-role="new-ai"]').length, 0, 'a check that fails: not ready');
-  assert.deepEqual(startWays(false).map((w) => w.id), ['scratch', 'quick', 'assistant', 'template', 'academy', 'import']);
+  assert.deepEqual(startWays(false).map((w) => w.id), ['say', 'scratch', 'quick', 'assistant', 'template', 'academy', 'import']);
   clear();
 });
 test('✨ New project: each card closes the sheet and hands over to the editor’s own way', () => {
@@ -692,6 +694,58 @@ test('⚡ − ＋ steps: 1 for a small range, more for a big one, kept in the ra
   assert.equal(nudge(q(1, 12, 5), 12, 1), 12);
   assert.equal(nudge(q(1, 12, 5), 1, -1), 1);
   assert.equal(nudge(q(1, 12, 5), 'oops', 1), 6, 'not a number: from its default');
+});
+test('💬 Build with Say it: styles are sound, words find them, an unbuilt style says what it needs', () => {
+  assert.deepEqual(checkStyles(), []);
+  assert.deepEqual(unreachedGenres(), [], 'every genre is reachable from a ready style');
+  assert.equal(matchStyles('I want to make a tower defense game')[0].style.id, 'tower');
+  assert.equal(matchStyles('an idle clicker')[0].style.id, 'idle');
+  assert.equal(matchStyles('candy crush like match 3')[0].style.id, 'match3');
+  assert.equal(matchStyles('flappy bird')[0].style.id, 'runner');
+  assert.deepEqual(matchStyles('xyzzy plugh'), []);
+  assert.deepEqual(matchStyles('card battler').map((m) => m.style.id).slice(0, 1), ['cards']);
+  assert.ok(STYLES.filter((x) => x.status === 'soon').length >= 6);
+});
+test('💬 Build with Say it: walk, skip, back, cancel, and the game made', () => {
+  clear();
+  const s = stand();
+  openNewProject(s.hooks);
+  assert.equal($$('[data-role="new-say"]').length, 1);
+  $('[data-role="new-say"]').click();
+  assert.equal($$('[data-role="say-build"]').length, 1, 'the sheet is open');
+  assert.ok($$('[data-role="sb-style"]').length >= 14, 'a card for each style');
+  // a style not built yet: says what it needs and offers the nearest
+  $('[data-role="sb-style"][data-style="idle"]').click();
+  assert.ok($$('[data-role="sb-use-near"]').length === 1, 'the nearest ready style is offered');
+  assert.ok($('[data-role="say-build"]').textContent.includes('still needs'), 'it says what is missing');
+  $('[data-role="sb-back"]').click();
+  assert.equal($$('[data-role="sb-style"]').length >= 14, true, 'back on the idea');
+  // a ready style: its steps, a checklist, skip, back
+  $('[data-role="sb-style"][data-style="platformer"]').click();
+  const items = () => $$('.sb-item').map((e) => `${e.getAttribute('data-step')}:${e.getAttribute('data-state')}`);
+  assert.equal(items()[0], 'idea:done');
+  assert.equal(items()[1], 'q:hero:now');
+  $('[data-role="sb-skip"]').click();
+  assert.equal(items()[1], 'q:hero:skipped');
+  assert.equal(items()[2], 'q:goal:now');
+  assert.ok($$('[data-role="sb-sofar"]').length === 1, 'what it will make so far');
+  $('[data-role="sb-back"]').click();
+  assert.equal(items()[1], 'q:hero:now', 'back a step');
+  // pick a hero by tapping a chip, then make it now
+  $('[data-role="qc-option"][data-question="hero"][data-value="🐸"]').click();
+  $('[data-role="sb-now"]').click();
+  assert.equal(s.opened.length, 1, 'the game was made and opened');
+  assert.ok(s.opened[0].made && s.opened[0].made.length >= 3, 'with a line for what was made');
+  assert.ok(JSON.stringify(s.opened[0].project).includes('🐸'), 'the picked hero is in it');
+  assert.equal(sheets(), 0, 'the sheet closed');
+  // cancel: nothing made
+  clear();
+  const c = stand();
+  openNewProject(c.hooks);
+  $('[data-role="new-say"]').click();
+  $('[data-role="sb-style"][data-style="shooter"]').click();
+  clear();
+  assert.equal(c.opened.length, 0, 'cancelled: nothing made');
 });
 test('create.css: every target 44 px or more, text 13 px or more, the editor’s own colours', () => {
   const css = readFileSync(new URL('../src/create/create.css', import.meta.url), 'utf8');
