@@ -18,69 +18,13 @@
 // The rooms are 800 × 400 (the workflows place things for a room that size), but the merge puzzle's square board.
 // scripts/test-create.mts makes every genre with its defaults and with other answers, plays it, and meets its goal.
 // ------------------------------------------------------------
+import type { GenreDef, GenreStep } from './genreKit';
+import { run, own, opt, looks, set, rules } from './genreKit';
 import type { Op } from '../ops/types';
-import type { WinLoseRules } from '../types';
-import type { Condition, WorkflowStep } from '../workflows/types';
 import { filledNumber } from '../workflows/engine';
+export type { GenreDef, GenreStep, GenreWorkflowStep, GenreOpsStep } from './genreKit';
+export { isWorkflowStep } from './genreKit';
 
-/** 🧭 A workflow run ⚡ Build for me, its answers filled from the genre's ('{step}'). */
-export interface GenreWorkflowStep {
-  /** The workflow's id ('pf.player-controls'). */
-  workflow: string;
-  /** Its answers, by its questions' ids: every question it would ask is answered here (assemble.ts refuses a guess). */
-  answers: Record<string, unknown>;
-  /** Run only when this holds (of the genre's answers). */
-  when?: Condition;
-}
-/** 🧾 Changes of the genre's own. */
-export interface GenreOpsStep {
-  /** What it makes, in a few words ("Two ledges to jump onto"). May hold {step}s. */
-  title: string;
-  ops: Op[];
-  /** Made only when this holds (of the genre's answers). */
-  when?: Condition;
-}
-/** One step of putting a game together. */
-export type GenreStep = GenreWorkflowStep | GenreOpsStep;
-
-/** ⚡ A kind of game, and how a starter one is made. */
-export interface GenreDef {
-  /** Stable, never reused: 'platformer'. */
-  id: string;
-  icon: string;
-  name: string;
-  /** What it is, in a line (its card says it). */
-  what: string;
-  /** Search words: what a person might call it ("mario jump levels"). */
-  words: string;
-  /** The made game's name, unless the maker gives one. */
-  gameName: string;
-  /** How it's won and lost, in a line (its card and its questions say it). */
-  goal: string;
-  /** Its few questions, each with a default (no node questions: a genre starts from nothing). */
-  questions: WorkflowStep[];
-  /** How it's put together, in order (rules last). */
-  assemble: GenreStep[];
-}
-
-/** Is it a workflow step (or changes of its own)? */
-export const isWorkflowStep = (s: GenreStep): s is GenreWorkflowStep => typeof (s as GenreWorkflowStep).workflow === 'string';
-
-// ------------------------------------------------------------
-// Helpers: a step of each kind, and an option
-// ------------------------------------------------------------
-/** 🧭 A workflow, run ⚡ Build for me with these answers. */
-const run = (workflow: string, answers: Record<string, unknown>, when?: Condition): GenreWorkflowStep => ({ workflow, answers, ...(when ? { when } : {}) });
-/** 🧾 Changes of the genre's own, with what they make in words. */
-const own = (title: string, ops: Op[], when?: Condition): GenreOpsStep => ({ title, ops, ...(when ? { when } : {}) });
-/** An option of a choice. */
-const opt = (value: string, label: string, icon?: string) => ({ value, label, ...(icon ? { icon } : {}) });
-/** A choice of looks: each an emoji, said as a person would ("a fox"). */
-const looks = (...list: [string, string][]) => list.map(([emoji, label]) => opt(emoji, label, emoji));
-/** A game setting. */
-const set = (key: Extract<Op, { op: 'setting.set' }>['key'], value: string | number | boolean): Op => ({ op: 'setting.set', key, value });
-/** The game's own 🏁 rules (a filled '{step}' where a number goes: filledNumber). */
-const rules = (r: WinLoseRules): Op => ({ op: 'rules.set', rules: r });
 
 // ============================================================
 // 🦘 PLATFORMER
