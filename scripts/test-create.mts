@@ -171,6 +171,19 @@ function m3Move(game: Live): boolean {
   m3Settle(game);
   return true;
 }
+/** 🥷 stealth: the way a player walks it (waypoints along the corridors: the 💎, then the 🚪). */
+const a_STEALTH_ROUTE = (game: Live): [number, number][] => {
+  const loot = game.all('Loot')[0], ex = game.all('Exit')[0];
+  return [[350, 570], [350, 380], [60, 380], [60, 240], [360, 240], [360, 110], [loot.cx, loot.cy], [ex.cx, ex.cy]];
+};
+/** The finger held down toward each waypoint in turn, a frame at a time (the game's own hero step moves it). */
+function stealthWalk(game: Live, way: [number, number][]) {
+  const hero = game.all('Hero')[0];
+  for (const [x, y] of way) {
+    for (let f = 0; f < 900 && !game.g.isOver && Math.hypot(hero.cx - x, hero.cy - y) > 6; f++) { game.g.pointer = { x, y, down: true }; game.step(1); }
+  }
+  game.g.pointer = { x: 0, y: 0, down: false };
+}
 /** Each genre's goal met in a game just started (`a`: its answers). It ends with the game won (or the step limit). */
 /** Genres whose player taps things instead of steering a node (one a line: a new genre is one new line). */
 const NO_PLAYER = [
@@ -184,6 +197,7 @@ const NO_PLAYER = [
   'rpgbattle',
   'vnovel',
   'rts',
+  'stealth',
 ];
 const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = {
   // 🦘 the hero on the flag -- or on every star in turn
@@ -200,6 +214,13 @@ const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = 
       if (Number(game.g.vars.movesLeft) <= 1) game.g.vars.movesLeft = 5;
       if (!m3Move(game)) { game.step(30); }
     }
+    game.step(2);
+  },
+  // 🥷 the guards made blind (as a player who slips past them would be), then the route walked by the finger: along the corridors,
+  // the 💎, then the door
+  stealth: (game) => {
+    game.g.vars.range = 0;
+    stealthWalk(game, a_STEALTH_ROUTE(game));
     game.step(2);
   },
   // 🏎️ the player kept ahead of every rival (as a driver who steers well and takes the boosts would), until the laps are done
@@ -1056,6 +1077,60 @@ test('📖 vnovel: a tap finishes a typed line then moves on; a choice jumps and
     assert.deepEqual([good.errors, bad.errors, mixed.errors], [[], [], []]);
   }
   assert.deepEqual(game.errors, []);
+});
+
+test('🥷 stealth: seen for a second is caught (a life, back to the start); a bush hides you; the exit waits for the 💎; lives run out and it is lost', () => {
+  const { project } = assembleGame(genreById('stealth')!, { guards: 1, lives: 2, vision: 'long' });
+  const game = play(project);
+  game.step(2);
+  const hero = game.all('Hero')[0], guard = game.all('Guard')[0];
+  assert.equal(game.all('Guard').length, 1, 'one guard');
+  // in a bush, right in front of the guard: never seen
+  const bush = game.all('Bush')[1];
+  onto(hero, bush); guard.x = bush.cx - 60 - guard.w / 2; guard.y = bush.cy - guard.h / 2; guard.vars.f = 0; guard.vars.wait = 99;
+  game.g.vars.grace = 0;
+  game.step(180);
+  assert.equal(game.g.vars.seen, 0, 'hidden: not seen');
+  assert.equal(game.g.lives, 2, 'hidden: no life lost');
+  // out in the open in front of it: seen, then caught after a second
+  hero.x = bush.cx + 30 - hero.w / 2; hero.y = bush.cy - 70 - hero.h / 2;
+  guard.x = hero.cx - 70 - guard.w / 2; guard.y = hero.cy - guard.h / 2; guard.vars.f = 0;
+  game.step(30);
+  assert.ok(game.g.vars.seen > 0.3, 'seen: the meter fills');
+  assert.equal(game.g.lives, 2, 'not caught yet');
+  game.step(40);
+  assert.equal(game.g.lives, 1, 'caught after a second: a life gone');
+  assert.ok(Math.hypot(hero.cx - 40, hero.cy - 570) < 3, 'sent back to the start');
+  // a wall between: not seen
+  game.g.vars.grace = 0;
+  hero.x = 300 - hero.w / 2; hero.y = 480 - hero.h / 2; // below the first long wall
+  guard.x = 150 - guard.w / 2; guard.y = 400 - guard.h / 2; guard.vars.f = Math.atan2(80, 150); guard.vars.wait = 99; guard.vars.k = 0;
+  game.step(120);
+  assert.equal(game.g.lives, 1, 'a wall hides you');
+  // the exit stays shut until the 💎 is taken
+  const ex = game.all('Exit')[0];
+  game.g.vars.range = 0;
+  onto(hero, ex); game.step(3);
+  assert.equal(game.g.vars.won, 0, 'the exit waits for the 💎');
+  const loot = game.all('Loot')[0];
+  onto(hero, loot); game.step(2);
+  assert.equal(game.g.vars.loot, 1, 'the 💎 taken');
+  onto(hero, ex); game.step(3);
+  assert.equal(game.g.result, 'won');
+  // lives run out: lost
+  const g2 = play(assembleGame(genreById('stealth')!, { guards: 1, lives: 1, vision: 'long' }).project);
+  g2.step(2);
+  const h2 = g2.all('Hero')[0], d2 = g2.all('Guard')[0];
+  g2.g.vars.grace = 0;
+  h2.x = 200 - h2.w / 2; h2.y = 500 - h2.h / 2; d2.x = 130 - d2.w / 2; d2.y = 500 - d2.h / 2; d2.vars.f = 0; d2.vars.wait = 99;
+  g2.step(90);
+  assert.equal(g2.g.result, 'lost', 'caught with one life: lost');
+  // the exit needs no 💎 when the question says so
+  const g3 = play(assembleGame(genreById('stealth')!, { loot: false }).project);
+  g3.step(2); g3.g.vars.range = 0;
+  onto(g3.all('Hero')[0], g3.all('Exit')[0]); g3.step(3);
+  assert.equal(g3.g.result, 'won', 'no 💎 needed: the exit is open');
+  assert.deepEqual([game.errors, g2.errors, g3.errors], [[], [], []]);
 });
 
 (globalThis as any).document = page;

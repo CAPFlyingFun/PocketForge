@@ -31,6 +31,7 @@ import { pointclickGenre } from './genres/pointclick';
 import { rpgbattleGenre } from './genres/rpgbattle';
 import { vnovelGenre } from './genres/vnovel';
 import { rtsGenre } from './genres/rts';
+import { stealthGenre } from './genres/stealth';
 export type { GenreDef, GenreStep, GenreWorkflowStep, GenreOpsStep } from './genreKit';
 export { isWorkflowStep } from './genreKit';
 
@@ -559,6 +560,7 @@ export const GENRES: GenreDef[] = [
   rpgbattleGenre,
   vnovelGenre,
   rtsGenre,
+  stealthGenre,
 ];
 
 /** A genre by its id (null: none). */
