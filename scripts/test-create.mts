@@ -183,6 +183,7 @@ const NO_PLAYER = [
   'pointclick',
   'rpgbattle',
   'vnovel',
+  'board',
 ];
 const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = {
   // 🦘 the hero on the flag -- or on every star in turn
@@ -199,6 +200,13 @@ const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = 
       if (Number(game.g.vars.movesLeft) <= 1) game.g.vars.movesLeft = 5;
       if (!m3Move(game)) { game.step(30); }
     }
+    game.step(2);
+  },
+  // 🎲 the dice rigged for the player (the genre's testing variable game.vars.rig), the real ROLL tap handler pressed whenever it is
+  // the player's turn, until the race (or the rounds) is over
+  board: (game) => {
+    // a skilled player: big rolls, but not the same one every time (6 again and again can land on the same snake for ever)
+    for (let k = 0; k < 6000 && !game.g.isOver; k++) { game.g.vars.rig = [6, 5, 4][k % 3]; if (game.g.vars.mode === 'wait') game.g.runType(game.all('Roll')[0], 'tapSelf'); game.step(5); }
     game.step(2);
   },
   // 🏎️ the player kept ahead of every rival (as a driver who steers well and takes the boosts would), until the laps are done
@@ -1043,6 +1051,81 @@ test('📖 vnovel: a tap finishes a typed line then moves on; a choice jumps and
     assert.deepEqual([good.errors, bad.errors, mixed.errors], [[], [], []]);
   }
   assert.deepEqual(game.errors, []);
+});
+
+// ============================================================
+// 🎲 Board game played closer: the roll, the hops, each kind of tile, turns, skipping, winning and losing
+// ============================================================
+test('🎲 board: a tap rolls and the pawn hops that many tiles; taps are ignored off turn; tiles act; both results are reachable', () => {
+  const mk = (a: Record<string, unknown>) => { const g = play(assembleGame(genreById('board')!, a).project); g.step(2); return g; };
+  const roll = (g: Live) => { g.g.runType(g.all('Roll')[0], 'tapSelf'); g.step(1); };
+  const settle = (g: Live) => { for (let k = 0; k < 600 && g.g.vars.mode !== 'wait' && !g.g.isOver; k++) g.step(2); };
+  // a plain board: 30 tiles, the finish last, nothing special, three pawns on the start
+  const g = mk({ special: false, cpus: 2, len: '30' });
+  const v = g.g.vars;
+  assert.equal(v.tiles.length, 30);
+  assert.equal(v.tiles[29], 'f');
+  assert.ok(v.tiles.slice(0, 29).every((t: string) => t === 'n'), 'no specials');
+  assert.deepEqual(v.pos, [0, 0, 0]);
+  assert.equal(v.mode, 'wait');
+  // a tap rolls one die (1-6); the pawn ends that many tiles on; then the computers take their turns and it is yours again
+  roll(g);
+  assert.equal(v.mode, 'hop');
+  assert.ok(v.rollN >= 1 && v.rollN <= 6);
+  const n = v.rollN;
+  roll(g); // a tap while it hops does nothing
+  assert.equal(v.rollN, n);
+  settle(g);
+  assert.equal(v.pos[0], n, 'hopped as far as it rolled');
+  assert.ok(v.pos[1] >= 1 && v.pos[2] >= 1, 'each computer moved');
+  assert.equal(v.turn, 0);
+  // two dice: 2 to 12
+  const g2 = mk({ special: false, dice: 'two' });
+  roll(g2);
+  assert.ok(g2.g.vars.rollN >= 2 && g2.g.vars.rollN <= 12);
+  // tiles: ⭐ points, 🐍 back, 🪜 forward, ⏸ a missed turn
+  const t = mk({ special: false, cpus: 1 });
+  const tv = t.g.vars;
+  tv.rig = 1; tv.tiles[1] = 's'; roll(t); settle(t);
+  assert.equal(tv.pts[0], 5, 'bonus tile: +5 points');
+  tv.tiles[2] = 'l'; tv.jump[2] = 9; roll(t); settle(t);
+  assert.equal(tv.pos[0], 9, 'ladder: forward');
+  tv.tiles[10] = 'k'; tv.jump[10] = 3; roll(t); settle(t);
+  assert.equal(tv.pos[0], 3, 'snake: back');
+  tv.tiles[4] = 'p'; roll(t);
+  for (let k = 0; k < 300 && tv.mode !== 'cpu'; k++) t.step(2);
+  assert.equal(tv.skip[0], 1, 'pause tile: you will miss a turn');
+  const rounds = tv.round; settle(t);
+  assert.equal(tv.skip[0], 0, 'the missed turn was taken');
+  assert.equal(tv.round, rounds + 2, 'the computer went twice: your turn was passed over');
+  assert.equal(tv.turn, 0, "back to you: a missed turn is passed over");
+  assert.deepEqual(t.errors, []);
+  // the finish: rigged for you you win the race; rigged against you a computer does; points game the same
+  for (const win of ['first', 'points']) {
+    const w = mk({ win, cpus: 1, len: '20' });
+    for (let k = 0; k < 800 && !w.g.isOver; k++) { w.g.vars.rig = [6, 5, 4][k % 3]; if (w.g.vars.mode === 'wait') roll(w); w.step(5); }
+    assert.equal(w.g.result, 'won', `${win}: rigged for you, you win`);
+    const l = mk({ win, cpus: 1, len: '20' });
+    l.g.vars.rig = -1;
+    for (let k = 0; k < 800 && !l.g.isOver; k++) { if (l.g.vars.mode === 'wait') roll(l); l.step(5); }
+    assert.equal(l.g.result, 'lost', `${win}: rigged against you, a computer wins`);
+    assert.deepEqual([w.errors, l.errors], [[], []]);
+  }
+  // with fair dice and one computer both results happen (the win is a toss-up)
+  const seen = new Set<string>();
+  for (let i = 0; i < 40 && seen.size < 2; i++) {
+    const r = mk({ cpus: 1, len: '20' });
+    for (let k = 0; k < 3000 && !r.g.isOver; k++) { if (r.g.vars.mode === 'wait') roll(r); r.step(5); }
+    assert.ok(r.g.isOver, 'a fair game ends');
+    seen.add(String(r.g.result));
+  }
+  assert.deepEqual([...seen].sort(), ['lost', 'won'], 'both results are reachable');
+  // special tiles come in pairs and stay on the board
+  const sp = mk({ len: '40' });
+  const kinds = sp.g.vars.tiles as string[];
+  assert.equal(kinds.filter((x) => x === 'k').length, kinds.filter((x) => x === 'l').length, 'snakes and ladders pair up');
+  assert.ok(kinds.every((x, i) => (x !== 'k' && x !== 'l') || (sp.g.vars.jump[i] >= 0 && sp.g.vars.jump[i] < 39)));
+  assert.equal(kinds[0], 'n');
 });
 
 (globalThis as any).document = page;
