@@ -171,6 +171,15 @@ function m3Move(game: Live): boolean {
   m3Settle(game);
   return true;
 }
+/** 🎵 The pad of every waiting note that is on the line right now is tapped (a bot that plays the beat exactly), through the real tap handlers. */
+function rhythmTap(game: Live): number {
+  const v = game.g.vars;
+  let taps = 0;
+  const lanes = new Set<number>();
+  for (const n of v.notes as { l: number; T: number; s: number }[]) if (n.s === 0 && n.T - v.t < 0.02 && n.T - v.t > -0.1) lanes.add(n.l);
+  for (const l of lanes) { game.g.runType(game.all(`Pad${l + 1}`)[0], 'tapSelf'); taps++; }
+  return taps;
+}
 /** Each genre's goal met in a game just started (`a`: its answers). It ends with the game won (or the step limit). */
 /** Genres whose player taps things instead of steering a node (one a line: a new genre is one new line). */
 const NO_PLAYER = [
@@ -183,6 +192,7 @@ const NO_PLAYER = [
   'pointclick',
   'rpgbattle',
   'vnovel',
+  'rhythm',
 ];
 const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = {
   // 🦘 the hero on the flag -- or on every star in turn
@@ -205,6 +215,11 @@ const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = 
   racing: (game) => {
     const car = game.all('Car')[0];
     for (let f = 0; f < 90 * 60 && !game.g.isOver; f++) { if (game.g.vars.go) car.vars.p += 0.004; game.step(1); }
+    game.step(2);
+  },
+  // 🎵 every pad tapped exactly as its note reaches the line, through the real tap handlers, until the song is cleared
+  rhythm: (game) => {
+    for (let f = 0; f < 150 * 60 && !game.g.isOver; f++) { game.step(1); rhythmTap(game); }
     game.step(2);
   },
   // 🪙 tap the big thing (taps earn), buy a helper, let it earn: the goal is met by playing
@@ -1043,6 +1058,70 @@ test('📖 vnovel: a tap finishes a typed line then moves on; a choice jumps and
     assert.deepEqual([good.errors, bad.errors, mixed.errors], [[], [], []]);
   }
   assert.deepEqual(game.errors, []);
+});
+
+// ============================================================
+// 🎵 Rhythm played closer: perfect, good, a stray tap, a miss, the multiplier, the pass mark, winning, losing
+// ============================================================
+test('🎵 rhythm: notes fall, a tap on the line is PERFECT or GOOD, a miss costs energy and the combo, a multiplier every 10, 60% wins', () => {
+  const mk = (a: Record<string, unknown>) => { const g = play(assembleGame(genreById('rhythm')!, a).project); g.step(2); return g; };
+  for (const song of ['twinkle', 'pop', 'dance']) for (const lanes of ['3', '4']) {
+    const g = mk({ song, lanes });
+    const notes = g.g.vars.notes as { l: number; T: number }[];
+    assert.ok(notes.length >= 36 && notes.length <= 64, `${song}: ${notes.length} notes`);
+    assert.ok(notes.every((n) => n.l >= 0 && n.l < Number(lanes)), `${song}: lanes within ${lanes}`);
+    assert.equal(g.all('Pad1').length + g.all('Pad2').length + g.all('Pad3').length, 3);
+    assert.equal(g.all('Pad4').length, lanes === '4' ? 1 : 0, 'the fourth pad only with four lanes');
+    for (let i = 1; i < notes.length; i++) assert.ok(notes[i].T >= notes[i - 1].T, 'in time order');
+  }
+  const slow = mk({ tempo: 'slow' }), fast = mk({ tempo: 'fast' });
+  assert.ok(fast.g.vars.speed > slow.g.vars.speed, 'faster tempo falls faster');
+  const game = mk({ song: 'twinkle', tempo: 'normal', lanes: '4', lives: 3 });
+  const v = game.g.vars;
+  assert.equal(game.g.lives, 3, 'three energy');
+  const first = v.notes[0];
+  const tapLane = (l: number) => { game.g.runType(game.all(`Pad${l + 1}`)[0], 'tapSelf'); };
+  tapLane(first.l); assert.equal(v.hits, 0, 'a stray tap does nothing'); assert.equal(game.g.lives, 3);
+  while (first.T - v.t > 0.02) game.step(1);
+  tapLane(first.l);
+  assert.deepEqual([v.hits, v.perfect, v.combo, game.g.score, v.grade], [1, 1, 1, 100, 'PERFECT!']);
+  const second = v.notes[1];
+  while (second.T - v.t > 0.12) game.step(1);
+  tapLane(second.l);
+  assert.deepEqual([v.good, v.combo, game.g.score, v.grade], [1, 2, 150, 'GOOD']);
+  const third = v.notes[2];
+  while (third.s === 0) game.step(1);
+  assert.deepEqual([v.miss, v.combo, game.g.lives, v.grade], [1, 0, 2, 'MISS']);
+  const a = mk({ song: 'dance', tempo: 'slow', lives: 4 });
+  a.g.lives = 2;
+  for (let f = 0; f < 60 * 60 && a.g.vars.combo < 10; f++) { a.step(1); rhythmTap(a); }
+  assert.equal(a.g.vars.combo, 10, 'ten in a row');
+  a.step(1);
+  assert.equal(a.g.vars.mult, 2, 'x2 from ten');
+  assert.equal(a.g.lives, 3, 'ten in a row won an energy back');
+  assert.equal(a.g.vars.maxEnergy, 4, 'never past the energy it began with');
+  const win = mk({ song: 'pop', tempo: 'fast', lanes: '3', lives: 1 });
+  for (let f = 0; f < 150 * 60 && !win.g.isOver; f++) { win.step(1); rhythmTap(win); }
+  win.step(2);
+  assert.equal(win.g.result, 'won'); assert.equal(win.g.vars.acc, 100); assert.equal(win.g.vars.hits, win.g.vars.total);
+  const mark = (share: number) => {
+    const g = mk({ song: 'twinkle', tempo: 'fast', lives: 10 }); g.g.lives = 1000;
+    const want = Math.round(g.g.vars.total * share);
+    let seen = 0;
+    for (let f = 0; f < 150 * 60 && !g.g.isOver; f++) {
+      g.step(1);
+      const due = (g.g.vars.notes as { l: number; T: number; s: number }[]).filter((n) => n.s === 0 && n.T - g.g.vars.t < 0.02 && n.T - g.g.vars.t > -0.1);
+      if (due.length && seen < want) { seen++; g.g.runType(g.all(`Pad${due[0].l + 1}`)[0], 'tapSelf'); }
+    }
+    g.step(2);
+    return g;
+  };
+  assert.equal(mark(0.7).g.result, 'won', '70% of the notes wins');
+  assert.equal(mark(0.5).g.result, 'lost', '50% of the notes loses at the end of the song');
+  const idle = mk({ song: 'dance', tempo: 'fast', lives: 2 });
+  idle.step(60 * 40);
+  assert.equal(idle.g.result, 'lost', 'letting the notes go by empties the energy');
+  assert.deepEqual(idle.errors, []); assert.deepEqual(game.errors, []); assert.deepEqual(win.errors, []);
 });
 
 (globalThis as any).document = page;
