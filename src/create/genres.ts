@@ -28,6 +28,7 @@ import { racingGenre } from './genres/racing';
 import { cardsGenre } from './genres/cards';
 import { tycoonGenre } from './genres/tycoon';
 import { pointclickGenre } from './genres/pointclick';
+import { rpgbattleGenre } from './genres/rpgbattle';
 export type { GenreDef, GenreStep, GenreWorkflowStep, GenreOpsStep } from './genreKit';
 export { isWorkflowStep } from './genreKit';
 
@@ -553,6 +554,7 @@ export const GENRES: GenreDef[] = [
   racingGenre,
   tycoonGenre,
   pointclickGenre,
+  rpgbattleGenre,
 ];
 
 /** A genre by its id (null: none). */
