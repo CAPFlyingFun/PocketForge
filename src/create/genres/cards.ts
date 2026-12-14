@@ -4,7 +4,7 @@
 // own variables; code blocks own the shuffle / draw / effects (as the merge genre's do). Cards are tappable nodes.
 // ------------------------------------------------------------
 import type { GenreDef } from '../genreKit';
-import { own, opt, looks, set, rules } from '../genreKit';
+import { own, opt, looks, set, rules, roomAt } from '../genreKit';
 import type { Op } from '../../ops/types';
 import { filledNumber } from '../../workflows/engine';
 
@@ -132,7 +132,7 @@ const cardNode = (slot: number): Op[] => {
     line(name, '{self.vars.t1}', 36, 13, '#ffe38a'),
     line(name, '{self.vars.t2}', 62, 15, '#9ad7ff'),
     line(name, '{self.vars.t3}', 114, 14, '#ffffff'),
-    { op: 'copy.ensure', node: { name }, count: 1, at: [[12 + slot * 104, 370]] },
+    { op: 'copy.ensure', node: { name }, count: 1, at: [roomAt(430, 600, 55 + slot * 105, 430)] },
   ];
 };
 
@@ -176,21 +176,22 @@ export const cardsGenre: GenreDef = {
       { op: 'block.add', node: { name: 'Enemy' }, event: { type: 'create' }, block: 'code', args: { code: SETUP } },
       line('Enemy', '{game.vars.intentText}', -20, 20, '#ff9a9a'),
       line('Enemy', '❤️ {game.vars.ehp} / {game.vars.emax}', 150, 18, '#ffffff'),
-      { op: 'copy.ensure', node: { name: 'Enemy' }, count: 1, at: [[155, 70]] },
+      { op: 'copy.ensure', node: { name: 'Enemy' }, count: 1, at: [roomAt(430, 600, 215, 130)] },
       { op: 'node.ensure', name: 'Hero', look: { emoji: '{hero}', w: 70, h: 70 } },
       { op: 'block.add', node: { name: 'Hero' }, event: { type: 'drawGui' }, block: 'drawTextBox', args: { text: '❤️ {game.vars.php} / {game.vars.pmax}   🛡 {game.vars.block}   ⚡ {game.vars.energy}', where: 'over', pin: 'tl', x: 130, y: 36, size: 18, color: '#ffffff', font: 'rounded' } },
-      line('Hero', '{game.vars.note}', 70, 15, '#ffe38a'),
-      { op: 'copy.ensure', node: { name: 'Hero' }, count: 1, at: [[30, 255]] },
+      { op: 'block.add', node: { name: 'Hero' }, event: { type: 'drawGui' }, block: 'drawTextBox', args: { text: '{game.vars.note}', where: 'pin', pin: 'tc', x: 0, y: 350, size: 15, color: '#ffe38a', font: 'rounded' } },
+      { op: 'copy.ensure', node: { name: 'Hero' }, count: 1, at: [roomAt(430, 600, 45, 300)] },
     ]),
     own(`Four cards: tap one to play it if you have the ⚡ for it (a hand of ${HAND}, drawn from the deck)`, [1, 2, 3, 4].flatMap((n) => cardNode(n - 1))),
     own('An End turn button: the enemy acts, then you get your ⚡ and a new hand', [
       { op: 'node.ensure', name: 'EndTurn', look: { emoji: '⏭️', w: 130, h: 50 } },
       { op: 'block.add', node: { name: 'EndTurn' }, event: { type: 'tapSelf' }, block: 'code', args: { code: END_TURN } },
       line('EndTurn', 'End turn', 34, 17, '#ffffff'),
-      { op: 'copy.ensure', node: { name: 'EndTurn' }, count: 1, at: [[150, 520]] },
+      { op: 'copy.ensure', node: { name: 'EndTurn' }, count: 1, at: [roomAt(430, 600, 215, 545)] },
     ]),
     own('Won when the enemy is at 0 ❤️; lost when you are', [
       rules({
+        showGoal: false,
         win: [{ kind: 'var', name: 'ehp', value: 0, below: true }],
         lose: [{ kind: 'var', name: 'php', value: 0, below: true }],
         winText: '🃏 You won the battle!',

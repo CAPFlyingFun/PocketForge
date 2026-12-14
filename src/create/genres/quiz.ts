@@ -8,7 +8,7 @@
 // A phone-friendly portrait room, 430 x 560. GAME TUNING throughout.
 // ------------------------------------------------------------
 import type { GenreDef } from '../genreKit';
-import { own, opt, set, rules } from '../genreKit';
+import { own, opt, set, rules, roomAt } from '../genreKit';
 import type { Op } from '../../ops/types';
 import { filledNumber } from '../../workflows/engine';
 
@@ -151,7 +151,7 @@ const button = (name: string, cx: number, cy: number, fill: string, n: number): 
   { op: 'block.add', node: { name }, event: { type: 'tapSelf' }, block: 'code', args: { code: pick(n) } },
   { op: 'block.add', node: { name }, event: { type: 'drawGui' }, block: 'drawPanel', args: { where: 'at', x: 'self.x', y: 'self.y', w: 'self.w', h: 'self.h', fill, alpha: 100, round: 22, border: 3, borderColor: '#ffffff' } },
   { op: 'block.add', node: { name }, event: { type: 'drawGui' }, block: 'drawTextBox', args: { text: `{game.vars.a${n}}`, where: 'at', x: 'self.cx', y: 'self.cy', size: 24, color: '#ffffff', font: 'rounded', align: 'center', valign: 'middle', wrap: 340 } },
-  { op: 'copy.ensure', node: { name }, count: 1, at: [[cx, cy]] },
+  { op: 'copy.ensure', node: { name }, count: 1, at: [roomAt(W, H, cx, cy)] },
 ];
 
 /** 🧠 A quiz: a question, three answers to tap; right ones win, wrong ones cost a life. */
@@ -188,19 +188,20 @@ export const quizGenre: GenreDef = {
       { op: 'var.set', name: 'bank', value: list },
     ], { step: 'topic', is: value })),
     own('The 🧠 quiz: it asks a question, counts the seconds, and says how you’re doing', [
-      { op: 'node.ensure', name: 'Quiz', look: { emoji: '🧠', w: 40, h: 40 } },
+      { op: 'node.ensure', name: 'Quiz', look: { emoji: ' ', w: 4, h: 4 } },
       { op: 'block.add', node: { name: 'Quiz' }, event: { type: 'create' }, block: 'code', args: { code: QUIZ_START } },
       { op: 'block.add', node: { name: 'Quiz' }, event: { type: 'step' }, block: 'code', args: { code: QUIZ_CLOCK } },
       { op: 'block.add', node: { name: 'Quiz' }, event: { type: 'drawGui' }, block: 'drawTextBox', args: { text: '✅ {game.vars.right} / {goal}    🔥 {game.vars.streak}    {game.vars.clock}', where: 'pin', pin: 'tc', x: 0, y: 40, size: 20, color: '#ffffff', font: 'rounded' } },
       { op: 'block.add', node: { name: 'Quiz' }, event: { type: 'drawGui' }, block: 'drawPanel', args: { where: 'pin', pin: 'tl', x: 15, y: 82, w: 400, h: 150, fill: '#ffffff', alpha: 18, round: 22, border: 0 } },
       { op: 'block.add', node: { name: 'Quiz' }, event: { type: 'drawGui' }, block: 'drawTextBox', args: { text: '{game.vars.qtext}', where: 'pin', pin: 'tc', x: 0, y: 110, size: 26, color: '#ffe38a', font: 'rounded', wrap: 360 } },
-      { op: 'copy.ensure', node: { name: 'Quiz' }, count: 1, at: [[W / 2, 535]] },
+      { op: 'copy.ensure', node: { name: 'Quiz' }, count: 1, at: [roomAt(W, H, W / 2, 535)] },
     ]),
     own('Three big answers: tap the right one', BUTTONS.flatMap(([name, cx, cy, fill], i) => button(name, cx, cy, fill, i + 1))),
     own('Won at {goal} right answers; lost when the lives run out', [
       rules({
         win: [{ kind: 'var', name: 'right', value: filledNumber('{goal}') }],
         lose: [{ kind: 'lives' }],
+        showGoal: false,
         winText: '🧠 You know your stuff!',
         loseText: '❤️ Out of lives!',
       }),

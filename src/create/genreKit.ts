@@ -66,3 +66,10 @@ export const looks = (...list: [string, string][]) => list.map(([emoji, label]) 
 export const set = (key: Extract<Op, { op: 'setting.set' }>['key'], value: string | number | boolean): Op => ({ op: 'setting.set', key, value });
 /** The game's own 🏁 rules (a filled '{step}' where a number goes: filledNumber). */
 export const rules = (r: WinLoseRules): Op => ({ op: 'rules.set', rules: r });
+
+/**
+ * 📍 Where a node's MIDDLE goes in a room that is W × H. `copy.ensure`'s places are stretched from an 800 × 400 room to the
+ * room's own size (the workflow engine's `fit`), so a genre with a room of its own size gives its places through this and
+ * they land where they are said to.
+ */
+export const roomAt = (W: number, H: number, x: number, y: number): [number, number] => [(x * 800) / W, (y * 400) / H];
