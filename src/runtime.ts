@@ -2038,6 +2038,7 @@ export class Game {
   private lastCells: Map<number, Cell> | null = null;
   /** The 3D surface's size as last drawn, and until when the live models rest after it changed (see draw3d). */
   private sizeSeen = '';
+  private resizedNow = false;
   private settleUntil = 0;
   private frameNo = 0;
   /** Collision masks (collision.ts). */
@@ -4953,6 +4954,11 @@ export class Game {
     this.hudW = this.uiWhole ? cw / this.scale : this.viewW;
     this.hudH = this.uiWhole ? ch / this.scale : this.viewH;
 
+    // 📐 a new shape of screen: noted here, for the 2D and the 3D drawing alike (the live models rest a moment after it)
+    const sizeKey = `${cw}x${ch}@${dpr}`;
+    this.resizedNow = sizeKey !== this.sizeSeen;
+    if (this.resizedNow) { if (this.sizeSeen) this.settleUntil = performance.now() + SETTLE_MS; this.sizeSeen = sizeKey; }
+
     // 🎬 a room played in 3D: drawn by its 3D scene under this canvas, which keeps the HUD
     if (this.is3d) { this.draw3d(dpr, cw, ch); return; }
     if (this.s3d) { this.s3d.canvas.hidden = true; canvas.classList.remove('over3d'); }
@@ -5026,7 +5032,8 @@ export class Game {
         const idle = idleAt(line!.idle && Object.keys(line!.idle).length ? line!.idle : look.idle, this.time, 1);
         this.liveItems.push({ id: PORTRAIT_ID - this.project.objects.indexOf(portraitOf), ...(inGame && look.ccbs ? { of: inGame.id } : {}), look, pxW: size, pxH: size, dir: 300 + idle.yaw, pace: 0, anim: 'stand', playing: true, rate: 1 });
       }
-      try { cells = this.live.frame(this.liveItems, this.dt); } catch (err) { this.log(`3D drawing failed: ${(err as Error).message}`, 'error'); this.live = null; }
+      // (a turn of the screen just now: the models keep their last pictures for a moment -- the screen's shape comes first)
+      try { cells = this.lastCells && performance.now() < this.settleUntil ? this.lastCells : this.live.frame(this.liveItems, this.dt); } catch (err) { this.log(`3D drawing failed: ${(err as Error).message}`, 'error'); this.live = null; }
     }
     this.lastCells = cells;
     this.readKicks();
@@ -5302,12 +5309,7 @@ export class Game {
     // moment after (SETTLE_MS) the live models are not posed again -- their last pictures stand -- so the camera and the
     // screen's shape are right at the very next frame, however heavy a body is (Joshua, 2026-12-14: "it should focus on
     // changing screen size and orientation first, then model").
-    const sizeKey = `${cw}x${ch}@${dpr}`;
-    if (sizeKey !== this.sizeSeen) {
-      if (this.sizeSeen) this.settleUntil = performance.now() + SETTLE_MS;
-      this.sizeSeen = sizeKey;
-      s3.fit(cw, ch);
-    }
+    if (this.resizedNow) s3.fit(cw, ch);
     const settling = !!this.lastCells && performance.now() < this.settleUntil;
     const view = { ...view3dOf(room), ...this.cam3d };
     s3.setRoom(room, this.width, this.height, room?.background ?? this.project.settings.background, this.tiles, this.images, view);
