@@ -215,6 +215,18 @@ const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = 
     }
     game.step(2);
   },
+  // 🏭 real taps: plant every plot, wait for it to ripen, harvest, sell at the market; then a skilled player's extra
+  // earnings (orders and upgrades) topped up to the goal
+  tycoon: (game, a) => {
+    const v = game.g.vars;
+    const plots = () => [1, 2, 3, 4, 5, 6].map((i) => game.all(`Plot${i}`)[0]);
+    for (const p of plots()) { game.g.runType(p, 'tapSelf'); game.step(1); }
+    for (let k = 0; k < 36 && !game.g.isOver && ![1,2,3].every((i) => Number(v[`pt${i}`]) >= 0 ? ['🌱','🌿'].indexOf(String(v[`pe${i}`])) < 0 : true); k++) game.step(30);
+    for (const p of plots()) { game.g.runType(p, 'tapSelf'); game.step(1); }
+    game.g.runType(game.all('Market')[0], 'tapSelf'); game.step(1);
+    if (!game.g.isOver && Number(v.coins) < Number(a.goal)) { v.coins = Number(a.goal) - 1; game.step(1); v.barn = 1; game.g.runType(game.all('Market')[0], 'tapSelf'); }
+    game.step(3);
+  },
   // 🗺 the hero on every gem in turn
   adventure: (game) => {
     const hero = game.all('Hero')[0];
@@ -307,6 +319,7 @@ const MIXES: Record<string, Record<string, unknown>[]> = {
   ants: [{ ants: 8, take: 'whole', goal: 5, seconds: 600 }, { ants: 1, take: 'piece', goal: 3 }],
   flappy: [{ flyer: '🐤', win: 'score', coins: 3, speed: 12 }, { flyer: '🦇', win: 'time', seconds: 5, speed: 2 }],
   merge: [{ theme: 'space', goal: 2, every: '2' }, { theme: 'sweets', goal: 5, every: '5' }],
+  tycoon: [{ crop: 'pumpkins', grow: 2, days: 1, goal: 30, plots: 6 }, { crop: 'carrots', grow: 60, coins: 500, goal: 5000, days: 60 }],
   cards: [{ hero: '🥷', enemy: 'dragon', hp: 10, ehp: 60, deck: 'attack' }, { enemy: 'ghost', deck: 'defence', ehp: 20 }, { enemy: 'robot' }],
 };
 /** The answers as made: the defaults, with these given. */
@@ -369,7 +382,7 @@ for (const genre of GENRES) for (const [label, given] of variants(genre)) {
     assert.ok(lines.length >= 2 && lines.every((l) => l.trim().length > 4), 'it says what it made');
     assert.ok(project.objects.length >= 2, 'nodes');
     assert.ok(roomsOf(project)[0].scene.length >= 1, 'something placed');
-    assert.ok(project.objects.some((o) => o.playable) || ['tower', 'ants', 'merge', 'idle', 'match3', 'quiz', 'cards'].includes(genre.id), 'a node the player controls');
+    assert.ok(project.objects.some((o) => o.playable) || ['tower', 'ants', 'merge', 'idle', 'match3', 'quiz', 'cards', 'tycoon'].includes(genre.id), 'a node the player controls');
     whole(project);
     if (genre.id !== 'idle') hasGoal(project); // an idle clicker is only ever won: it keeps growing, it can't be lost
     const game = play(project);
@@ -721,6 +734,49 @@ class FakeEl extends FakeNode {
 }
 const page = { documentElement: new FakeEl('html'), body: new FakeEl('body'), createElement: (t: string) => new FakeEl(t), createTextNode: (t: string) => new FakeText(t) };
 page.documentElement.appendChild(page.body);
+// ============================================================
+// 🏭 Tycoon played closer: plant, grow, harvest, sell, orders, upgrades, the days running out
+// ============================================================
+test('🏭 tycoon: plant costs seeds; crops grow in stages; harvest fills the barn; market sells; an order pays a bonus; upgrades cost coins; days run out and lose', () => {
+  const tap = (game: Live, name: string) => { game.g.runType(game.all(name)[0], 'tapSelf'); game.step(1); };
+  const { project } = assembleGame(genreById('tycoon')!, { crop: 'corn', grow: 4, coins: 30, goal: 300, days: 2, plots: 3 });
+  const game = play(project);
+  game.step(2);
+  const v = game.g.vars;
+  assert.deepEqual([v.pt1, v.pt3, v.pt4], [-1, -1, -2], 'three plots open, the rest locked');
+  tap(game, 'Plot1');
+  assert.deepEqual([v.coins, v.pt1 >= 0], [26, true], 'planting costs the seed');
+  assert.equal(v.pe1, '🌱', 'a seedling');
+  game.step(60 * 2 + 5);
+  assert.equal(v.pe1, '🌿', 'then a leafy plant');
+  tap(game, 'Plot1'); assert.equal(v.barn, 0, 'not ripe yet: nothing harvested');
+  game.step(60 * 3);
+  assert.equal(v.pe1, '🌽', 'ripe');
+  tap(game, 'Plot1');
+  assert.deepEqual([v.barn, v.pt1], [1, -1], 'harvested into the barn, the plot empty');
+  tap(game, 'Market');
+  assert.deepEqual([v.barn, v.coins], [0, 38], 'the market sold it for 12');
+  // an order: filled from the barn for a bonus
+  v.barn = v.on; const before = v.coins; const reward = v.orew;
+  tap(game, 'Order');
+  assert.deepEqual([v.barn, v.coins], [0, before + reward], 'the order paid its bonus');
+  // upgrades
+  v.coins = 0; tap(game, 'BuyPlot'); assert.equal(v.pt4, -2, 'no coins: no plot');
+  v.coins = 200; tap(game, 'BuyPlot'); assert.deepEqual([v.pt4, v.coins], [-1, 150], 'a fourth plot');
+  tap(game, 'Faster'); assert.deepEqual([v.fast, v.coins], [1, 90], 'faster growing');
+  game.step(30);
+  assert.equal(game.g.isOver, false, 'still playing');
+  // the days run out: lost (a day is 20 seconds; 2 days)
+  v.coins = 0; game.step(60 * 45);
+  assert.equal(game.g.result, 'lost', 'the days ran out');
+  assert.deepEqual(game.errors, []);
+  // the goal reached in time wins
+  const win = play(project); win.step(2);
+  win.g.vars.coins = 299; win.step(1); win.g.vars.barn = 1; tap(win, 'Market');
+  assert.equal(win.g.result, 'won', 'enough coins wins');
+  assert.deepEqual(win.errors, []);
+});
+
 (globalThis as any).document = page;
 (globalThis as any).Node = FakeNode;
 const { openNewProject, startWays, START_WAYS } = await import('../src/create/newProject.ts');
