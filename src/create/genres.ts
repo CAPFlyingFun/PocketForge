@@ -26,6 +26,7 @@ import { match3Genre } from './genres/match3';
 import { quizGenre } from './genres/quiz';
 import { racingGenre } from './genres/racing';
 import { cardsGenre } from './genres/cards';
+import { tycoonGenre } from './genres/tycoon';
 export type { GenreDef, GenreStep, GenreWorkflowStep, GenreOpsStep } from './genreKit';
 export { isWorkflowStep } from './genreKit';
 
@@ -542,8 +543,15 @@ export const idleGenre: GenreDef = {
 // ============================================================
 // Every genre
 // ============================================================
-/** ⚡ Every genre, in the order ⚡ Quick Create offers them. */
-export const GENRES: GenreDef[] = [platformerGenre, adventureGenre, shooterGenre, collectGenre, towerGenre, antGenre, flappyGenre, mergeGenre, idleGenre, match3Genre, quizGenre, cardsGenre, racingGenre];
+/** ⚡ Every genre, in the order ⚡ Quick Create offers them (one a line: a new genre is one new line). */
+export const GENRES: GenreDef[] = [
+  platformerGenre, adventureGenre, shooterGenre, collectGenre, towerGenre, antGenre, flappyGenre, mergeGenre, idleGenre,
+  match3Genre,
+  quizGenre,
+  cardsGenre,
+  racingGenre,
+  tycoonGenre,
+];
 
 /** A genre by its id (null: none). */
 export function genreById(id: string): GenreDef | null {
