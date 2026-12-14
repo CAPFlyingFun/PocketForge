@@ -143,6 +143,14 @@ const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = 
     game.g.runType(game.all('Tapper')[0], 'tapSelf');
     game.step(3);
   },
+  // 🧠 the right answer tapped for every question (the real tap handlers), until enough are right
+  quiz: (game, a) => {
+    for (let i = 0; i < Number(a.goal) + 5 && !game.g.isOver; i++) {
+      const right = game.all(`Answer${game.g.vars.ans}`)[0];
+      game.g.runType(right, 'tapSelf'); game.step(1);
+    }
+    game.step(2);
+  },
   // 🗺 the hero on every gem in turn
   adventure: (game) => {
     const hero = game.all('Hero')[0];
@@ -296,7 +304,7 @@ for (const genre of GENRES) for (const [label, given] of variants(genre)) {
     assert.ok(lines.length >= 2 && lines.every((l) => l.trim().length > 4), 'it says what it made');
     assert.ok(project.objects.length >= 2, 'nodes');
     assert.ok(roomsOf(project)[0].scene.length >= 1, 'something placed');
-    assert.ok(project.objects.some((o) => o.playable) || genre.id === 'tower' || genre.id === 'ants' || genre.id === 'merge' || genre.id === 'idle', 'a node the player controls');
+    assert.ok(project.objects.some((o) => o.playable) || genre.id === 'tower' || genre.id === 'ants' || genre.id === 'merge' || genre.id === 'idle' || genre.id === 'quiz', 'a node the player controls');
     whole(project);
     if (genre.id !== 'idle') hasGoal(project); // an idle clicker is only ever won: it keeps growing, it can't be lost
     const game = play(project);
@@ -504,6 +512,52 @@ test('🪙 idle: a tap earns; too poor buys nothing; a buy raises income and the
   assert.equal(game.g.vars.stars, 1, 'a star');
   assert.ok(Number(game.g.vars.coins) < 100, 'coins start over');
   assert.deepEqual(game.errors, []);
+});
+
+// ============================================================
+// 🧠 Quiz played closer: right, wrong, the timer, winning, losing
+// ============================================================
+test('🧠 quiz: a right tap scores and moves on; a wrong tap costs a life; the timer counts as wrong; enough right answers win; no lives left loses', () => {
+  const tap = (game: Live, n: number) => { game.g.runType(game.all(`Answer${n}`)[0], 'tapSelf'); game.step(1); };
+  const wrongOne = (game: Live) => (game.g.vars.ans === 1 ? 2 : 1);
+  const { project } = assembleGame(genreById('quiz')!, { topic: 'maths', goal: 3, lives: 2, secs: 5 });
+  const game = play(project);
+  game.step(2);
+  assert.equal(game.g.lives, 2, 'two lives');
+  assert.ok(String(game.g.vars.qtext).length > 3, 'a question is up');
+  assert.ok([1, 2, 3].every((n) => String(game.g.vars[`a${n}`]).length > 0), 'three answers');
+  assert.ok(game.g.vars.ans >= 1 && game.g.vars.ans <= 3);
+  // right: points, streak, the next question
+  const first = game.g.vars.qtext;
+  tap(game, game.g.vars.ans);
+  assert.deepEqual([game.g.vars.right, game.g.vars.streak, game.g.score], [1, 1, 10], 'right: +10, a streak of 1');
+  assert.notEqual(game.g.vars.qtext, first, 'the next question');
+  // wrong: a life, the streak starts over, the question moves on
+  const second = game.g.vars.qtext;
+  tap(game, wrongOne(game));
+  assert.deepEqual([game.g.lives, game.g.vars.streak, game.g.vars.right], [1, 0, 1], 'wrong: a life gone, the streak over');
+  assert.notEqual(game.g.vars.qtext, second, 'moved on after a wrong answer too');
+  // the timer: running out counts as wrong (the last life: lost)
+  game.step(60 * 5 + 10);
+  assert.equal(game.g.lives, 0, 'the timer ran out: a life');
+  assert.equal(game.g.result, 'lost', 'no lives left loses');
+  assert.deepEqual(game.errors, []);
+  // three right in a row: a bonus; enough right answers win
+  const win = play(project);
+  win.step(2);
+  for (let i = 0; i < 3 && !win.g.isOver; i++) tap(win, win.g.vars.ans);
+  assert.equal(win.g.score, 10 + 10 + 30, 'a bonus at a streak of 3');
+  assert.equal(win.g.result, 'won', 'three right answers win');
+  // no timer when seconds is 0; a goal longer than the list wraps round and can still be won
+  const long = assembleGame(genreById('quiz')!, { topic: 'space', goal: 25, lives: 1, secs: 0 }).project;
+  const g2 = play(long);
+  g2.step(600);
+  assert.equal(g2.g.lives, 1, 'no timer: no life lost by waiting');
+  const seen = new Set<unknown>();
+  for (let i = 0; i < 40 && !g2.g.isOver; i++) { seen.add(g2.g.vars.qtext); tap(g2, g2.g.vars.ans); }
+  assert.equal(g2.g.result, 'won', 'a 25-question goal over ten questions is won');
+  assert.ok(seen.size <= 10 && seen.size >= 2, 'questions come round again');
+  assert.deepEqual(g2.errors, []);
 });
 
 if (failures.length) {
