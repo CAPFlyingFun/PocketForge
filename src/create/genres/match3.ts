@@ -178,8 +178,6 @@ export const match3Genre: GenreDef = {
       { op: 'var.set', name: 'out', value: 0 },
       { op: 'var.set', name: 'note', value: '' },
       { op: 'var.set', name: 'noteFor', value: 0 },
-      { op: 'node.ensure', name: 'Tray', look: { shape: 'rect', color: '#3b2c57', w: CELL * COLS, h: CELL * ROWS } },
-      { op: 'copy.ensure', node: { name: 'Tray' }, count: 1, at: [[0, TOP]] },
     ]),
     ...THEMES.map(([value, label, kinds]) => own(`Tiles of ${label}: ${kinds.join(' ')}`, [
       { op: 'node.ensure', name: 'Gem', look: { emoji: kinds[0], w: TILE, h: TILE } },
@@ -191,7 +189,7 @@ export const match3Genre: GenreDef = {
       { op: 'block.add', node: { name: 'Gem' }, event: { type: 'tapSelf' }, block: 'code', args: { code: TAP } },
     ]),
     own('A board that fills itself, then clears lines, drops tiles and refills, one step every moment', [
-      { op: 'node.ensure', name: 'Board', look: { emoji: '🎯', w: 40, h: 40 } },
+      { op: 'node.ensure', name: 'Board', look: { emoji: ' ', w: 4, h: 4 } },
       { op: 'block.add', node: { name: 'Board' }, event: { type: 'create' }, block: 'code', args: { code: FIRST_FILL } },
       { op: 'block.add', node: { name: 'Board' }, event: { type: 'timer', param: String(TICK) }, block: 'code', args: { code: TICK_CODE } },
       { op: 'block.add', node: { name: 'Board' }, event: { type: 'drawGui' }, block: 'drawTextBox', args: { text: '⭐ {game.vars.points} / {goal}      👆 {game.vars.movesLeft}', where: 'pin', pin: 'tc', x: 0, y: 12, size: 20, color: '#ffffff', font: 'rounded' } },
@@ -202,6 +200,7 @@ export const match3Genre: GenreDef = {
       rules({
         win: [{ kind: 'var', name: 'points', value: filledNumber('{goal}') }],
         lose: [{ kind: 'var', name: 'out', value: 1 }],
+        showGoal: false,
         loseText: '🍬 Out of moves!',
       }),
     ]),
