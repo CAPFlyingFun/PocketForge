@@ -215,6 +215,20 @@ const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = 
     }
     game.step(2);
   },
+  // 🔑 every item tried on every thing through the real tap handlers (pick a slot, tap a thing) until the door opens
+  pointclick: (game) => {
+    const v = game.g.vars;
+    const tap = (name: string) => { game.g.runType(game.all(name)[0], 'tapSelf'); game.step(1); };
+    for (let round = 0; round < 20 && !game.g.isOver; round++) {
+      for (const o of ['Shelf', 'Drawer', 'Chest', 'Painting', 'Door']) {
+        for (let s = 0; s <= 4 && !game.g.isOver; s++) {
+          if (s > 0) { if (!v[`i${s}`]) continue; if (v.sel !== s) tap(`Slot${s}`); } else if (v.sel > 0) tap(`Slot${v.sel}`);
+          tap(o);
+        }
+      }
+    }
+    game.step(2);
+  },
   // 🗺 the hero on every gem in turn
   adventure: (game) => {
     const hero = game.all('Hero')[0];
@@ -369,7 +383,7 @@ for (const genre of GENRES) for (const [label, given] of variants(genre)) {
     assert.ok(lines.length >= 2 && lines.every((l) => l.trim().length > 4), 'it says what it made');
     assert.ok(project.objects.length >= 2, 'nodes');
     assert.ok(roomsOf(project)[0].scene.length >= 1, 'something placed');
-    assert.ok(project.objects.some((o) => o.playable) || ['tower', 'ants', 'merge', 'idle', 'match3', 'quiz', 'cards'].includes(genre.id), 'a node the player controls');
+    assert.ok(project.objects.some((o) => o.playable) || ['tower', 'ants', 'merge', 'idle', 'match3', 'quiz', 'cards', 'pointclick'].includes(genre.id), 'a node the player controls');
     whole(project);
     if (genre.id !== 'idle') hasGoal(project); // an idle clicker is only ever won: it keeps growing, it can't be lost
     const game = play(project);
@@ -624,6 +638,55 @@ test('🧠 quiz: a right tap scores and moves on; a wrong tap costs a life; the 
   assert.equal(g2.g.result, 'won', 'a 25-question goal over ten questions is won');
   assert.ok(seen.size <= 10 && seen.size >= 2, 'questions come round again');
   assert.deepEqual(g2.errors, []);
+});
+
+// ============================================================
+// 🔑 Escape room played closer: finding, using, the wrong use, hints, winning on the door, losing on the clock
+// ============================================================
+test('🔑 escape room: the shelf gives a tool, items open their lock in order, a wrong use does nothing, hints are counted, the door wins, the clock loses', () => {
+  const mk = (a: Record<string, unknown>) => { const g = play(assembleGame(genreById('pointclick')!, a).project); g.step(2); return g; };
+  const tap = (game: Live, name: string) => { game.g.runType(game.all(name)[0], 'tapSelf'); game.step(1); };
+  const pick = (game: Live, item: string) => { for (let s = 1; s <= 4; s++) if (game.g.vars[`i${s}`] === item) { if (game.g.vars.sel !== s) tap(game, `Slot${s}`); return; } assert.fail(`${item} is not in the bag`); };
+  const game = mk({ theme: 'study', locks: 3, mins: 1, hints: 'few' });
+  const v = game.g.vars;
+  assert.ok(String(v.msg).length > 5, 'it says where you are');
+  for (const n of ['Painting', 'Shelf', 'Drawer', 'Chest', 'Door', 'Slot1', 'Slot4', 'Hint']) assert.equal(game.all(n).length, 1, n);
+  assert.ok(v.timeLeft > 55 && v.timeLeft <= 60, 'one minute on the clock');
+  // locked things stay locked with nothing picked; the door is not open
+  tap(game, 'Drawer'); assert.equal(v.opened, 0); tap(game, 'Door'); assert.equal(v.escaped, 0);
+  // the shelf gives a tool once
+  tap(game, 'Shelf'); assert.equal(v.i1, 'tool'); tap(game, 'Shelf'); assert.equal(v.i2, '', 'only once');
+  // a hint counts
+  tap(game, 'Hint'); assert.equal(v.hintsUsed, 1); assert.equal(v.hintsLeft, 2);
+  // selecting a slot lights it; a wrong use does nothing (the tool on the chest)
+  tap(game, 'Slot1'); assert.equal(v.sel, 1);
+  tap(game, 'Chest'); assert.equal(v.opened, 0, 'a wrong use opens nothing'); assert.equal(v.i1, 'tool', 'and keeps the item');
+  tap(game, 'Drawer'); assert.equal(v.opened, 1); assert.equal(v.i1, 'key', 'tool used up, key found'); assert.equal(v.sel, 0);
+  pick(game, 'key'); tap(game, 'Chest'); assert.equal(v.opened, 2); assert.equal(v.i1, 'note');
+  tap(game, 'Slot1'); assert.ok(String(v.msg).includes(String(v.code)), 'the note says the code'); assert.ok(v.code >= 100 && v.code <= 999);
+  tap(game, 'Door'); assert.equal(v.escaped, 1, 'the code opens the door'); assert.equal(game.g.result, 'won');
+  assert.deepEqual(game.errors, []);
+  // the clock loses (it counts down; one minute)
+  const lose = mk({ locks: 2, mins: 1 });
+  lose.step(60 * 61);
+  assert.equal(lose.g.result, 'lost', 'time ran out');
+  // 0 minutes: no real limit, but the lose rule is there
+  const long = mk({ mins: 0 });
+  long.step(60 * 120);
+  assert.ok(!long.g.isOver, 'no limit in two minutes'); assert.ok(long.g.vars.timeLeft > 30000);
+  // hints: none says so, a few run out, lots do not
+  const none = mk({ hints: 'none' }); tap(none, 'Hint'); assert.equal(none.g.vars.hintsUsed, 0);
+  const few = mk({ hints: 'few' }); for (let i = 0; i < 5; i++) tap(few, 'Hint'); assert.equal(few.g.vars.hintsUsed, 3);
+  const lots = mk({ hints: 'lots' }); for (let i = 0; i < 5; i++) tap(lots, 'Hint'); assert.equal(lots.g.vars.hintsUsed, 5);
+  // 2 and 4 locks, each won in its own order; the themes change what things look like
+  for (const [locks, order] of [[2, ['tool', 'Drawer', 'note', 'Door']], [4, ['tool', 'Drawer', 'key', 'Chest', 'lever', 'Painting', 'note', 'Door']]] as const) {
+    const g = mk({ theme: 'ship', locks });
+    tap(g, 'Shelf');
+    for (let i = 0; i < order.length; i += 2) { pick(g, order[i]); tap(g, order[i + 1]); }
+    assert.equal(g.g.result, 'won', `${locks} locks`); assert.equal(g.g.vars.opened, locks);
+    assert.deepEqual(g.errors, []);
+  }
+  assert.notEqual(game.all('Drawer')[0].emoji, mk({ theme: 'cellar' }).all('Drawer')[0].emoji, 'a theme changes the look');
 });
 
 // ============================================================
