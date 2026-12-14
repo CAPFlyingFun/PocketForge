@@ -189,6 +189,12 @@ const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = 
     }
     game.step(2);
   },
+  // 🏎️ the player kept ahead of every rival (as a driver who steers well and takes the boosts would), until the laps are done
+  racing: (game) => {
+    const car = game.all('Car')[0];
+    for (let f = 0; f < 90 * 60 && !game.g.isOver; f++) { if (game.g.vars.go) car.vars.p += 0.004; game.step(1); }
+    game.step(2);
+  },
   // 🪙 tap the big thing (taps earn), buy a helper, let it earn: the goal is met by playing
   idle: (game, a) => {
     const goal = Number(a.goal);
@@ -369,7 +375,7 @@ for (const genre of GENRES) for (const [label, given] of variants(genre)) {
     assert.ok(lines.length >= 2 && lines.every((l) => l.trim().length > 4), 'it says what it made');
     assert.ok(project.objects.length >= 2, 'nodes');
     assert.ok(roomsOf(project)[0].scene.length >= 1, 'something placed');
-    assert.ok(project.objects.some((o) => o.playable) || ['tower', 'ants', 'merge', 'idle', 'match3', 'quiz', 'cards'].includes(genre.id), 'a node the player controls');
+    assert.ok(project.objects.some((o) => o.playable) || ['tower', 'ants', 'merge', 'idle', 'match3', 'quiz', 'cards', 'racing'].includes(genre.id), 'a node the player controls');
     whole(project);
     if (genre.id !== 'idle') hasGoal(project); // an idle clicker is only ever won: it keeps growing, it can't be lost
     const game = play(project);

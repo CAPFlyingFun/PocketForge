@@ -45,7 +45,7 @@ export const STYLES: StyleDef[] = [
   { id: 'rts', icon: '⚔️', name: 'Strategy (RTS)', what: 'Gather, build, train units and command them.', words: 'rts strategy real time command units army base build train age empires starcraft', status: 'soon', genre: 'tower', needs: ['select and command units', 'resource gathering', 'building placement', 'production queue'] },
   { id: 'tycoon', icon: '🏭', name: 'Tycoon / farm', what: 'Build producers, run timers, fill orders, grow your money.', words: 'tycoon farm factory business shop crops grow harvest production orders manage sim', status: 'soon', genre: 'ants', needs: ['building timers', 'crop stages', 'production chains', 'orders'] },
   { id: 'rpgbattle', icon: '🧙', name: 'RPG battler', what: 'Party, skills, items and turn-based fights with quests.', words: 'rpg battler turn based party skills magic level quest dialogue final fantasy pokemon', status: 'soon', genre: 'adventure', needs: ['skills with mana', 'quests and dialogue choices', 'status effects', 'party'] },
-  { id: 'racing', icon: '🏎️', name: 'Racing', what: 'Race laps around a track against the clock or rivals.', words: 'racing race racer car cars laps track checkpoints drive driving kart', status: 'soon', genre: 'collect', needs: ['laps and checkpoints', 'rankings'] },
+  { id: 'racing', icon: '🏎️', name: 'Racing', what: 'Race laps around a track against the clock or rivals.', words: 'racing race racer car cars laps track checkpoints drive driving kart', status: 'ready', genre: 'racing' },
 ];
 
 /** A style by id. */
