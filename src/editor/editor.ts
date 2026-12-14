@@ -508,6 +508,7 @@ export function startEditor(root: HTMLElement) {
   // 🎓 what a tutorial may ask of the editor (tutorial/hooks.ts)
   // (a lesson's or a search's "the inspector" -- showTab('events') with the events not shown big -- is all of a node's
   // settings, its events among them)
+  openSpritesWindow = () => { setEnv('workspace'); workspace.openAssets('sprites'); };
   editorHooks.showTab = (t) => {
     if (t === 'events') { state.eventsView = false; setNodeSection('all'); showTab('node'); return; }
     showTab(t);
@@ -1773,6 +1774,9 @@ function transitionSheet(room: Room) {
   ));
 }
 
+/** (the Sprites & images window, opened from the room's sheets: set where the workspace lives) */
+let openSpritesWindow: () => void = () => {};
+
 /**
  * ⏳ A LOADING SCREEN (Joshua, 2026-12-14): what covers the game while a room (or the game) starts and its models load --
  * a colour or a picture, a logo, a title and tips, a progress bar, how long it stays, and whether it waits for the room's
@@ -1815,18 +1819,38 @@ function loadingSheet(room: Room) {
   // (a picture: any image in the game's Assets -- the sprites drawn or imported for nodes are among them, named for the node
   // that wears them -- or one chosen from the phone now, which joins the Assets)
   const usedBy = (assetId: string) => p.objects.filter((o) => o.sprite.assetId === assetId).map((o) => o.name);
-  const pick = (key: 'image' | 'logo', label: string) => field(label, h('select', { 'data-role': `loading-${key}`, onchange: async (e: Event) => {
-      const sel = e.target as HTMLSelectElement;
-      if (sel.value === '__upload__') {
-        const file = await pickFile('image/*');
-        if (file) { const a = await imageFileToAsset(file, uid()); p.assets.push(a); target()[key] = a.name; changed('all'); }
-        fill(); return;
-      }
-      target()[key] = sel.value; save();
-    } },
-    h('option', { value: '' }, '— none —'),
-    images().map((a) => { const who = usedBy(a.id); return h('option', { value: a.name, selected: target()[key] === a.name }, who.length ? `${a.name} · sprite of ${who.join(', ')}` : a.name); }),
-    h('option', { value: '__upload__' }, '＋ Pick an image from this device…')));
+  let closeLoading: () => void = () => {};
+  /** 🖼 Choose a picture from a grid of the game's images (its sprites among them), or add one: from this device, or in the Sprites window. */
+  const choose = (key: 'image' | 'logo', label: string) => {
+    let closePick: () => void = () => {};
+    const take = (name: string) => { target()[key] = name; closePick(); changed('scene'); fill(); };
+    const cell = (name: string, thumb: Node, sub: string, on: boolean) => h('button', { type: 'button', class: 'btn small' + (on ? ' on' : ''), style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', padding: '6px', minHeight: '86px', minWidth: '0' }, onclick: () => take(name) },
+      thumb, h('span', { style: { fontSize: '11px', maxWidth: '84px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, sub));
+    const thumbOf = (a: { dataUrl: string }) => h('img', { src: a.dataUrl, alt: '', style: { width: '56px', height: '56px', objectFit: 'contain', background: 'repeating-conic-gradient(#2a2d36 0 25%, #20232b 0 50%) 0 0 / 12px 12px', borderRadius: '6px' } });
+    const grid = h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(92px, 1fr))', gap: '8px', margin: '8px 0' } },
+      cell('', h('div', { style: { width: '56px', height: '56px', display: 'grid', placeItems: 'center', fontSize: '22px' } }, '∅'), 'none', !target()[key]),
+      images().map((a) => { const who = usedBy(a.id); return cell(a.name, thumbOf(a), who.length ? `${who[0]} (sprite)` : a.name, target()[key] === a.name); }));
+    const device = h('button', { type: 'button', class: 'btn small', 'data-role': `loading-${key}-device`, onclick: async () => {
+      // (called straight from the tap: a phone only opens its file picker from one)
+      const file = await pickFile('image/*');
+      if (!file) return;
+      const a = await imageFileToAsset(file, uid()); p.assets.push(a); earn('asset.imported'); take(a.name);
+    } }, '📂 From this device…');
+    const sprites = h('button', { type: 'button', class: 'btn small', 'data-role': `loading-${key}-sprites`, onclick: () => {
+      // 🖼 the Sprites & images window: add, import or draw there; the new picture is in this list when you come back
+      closePick(); closeLoading(); openSpritesWindow(); toast('Add or draw a picture here, then come back to ⏳ Loading screen', 4500);
+    } }, '🖼 Open Sprites & images…');
+    closePick = sheet(`🖼 ${label}`, h('div', null,
+      images().length ? grid : h('p', { class: 'hint' }, 'No pictures in this game yet. Add one from this device, or draw or import one in Sprites & images.'),
+      h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } }, device, sprites)));
+  };
+  const pick = (key: 'image' | 'logo', label: string) => {
+    const cur = images().find((a) => a.name === target()[key]);
+    return field(label, h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } },
+      cur ? h('img', { src: cur.dataUrl, alt: '', style: { width: '36px', height: '36px', objectFit: 'contain', borderRadius: '6px', background: '#20232b' } }) : '',
+      h('button', { type: 'button', class: 'btn small', 'data-role': `loading-${key}`, onclick: () => choose(key, label) }, cur ? `${cur.name} — change…` : '＋ Choose a picture…'),
+      cur ? h('button', { type: 'button', class: 'btn small', 'aria-label': 'No picture', onclick: () => { target()[key] = ''; save(); fill(); } }, '✕') : ''));
+  };
   const check = (key: 'waitForModels' | 'atStart' | 'percent' | 'eta' | 'stats', label: string) => h('label', { class: 'field' }, h('span', null, label),
     h('input', { type: 'checkbox', checked: fullLoading(target())[key], onchange: (e: Event) => { target()[key] = (e.target as HTMLInputElement).checked; save(); } }));
   function fill() {
@@ -1871,7 +1895,7 @@ function loadingSheet(room: Room) {
   }
   fill();
   timer = window.setInterval(() => { if (!canvas.isConnected) { window.clearInterval(timer); return; } draw(); }, 120);
-  sheet(`⏳ Loading screen`, body, { onClose: () => window.clearInterval(timer) });
+  closeLoading = sheet(`⏳ Loading screen`, body, { onClose: () => window.clearInterval(timer) });
 }
 void LOADING_DEFAULT;
 
