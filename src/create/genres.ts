@@ -35,6 +35,7 @@ import { rtsGenre } from './genres/rts';
 import { stealthGenre } from './genres/stealth';
 import { sandboxGenre } from './genres/sandbox';
 import { rhythmGenre } from './genres/rhythm';
+import { boardGenre } from './genres/board';
 export type { GenreDef, GenreStep, GenreWorkflowStep, GenreOpsStep } from './genreKit';
 export { isWorkflowStep } from './genreKit';
 
@@ -567,6 +568,7 @@ export const GENRES: GenreDef[] = [
   sandboxGenre,
   fightingGenre,
   rhythmGenre,
+  boardGenre,
 ];
 
 /** A genre by its id (null: none). */
