@@ -19,6 +19,7 @@ import { editorHooks, playWatch } from '../tutorial/hooks';
 import type { TileDef } from '../types';
 import type { LoadingScreen } from '../types';
 import { drawLoadingScreen, fullLoading, LOADING_DEFAULT } from '../loadingScreen';
+import { imageFileToAsset } from '../files';
 import type { ObjectDef, Project } from '../types';
 import { existingStudio, PREVIEW_ID } from './studioRef';
 import { Game, type LogWhere } from '../runtime';
@@ -1800,7 +1801,7 @@ function loadingSheet(room: Room) {
     const k = canvas.width / w;
     ctx.setTransform(k, 0, 0, k, 0, 0);
     const time = (performance.now() - t0) / 1000;
-    drawLoadingScreen(ctx, w, hh, cfg, { progress: (time % 3) / 3, time, alpha: 1, imageOf });
+    { const pr = (time % 3) / 3; drawLoadingScreen(ctx, w, hh, cfg, { progress: pr, time, alpha: 1, imageOf, stats: { done: Math.round(pr * 4), total: 4, elapsed: time % 3, eta: 3 - (time % 3) } }); }
   }
   const save = () => { changed('scene'); draw(); };
   const body = h('div', null);
@@ -1811,10 +1812,22 @@ function loadingSheet(room: Room) {
   const colour = (key: 'background' | 'textColour' | 'barColour', label: string) => field(label, h('input', { type: 'color', value: String(fullLoading(target())[key]), oninput: (e: Event) => { target()[key] = (e.target as HTMLInputElement).value; save(); } }));
   const num = (key: 'minSeconds' | 'maxSeconds' | 'fadeSeconds' | 'textSize' | 'logoSize' | 'logoY' | 'textY' | 'barY', label: string, step: number, lo: number, hi: number, hint = '') =>
     field(label, h('input', { type: 'number', inputmode: 'decimal', step, min: lo, max: hi, value: Number(fullLoading(target())[key]), onchange: (e: Event) => { target()[key] = Math.max(lo, Math.min(hi, Number((e.target as HTMLInputElement).value) || 0)); save(); } }), hint);
-  const pick = (key: 'image' | 'logo', label: string) => field(label, h('select', { onchange: (e: Event) => { target()[key] = (e.target as HTMLSelectElement).value; save(); } },
-    h('option', { value: '' }, '— none —'), images().map((a) => h('option', { value: a.name, selected: target()[key] === a.name }, a.name))),
-    images().length ? '' : 'Add a picture in the Assets first');
-  const check = (key: 'waitForModels' | 'atStart', label: string) => h('label', { class: 'field' }, h('span', null, label),
+  // (a picture: any image in the game's Assets -- the sprites drawn or imported for nodes are among them, named for the node
+  // that wears them -- or one chosen from the phone now, which joins the Assets)
+  const usedBy = (assetId: string) => p.objects.filter((o) => o.sprite.assetId === assetId).map((o) => o.name);
+  const pick = (key: 'image' | 'logo', label: string) => field(label, h('select', { 'data-role': `loading-${key}`, onchange: async (e: Event) => {
+      const sel = e.target as HTMLSelectElement;
+      if (sel.value === '__upload__') {
+        const file = await pickFile('image/*');
+        if (file) { const a = await imageFileToAsset(file, uid()); p.assets.push(a); target()[key] = a.name; changed('all'); }
+        fill(); return;
+      }
+      target()[key] = sel.value; save();
+    } },
+    h('option', { value: '' }, '— none —'),
+    images().map((a) => { const who = usedBy(a.id); return h('option', { value: a.name, selected: target()[key] === a.name }, who.length ? `${a.name} · sprite of ${who.join(', ')}` : a.name); }),
+    h('option', { value: '__upload__' }, '＋ Pick an image from this device…')));
+  const check = (key: 'waitForModels' | 'atStart' | 'percent' | 'eta' | 'stats', label: string) => h('label', { class: 'field' }, h('span', null, label),
     h('input', { type: 'checkbox', checked: fullLoading(target())[key], onchange: (e: Event) => { target()[key] = (e.target as HTMLInputElement).checked; save(); } }));
   function fill() {
     const cfg = cur();
@@ -1845,6 +1858,7 @@ function loadingSheet(room: Room) {
         field('Progress', h('select', { onchange: (e: Event) => { target().bar = (e.target as HTMLSelectElement).value as LoadingScreen['bar']; save(); } },
           ([['bar', 'Bar'], ['dots', 'Dots'], ['none', 'None']] as const).map(([v, l]) => h('option', { value: v, selected: fullLoading(target()).bar === v }, l)))),
         colour('barColour', 'Progress colour'), num('barY', 'Progress height down (0 to 1)', 0.05, 0, 1),
+        check('percent', 'Show the percentage'), check('eta', 'Show about how long is left'), check('stats', 'Show models ready and time so far'),
         h('div', { class: 'sec5' }, 'Time'),
         num('minSeconds', 'Stays at least (seconds)', 0.1, 0, 30, 'Even if the room is ready sooner'),
         num('maxSeconds', 'Never longer than (seconds)', 1, 0.5, 120, 'However slow a model is'),

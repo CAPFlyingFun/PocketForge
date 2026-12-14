@@ -658,6 +658,10 @@ export interface LoadingScreen {
   maxSeconds?: number;
   /** How long it takes to cover the game and to uncover it (0.35). */
   fadeSeconds?: number;
+  /** The words under the progress: the percentage (true), an estimate of the time left (true), and more -- the models ready of all, and the time so far (false). */
+  percent?: boolean;
+  eta?: boolean;
+  stats?: boolean;
   /** Wait for the room's 3D models to be ready (true). */
   waitForModels?: boolean;
   /** Also cover the game as it first starts (true). */

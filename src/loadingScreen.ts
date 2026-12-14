@@ -12,7 +12,7 @@ import type { LoadingScreen, Project, Room } from './types';
 export const LOADING_DEFAULT: Required<Omit<LoadingScreen, 'on' | 'image' | 'logo' | 'title' | 'text'>> & { image: string; logo: string; title: string; text: string; on: boolean } = {
   on: true, background: '#101018', image: '', fit: 'cover', logo: '', logoSize: 0.4, logoY: 0.35, title: '', text: '',
   textColour: '#ffffff', textSize: 18, textY: 0.6, bar: 'bar', barColour: '#ffd24a', barY: 0.85,
-  minSeconds: 0.8, maxSeconds: 12, fadeSeconds: 0.35, waitForModels: true, atStart: true,
+  minSeconds: 0.8, maxSeconds: 12, fadeSeconds: 0.35, waitForModels: true, atStart: true, percent: true, eta: true, stats: false,
 };
 export type LoadingFull = typeof LOADING_DEFAULT;
 
@@ -29,6 +29,7 @@ export function fullLoading(l: LoadingScreen | undefined | null): LoadingFull {
     bar: x.bar ?? d.bar, barColour: x.barColour || d.barColour, barY: n(x.barY, d.barY, 0, 1),
     minSeconds: n(x.minSeconds, d.minSeconds, 0, 30), maxSeconds: n(x.maxSeconds, d.maxSeconds, 0.5, 120), fadeSeconds: n(x.fadeSeconds, d.fadeSeconds, 0.05, 3),
     waitForModels: x.waitForModels !== false, atStart: x.atStart !== false,
+    percent: x.percent !== false, eta: x.eta !== false, stats: x.stats === true,
   };
 }
 
@@ -57,6 +58,8 @@ export interface LoadingDrawn {
   alpha: number;
   /** An image asset's picture by its name (null: none by that name, or not decoded yet). */
   imageOf: (name: string) => CanvasImageSource | null;
+  /** What is known about the wait: models ready of all (total 0: none to wait for), seconds so far, and seconds left as best estimated (null: not known). */
+  stats?: { done: number; total: number; elapsed: number; eta: number | null };
   /** The sizes of a picture (a loaded <img>'s natural size, a canvas's). */
   sizeOf?: (img: CanvasImageSource) => { w: number; h: number };
 }
@@ -116,6 +119,20 @@ export function drawLoadingScreen(ctx: CanvasRenderingContext2D, W: number, H: n
       ctx.fillStyle = cfg.barColour; ctx.globalAlpha = Math.max(0, Math.min(1, d.alpha)) * (on ? 1 : 0.3);
       ctx.beginPath(); ctx.arc(W / 2 + (i - 1) * gap, by, r, 0, Math.PI * 2); ctx.fill();
     }
+  }
+  // 📊 the numbers under it: how far (%), about how long is left, and what is ready
+  const st = d.stats;
+  const words: string[] = [];
+  if (cfg.percent) words.push(`${Math.round(p * 100)}%`);
+  if (cfg.eta && st && st.eta != null && p < 1) words.push(st.eta < 0.5 ? 'almost done' : `about ${Math.ceil(st.eta)} s left`);
+  const second: string[] = [];
+  if (cfg.stats && st) { if (st.total > 0) second.push(`${st.done} of ${st.total} model${st.total === 1 ? '' : 's'} ready`); second.push(`${st.elapsed.toFixed(1)} s so far`); }
+  if (cfg.bar !== 'none' || words.length || second.length) {
+    ctx.fillStyle = cfg.textColour; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 3;
+    const fs = Math.max(11, Math.round(cfg.textSize * 0.8));
+    let ty = H * cfg.barY + (cfg.bar === 'none' ? 0 : Math.max(14, fs * 1.4));
+    if (words.length) { ctx.font = `600 ${fs}px system-ui, sans-serif`; ctx.fillText(words.join('  ·  '), W / 2, ty, W * 0.92); ty += fs * 1.45; }
+    if (second.length) { ctx.font = `${Math.round(fs * 0.85)}px system-ui, sans-serif`; ctx.globalAlpha = Math.max(0, Math.min(1, d.alpha)) * 0.8; ctx.fillText(second.join('  ·  '), W / 2, ty, W * 0.92); }
   }
   ctx.restore();
 }

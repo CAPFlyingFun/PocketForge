@@ -3706,6 +3706,18 @@ export class Game {
     if (lf && lf.atStart) this.going = { to: first, t: 0, phase: 'hold', tr: { kind: 'fade', dir: 'left', colour: lf.background, seconds: lf.fadeSeconds, hold: 0 }, load: { cfg: lf, shown: 0, clock: 0 } };
   }
 
+  /**
+   * ⏳ What is known about the wait now: models ready, seconds so far and seconds left as best estimated -- the longer of the
+   * least time still to run and the models' rate so far (seconds a model, for those left), never past the most it may take.
+   */
+  private loadingStats(g: NonNullable<Game['going']>): { done: number; total: number; elapsed: number; eta: number | null } {
+    const L = g.load!, m = this.modelsProgress(), t = g.phase === 'hold' ? g.t : L.cfg.maxSeconds;
+    const minLeft = Math.max(0, L.cfg.minSeconds - t);
+    let eta: number | null = minLeft;
+    if (L.cfg.waitForModels && m.total && m.done < m.total) eta = m.done > 0 ? Math.max(minLeft, (t / m.done) * (m.total - m.done)) : t > 1.5 ? null : Math.max(minLeft, 2);
+    if (eta != null) eta = Math.min(eta, Math.max(0, L.cfg.maxSeconds - t));
+    return { done: m.done, total: m.total, elapsed: L.clock, eta };
+  }
   /** ⏳ How many of the room's 3D models are ready (a model with an error is done: nothing more will come of waiting). */
   private modelsProgress(): { done: number; total: number } {
     let done = 0, total = 0;
@@ -6591,7 +6603,7 @@ export class Game {
       ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
       ctx.restore();
       drawLoadingScreen(ctx, W, H, g.load.cfg, {
-        progress: g.phase === 'in' ? 1 : g.load.shown, time: g.load.clock, alpha: e,
+        progress: g.phase === 'in' ? 1 : g.load.shown, time: g.load.clock, alpha: e, stats: this.loadingStats(g),
         imageOf: (name) => { const a = this.project.assets.find((x) => x.name === name && x.mime.startsWith('image/')); const im = a ? this.images.get(a.id) : null; return im && im.complete && im.naturalWidth ? im : null; },
       });
       return;
