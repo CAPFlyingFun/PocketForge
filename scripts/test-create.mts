@@ -182,6 +182,7 @@ const NO_PLAYER = [
   'tycoon',
   'pointclick',
   'rpgbattle',
+  'vnovel',
 ];
 const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = {
   // 🦘 the hero on the flag -- or on every star in turn
@@ -218,6 +219,17 @@ const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = 
     for (let i = 0; i < Number(a.goal) + 5 && !game.g.isOver; i++) {
       const right = game.all(`Answer${game.g.vars.ans}`)[0];
       game.g.runType(right, 'tapSelf'); game.step(1);
+    }
+    game.step(2);
+  },
+  // 📖 the story read by tapping, the kind answer picked at every choice (the bot reads which answer adds 💖), until the good ending
+  vnovel: (game) => {
+    for (let i = 0; i < 120 && !game.g.isOver; i++) {
+      if (game.g.vars.mode === 'choice') {
+        const k = (game.g.vars.chSet as string[]).indexOf('kind');
+        game.g.runType(game.all(`Choice${k + 1}`)[0], 'tapSelf');
+      } else game.g.runType(game.all('Story')[0], 'tapScreen');
+      game.step(1);
     }
     game.step(2);
   },
@@ -364,6 +376,7 @@ const MIXES: Record<string, Record<string, unknown>[]> = {
   merge: [{ theme: 'space', goal: 2, every: '2' }, { theme: 'sweets', goal: 5, every: '5' }],
   tycoon: [{ crop: 'pumpkins', grow: 2, days: 1, goal: 30, plots: 6 }, { crop: 'carrots', grow: 60, coins: 500, goal: 5000, days: 60 }],
   rpgbattle: [{ party: 'healer', battles: 6, difficulty: 'hard', potions: 0, theme: 'undead' }, { hero: '🥷', battles: 1, difficulty: 'easy', theme: 'dragons' }],
+  vnovel: [{ story: 'haunted', hero: 'Mia', speed: 'instant', mood: 'sunny' }, { story: 'dragon', face: '🦊', hero: 'Zed' }],
   cards: [{ hero: '🥷', enemy: 'dragon', hp: 10, ehp: 60, deck: 'attack' }, { enemy: 'ghost', deck: 'defence', ehp: 20 }, { enemy: 'robot' }],
 };
 /** The answers as made: the defaults, with these given. */
@@ -929,6 +942,8 @@ const page = { documentElement: new FakeEl('html'), body: new FakeEl('body'), cr
 page.documentElement.appendChild(page.body);
 // ============================================================
 // 🏭 Tycoon played closer: plant, grow, harvest, sell, orders, upgrades, the days running out
+// =====================================================});
+
 // ============================================================
 test('🏭 tycoon: plant costs seeds; crops grow in stages; harvest fills the barn; market sells; an order pays a bonus; upgrades cost coins; days run out and lose', () => {
   const tap = (game: Live, name: string) => { game.g.runType(game.all(name)[0], 'tapSelf'); game.step(1); };
@@ -968,6 +983,66 @@ test('🏭 tycoon: plant costs seeds; crops grow in stages; harvest fills the ba
   win.g.vars.coins = 299; win.step(1); win.g.vars.barn = 1; tap(win, 'Market');
   assert.equal(win.g.result, 'won', 'enough coins wins');
   assert.deepEqual(win.errors, []);
+});
+
+// ============================================================
+// 📖 Visual novel played closer: lines, typing, choices, the three endings
+// ============================================================
+test('📖 vnovel: a tap finishes a typed line then moves on; a choice jumps and counts 💖; kind all the way wins, mixed starts again, unkind loses; the name is used', () => {
+  const tapPage = (game: Live) => { game.g.runType(game.all('Story')[0], 'tapScreen'); game.step(1); };
+  const choose = (game: Live, i: number) => { game.g.runType(game.all(`Choice${i + 1}`)[0], 'tapSelf'); game.step(1); };
+  const { project } = assembleGame(genreById('vnovel')!, { story: 'robot', hero: 'Mia', speed: 'type' });
+  const game = play(project);
+  game.step(2);
+  const v = game.g.vars;
+  assert.equal(v.cur, 'a1');
+  assert.ok(v.shown < v.full.length, 'typed out letter by letter');
+  game.step(15);
+  assert.ok(v.line.length > 0 && v.line.length < v.full.length, 'part of the line is up');
+  tapPage(game); // finishes the line
+  assert.equal(v.line, v.full, 'a tap finishes the line');
+  assert.equal(v.cur, 'a1', 'and does not move on');
+  tapPage(game);
+  assert.equal(v.cur, 'a2');
+  assert.equal(v.spk, 'Bolt', 'the other one speaks');
+  tapPage(game); tapPage(game);
+  assert.equal(v.cur, 'a3');
+  assert.equal(v.spk, 'Mia', 'the hero’s name is the hero’s');
+  assert.ok(String(v.full).includes('I am Mia'), 'the name is used in the words');
+  tapPage(game); tapPage(game);
+  assert.equal(v.mode, 'choice');
+  assert.ok(v.c1 && v.c2 && !v.c3, 'two answers');
+  assert.equal(game.all('Choice1')[0].y > 0 && game.all('Choice3')[0].y < 0, true, 'buttons shown only for the answers there are');
+  tapPage(game);
+  assert.equal(v.mode, 'choice', 'a tap on the page does not choose');
+  choose(game, 0);
+  assert.equal(v.kind, 1, 'the kind answer adds 💖');
+  assert.equal(v.cur, 'b1');
+  assert.equal(game.all('Choice1')[0].y < 0, true, 'buttons put away again');
+  // the three endings
+  const run = (picks: number[], story = 'robot') => {
+    const g = play(assembleGame(genreById('vnovel')!, { story, speed: 'instant' }).project);
+    g.step(2);
+    let n = 0;
+    for (let i = 0; i < 120 && !g.g.isOver && n <= picks.length; i++) {
+      if (g.g.vars.mode === 'choice') { const kindAt = (g.g.vars.chSet as string[]).indexOf('kind'); choose(g, picks[n++] ? kindAt : 1 - kindAt); } else { tapPage(g); if (g.g.vars.ending === 'neutral' && g.g.vars.cur === 'e2') break; }
+    }
+    return g;
+  };
+  for (const story of ['robot', 'haunted', 'dragon']) {
+    const good = run([1, 1, 1], story);
+    assert.equal(good.g.result, 'won', `${story}: kind all the way wins`);
+    const bad = run([0, 0, 0], story);
+    assert.equal(bad.g.result, 'lost', `${story}: unkind all the way loses`);
+    const mixed = run([1, 0, 0], story);
+    assert.equal(mixed.g.vars.cur, 'e2', `${story}: one kind answer: the so-so ending`);
+    assert.equal(mixed.g.isOver, false, 'the so-so ending is neither won nor lost');
+    tapPage(mixed);
+    assert.equal(mixed.g.vars.cur, 'a1', 'a tap at the so-so ending starts the story again');
+    assert.equal(mixed.g.vars.kind, 0, '💖 starts over');
+    assert.deepEqual([good.errors, bad.errors, mixed.errors], [[], [], []]);
+  }
+  assert.deepEqual(game.errors, []);
 });
 
 (globalThis as any).document = page;
@@ -1127,7 +1202,7 @@ test('⚡ every genre’s every question has its control, each with a data-role;
     openQuickCreate({ open: s.hooks.open }, { start: genre.id });
     for (const q of genre.questions) {
       if (!q.when || conditionHolds(q.when, checkAnswers(genre, {}).answers)) {
-        const sel = q.kind === 'number' ? `[data-role="qc-number"][data-question="${q.id}"]` : `[data-role="qc-option"][data-question="${q.id}"]`;
+        const sel = q.kind === 'number' ? `[data-role="qc-number"][data-question="${q.id}"]` : q.kind === 'text' ? `[data-role="qc-text"][data-question="${q.id}"]` : `[data-role="qc-option"][data-question="${q.id}"]`;
         assert.ok($$(sel).length >= 1, `${genre.id}: ${q.id} has its control`);
       }
     }
