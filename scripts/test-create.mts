@@ -143,6 +143,17 @@ const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = 
     game.g.runType(game.all('Tapper')[0], 'tapSelf');
     game.step(3);
   },
+  // 🃏 real cards played through their tap handlers (and End turn) until the enemy is dead; the hero made sturdy so
+  // only the cards are being tested
+  cards: (game) => {
+    game.g.vars.php = 99999; game.g.vars.pmax = 99999; game.step(1);
+    for (let turn = 0; turn < 80 && !game.g.isOver; turn++) {
+      for (const n of ['Card1', 'Card2', 'Card3', 'Card4']) { game.g.runType(game.all(n)[0], 'tapSelf'); game.step(1); }
+      if (game.g.isOver) break;
+      game.g.runType(game.all('EndTurn')[0], 'tapSelf'); game.step(1);
+    }
+    game.step(2);
+  },
   // 🗺 the hero on every gem in turn
   adventure: (game) => {
     const hero = game.all('Hero')[0];
@@ -235,6 +246,7 @@ const MIXES: Record<string, Record<string, unknown>[]> = {
   ants: [{ ants: 8, take: 'whole', goal: 5, seconds: 600 }, { ants: 1, take: 'piece', goal: 3 }],
   flappy: [{ flyer: '🐤', win: 'score', coins: 3, speed: 12 }, { flyer: '🦇', win: 'time', seconds: 5, speed: 2 }],
   merge: [{ theme: 'space', goal: 2, every: '2' }, { theme: 'sweets', goal: 5, every: '5' }],
+  cards: [{ hero: '🥷', enemy: 'dragon', hp: 10, ehp: 60, deck: 'attack' }, { enemy: 'ghost', deck: 'defence', ehp: 20 }, { enemy: 'robot' }],
 };
 /** The answers as made: the defaults, with these given. */
 const withDefaults = (genre: GenreDef, given: Record<string, unknown>) => checkAnswers(genre, given).answers;
@@ -296,7 +308,7 @@ for (const genre of GENRES) for (const [label, given] of variants(genre)) {
     assert.ok(lines.length >= 2 && lines.every((l) => l.trim().length > 4), 'it says what it made');
     assert.ok(project.objects.length >= 2, 'nodes');
     assert.ok(roomsOf(project)[0].scene.length >= 1, 'something placed');
-    assert.ok(project.objects.some((o) => o.playable) || genre.id === 'tower' || genre.id === 'ants' || genre.id === 'merge' || genre.id === 'idle', 'a node the player controls');
+    assert.ok(project.objects.some((o) => o.playable) || genre.id === 'tower' || genre.id === 'ants' || genre.id === 'merge' || genre.id === 'idle' || genre.id === 'cards', 'a node the player controls');
     whole(project);
     if (genre.id !== 'idle') hasGoal(project); // an idle clicker is only ever won: it keeps growing, it can't be lost
     const game = play(project);
@@ -504,6 +516,58 @@ test('🪙 idle: a tap earns; too poor buys nothing; a buy raises income and the
   assert.equal(game.g.vars.stars, 1, 'a star');
   assert.ok(Number(game.g.vars.coins) < 100, 'coins start over');
   assert.deepEqual(game.errors, []);
+});
+
+// ============================================================
+// 🃏 Card battler played closer: cost, effects, the enemy's turn, winning and losing
+// ============================================================
+test('🃏 cards: a card costs energy; attack hurts the enemy; block absorbs; end turn runs the enemy and refills the hand; enemy at 0 wins; hero at 0 loses', () => {
+  const { project } = assembleGame(genreById('cards')!, { hp: 30, ehp: 30, enemy: 'slime' });
+  const game = play(project);
+  game.step(2);
+  const v = game.g.vars;
+  assert.equal(v.hand.length, 4, 'a hand of four');
+  assert.equal(v.deck.length + v.hand.length + v.discard.length, 10, 'a deck of ten, split in three piles');
+  const tap = (name: string) => { game.g.runType(game.all(name)[0], 'tapSelf'); game.step(1); };
+  // a hand of known cards: Strike (1), Defend (1), Fireball (3), Heal (1)
+  v.hand = ['strike', 'defend', 'fireball', 'heal']; v.energy = 3; v.block = 0;
+  tap('Card1');
+  assert.deepEqual([v.ehp, v.energy, v.hand[0], v.discard.at(-1)], [24, 2, null, 'strike'], 'Strike: -1 energy, 6 damage, to the discard pile');
+  tap('Card3');
+  assert.deepEqual([v.ehp, v.energy], [24, 2], 'Fireball costs 3: nothing happens with 2 energy');
+  assert.equal(v.hand[2], 'fireball', 'and it stays in hand');
+  tap('Card2');
+  assert.deepEqual([v.block, v.energy], [5, 1], 'Defend: block 5');
+  v.php = 20; tap('Card4');
+  assert.deepEqual([v.php, v.energy], [25, 0], 'Heal: +5');
+  // the enemy hits for its intent, reduced by block; then a new turn
+  v.intent = 'attack'; v.intentN = 7; v.block = 5;
+  tap('EndTurn');
+  assert.equal(v.php, 23, 'block 5 took 5 off a 7 hit');
+  assert.deepEqual([v.energy, v.block, v.hand.length], [3, 0, 4], 'energy and block start over, a new hand');
+  assert.ok(v.hand.every((id: string | null) => id), 'a full hand');
+  v.intent = 'heal'; v.intentN = 4; v.ehp = 10;
+  tap('EndTurn');
+  assert.equal(v.ehp, 14, 'the enemy heals');
+  assert.ok(['attack', 'heal'].includes(v.intent) && v.intentN > 0, 'and plans a next move');
+  // the deck runs dry: the discard is shuffled back in
+  v.deck = []; v.discard = ['strike', 'strike', 'defend', 'heal', 'poke', 'quick'];
+  tap('EndTurn');
+  assert.ok(v.hand.every((id: string | null) => id), 'a hand drawn from the reshuffled discard');
+  // quick draw draws one
+  v.hand = ['quick', null, null, null]; v.deck = ['heavy']; tap('Card1');
+  assert.ok(v.hand.includes('heavy'), 'Quick Draw draws a card');
+  // win
+  v.hand = ['heavy', null, null, null]; v.energy = 3; v.ehp = 5; tap('Card1'); game.step(2);
+  assert.equal(game.g.result, 'won', 'the enemy at 0 is won');
+  assert.deepEqual(game.errors, []);
+  // lose
+  const lost = play(project);
+  lost.step(2);
+  lost.g.vars.intent = 'attack'; lost.g.vars.intentN = 50; lost.g.vars.block = 0;
+  lost.g.runType(lost.all('EndTurn')[0], 'tapSelf'); lost.step(2);
+  assert.equal(lost.g.result, 'lost', 'the hero at 0 is lost');
+  assert.deepEqual(lost.errors, []);
 });
 
 if (failures.length) {
