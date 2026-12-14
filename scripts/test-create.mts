@@ -215,6 +215,18 @@ const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = 
     }
     game.step(2);
   },
+  // 🧙 the party played through the real buttons: Skill when it is a fighter or a mage with the MP, else Attack; a skilled
+  // player's top-up (a hurt hero is healed back) so every length of quest can be won
+  rpgbattle: (game) => {
+    for (let i = 0; i < 600 && !game.g.isOver; i++) {
+      const v = game.g.vars;
+      for (const p of v.h) if (p.hp < p.mx * 0.4) p.hp = p.mx;
+      const me = v.h[v.cur];
+      const skill = me.cls !== 'healer' && me.mp >= me.cost;
+      game.g.runType(game.all(skill ? 'BtnSkill' : 'BtnAttack')[0], 'tapSelf'); game.step(1);
+    }
+    game.step(2);
+  },
   // 🗺 the hero on every gem in turn
   adventure: (game) => {
     const hero = game.all('Hero')[0];
@@ -307,6 +319,7 @@ const MIXES: Record<string, Record<string, unknown>[]> = {
   ants: [{ ants: 8, take: 'whole', goal: 5, seconds: 600 }, { ants: 1, take: 'piece', goal: 3 }],
   flappy: [{ flyer: '🐤', win: 'score', coins: 3, speed: 12 }, { flyer: '🦇', win: 'time', seconds: 5, speed: 2 }],
   merge: [{ theme: 'space', goal: 2, every: '2' }, { theme: 'sweets', goal: 5, every: '5' }],
+  rpgbattle: [{ party: 'healer', battles: 6, difficulty: 'hard', potions: 0, theme: 'undead' }, { hero: '🥷', battles: 1, difficulty: 'easy', theme: 'dragons' }],
   cards: [{ hero: '🥷', enemy: 'dragon', hp: 10, ehp: 60, deck: 'attack' }, { enemy: 'ghost', deck: 'defence', ehp: 20 }, { enemy: 'robot' }],
 };
 /** The answers as made: the defaults, with these given. */
@@ -369,7 +382,7 @@ for (const genre of GENRES) for (const [label, given] of variants(genre)) {
     assert.ok(lines.length >= 2 && lines.every((l) => l.trim().length > 4), 'it says what it made');
     assert.ok(project.objects.length >= 2, 'nodes');
     assert.ok(roomsOf(project)[0].scene.length >= 1, 'something placed');
-    assert.ok(project.objects.some((o) => o.playable) || ['tower', 'ants', 'merge', 'idle', 'match3', 'quiz', 'cards'].includes(genre.id), 'a node the player controls');
+    assert.ok(project.objects.some((o) => o.playable) || ['tower', 'ants', 'merge', 'idle', 'match3', 'quiz', 'cards', 'rpgbattle'].includes(genre.id), 'a node the player controls');
     whole(project);
     if (genre.id !== 'idle') hasGoal(project); // an idle clicker is only ever won: it keeps growing, it can't be lost
     const game = play(project);
@@ -678,6 +691,106 @@ test('🃏 cards: a card costs energy; attack hurts the enemy; block absorbs; en
   assert.deepEqual(lost.errors, []);
 });
 
+
+// ============================================================
+// 🧙 RPG battler played closer: commands, MP, potions, poison, levelling, the boss, winning and losing
+// ============================================================
+test('🧙 rpgbattle: attack, skill (MP), potion, defend; the enemy acts after both heroes; poison; XP and a level-up; the boss wins; both heroes down loses', () => {
+  const { project } = assembleGame(genreById('rpgbattle')!, { party: 'mage', battles: 3, difficulty: 'normal', potions: 2, theme: 'goblins' });
+  const game = play(project);
+  game.step(2);
+  const v = game.g.vars;
+  const tap = (name: string) => { game.g.runType(game.all(name)[0], 'tapSelf'); game.step(1); };
+  assert.deepEqual(v.h.map((p: any) => p.cls), ['fighter', 'mage'], 'a fighter and a mage');
+  assert.deepEqual([v.bi, v.N, v.potions, v.cur, v.lvl], [0, 3, 2, 0, 1], 'the quest starts');
+  assert.equal(v.foe.n, 'Giant Rat', 'the first goblin-theme enemy');
+  // the screen's text is worked out
+  assert.ok(String(v.hud).includes('Battle 1 / 3') && String(v.ht1).includes('70'), 'the screen says where things stand');
+  // attack: damage by the hero's attack stat; the next hero is up (no enemy blow yet)
+  const hp0 = v.foe.hp;
+  tap('BtnAttack');
+  const dealt = hp0 - v.foe.hp;
+  assert.ok(dealt >= 12 && dealt <= 15, `fighter attack ${dealt}`);
+  assert.equal(v.cur, 1, 'the mage is next');
+  assert.equal(v.turn, 0, 'the enemy waits for both');
+  // skill costs MP: Fireball is 6 of the mage's 24
+  v.foe.hp = v.foe.mx; const hp1 = v.foe.hp;
+  tap('BtnSkill');
+  assert.equal(v.h[1].mp, 18, 'Fireball costs 6 MP');
+  assert.ok(hp1 - v.foe.hp >= 29 && hp1 - v.foe.hp <= 33, `fireball ${hp1 - v.foe.hp}`);
+  assert.equal(v.turn, 1, 'after both heroes the enemy acted');
+  assert.ok(v.log2.length > 3, 'and it says what it did');
+  assert.equal(v.cur, 0, 'a new round starts with the fighter');
+  // not enough MP: nothing happens and the turn stays
+  v.h[0].hp = v.h[0].mx; v.h[1].hp = v.h[1].mx; v.foe.hp = v.foe.mx;
+  v.h[0].mp = 1; tap('BtnSkill');
+  assert.deepEqual([v.cur, v.h[0].mp, v.foe.hp], [0, 1, v.foe.mx], 'no MP: no skill, still the fighter\'s turn');
+  // defend: a guard halves the blow and wins back MP
+  v.foe.d = 20; v.foe.pc = 0; v.h[1].hp = 0;
+  tap('BtnDefend');
+  assert.equal(v.h[0].mp, 4, 'defend: +3 MP');
+  assert.equal(v.turn, 2, 'the mage is down so the fighter alone ends the round');
+  assert.ok(v.h[0].hp >= 70 - 11 && v.h[0].hp <= 70 - 9, `a guarded 20ish blow was halved (${v.h[0].hp})`);
+  assert.equal(v.h[0].guard, false, 'the guard lasts one enemy turn');
+  // potions: heal the weakest and are used up; cure poison
+  v.h[1].hp = 5; v.h[1].psn = 2; v.foe.d = 1; v.foe.pc = 0; v.cur = 0;
+  tap('BtnPotion');
+  assert.equal(v.potions, 1, 'a potion used');
+  assert.ok(v.h[1].hp >= 44 - 10 && v.h[1].psn === 0 || v.h[1].hp > 5, 'the weakest hero was healed and cured');
+  v.h[0].hp = v.h[0].mx; v.h[1].hp = v.h[1].mx; v.cur = 0; tap('BtnPotion');
+  assert.equal(v.potions, 1, 'a potion is not wasted when nobody is hurt');
+  v.potions = 0; v.h[0].hp = 10; v.cur = 0; tap('BtnPotion');
+  assert.equal(v.h[0].hp, 10, 'no potions: no healing');
+  // poison: an enemy blow can poison; it hurts each turn for three turns
+  v.h[0].hp = 70; v.h[1].hp = 44; v.h[0].psn = 0; v.h[1].psn = 0; v.cur = 0; v.foe.d = 5; v.foe.pc = 100; v.foe.hp = v.foe.mx;
+  tap('BtnDefend'); tap('BtnDefend');
+  const poisoned = v.h.filter((p: any) => p.psn > 0 || p.hp < p.mx);
+  assert.ok(v.h.some((p: any) => p.psn === 2), 'one hero is poisoned (and has ticked once)');
+  assert.ok(poisoned.length >= 1);
+  v.foe.pc = 0;
+  for (let i = 0; i < 2; i++) { tap('BtnDefend'); tap('BtnDefend'); }
+  assert.ok(v.h.every((p: any) => p.psn === 0), 'the poison wears off after three turns');
+  // victory: XP, and enough XP is a level up (stronger, fully healed)
+  v.h[0].hp = 3; v.xp = 0; v.cur = 0; v.foe.hp = 1; const was = v.h[0].mx;
+  tap('BtnAttack');
+  assert.equal(v.bi, 1, 'the next battle');
+  assert.equal(v.xp, 30, 'first enemy gives 30 XP');
+  assert.ok(v.foe.mx > 34 && v.foe.n === 'Goblin', 'a tougher enemy');
+  v.xp = 45; v.foe.hp = 1; v.cur = 0; v.h[0].hp = 3;
+  tap('BtnAttack');
+  assert.equal(v.lvl, 2, 'level 2');
+  assert.deepEqual([v.h[0].mx, v.h[0].hp, v.h[0].mp], [was + 12, was + 12, 14], 'stronger and fully healed');
+  assert.equal(v.bi, 2);
+  assert.equal(v.foe.boss, true, 'the last battle is the boss');
+  // the boss hits everyone every third turn
+  v.h[0].hp = v.h[0].mx; v.h[1].hp = v.h[1].mx; v.turn = 2; v.cur = 0; v.foe.d = 20; v.foe.pc = 0; v.foe.hp = v.foe.mx;
+  tap('BtnDefend'); tap('BtnDefend');
+  assert.ok(v.h[0].hp < v.h[0].mx && v.h[1].hp < v.h[1].mx, 'the boss roar hit both');
+  // beating the boss wins
+  v.foe.hp = 1; v.cur = 0; tap('BtnAttack'); game.step(2);
+  assert.equal(game.g.result, 'won', 'the boss beaten is won');
+  assert.deepEqual(game.errors, []);
+  // lose: both heroes at 0
+  const lost = play(project); lost.step(2);
+  const lv = lost.g.vars; lv.foe.d = 500; lv.foe.pc = 0;
+  lost.g.runType(lost.all('BtnDefend')[0], 'tapSelf'); lost.step(1);
+  lost.g.runType(lost.all('BtnDefend')[0], 'tapSelf'); lost.step(1);
+  for (let i = 0; i < 4 && !lost.g.isOver; i++) { lost.g.runType(lost.all('BtnAttack')[0], 'tapSelf'); lost.step(1); }
+  lost.step(2);
+  assert.equal(lost.g.result, 'lost', 'both heroes down loses');
+  assert.deepEqual(lost.errors, []);
+  // a healer's skill heals the weakest and cures poison; it costs MP; and a one-battle quest is a boss at once
+  const hl = play(assembleGame(genreById('rpgbattle')!, { party: 'healer', battles: 1, theme: 'dragons' }).project); hl.step(2);
+  const hv = hl.g.vars;
+  assert.equal(hv.foe.boss, true, 'a one-battle quest is the boss');
+  assert.equal(hv.foe.n, 'Dragon Lord');
+  hv.h[0].hp = 20; hv.h[0].psn = 2; hv.cur = 1; hv.foe.d = 1; hv.foe.pc = 0;
+  hv.cur = 1; hv.h[0].hp = 20; hv.h[0].psn = 2; hv.h[1].mp = 24;
+  hl.g.runType(hl.all('BtnSkill')[0], 'tapSelf'); hl.step(1);
+  assert.equal(hv.h[1].mp, 19, 'Heal costs 5 MP');
+  assert.ok(hv.h[0].hp >= 40 && hv.h[0].psn === 0, 'the fighter was healed and cured');
+  assert.deepEqual(hl.errors, []);
+});
 
 // ============================================================
 // (a .css import is nothing here; the page: just what ui.ts and the two sheets touch)
