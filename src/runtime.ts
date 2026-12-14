@@ -2873,11 +2873,28 @@ export class Game {
    */
   setVarOn(who: unknown, name: string, value: unknown, add = false) {
     const put = (vars: Record<string, any>) => { vars[name] = add ? (Number(vars[name]) || 0) + (Number(value) || 0) : value; };
-    if (who === 'global' || who === this.vars) return put(this.vars);
-    if (who instanceof GameInstance) return put(who.vars);
-    if (who == null || who === '') return;
-    if (typeof who === 'string' && this.tags.has(who)) { const t = this.tags.get(who)!; if (t.alive) put(t.vars); return; }
-    for (const i of this.all(who)) put(i.vars);
+    this.varsOn(who).forEach(put);
+  }
+  /**
+   * 🏔 Keep the highest (or the lowest) a number has been: `name` of `who` becomes `value` only if that beats what it holds
+   * (a variable not set yet takes the value). So a belly set from it holds its biggest size while the coins it grew from are
+   * spent, and grows again only once they pass the old high. (The 🏔 / 🕳 Remember the highest / lowest blocks.)
+   */
+  keepPeak(who: unknown, name: string, value: unknown, high = true) {
+    const v = Number(value);
+    if (!Number.isFinite(v)) return;
+    for (const vars of this.varsOn(who)) {
+      const c = Number(vars[name]);
+      vars[name] = !Number.isFinite(c) || vars[name] === '' || vars[name] == null ? v : high ? Math.max(c, v) : Math.min(c, v);
+    }
+  }
+  /** The variable tables a "whose" means: the game's ('global'), one copy's, or every copy of an object, or one by its ID. */
+  private varsOn(who: unknown): Record<string, any>[] {
+    if (who === 'global' || who === this.vars) return [this.vars];
+    if (who instanceof GameInstance) return [who.vars];
+    if (who == null || who === '') return [];
+    if (typeof who === 'string' && this.tags.has(who)) { const t = this.tags.get(who)!; return t.alive ? [t.vars] : []; }
+    return this.all(who as string).map((i) => i.vars);
   }
 
 

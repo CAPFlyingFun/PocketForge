@@ -1576,6 +1576,31 @@ test('⏳ loading screen: the game starts behind it for at least its time; a roo
   assert.deepEqual(game.errors, []);
 });
 
+// ============================================================
+// 🏔 Remember the highest / lowest: a number that only moves when the new one beats it (global, own, and another's)
+test('🏔 remember the highest and the lowest: only a better value counts, for the game, for me, and for another node', () => {
+  const { project } = assembleGame(genreById('idle')!, {});
+  const tapper = project.objects.find((o) => o.name === 'Tapper')!;
+  const helper = project.objects.find((o) => o.name === 'Helper')!;
+  tapper.events.push({ type: 'tapScreen', actions: [
+    { block: 'keepHighest', args: { name: 'peak', of: 'global', value: 'game.vars.coins' } },
+    { block: 'keepLowest', args: { name: 'low', of: 'global', value: 'game.vars.coins' } },
+    { block: 'keepHighest', args: { name: 'mine', of: '', value: 'game.vars.coins' } },
+    { block: 'keepHighest', args: { name: 'theirs', of: 'Helper', value: 'game.vars.coins' } },
+  ] });
+  const game = play(project);
+  const tap = game.all('Tapper')[0];
+  const go = (coins: number) => { game.g.vars.coins = coins; game.g.runType(tap, 'tapScreen'); };
+  go(40); assert.deepEqual([game.g.vars.peak, game.g.vars.low, tap.vars.mine, game.all('Helper')[0].vars.theirs], [40, 40, 40, 40], 'the first value is taken');
+  go(10); assert.deepEqual([game.g.vars.peak, game.g.vars.low, tap.vars.mine], [40, 10, 40], 'lower: the high holds, the low follows');
+  go(25); assert.deepEqual([game.g.vars.peak, game.g.vars.low], [40, 10], 'in between: neither moves');
+  go(90); assert.deepEqual([game.g.vars.peak, game.g.vars.low, game.all('Helper')[0].vars.theirs], [90, 10, 90], 'past the old high: it grows again');
+  assert.deepEqual(game.errors, []);
+  // the blocks write what the editor and Say it expect
+  assert.equal(BLOCK_MAP.keepHighest.toCode({ name: 'peak', of: 'global', value: 'game.vars.coins' }), "game.keepPeak('global', \"peak\", game.vars.coins, true);");
+  assert.equal(BLOCK_MAP.keepLowest.toCode({ name: 'best', of: '', value: '3' }), 'game.keepPeak(self, "best", 3, false);');
+});
+
 (globalThis as any).document = page;
 (globalThis as any).Node = FakeNode;
 const { openNewProject, startWays, START_WAYS } = await import('../src/create/newProject.ts');

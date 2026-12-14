@@ -69,7 +69,7 @@ const MINE: Record<string, string[]> = {
   Game: 'sendMessage setHud message gameOver gotoRoom nextRoom restartRoom youWin playStory say saveGame eraseSave restart setQuality uiShow uiSet askText saveSlot loadSlot'.split(' '),
   Objects: 'spawn spawnRandom destroySelf destroyOther setTile attachTo lockTurn detach pickUp dropIt spawnAtPoint attachAtPoint letGo joinTo unjoin'.split(' '),
   Score: 'addScore setScore addLives setLives addHealth setHealth'.split(' '),
-  Variables: 'setVar addVar setVarRandom setGlobal addGlobal clampVar setVarOf setNoise'.split(' '),
+  Variables: 'setVar addVar setVarRandom setGlobal addGlobal clampVar keepHighest keepLowest setVarOf setNoise'.split(' '),
   Lists: 'listAdd listRemove listRemoveAt listSetAt listPick listShuffle listSort listClear ifInList forEach nextItem endForEach tablePick tablePickToList tableSpawn tableWeight'.split(' '),
   Items: 'dropLoot itemNumber itemInfo ifItemTag mergeTwo ifMerge mergePieces craftList ifCanCraft earn spend ifAfford buyItem sellItem'.split(' '),
   Code: ['code'],

@@ -226,7 +226,7 @@ function factsOf(events: EventDef[], live: (ev: EventDef) => { a: Action }[] = l
       const keys = SETS[a.block];
       if (keys) for (const k of keys) { const n = String(args[k] ?? '').trim(); if (n) f.sets.add(n); }
       const of = String(args.of ?? '').trim(), name = String(args.name ?? '').trim(), global = of === 'global' || of === 'game';
-      if (name && (a.block === 'setGlobal' || (a.block === 'setVar' && global))) f.gameSets.add(name);
+      if (name && (a.block === 'setGlobal' || ((a.block === 'setVar' || a.block === 'keepHighest' || a.block === 'keepLowest') && global))) f.gameSets.add(name);
       if (name && (a.block === 'addGlobal' || (a.block === 'addVar' && global))) f.gameAdds.add(name);
       if (ENDS.has(a.block)) f.ends = true;
       if (a.block === 'cameraFollow') f.camera = true;

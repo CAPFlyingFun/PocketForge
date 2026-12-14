@@ -1118,6 +1118,18 @@ export const BLOCKS_B: PackPart = {
       says: 'keep {name} between {min} and {max}',
       tests: [['keep hp between 0 and 10', { name: 'hp', min: 0, max: 10 }], ["don't let speed go below 1 or above 8", { name: 'speed', min: 1, max: 8 }]],
     }),
+    b('keepHighest', 1, {
+      phrases: ['(remember|keep|save) [the] (highest|biggest|best|peak|maximum) {name} [reached] [(from|of|as)] {value}', '(hold|keep) {name} at (its|the) (peak|high|highest) of {value}'],
+      slots: { name: s('var'), value: s('number') },
+      says: 'remember the highest {name}: {value}',
+      tests: [['remember the highest score from 50', { name: 'score', value: 50 }], ['keep the peak coins of 200', { name: 'coins', value: 200 }]],
+    }),
+    b('keepLowest', 1, {
+      phrases: ['(remember|keep|save) [the] (lowest|smallest|fastest|minimum) {name} [reached] [(from|of|as)] {value}'],
+      slots: { name: s('var'), value: s('number') },
+      says: 'remember the lowest {name}: {value}',
+      tests: [['remember the lowest time from 12', { name: 'time', value: 12 }]],
+    }),
     b('setVarOf', 1, {
       phrases: ['set [the] {name} of (all|every|each) [the] {object} to {value}', 'give (all|every|each) {object} [a] {name} of {value}'],
       slots: { name: s('var'), object: s('node'), value: s('number') },

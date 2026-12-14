@@ -113,6 +113,13 @@ function varTo(of: string | undefined, name: string | undefined, value: string, 
   if (who === 'global' || who === 'game') return at('game.vars');
   return `game.setVarOn(${who}, ${n}, ${value}, ${add});`;
 }
+/** Whose variable "remember the highest / lowest" keeps: me (blank), the game's, or another's (code). */
+function keepWho(of: string | undefined): string {
+  const who = ex(of, '').trim();
+  if (!who || who === 'self' || who === 'me') return 'self';
+  if (who === 'global' || who === 'game') return "'global'";
+  return who;
+}
 /** Which character a Character block changes: blank = this object; an object's name = every one of it. */
 /** 🎬 How a room is gone into: '' = the room's own (Room menu › Transition). */
 /** Alarms 0 to 9 (GameMaker's ten). */
@@ -478,6 +485,25 @@ self.vspeed = j.y * ${ex(a.speed, '3')};`}`,
       { key: 'max', label: 'Highest', kind: 'expr', default: 200 },
     ],
     toCode: (a) => `self.vars[${str(a.name)}] = Math.min(${ex(a.max, '0')}, Math.max(${ex(a.min, '0')}, Number(self.vars[${str(a.name)}] ?? 0)));`,
+  },
+  {
+    // 🏔 (Joshua, 2026-12-14: a belly that holds its biggest size while coins are spent, and grows again only once they pass the old high)
+    id: 'keepHighest', category: 'Variables', label: '🏔 Remember the highest {name} of {of}: {value}',
+    params: [
+      { key: 'name', label: 'Variable that keeps the highest', kind: 'text', default: 'best' },
+      OF,
+      { key: 'value', label: 'Value to compare (it only counts if it beats what is kept)', kind: 'expr', default: 'game.vars.score' },
+    ],
+    toCode: (a) => `game.keepPeak(${keepWho(a.of)}, ${str(a.name)}, ${ex(a.value, '0')}, true);`,
+  },
+  {
+    id: 'keepLowest', category: 'Variables', label: '🕳 Remember the lowest {name} of {of}: {value}',
+    params: [
+      { key: 'name', label: 'Variable that keeps the lowest', kind: 'text', default: 'fastest' },
+      OF,
+      { key: 'value', label: 'Value to compare (it only counts if it beats what is kept)', kind: 'expr', default: 'game.vars.time' },
+    ],
+    toCode: (a) => `game.keepPeak(${keepWho(a.of)}, ${str(a.name)}, ${ex(a.value, '0')}, false);`,
   },
   {
     id: 'setVarOf', category: 'Variables', label: 'Set {name} of every {object} to {value}',

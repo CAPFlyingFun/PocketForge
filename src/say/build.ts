@@ -313,7 +313,7 @@ function shownOf(entry: CEntry, hit: Hit, named?: Clause): { shown: Record<strin
 // Blocks, events, conditions, changes
 // ============================================================
 /** Blocks whose `name` box is a variable's name (a fixed one is the game's own by that meaning: "hp" finds "health"). */
-const VAR_BLOCKS = new Set(['setVar', 'addVar', 'setVarRandom', 'setGlobal', 'addGlobal', 'clampVar', 'setVarOf', 'ifVar', 'setNoise']);
+const VAR_BLOCKS = new Set(['setVar', 'addVar', 'setVarRandom', 'setGlobal', 'addGlobal', 'clampVar', 'keepHighest', 'keepLowest', 'setVarOf', 'ifVar', 'setNoise']);
 /** A fixed variable name as the game has it (its synonyms' meaning agreeing), or as it is. */
 function gameVarName(name: string, env: Env, canon: (w: string) => string): string {
   const c = canon(name.toLowerCase());

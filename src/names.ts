@@ -83,7 +83,7 @@ export function renameInCode(p: Project, from: string, to: string) {
 /** 🔢 A variable the game uses: its name, whose it is (a node's own, or 🌐 global), and where it starts. */
 export interface KnownVar { name: string; global: boolean; node?: string; start?: unknown; }
 const GLOBAL_BLOCKS = new Set(['setGlobal', 'addGlobal']);
-const OWN_BLOCKS = new Set(['setVar', 'addVar', 'setVarRandom', 'clampVar']);
+const OWN_BLOCKS = new Set(['setVar', 'addVar', 'setVarRandom', 'clampVar', 'keepHighest', 'keepLowest']);
 /**
  * Every variable the game uses: in the Variables lists (a node's, the game's) and set by blocks or code
  * (Set range to 250, global.range = 250, var range = 250…), with whose it is.

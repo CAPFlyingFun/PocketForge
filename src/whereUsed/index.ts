@@ -228,9 +228,9 @@ const VAR_BOXES: Record<string, [string, Whose][]> = {
   craftList: [['list', 'ownFirst']], ifCanCraft: [['list', 'ownFirst']], buyItem: [['list', 'ownFirst']], sellItem: [['list', 'ownFirst']],
 };
 /** The blocks that set a variable as the node's OWN when their Whose box is blank (a variable it then has). */
-const SETS_OWN = new Set(['setVar', 'addVar', 'setVarRandom', 'setNoise', 'clampVar']);
+const SETS_OWN = new Set(['setVar', 'addVar', 'setVarRandom', 'setNoise', 'clampVar', 'keepHighest', 'keepLowest']);
 /** Expression boxes that say WHO (a node's name, nearest('Ship'), a copy's ID; me, other, global, next…). */
-const WHO_BOXES = new Set(['setVar.of', 'addVar.of', 'takeControl.target', 'ifControlled.target', 'ifDistThen.from', 'ifDistThen.to']);
+const WHO_BOXES = new Set(['setVar.of', 'addVar.of', 'keepHighest.of', 'keepLowest.of', 'takeControl.target', 'ifControlled.target', 'ifDistThen.from', 'ifDistThen.to']);
 /** Expression boxes that take an item: its name in quotes is that item for sure. */
 const ITEM_BOXES = new Set(['itemNumber.item', 'itemInfo.item', 'ifItemTag.item', 'mergeTwo.a', 'mergeTwo.b', 'ifMerge.a', 'ifMerge.b', 'buyItem.item', 'sellItem.item']);
 /** Text boxes that take a 🖼 picture by its name (the draw API's imageOf: an image asset's exact name). */
