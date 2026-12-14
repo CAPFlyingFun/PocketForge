@@ -24,6 +24,7 @@ import type { Op } from '../ops/types';
 import { filledNumber } from '../workflows/engine';
 import { match3Genre } from './genres/match3';
 import { quizGenre } from './genres/quiz';
+import { cardsGenre } from './genres/cards';
 export type { GenreDef, GenreStep, GenreWorkflowStep, GenreOpsStep } from './genreKit';
 export { isWorkflowStep } from './genreKit';
 
@@ -541,7 +542,7 @@ export const idleGenre: GenreDef = {
 // Every genre
 // ============================================================
 /** ⚡ Every genre, in the order ⚡ Quick Create offers them. */
-export const GENRES: GenreDef[] = [platformerGenre, adventureGenre, shooterGenre, collectGenre, towerGenre, antGenre, flappyGenre, mergeGenre, idleGenre, match3Genre, quizGenre];
+export const GENRES: GenreDef[] = [platformerGenre, adventureGenre, shooterGenre, collectGenre, towerGenre, antGenre, flappyGenre, mergeGenre, idleGenre, match3Genre, quizGenre, cardsGenre];
 
 /** A genre by its id (null: none). */
 export function genreById(id: string): GenreDef | null {
