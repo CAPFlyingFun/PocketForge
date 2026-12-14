@@ -185,6 +185,15 @@ const NO_PLAYER = [
   'vnovel',
   'board',
 ];
+/** A skilled board-game player: the biggest die that does not land on a 🐍 or ⏸ (the rig variable makes the dice show it). */
+function boardPick(g: any) {
+  const v = g.vars, per = v.dice === 'two' ? 2 : 1;
+  for (let r = 6; r >= 1; r--) {
+    const at = v.win === 'points' ? (v.pos[0] + r * per) % v.N : Math.min(v.N - 1, v.pos[0] + r * per);
+    if (v.tiles[at] !== 'k' && v.tiles[at] !== 'p') { v.rig = r; return; }
+  }
+  v.rig = 1;
+}
 const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = {
   // 🦘 the hero on the flag -- or on every star in turn
   platformer: (game, a) => {
@@ -206,7 +215,7 @@ const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = 
   // the player's turn, until the race (or the rounds) is over
   board: (game) => {
     // a skilled player: big rolls, but not the same one every time (6 again and again can land on the same snake for ever)
-    for (let k = 0; k < 6000 && !game.g.isOver; k++) { game.g.vars.rig = [6, 5, 4][k % 3]; if (game.g.vars.mode === 'wait') game.g.runType(game.all('Roll')[0], 'tapSelf'); game.step(5); }
+    for (let k = 0; k < 6000 && !game.g.isOver; k++) { boardPick(game.g); if (game.g.vars.mode === 'wait') game.g.runType(game.all('Roll')[0], 'tapSelf'); game.step(5); }
     game.step(2);
   },
   // 🏎️ the player kept ahead of every rival (as a driver who steers well and takes the boosts would), until the laps are done
@@ -1103,9 +1112,9 @@ test('🎲 board: a tap rolls and the pawn hops that many tiles; taps are ignore
   // the finish: rigged for you you win the race; rigged against you a computer does; points game the same
   for (const win of ['first', 'points']) {
     const w = mk({ win, cpus: 1, len: '20' });
-    for (let k = 0; k < 800 && !w.g.isOver; k++) { w.g.vars.rig = [6, 5, 4][k % 3]; if (w.g.vars.mode === 'wait') roll(w); w.step(5); }
+    for (let k = 0; k < 800 && !w.g.isOver; k++) { boardPick(w.g); if (w.g.vars.mode === 'wait') roll(w); w.step(5); }
     assert.equal(w.g.result, 'won', `${win}: rigged for you, you win`);
-    const l = mk({ win, cpus: 1, len: '20' });
+    const l = mk({ win, cpus: 1, len: '20', special: false }); // (no snakes: a computer rolling 6 for ever could loop on one)
     l.g.vars.rig = -1;
     for (let k = 0; k < 800 && !l.g.isOver; k++) { if (l.g.vars.mode === 'wait') roll(l); l.step(5); }
     assert.equal(l.g.result, 'lost', `${win}: rigged against you, a computer wins`);
