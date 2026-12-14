@@ -199,6 +199,7 @@ const NO_PLAYER = [
   'rts',
   'stealth',
   'sandbox',
+  'fighting',
 ];
 /** 🧱 sandbox helpers: taps made as a person's finger would (the pointer put there, then the real screen-tap handler). */
 const SB = { GX: 23, GY: 60, S: 48, PX: 20, PSTEP: 78, PY: 546 };
@@ -350,6 +351,28 @@ const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = 
       const skill = me.cls !== 'healer' && me.mp >= me.cost;
       game.g.runType(game.all(skill ? 'BtnSkill' : 'BtnAttack')[0], 'tapSelf'); game.step(1);
     }
+    game.step(2);
+  },
+  // 🥊 the fighter walks into range (holding ▶), punches, kicks and uses the special through the real buttons; a skilled
+  // player's top-up: never lets a round be lost (health topped up) and finishes the opponent when the clock runs low
+  fighting: (game) => {
+    const v = game.g.vars;
+    for (let f = 0; f < 60 * 60 * 10 && !game.g.isOver; f++) {
+      if (v.phase === 'fight') {
+        const [P, E] = v.f;
+        if (P.hp < 40) P.hp = P.mx;
+        if (v.time < v.roundSecs * 0.6 && E.hp > 6) E.hp = 6;
+        const dist = Math.abs(P.x - E.x);
+        const r = game.all('BtnRight')[0];
+        game.g.pointer = dist > 72 ? { x: r.cx, y: r.cy, down: true } : { x: 0, y: 0, down: false };
+        if (P.st === 'idle' && P.cd <= 0) {
+          const name = P.meter >= 100 && v.special ? 'BtnSpecial' : dist <= 78 ? (f % 3 === 0 ? 'BtnKick' : 'BtnPunch') : dist <= 98 ? 'BtnKick' : '';
+          if (name) game.g.runType(game.all(name)[0], 'tapSelf');
+        }
+      } else game.g.pointer = { x: 0, y: 0, down: false };
+      game.step(1);
+    }
+    game.g.pointer = { x: 0, y: 0, down: false };
     game.step(2);
   },
   // 🗺 the hero on every gem in turn
@@ -1170,6 +1193,8 @@ test('🥷 stealth: seen for a second is caught (a life, back to the start); a b
   assert.deepEqual([game.errors, g2.errors, g3.errors], [[], [], []]);
 });
 
+// =====================================================});
+
 // ============================================================
 test('🧱 sandbox: taps break and place, the blueprint counts only the right blocks, a ghost can be off, and time can run out', () => {
   const made = (given: Record<string, unknown> = {}) => { const g = play(assembleGame(genreById('sandbox')!, given).project); g.step(2); return g; };
@@ -1222,6 +1247,125 @@ test('🧱 sandbox: taps break and place, the blueprint counts only the right bl
   assert.equal(endless.g.isOver, false, 'no limit: still going after ten minutes');
   assert.equal(endless.g.vars.clock, '∞');
   assert.deepEqual([slow.errors, endless.errors], [[], []]);
+});
+
+// ============================================================
+// 🥊 Fighting played closer: rounds, range, blocking, the meter, the special, the clock, winning and losing the match
+// ============================================================
+test('🥊 fighting: intro then fight; moving by held buttons; punch and kick by range; block takes 80% less; meter and special; clock; best of 3', () => {
+  const { project } = assembleGame(genreById('fighting')!, { level: 'normal', rounds: '3', secs: '30', special: 'on' });
+  const game = play(project);
+  game.step(2);
+  const v = game.g.vars;
+  const tap = (name: string) => { game.g.runType(game.all(name)[0], 'tapSelf'); game.step(1); };
+  const hold = (name: string | null, frames: number) => {
+    const n = name ? game.all(name)[0] : null;
+    game.g.pointer = n ? { x: n.cx, y: n.cy, down: true } : { x: 0, y: 0, down: false };
+    game.step(frames);
+    game.g.pointer = { x: 0, y: 0, down: false };
+  };
+  // the opponent's AI is held still (it is tested on its own below) so the numbers are exact
+  const calm = () => { for (const f of v.f.slice(1)) { f.ai.t = 999; f.ai.blkT = 0; f.ai.mv = 0; } };
+  assert.equal(v.phase, 'intro', 'it opens with the round announced');
+  assert.equal(v.note, 'ROUND 1');
+  tap('BtnPunch');
+  assert.equal(v.f[0].st, 'idle', 'no blows during the intro');
+  game.step(100);
+  assert.equal(v.phase, 'fight', 'then the fight is on');
+  calm();
+  // moving: ▶ held walks you toward the opponent, ◀ back; the opponent is never walked through
+  const x0 = v.f[0].x; hold('BtnRight', 30);
+  assert.ok(v.f[0].x > x0 + 50, `walked right (${x0} -> ${v.f[0].x})`);
+  hold('BtnRight', 200);
+  assert.ok(Math.abs(v.f[1].x - v.f[0].x) >= 57, 'stopped at the opponent');
+  const x1 = v.f[0].x; hold('BtnLeft', 20);
+  assert.ok(v.f[0].x < x1 - 30, 'walked back');
+  // out of range a punch whiffs: nothing is lost, nothing is gained
+  v.f[0].x = 60; v.f[1].x = 370; calm();
+  tap('BtnPunch'); game.step(30);
+  assert.equal(v.f[1].hp, 100, 'a punch from far away hits nothing');
+  assert.equal(v.f[0].meter, 0);
+  // in range: a punch does 6, fills the meter, stuns and pushes; its cooldown stops a second one at once
+  v.f[0].x = 150; v.f[1].x = 220; calm(); game.step(20);
+  tap('BtnPunch'); game.step(12);
+  assert.equal(v.f[1].hp, 94, 'punch: 6 damage');
+  assert.equal(v.f[0].meter, 12, 'the hitter’s meter fills');
+  assert.equal(v.f[1].st, 'hit', 'the one hit is stunned');
+  tap('BtnPunch');
+  assert.equal(v.f[0].st, 'punch', 'a second punch is possible once the first has ended');
+  game.step(40); calm();
+  // a kick is slower and harder, with a longer reach than a punch
+  v.f[0].x = 150; v.f[1].x = 245; v.f[1].hp = 100; calm(); game.step(20);
+  tap('BtnPunch'); game.step(15);
+  assert.equal(v.f[1].hp, 100, 'a punch does not reach 95 px');
+  game.step(40); calm();
+  tap('BtnKick'); game.step(5);
+  assert.equal(v.f[1].hp, 100, 'a kick is slower than a punch');
+  game.step(20);
+  assert.equal(v.f[1].hp, 87, 'kick: 13 damage at 95 px');
+  game.step(60); calm();
+  // block (held) takes 80% less and gives no stun
+  v.f[1].hp = 100; v.f[0].x = 150; v.f[1].x = 220; calm(); game.step(5);
+  game.g.pointer = { x: game.all('BtnBlock')[0].cx, y: game.all('BtnBlock')[0].cy, down: true }; game.step(2);
+  assert.equal(v.f[0].blk, true, 'holding 🛡 blocks');
+  v.f[1].ai.t = 0; v.f[1].ai.mv = 0;
+  const blow = () => { v.f[1].st = 'kick'; v.f[1].t = 0; v.f[1].did = false; v.f[1].cd = 0; game.step(25); };
+  v.f[0].hp = 100; blow();
+  assert.equal(Math.round(100 - v.f[0].hp), Math.round(13 * 0.2), `blocked kick hurts 20% (${100 - v.f[0].hp})`);
+  assert.equal(v.f[0].st, 'idle', 'a blocked blow does not stun');
+  game.g.pointer = { x: 0, y: 0, down: false }; game.step(2); calm();
+  v.f[0].hp = 100; v.f[1].st = 'idle'; v.f[1].cd = 0; v.f[0].x = 150; v.f[1].x = 220; blow();
+  assert.equal(100 - v.f[0].hp, 13, 'an unblocked kick hurts 13');
+  game.step(40);
+  // the special needs a full meter, costs it, and hits hard from further away
+  v.f[0].meter = 99; v.f[0].st = 'idle'; v.f[0].cd = 0; v.f[0].x = 120; v.f[1].x = 260; v.f[1].hp = 100; v.f[1].st = 'idle'; calm();
+  tap('BtnSpecial'); game.step(60);
+  assert.equal(v.f[1].hp, 100, 'no special without the full meter');
+  v.f[0].meter = 100; v.f[0].st = 'idle'; v.f[0].cd = 0; calm();
+  tap('BtnSpecial'); assert.equal(v.f[0].meter, 0, 'it spends the meter'); game.step(30);
+  assert.equal(v.f[1].hp, 70, 'special: 30 damage at 140 px');
+  // the clock: when it runs out the one with more health takes the round
+  game.step(60); v.f[0].st = 'idle'; v.f[1].st = 'idle'; v.f[0].hp = 80; v.f[1].hp = 20; v.time = 0.05; calm(); game.step(5);
+  assert.equal(v.phase, 'end'); assert.equal(v.note, 'TIME!');
+  assert.deepEqual(v.wins, [1, 0], 'more health wins on time');
+  game.step(130);
+  assert.equal(v.rnd, 2, 'round 2'); assert.equal(v.phase, 'intro'); assert.deepEqual([v.f[0].hp, v.f[1].hp], [100, 100], 'fresh health');
+  assert.equal(game.g.isOver, false, 'best of 3: one round is not the match');
+  // a K.O. wins round 2 and the match (2 of 3)
+  game.step(100); calm(); v.f[1].hp = 1; v.f[0].x = 150; v.f[1].x = 220; game.step(5);
+  tap('BtnPunch'); game.step(15);
+  assert.equal(v.f[1].st, 'ko'); assert.equal(v.note, 'K.O.!');
+  game.step(130);
+  assert.equal(v.won, 1); assert.equal(game.g.result, 'won', 'two rounds won the match');
+  assert.deepEqual(game.errors, []);
+});
+test('🥊 fighting: the opponent AI approaches and attacks by difficulty; losing two rounds loses a best-of-3; one round is a match; no special when off', () => {
+  // the AI closes the distance and lands blows on a fighter who stands still (a harder one hurts more and sooner)
+  const lost = (level: string) => {
+    const game = play(assembleGame(genreById('fighting')!, { level, rounds: '1', secs: '99' }).project);
+    game.step(2);
+    for (let f = 0; f < 60 * 12; f++) { game.step(1); if (game.g.vars.phase === 'end' || game.g.isOver) break; }
+    const v = game.g.vars; return { hp: v.f[0].hp, time: 99 - v.time, over: game.g.isOver, errors: game.errors };
+  };
+  const easy = lost('easy'), hard = lost('hard');
+  assert.ok(easy.hp < 100, `the easy opponent walks up and hits (${easy.hp})`);
+  assert.ok(hard.hp < easy.hp || hard.over, `the hard one hurts more in the same time (${hard.hp} vs ${easy.hp})`);
+  assert.deepEqual([easy.errors, hard.errors], [[], []]);
+  // two rounds lost = the match lost (best of 3)
+  const game = play(assembleGame(genreById('fighting')!, { rounds: '3', secs: '30' }).project);
+  game.step(2);
+  const v = game.g.vars;
+  for (let k = 0; k < 2; k++) { game.step(110); v.f[0].hp = 0; game.step(2); game.step(130); }
+  assert.equal(v.lost, 1); assert.equal(game.g.result, 'lost', 'two rounds lost');
+  // one round is the whole match
+  const one = play(assembleGame(genreById('fighting')!, { rounds: '1', secs: '30' }).project);
+  one.step(110); one.g.vars.f[1].hp = 0; one.step(2); one.step(130);
+  assert.equal(one.g.result, 'won', 'a single round won is the match');
+  // special off: the button does nothing even with a full meter
+  const off = play(assembleGame(genreById('fighting')!, { special: 'off' }).project);
+  off.step(110); const w = off.g.vars; w.f[0].meter = 100; w.f[0].x = 150; w.f[1].x = 220; w.f[1].ai.t = 999;
+  off.g.runType(off.all('BtnSpecial')[0], 'tapSelf'); off.step(40);
+  assert.equal(w.f[1].hp, 100, 'no special when it is off'); assert.equal(w.f[0].st, 'idle');
 });
 
 (globalThis as any).document = page;

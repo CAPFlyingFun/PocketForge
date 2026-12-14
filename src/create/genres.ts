@@ -25,6 +25,7 @@ import { filledNumber } from '../workflows/engine';
 import { match3Genre } from './genres/match3';
 import { quizGenre } from './genres/quiz';
 import { racingGenre } from './genres/racing';
+import { fightingGenre } from './genres/fighting';
 import { cardsGenre } from './genres/cards';
 import { tycoonGenre } from './genres/tycoon';
 import { pointclickGenre } from './genres/pointclick';
@@ -563,6 +564,7 @@ export const GENRES: GenreDef[] = [
   rtsGenre,
   stealthGenre,
   sandboxGenre,
+  fightingGenre,
 ];
 
 /** A genre by its id (null: none). */
