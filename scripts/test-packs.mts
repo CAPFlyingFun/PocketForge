@@ -813,9 +813,10 @@ await test('the official packs install from the real files, through a fake site 
     assert.deepEqual(r.problems, []);
   }
   const all = await lib.list();
-  assert.equal(all.filter((i) => i.kind === 'mechanic').length, MECHS.length);
+  // The starter pack's mechanics, and the idle pack's five (public/packs/pf.idle-mechanics.json)
+  assert.equal(all.filter((i) => i.kind === 'mechanic').length, MECHS.length + 5);
   assert.equal(all.filter((i) => i.kind === 'words').length, 1);
-  assert.ok(all.filter((i) => i.kind === 'mechanic').every((i) => i.source === 'pack:pf.starter-mechanics'));
+  assert.ok(all.filter((i) => i.kind === 'mechanic').every((i) => i.source === 'pack:pf.starter-mechanics' || i.source === 'pack:pf.idle-mechanics'));
   for (const e of OFFICIAL.index!.packs) assert.equal((await m.uninstall(e.id)).ok, true);
   assert.deepEqual(await lib.list(), []);
 });

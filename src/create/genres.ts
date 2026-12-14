@@ -498,10 +498,104 @@ export const mergeGenre: GenreDef = {
 };
 
 // ============================================================
+// 🪙 IDLE CLICKER (tap to earn, helpers earn for you)
+// ============================================================
+/** Helper a (price, gain a second) and a bigger one: the second costs this much more and earns this much more. GAME TUNING. */
+const BIG_HELPER = { price: 8, gain: 6 };
+/** A shop button's label, drawn over it: its name, how many are owned, and the price now. */
+const priceTag = (name: string, color = '#ffffff'): Op => ({
+  op: 'block.add', node: { name }, event: { type: 'drawGui' }, block: 'drawTextBox',
+  args: { text: `${name === 'Helper' ? '{helper}' : 'Factory'} ×{self.vars.owned}  —  🪙 {self.vars.cost}`, where: 'over', pin: 'tl', x: 0, y: 0, size: 15, color, font: 'rounded' },
+});
+/** A button to buy with: pays its price, adds to the income, then costs {growth} times as much. Made of ordinary blocks. */
+const buy = (name: string, price: string | number, gain: string | number): Op[] => [
+  { op: 'block.add', node: { name }, event: { type: 'create' }, block: 'setVar', args: { name: 'cost', of: 'self', value: price } },
+  { op: 'block.add', node: { name }, event: { type: 'create' }, block: 'setVar', args: { name: 'owned', of: 'self', value: 0 } },
+  { op: 'block.add', node: { name }, event: { type: 'tapSelf' }, block: 'ifThen', args: { what: 'game.vars.coins', op: '>=', value: 'self.vars.cost' } },
+  { op: 'block.add', node: { name }, event: { type: 'tapSelf' }, block: 'addGlobal', args: { name: 'coins', amount: '-self.vars.cost' } },
+  { op: 'block.add', node: { name }, event: { type: 'tapSelf' }, block: 'addGlobal', args: { name: 'income', amount: gain } },
+  { op: 'block.add', node: { name }, event: { type: 'tapSelf' }, block: 'addVar', args: { name: 'owned', of: 'self', amount: 1 } },
+  { op: 'block.add', node: { name }, event: { type: 'tapSelf' }, block: 'setVar', args: { name: 'cost', of: 'self', value: 'Math.ceil(self.vars.cost * 1.15)' } },
+  { op: 'block.add', node: { name }, event: { type: 'tapSelf' }, block: 'burst', args: { kind: 'smoke', emoji: '✨', count: '', where: '' } },
+  { op: 'block.add', node: { name }, event: { type: 'tapSelf' }, block: 'elseThen', args: {} },
+  { op: 'block.add', node: { name }, event: { type: 'tapSelf' }, block: 'ifReady', args: { name: 'poor', seconds: 1.5 } },
+  { op: 'block.add', node: { name }, event: { type: 'tapSelf' }, block: 'message', args: { text: 'Not enough coins yet 🪙', seconds: 1.2 } },
+  { op: 'block.add', node: { name }, event: { type: 'tapSelf' }, block: 'endIf', args: {} },
+];
+
+/** 🪙 An idle clicker: tap the big thing to earn; buy helpers that earn every second; start over for ⭐ bonuses. */
+export const idleGenre: GenreDef = {
+  id: 'idle',
+  icon: '🪙',
+  name: 'Idle clicker',
+  what: 'Tap the big thing to earn 🪙, then buy helpers that earn for you every second. The price of each goes up as you buy.',
+  words: 'idle clicker incremental tap click cookie coins upgrades helpers generators prestige tycoon grow',
+  gameName: 'My Idle Clicker',
+  goal: 'Won by earning enough 🪙. It can’t be lost: it keeps growing while you wait.',
+  questions: [
+    { id: 'thing', ask: 'What do you tap?', kind: 'choice', default: '🍪', options: looks(['🍪', 'a cookie'], ['🪙', 'a coin'], ['💎', 'a gem'], ['🌱', 'a seed'], ['⭐', 'a star']) },
+    { id: 'tap', ask: 'How much does one tap earn?', kind: 'number', default: 1, min: 1, max: 100 },
+    { id: 'helper', ask: 'What is the first helper called?', kind: 'choice', default: 'Helper', options: [opt('Helper', 'Helper', '🧑'), opt('Baker', 'Baker', '🧑‍🍳'), opt('Miner', 'Miner', '⛏️'), opt('Farmer', 'Farmer', '🧑‍🌾')] },
+    { id: 'price', ask: 'What does the first helper cost?', kind: 'number', default: 10, min: 1, max: 1000 },
+    { id: 'gain', ask: 'How much more does it earn every second?', kind: 'number', default: 1, min: 1, max: 100 },
+    { id: 'goal', ask: 'How many 🪙 to win?', kind: 'number', default: 1000, min: 50, max: 100000 },
+  ],
+  assemble: [
+    own('A calm room, with 🪙 coins, ⏱ income and ⭐ stars kept as the game’s own numbers', [
+      set('background', '#2a2540'), set('showScore', false),
+      { op: 'var.set', name: 'coins', value: 0 },
+      { op: 'var.set', name: 'income', value: 0 },
+      { op: 'var.set', name: 'stars', value: 0 },
+    ]),
+    own('The big {thing} to tap: each tap earns {tap}', [
+      { op: 'node.ensure', name: 'Tapper', look: { emoji: '{thing}', w: 150, h: 150 } },
+      { op: 'block.add', node: { name: 'Tapper' }, event: { type: 'create' }, block: 'message', args: { text: 'Tap it! 👆', seconds: 2 } },
+      { op: 'block.add', node: { name: 'Tapper' }, event: { type: 'tapSelf' }, block: 'addGlobal', args: { name: 'coins', amount: '{tap}' } },
+      { op: 'block.add', node: { name: 'Tapper' }, event: { type: 'tapSelf' }, block: 'burst', args: { kind: 'smoke', emoji: '🪙', count: '', where: '' } },
+      { op: 'copy.ensure', node: { name: 'Tapper' }, count: 1, at: [[90, 120]] },
+    ]),
+    own('Every second it earns what the helpers add, and the top says how you’re doing (🪙 and ⏱)', [
+      { op: 'block.add', node: { name: 'Tapper' }, event: { type: 'timer', param: '1' }, block: 'addGlobal', args: { name: 'coins', amount: 'game.vars.income' } },
+      { op: 'block.add', node: { name: 'Tapper' }, event: { type: 'drawGui' }, block: 'drawTextBox', args: { text: '🪙 {game.vars.coins}   ⏱ +{game.vars.income}/s', where: 'pin', pin: 'tc', x: 0, y: 8, size: 22, color: '#ffffff', font: 'rounded' } },
+    ]),
+    own('A {helper} to buy: {price} 🪙 at first, then dearer each time; it adds {gain} a second', [
+      { op: 'node.ensure', name: 'Helper', look: { emoji: '🧑', w: 64, h: 64 } },
+      ...buy('Helper', '{price}', '{gain}'),
+      priceTag('Helper'),
+      { op: 'copy.ensure', node: { name: 'Helper' }, count: 1, at: [[400, 140]] },
+    ]),
+    own('A bigger helper that costs more and earns much more', [
+      { op: 'node.ensure', name: 'Factory', look: { emoji: '🏭', w: 64, h: 64 } },
+      ...buy('Factory', `${BIG_HELPER.price} * {price}`, `${BIG_HELPER.gain} * {gain}`),
+      priceTag('Factory'),
+      { op: 'copy.ensure', node: { name: 'Factory' }, count: 1, at: [[560, 140]] },
+    ]),
+    own('A ⭐ button: start over for good bonuses once you have {goal} ÷ 2 🪙', [
+      { op: 'node.ensure', name: 'Star', look: { emoji: '🌟', w: 64, h: 64 } },
+      { op: 'block.add', node: { name: 'Star' }, event: { type: 'tapSelf' }, block: 'ifThen', args: { what: 'game.vars.coins', op: '>=', value: 'Math.ceil({goal} / 2)' } },
+      { op: 'block.add', node: { name: 'Star' }, event: { type: 'tapSelf' }, block: 'addGlobal', args: { name: 'stars', amount: 1 } },
+      { op: 'block.add', node: { name: 'Star' }, event: { type: 'tapSelf' }, block: 'setGlobal', args: { name: 'coins', value: 0 } },
+      { op: 'block.add', node: { name: 'Star' }, event: { type: 'tapSelf' }, block: 'setGlobal', args: { name: 'income', value: 'game.vars.stars * 2' } },
+      { op: 'block.add', node: { name: 'Star' }, event: { type: 'tapSelf' }, block: 'restartRoom', args: {} },
+      { op: 'block.add', node: { name: 'Star' }, event: { type: 'tapSelf' }, block: 'elseThen', args: {} },
+      { op: 'block.add', node: { name: 'Star' }, event: { type: 'tapSelf' }, block: 'ifReady', args: { name: 'poor', seconds: 1.5 } },
+      { op: 'block.add', node: { name: 'Star' }, event: { type: 'tapSelf' }, block: 'message', args: { text: 'Keep earning first ⭐', seconds: 1.2 } },
+      { op: 'block.add', node: { name: 'Star' }, event: { type: 'tapSelf' }, block: 'endIf', args: {} },
+      { op: 'block.add', node: { name: 'Star' }, event: { type: 'drawGui' }, block: 'drawTextBox', args: { text: '⭐ {game.vars.stars}  —  start over', where: 'over', pin: 'tl', x: 0, y: 0, size: 15, color: '#ffe38a', font: 'rounded' } },
+      { op: 'copy.ensure', node: { name: 'Star' }, count: 1, at: [[480, 280]] },
+    ]),
+    own('Won at {goal} 🪙', [
+      { op: 'block.add', node: { name: 'Tapper' }, event: { type: 'stepEnd' }, block: 'ifCompare', args: { what: 'game.vars.coins', op: '>=', value: '{goal}' } },
+      { op: 'block.add', node: { name: 'Tapper' }, event: { type: 'stepEnd' }, block: 'youWin', args: { text: 'You made it! 🏆' } },
+    ]),
+  ],
+};
+
+// ============================================================
 // Every genre
 // ============================================================
 /** ⚡ Every genre, in the order ⚡ Quick Create offers them. */
-export const GENRES: GenreDef[] = [platformerGenre, adventureGenre, shooterGenre, collectGenre, towerGenre, antGenre, flappyGenre, mergeGenre];
+export const GENRES: GenreDef[] = [platformerGenre, adventureGenre, shooterGenre, collectGenre, towerGenre, antGenre, flappyGenre, mergeGenre, idleGenre];
 
 /** A genre by its id (null: none). */
 export function genreById(id: string): GenreDef | null {

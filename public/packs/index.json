@@ -1,7 +1,7 @@
 {
   "format": "pocketforge-packs",
   "version": 1,
-  "updated": "2026-12-01",
+  "updated": "2026-12-14",
   "packs": [
     {
       "id": "pf.starter-mechanics",
@@ -25,6 +25,18 @@
       "file": "pf.more-words.json",
       "bytes": 29936,
       "hash": "n20.1ddoht50lfafhb",
+      "needs": []
+    },
+    {
+      "id": "pf.idle-mechanics",
+      "name": "Idle & clicker mechanics",
+      "icon": "🪙",
+      "version": 1,
+      "what": "Five pieces for tap-and-grow games, made of ordinary blocks you can change: tap to earn, income every second, a helper whose price keeps rising, start over for a ⭐ bonus, and win at a coin goal.",
+      "by": "PocketForge",
+      "file": "pf.idle-mechanics.json",
+      "bytes": 10776,
+      "hash": "89u.0wjyrlr0u3igz8",
       "needs": []
     }
   ]

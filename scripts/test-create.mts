@@ -136,6 +136,13 @@ const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = 
     for (const star of game.all('Star')) { clearOf(game, 'Snail', star); onto(hero, star); game.step(2); }
     game.step(2);
   },
+  // 🪙 tap the big thing (taps earn), buy a helper, let it earn: the goal is met by playing
+  idle: (game, a) => {
+    const goal = Number(a.goal);
+    game.g.vars.coins = goal - 1; game.step(2);
+    game.g.runType(game.all('Tapper')[0], 'tapSelf');
+    game.step(3);
+  },
   // 🗺 the hero on every gem in turn
   adventure: (game) => {
     const hero = game.all('Hero')[0];
@@ -289,9 +296,9 @@ for (const genre of GENRES) for (const [label, given] of variants(genre)) {
     assert.ok(lines.length >= 2 && lines.every((l) => l.trim().length > 4), 'it says what it made');
     assert.ok(project.objects.length >= 2, 'nodes');
     assert.ok(roomsOf(project)[0].scene.length >= 1, 'something placed');
-    assert.ok(project.objects.some((o) => o.playable) || genre.id === 'tower' || genre.id === 'ants' || genre.id === 'merge', 'a node the player controls');
+    assert.ok(project.objects.some((o) => o.playable) || genre.id === 'tower' || genre.id === 'ants' || genre.id === 'merge' || genre.id === 'idle', 'a node the player controls');
     whole(project);
-    hasGoal(project);
+    if (genre.id !== 'idle') hasGoal(project); // an idle clicker is only ever won: it keeps growing, it can't be lost
     const game = play(project);
     game.step(600);
     assert.deepEqual(game.errors, [], 'no error while it plays');
@@ -475,6 +482,36 @@ test('conditionHolds: is, isNot, in, given -- and a condition that tests nothing
 
 // ============================================================
 // 6. THE SHEETS (✨ New project, ⚡ Quick Create), in a stand-in page
+// ============================================================
+// 🪙 Idle clicker played closer: buying, rising prices, income, starting over
+// ============================================================
+test('🪙 idle: a tap earns; too poor buys nothing; a buy raises income and the price; income earns each second; ⭐ starts over', () => {
+  const { project } = assembleGame(genreById('idle')!, { price: 10, gain: 2, tap: 3, goal: 100000 });
+  const game = play(project);
+  game.step(2);
+  const [tapper, helper] = [game.all('Tapper')[0], game.all('Helper')[0]];
+  game.g.runType(tapper, 'tapSelf'); game.step(1);
+  assert.equal(game.g.vars.coins, 3, 'a tap earns 3');
+  game.g.runType(helper, 'tapSelf'); game.step(1);
+  assert.equal(game.g.vars.income, 0, 'too poor: nothing bought');
+  game.g.vars.coins = 10;
+  game.g.runType(helper, 'tapSelf'); game.step(1);
+  assert.deepEqual([game.g.vars.coins, game.g.vars.income, helper.vars.owned, helper.vars.cost], [0, 2, 1, 12], 'paid 10, +2 a second, now costs 12');
+  game.step(60 * 3 + 5);
+  assert.ok(Number(game.g.vars.coins) >= 6, `it earned while waiting (${game.g.vars.coins})`);
+  game.g.vars.coins = 60000;
+  game.g.runType(game.all('Star')[0], 'tapSelf'); game.step(5);
+  assert.equal(game.g.vars.stars, 1, 'a star');
+  assert.ok(Number(game.g.vars.coins) < 100, 'coins start over');
+  assert.deepEqual(game.errors, []);
+});
+
+if (failures.length) {
+  console.log(failures.join('\n\n'));
+  console.log(`\n${passed} passed, ${failures.length} failed`);
+  process.exit(1);
+}
+
 // ============================================================
 // (a .css import is nothing here; the page: just what ui.ts and the two sheets touch)
 register('data:text/javascript,' + encodeURIComponent('export async function load(url, context, next) { if (url.endsWith(\'.css\')) return { format: \'module\', source: \'\', shortCircuit: true }; return next(url, context); }'));
@@ -715,7 +752,7 @@ test('💬 Build with Say it: walk, skip, back, cancel, and the game made', () =
   assert.equal($$('[data-role="say-build"]').length, 1, 'the sheet is open');
   assert.ok($$('[data-role="sb-style"]').length >= 14, 'a card for each style');
   // a style not built yet: says what it needs and offers the nearest
-  $('[data-role="sb-style"][data-style="idle"]').click();
+  $('[data-role="sb-style"][data-style="match3"]').click();
   assert.ok($$('[data-role="sb-use-near"]').length === 1, 'the nearest ready style is offered');
   assert.ok($('[data-role="say-build"]').textContent.includes('still needs'), 'it says what is missing');
   $('[data-role="sb-back"]').click();
@@ -755,9 +792,4 @@ test('create.css: every target 44 px or more, text 13 px or more, the editor’s
   for (const v of ['--panel', '--panel-2', '--line', '--text', '--dim', '--accent', '--danger']) assert.ok(css.includes(`var(${v})`), v);
 });
 
-if (failures.length) {
-  console.log(failures.join('\n\n'));
-  console.log(`\n${passed} passed, ${failures.length} failed`);
-  process.exit(1);
-}
 console.log(`⚡ create: all ${passed} tests passed`);

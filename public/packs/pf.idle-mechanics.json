@@ -1,0 +1,535 @@
+{
+ "id": "pf.idle-mechanics",
+ "name": "Idle & clicker mechanics",
+ "icon": "🪙",
+ "version": 1,
+ "what": "Five pieces for tap-and-grow games, made of ordinary blocks you can change: tap to earn, income every second, a helper whose price keeps rising, start over for a ⭐ bonus, and win at a coin goal.",
+ "by": "PocketForge",
+ "needs": [],
+ "mechanics": [
+  {
+   "id": "pf.tap-to-earn",
+   "name": "Tap to earn",
+   "icon": "👆",
+   "version": 1,
+   "what": "Put it on the big thing you tap: each tap earns coins (or whatever you name), with a little pop.",
+   "words": "tap click clicker earn coins idle press cookie",
+   "source": "pack:pf.idle-mechanics",
+   "summary": "tap earns {per} {coins}",
+   "params": [
+    {
+     "key": "coins",
+     "label": "Counted in the game variable",
+     "kind": "var",
+     "default": "coins"
+    },
+    {
+     "key": "per",
+     "label": "Earned each tap",
+     "kind": "number",
+     "default": 1,
+     "min": 1,
+     "max": 1000000
+    },
+    {
+     "key": "emoji",
+     "label": "Pop looks like",
+     "kind": "text",
+     "default": "🪙"
+    }
+   ],
+   "makes": {
+    "events": [
+     {
+      "type": "tapSelf",
+      "actions": [
+       {
+        "block": "addGlobal",
+        "args": {
+         "name": "{coins}",
+         "amount": "{per}"
+        }
+       },
+       {
+        "block": "burst",
+        "args": {
+         "kind": "smoke",
+         "emoji": "{emoji}",
+         "count": "",
+         "where": ""
+        }
+       }
+      ]
+     },
+     {
+      "type": "create",
+      "actions": [
+       {
+        "block": "setHud",
+        "args": {
+         "text": "{emoji} {{coins}}"
+        }
+       }
+      ]
+     }
+    ],
+    "globals": [
+     {
+      "name": "{coins}",
+      "value": 0
+     }
+    ]
+   }
+  },
+  {
+   "id": "pf.income-per-second",
+   "name": "Income every second",
+   "icon": "⏱️",
+   "version": 1,
+   "what": "Earns by itself every second, as much as the game’s ‘income’ number says. Buying helpers makes that number bigger. Shows both at the top.",
+   "words": "income per second idle passive auto earn generator",
+   "source": "pack:pf.idle-mechanics",
+   "summary": "adds {income} {coins} a second",
+   "params": [
+    {
+     "key": "coins",
+     "label": "Counted in the game variable",
+     "kind": "var",
+     "default": "coins"
+    },
+    {
+     "key": "income",
+     "label": "Income a second (game variable)",
+     "kind": "var",
+     "default": "income"
+    },
+    {
+     "key": "emoji",
+     "label": "Looks like",
+     "kind": "text",
+     "default": "🪙"
+    }
+   ],
+   "makes": {
+    "events": [
+     {
+      "type": "create",
+      "actions": [
+       {
+        "block": "setHud",
+        "args": {
+         "text": "{emoji} {{coins}}   ⏱ +{{income}}/s"
+        }
+       }
+      ]
+     },
+     {
+      "type": "timer",
+      "param": "1",
+      "actions": [
+       {
+        "block": "addGlobal",
+        "args": {
+         "name": "{coins}",
+         "amount": "game.vars.{income}"
+        }
+       },
+       {
+        "block": "setHud",
+        "args": {
+         "text": "{emoji} {{coins}}   ⏱ +{{income}}/s"
+        }
+       }
+      ]
+     }
+    ],
+    "globals": [
+     {
+      "name": "{coins}",
+      "value": 0
+     },
+     {
+      "name": "{income}",
+      "value": 0
+     }
+    ]
+   }
+  },
+  {
+   "id": "pf.buy-upgrade",
+   "name": "Buy a helper (price goes up)",
+   "icon": "🛒",
+   "version": 1,
+   "what": "Put it on a button: tap to pay coins and get more income every second. Each buy costs more than the last. It shows its price and how many you own.",
+   "words": "buy upgrade shop helper generator price cost idle auto clicker",
+   "source": "pack:pf.idle-mechanics",
+   "summary": "costs {price} {coins}, adds {gain}/s",
+   "params": [
+    {
+     "key": "coins",
+     "label": "Paid in the game variable",
+     "kind": "var",
+     "default": "coins"
+    },
+    {
+     "key": "income",
+     "label": "Income a second (game variable)",
+     "kind": "var",
+     "default": "income"
+    },
+    {
+     "key": "label",
+     "label": "Its name",
+     "kind": "text",
+     "default": "Helper"
+    },
+    {
+     "key": "price",
+     "label": "First price",
+     "kind": "number",
+     "default": 10,
+     "min": 1,
+     "max": 1000000000
+    },
+    {
+     "key": "gain",
+     "label": "Adds each second",
+     "kind": "number",
+     "default": 1,
+     "min": 1,
+     "max": 1000000
+    },
+    {
+     "key": "growth",
+     "label": "Price grows by (×)",
+     "kind": "number",
+     "default": 1.15,
+     "min": 1.01,
+     "max": 3
+    },
+    {
+     "key": "text",
+     "label": "Says when too poor",
+     "kind": "text",
+     "default": "Not enough coins yet 🪙"
+    }
+   ],
+   "makes": {
+    "events": [
+     {
+      "type": "create",
+      "actions": [
+       {
+        "block": "setVar",
+        "args": {
+         "name": "cost",
+         "of": "self",
+         "value": "{price}"
+        }
+       },
+       {
+        "block": "setVar",
+        "args": {
+         "name": "owned",
+         "of": "self",
+         "value": 0
+        }
+       }
+      ]
+     },
+     {
+      "type": "tapSelf",
+      "actions": [
+       {
+        "block": "ifThen",
+        "args": {
+         "what": "game.vars.{coins}",
+         "op": ">=",
+         "value": "self.vars.cost"
+        }
+       },
+       {
+        "block": "addGlobal",
+        "args": {
+         "name": "{coins}",
+         "amount": "-self.vars.cost"
+        }
+       },
+       {
+        "block": "addGlobal",
+        "args": {
+         "name": "{income}",
+         "amount": "{gain}"
+        }
+       },
+       {
+        "block": "addVar",
+        "args": {
+         "name": "owned",
+         "of": "self",
+         "amount": 1
+        }
+       },
+       {
+        "block": "setVar",
+        "args": {
+         "name": "cost",
+         "of": "self",
+         "value": "Math.ceil(self.vars.cost * {growth})"
+        }
+       },
+       {
+        "block": "burst",
+        "args": {
+         "kind": "smoke",
+         "emoji": "✨",
+         "count": "",
+         "where": ""
+        }
+       },
+       {
+        "block": "elseThen",
+        "args": {}
+       },
+       {
+        "block": "ifReady",
+        "args": {
+         "name": "poor",
+         "seconds": 1.5
+        }
+       },
+       {
+        "block": "message",
+        "args": {
+         "text": "{text}",
+         "seconds": 1.2
+        }
+       },
+       {
+        "block": "endIf",
+        "args": {}
+       }
+      ]
+     },
+     {
+      "type": "drawGui",
+      "actions": [
+       {
+        "block": "drawTextBox",
+        "args": {
+         "text": "{label} ×{self.vars.owned}  —  🪙 {self.vars.cost}",
+         "where": "over",
+         "pin": "tl",
+         "x": 0,
+         "y": 0,
+         "size": 16,
+         "color": "#ffffff",
+         "font": "rounded"
+        }
+       }
+      ]
+     }
+    ],
+    "globals": [
+     {
+      "name": "{coins}",
+      "value": 0
+     },
+     {
+      "name": "{income}",
+      "value": 0
+     }
+    ]
+   }
+  },
+  {
+   "id": "pf.prestige",
+   "name": "Start over for a bonus",
+   "icon": "🌟",
+   "version": 1,
+   "what": "Put it on a button: once you have enough coins, tap it to start over with ⭐ stars. Each star adds extra income every second for good.",
+   "words": "prestige rebirth reset ascend stars restart idle bonus",
+   "source": "pack:pf.idle-mechanics",
+   "summary": "restart at {need} {coins} for ⭐",
+   "params": [
+    {
+     "key": "coins",
+     "label": "Counted in the game variable",
+     "kind": "var",
+     "default": "coins"
+    },
+    {
+     "key": "income",
+     "label": "Income a second (game variable)",
+     "kind": "var",
+     "default": "income"
+    },
+    {
+     "key": "stars",
+     "label": "Stars (game variable)",
+     "kind": "var",
+     "default": "stars"
+    },
+    {
+     "key": "need",
+     "label": "Coins needed",
+     "kind": "number",
+     "default": 1000,
+     "min": 10,
+     "max": 1000000000
+    },
+    {
+     "key": "bonus",
+     "label": "Each star adds per second",
+     "kind": "number",
+     "default": 1,
+     "min": 1,
+     "max": 1000
+    },
+    {
+     "key": "text",
+     "label": "Says when too poor",
+     "kind": "text",
+     "default": "Keep earning first ⭐"
+    }
+   ],
+   "makes": {
+    "events": [
+     {
+      "type": "tapSelf",
+      "actions": [
+       {
+        "block": "ifThen",
+        "args": {
+         "what": "game.vars.{coins}",
+         "op": ">=",
+         "value": "{need}"
+        }
+       },
+       {
+        "block": "addGlobal",
+        "args": {
+         "name": "{stars}",
+         "amount": 1
+        }
+       },
+       {
+        "block": "setGlobal",
+        "args": {
+         "name": "{coins}",
+         "value": 0
+        }
+       },
+       {
+        "block": "setGlobal",
+        "args": {
+         "name": "{income}",
+         "value": "game.vars.{stars} * {bonus}"
+        }
+       },
+       {
+        "block": "restartRoom",
+        "args": {}
+       },
+       {
+        "block": "elseThen",
+        "args": {}
+       },
+       {
+        "block": "ifReady",
+        "args": {
+         "name": "poor",
+         "seconds": 1.5
+        }
+       },
+       {
+        "block": "message",
+        "args": {
+         "text": "{text}",
+         "seconds": 1.2
+        }
+       },
+       {
+        "block": "endIf",
+        "args": {}
+       }
+      ]
+     },
+     {
+      "type": "drawGui",
+      "actions": [
+       {
+        "block": "drawTextBox",
+        "args": {
+         "text": "⭐ {{stars}}  —  start over at 🪙 {need}",
+         "where": "over",
+         "pin": "tl",
+         "x": 0,
+         "y": 0,
+         "size": 16,
+         "color": "#ffe38a",
+         "font": "rounded"
+        }
+       }
+      ]
+     }
+    ],
+    "globals": [
+     {
+      "name": "{stars}",
+      "value": 0
+     }
+    ]
+   }
+  },
+  {
+   "id": "pf.win-at-coins",
+   "name": "Win at a coin goal",
+   "icon": "🏆",
+   "version": 1,
+   "what": "Win the game once the coins reach a goal.",
+   "words": "win goal coins reach target idle finish",
+   "source": "pack:pf.idle-mechanics",
+   "summary": "win at {goal} {coins}",
+   "params": [
+    {
+     "key": "coins",
+     "label": "Counted in the game variable",
+     "kind": "var",
+     "default": "coins"
+    },
+    {
+     "key": "goal",
+     "label": "Coins to win",
+     "kind": "number",
+     "default": 5000,
+     "min": 1,
+     "max": 1000000000
+    }
+   ],
+   "makes": {
+    "events": [
+     {
+      "type": "stepEnd",
+      "actions": [
+       {
+        "block": "ifCompare",
+        "args": {
+         "what": "game.vars.{coins}",
+         "op": ">=",
+         "value": "{goal}"
+        }
+       },
+       {
+        "block": "youWin",
+        "args": {
+         "text": "You made it! 🏆"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}
