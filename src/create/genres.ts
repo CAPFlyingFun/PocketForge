@@ -30,6 +30,7 @@ import { tycoonGenre } from './genres/tycoon';
 import { pointclickGenre } from './genres/pointclick';
 import { rpgbattleGenre } from './genres/rpgbattle';
 import { vnovelGenre } from './genres/vnovel';
+import { rtsGenre } from './genres/rts';
 export type { GenreDef, GenreStep, GenreWorkflowStep, GenreOpsStep } from './genreKit';
 export { isWorkflowStep } from './genreKit';
 
@@ -557,6 +558,7 @@ export const GENRES: GenreDef[] = [
   pointclickGenre,
   rpgbattleGenre,
   vnovelGenre,
+  rtsGenre,
 ];
 
 /** A genre by its id (null: none). */

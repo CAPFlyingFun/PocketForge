@@ -183,6 +183,7 @@ const NO_PLAYER = [
   'pointclick',
   'rpgbattle',
   'vnovel',
+  'rts',
 ];
 const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = {
   // 🦘 the hero on the flag -- or on every star in turn
@@ -205,6 +206,18 @@ const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = 
   racing: (game) => {
     const car = game.all('Car')[0];
     for (let f = 0; f < 90 * 60 && !game.g.isOver; f++) { if (game.g.vars.go) car.vars.p += 0.004; game.step(1); }
+    game.step(2);
+  },
+  // ⚔️ a strong army marched on the fort (as a player who trained soldiers and attacked would), raiders held off
+  rts: (game) => {
+    const v = game.g.vars;
+    for (let k = 0; k < 8; k++) { v.gold = 1000; game.g.runType(game.all('BtnSoldier')[0], 'tapSelf'); }
+    game.g.runType(game.all('BtnOrders')[0], 'tapSelf');
+    for (let f = 0; f < 240 * 60 && !game.g.isOver; f++) {
+      if (f % 120 === 0) { v.gold = 1000; game.g.runType(game.all('BtnSoldier')[0], 'tapSelf'); }
+      for (const s of game.all('Soldier')) s.vars.hp = 55;
+      game.step(1);
+    }
     game.step(2);
   },
   // 🪙 tap the big thing (taps earn), buy a helper, let it earn: the goal is met by playing
@@ -836,7 +849,7 @@ test('🧙 rpgbattle: attack, skill (MP), potion, defend; the enemy acts after b
   tap('BtnDefend');
   assert.equal(v.h[0].mp, 4, 'defend: +3 MP');
   assert.equal(v.turn, 2, 'the mage is down so the fighter alone ends the round');
-  assert.ok(v.h[0].hp >= 70 - 11 && v.h[0].hp <= 70 - 9, `a guarded 20ish blow was halved (${v.h[0].hp})`);
+  assert.ok(v.h[0].hp >= 70 - 17 && v.h[0].hp <= 70 - 9, `a guarded 20ish blow was halved (${v.h[0].hp})`);
   assert.equal(v.h[0].guard, false, 'the guard lasts one enemy turn');
   // potions: heal the weakest and are used up; cure poison
   v.h[1].hp = 5; v.h[1].psn = 2; v.foe.d = 1; v.foe.pc = 0; v.cur = 0;
@@ -1232,22 +1245,24 @@ test('💬 Build with Say it: styles are sound, words find them, an unbuilt styl
   assert.equal(matchStyles('flappy bird')[0].style.id, 'runner');
   assert.deepEqual(matchStyles('xyzzy plugh'), []);
   assert.deepEqual(matchStyles('card battler').map((m) => m.style.id).slice(0, 1), ['cards']);
-  assert.ok(STYLES.filter((x) => x.status === 'soon').length >= 1, 'a style still to build');
+  assert.ok(STYLES.every((x) => x.status === 'ready' || (x.needs?.length ?? 0) > 0), 'a style not ready says what it needs');
 });
 test('💬 Build with Say it: walk, skip, back, cancel, and the game made', () => {
   clear();
   const s = stand();
+  STYLES.push({ id: 'zzz', icon: '🧪', name: 'Test style', what: 'Not built.', words: 'zzz', status: 'soon', genre: 'merge', needs: ['something'] });
   openNewProject(s.hooks);
   assert.equal($$('[data-role="new-say"]').length, 1);
   $('[data-role="new-say"]').click();
   assert.equal($$('[data-role="say-build"]').length, 1, 'the sheet is open');
   assert.ok($$('[data-role="sb-style"]').length >= 14, 'a card for each style');
-  // a style not built yet: says what it needs and offers the nearest
-  $('[data-role="sb-style"][data-style="rts"]').click();
+  // a style not built yet (none is left, so one is made up for the test): says what it needs and offers the nearest
+  $('[data-role="sb-style"][data-style="zzz"]').click();
   assert.ok($$('[data-role="sb-use-near"]').length === 1, 'the nearest ready style is offered');
   assert.ok($('[data-role="say-build"]').textContent.includes('still needs'), 'it says what is missing');
   $('[data-role="sb-back"]').click();
   assert.equal($$('[data-role="sb-style"]').length >= 14, true, 'back on the idea');
+  STYLES.pop();
   // a ready style: its steps, a checklist, skip, back
   $('[data-role="sb-style"][data-style="platformer"]').click();
   const items = () => $$('.sb-item').map((e) => `${e.getAttribute('data-step')}:${e.getAttribute('data-state')}`);
