@@ -452,6 +452,8 @@ export interface GameAction {
 }
 
 export interface ProjectSettings {
+  /** ⏳ The loading screen every room without one of its own goes in behind (left out: none). */
+  loading?: LoadingScreen;
   /** 📏 How lengths are SHOWN and typed (mm, cm, m, km; left out: m), and how many world units a metre is (left out: 32).
    *  Changing the unit never resizes the world. placement.ts */
   unit?: 'mm' | 'cm' | 'm' | 'km';
@@ -623,6 +625,45 @@ export interface Story {
   pause?: boolean;
 }
 
+/**
+ * ⏳ A LOADING SCREEN: what covers the game while a room (or the game) starts and its models load (loadingScreen.ts).
+ * Every field is optional; a room's own replaces the game's (ProjectSettings.loading) whole.
+ */
+export interface LoadingScreen {
+  /** Shown (true when left out of a screen that exists); false: this room has none, whatever the game's says. */
+  on?: boolean;
+  /** Colour behind everything ('#101018'). */
+  background?: string;
+  /** A picture over the background: an image asset's name, and how it fills the screen ('cover'). */
+  image?: string;
+  fit?: 'cover' | 'contain' | 'stretch';
+  /** A logo: an image asset's name, its width as a share of the screen's (0.1 to 1: 0.4) and its height down the screen (0 to 1: 0.35). */
+  logo?: string;
+  logoSize?: number;
+  logoY?: number;
+  /** Big words (a title) and a message or tips (lines; more than one line rotate every few seconds). */
+  title?: string;
+  text?: string;
+  textColour?: string;
+  /** The words' size in game pixels (message 18; the title is twice that). */
+  textSize?: number;
+  /** Where the words go down the screen (0 to 1: 0.6). */
+  textY?: number;
+  /** The progress: a bar, dots or none ('bar'), its colour and its height down the screen (0 to 1: 0.85). */
+  bar?: 'bar' | 'dots' | 'none';
+  barColour?: string;
+  barY?: number;
+  /** It stays at least this long (seconds: 0.8), and no longer than this however slow a model is (12). */
+  minSeconds?: number;
+  maxSeconds?: number;
+  /** How long it takes to cover the game and to uncover it (0.35). */
+  fadeSeconds?: number;
+  /** Wait for the room's 3D models to be ready (true). */
+  waitForModels?: boolean;
+  /** Also cover the game as it first starts (true). */
+  atStart?: boolean;
+}
+
 /** How a room is gone into (🎬). */
 export type TransitionKind = 'fade' | 'wipe' | 'iris' | 'slide' | 'zoom' | 'crossfade' | 'cut';
 export interface Transition {
@@ -686,6 +727,8 @@ export interface Room {
   background?: string;
   /** 🎬 How the game goes into this room (a fade to black when left out). */
   transition?: Transition;
+  /** ⏳ Its own loading screen (left out: the game's, if it has one). */
+  loading?: LoadingScreen;
   /** 🖥 The score, ❤️ lives, 💚 health bar and 🎯 goal at the top: shown (true) or not (false) in this room. Left out:
    *  shown -- but on a TITLE SCREEN (the first of several rooms, with a button that goes on to another room) not. */
   hud?: boolean;

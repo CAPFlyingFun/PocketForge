@@ -26,6 +26,7 @@
 //     game made, what can't be made said in the sheet, ‹ back; every control with a data-role; create.css's targets
 //     44 px and more, its text 13 px and more, the editor's own colours.
 // ------------------------------------------------------------
+import { loadingFor, fullLoading, tipNow } from '../src/loadingScreen.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
@@ -1536,6 +1537,43 @@ test('🎲 board: a tap rolls and the pawn hops that many tiles; taps are ignore
   assert.equal(kinds.filter((x) => x === 'k').length, kinds.filter((x) => x === 'l').length, 'snakes and ladders pair up');
   assert.ok(kinds.every((x, i) => (x !== 'k' && x !== 'l') || (sp.g.vars.jump[i] >= 0 && sp.g.vars.jump[i] < 39)));
   assert.equal(kinds[0], 'n');
+});
+
+// ============================================================
+// ⏳ A loading screen: what covers the game while it starts and a room is gone into (loadingScreen.ts, runtime `going`)
+test('⏳ loading screen: the game starts behind it for at least its time; a room goes in behind it; its own beats the game\'s; off means none', () => {
+  const base = assembleGame(genreById('idle')!, {}).project;
+  // none unless asked for
+  assert.equal(loadingFor(base.rooms[0], base), null);
+  assert.equal(play(base).g.going, null, 'no loading screen: the game starts at once');
+  // the game's own, for every room
+  const p = structuredClone(base);
+  p.settings.loading = { minSeconds: 1, fadeSeconds: 0.2, maxSeconds: 5, title: 'Hi', text: 'one\ntwo' };
+  assert.equal(loadingFor(p.rooms[0], p)!.title, 'Hi');
+  assert.equal(fullLoading({ minSeconds: 999, fadeSeconds: -1 }).minSeconds, 30, 'numbers held to their ranges');
+  assert.equal(tipNow('one\ntwo', 0), 'one'); assert.equal(tipNow('one\ntwo', 3.1), 'two', 'tips rotate every 3 seconds');
+  const game = play(p);
+  assert.ok(game.g.going && game.g.going.load, 'the start is covered');
+  const t0 = game.g.time;
+  game.step(30);   // half a second
+  assert.ok(game.g.going, 'still covered at half a second (the least is a second)');
+  assert.equal(game.g.time, t0, 'the game waits behind it');
+  game.step(60);   // 1.5 s: the least has passed; the fade away takes 0.2 more
+  game.step(30);
+  assert.equal(game.g.going, null, 'uncovered once the time has passed and nothing is loading');
+  game.step(10);
+  assert.ok(game.g.time > t0, 'and the game runs');
+  // a room goes in behind it: covered out, held, in
+  game.g.restartRoom();
+  assert.ok(game.g.going?.load, 'going to a room shows it');
+  game.step(40); assert.ok(game.g.going, 'held for its time'); game.step(100); assert.equal(game.g.going, null);
+  // a room's own replaces the game's; off means none
+  const own = structuredClone(p); own.rooms[0].loading = { title: 'Mine', minSeconds: 0.1 };
+  assert.equal(loadingFor(own.rooms[0], own)!.title, 'Mine');
+  const off = structuredClone(p); off.rooms[0].loading = { on: false };
+  assert.equal(loadingFor(off.rooms[0], off), null);
+  assert.equal(play(off).g.going, null, 'off for this room: the game starts at once');
+  assert.deepEqual(game.errors, []);
 });
 
 (globalThis as any).document = page;

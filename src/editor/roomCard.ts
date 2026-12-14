@@ -19,7 +19,7 @@ import { gameView } from '../views';
 import { viewPick } from './viewPick';
 
 /** (the room's other sheets, opened from here: set by the editor) */
-export const roomSheets: { transition?: (r: Room) => void; music?: (r: Room) => void; threeD?: (r: Room) => void; toRoom?: () => void } = {};
+export const roomSheets: { transition?: (r: Room) => void; loading?: (r: Room) => void; music?: (r: Room) => void; threeD?: (r: Room) => void; toRoom?: () => void } = {};
 
 const lab = (label: string, input: HTMLElement) => h('label', { class: 'field' }, h('span', null, label), input);
 const tick = (label: string, on: boolean, set: (v: boolean) => void) =>
@@ -82,6 +82,7 @@ export function roomCard(): HTMLElement {
       (v) => { if (v === undefined) delete room.viewAngle; else room.viewAngle = v; changed('scene'); again(); }, 'room-view')),
     h('div', { class: 'row-btns' },
       roomSheets.transition && h('button', { class: 'btn small', onclick: () => roomSheets.transition!(room) }, '🎬 Transition…'),
+      roomSheets.loading && h('button', { class: 'btn small', onclick: () => roomSheets.loading!(room) }, '⏳ Loading screen…'),
       roomSheets.music && h('button', { class: 'btn small', onclick: () => roomSheets.music!(room) }, `🎵 Music${room.music ? `: ${room.music}` : '…'}`),
       roomSheets.threeD && h('button', { class: 'btn small', onclick: () => roomSheets.threeD!(room) }, `🧊 3D${room.view3d?.on ? ' (on)' : '…'}`)),
     roomCameraFields(room, again),

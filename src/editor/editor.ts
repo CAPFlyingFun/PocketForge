@@ -17,6 +17,8 @@ import { resumeOnLoad, runningTutorial } from '../tutorial/engine';
 import { autoHide, keepFullHeight, screenLine } from '../autoHide';
 import { editorHooks, playWatch } from '../tutorial/hooks';
 import type { TileDef } from '../types';
+import type { LoadingScreen } from '../types';
+import { drawLoadingScreen, fullLoading, LOADING_DEFAULT } from '../loadingScreen';
 import type { ObjectDef, Project } from '../types';
 import { existingStudio, PREVIEW_ID } from './studioRef';
 import { Game, type LogWhere } from '../runtime';
@@ -868,6 +870,7 @@ export function startEditor(root: HTMLElement) {
         tile('🧊', '3D', room.view3d?.on ? 'plays in 3D' : 'off', () => room3dSheet(room)),
         tile('🎥', '3D cameras', (room.cameras3d ?? []).length ? `${(room.cameras3d ?? []).length} here` : 'add one', () => ((room.cameras3d ?? []).length ? showCameras() : addCamera())),
         tile('🎬', 'Transition in', room.transition ? room.transition.kind : 'none', () => transitionSheet(room)),
+        tile('⏳', 'Loading screen', room.loading ? (room.loading.on === false ? 'off' : 'its own') : p.settings.loading ? 'the game’s' : 'none', () => loadingSheet(room)),
         tile('🎵', 'Music', room.music ? room.music : room.music === '' ? 'silence' : 'the game’s', () => roomMusicSheet(room.id)),
         tile('🎨', 'Background', room.background ? 'its own' : 'the game’s', () => treeHooks.background()),
         tile('▦', 'Grid', `${room.tiles?.size ?? TILE_SIZE} px cells`, () => gridSheet()),
@@ -1746,6 +1749,7 @@ function roomCameraSheet(room: Room) {
   sheet(`📐 "${room.name}": size & camera`, body);
 }
 roomSheets.transition = (r) => transitionSheet(r);
+roomSheets.loading = (r) => loadingSheet(r);
 roomSheets.music = (r) => roomMusicSheet(r.id);
 roomSheets.threeD = (r) => room3dSheet(r);
 
@@ -1767,6 +1771,95 @@ function transitionSheet(room: Room) {
     h('p', { class: 'hint tiny' }, 'A Go to room / Next room block can choose another kind for that one trip.'),
   ));
 }
+
+/**
+ * ⏳ A LOADING SCREEN (Joshua, 2026-12-14): what covers the game while a room (or the game) starts and its models load --
+ * a colour or a picture, a logo, a title and tips, a progress bar, how long it stays, and whether it waits for the room's
+ * 3D models. For this room, or the whole game (every room without its own). Drawn by loadingScreen.ts, as the game draws it.
+ */
+function loadingSheet(room: Room) {
+  const p = state.project;
+  let scope: 'room' | 'game' = room.loading || !p.settings.loading ? 'room' : 'game';
+  const images = () => p.assets.filter((a) => a.mime.startsWith('image/'));
+  const cache = new Map<string, HTMLImageElement>();
+  const imageOf = (name: string): CanvasImageSource | null => {
+    const a = images().find((x) => x.name === name); if (!a) return null;
+    let im = cache.get(a.id);
+    if (!im) { im = new Image(); im.onload = () => draw(); im.src = a.dataUrl; cache.set(a.id, im); }
+    return im.complete && im.naturalWidth ? im : null;
+  };
+  const target = (): LoadingScreen => scope === 'room' ? (room.loading ??= { ...(p.settings.loading ?? {}), on: true }) : (p.settings.loading ??= { on: true });
+  const w = room.width ?? p.settings.width, hh = room.height ?? p.settings.height;
+  const canvas = h('canvas', { class: 'loading-preview', width: 360, height: Math.max(120, Math.round(360 * hh / w)), 'data-role': 'loading-preview' }) as HTMLCanvasElement;
+  canvas.style.cssText = 'height:240px;width:auto;max-width:100%;border-radius:10px;border:1px solid var(--line);display:block;margin:6px auto';
+  let t0 = performance.now(), timer = 0;
+  const cur = () => scope === 'room' ? room.loading : p.settings.loading;
+  function draw() {
+    const cfg = fullLoading(cur() ?? { on: true });
+    const ctx = canvas.getContext('2d')!;
+    const k = canvas.width / w;
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    const time = (performance.now() - t0) / 1000;
+    drawLoadingScreen(ctx, w, hh, cfg, { progress: (time % 3) / 3, time, alpha: 1, imageOf });
+  }
+  const save = () => { changed('scene'); draw(); };
+  const body = h('div', null);
+  const field = (label: string, input: HTMLElement, hint = '') => h('label', { class: 'field', title: hint }, h('span', null, label), input);
+  const text = (key: 'title' | 'text', label: string, ph: string, multi = false) => field(label, multi
+    ? h('textarea', { rows: 2, placeholder: ph, value: String(target()[key] ?? ''), oninput: (e: Event) => { target()[key] = (e.target as HTMLTextAreaElement).value; save(); } })
+    : h('input', { type: 'text', placeholder: ph, value: String(target()[key] ?? ''), oninput: (e: Event) => { target()[key] = (e.target as HTMLInputElement).value; save(); } }));
+  const colour = (key: 'background' | 'textColour' | 'barColour', label: string) => field(label, h('input', { type: 'color', value: String(fullLoading(target())[key]), oninput: (e: Event) => { target()[key] = (e.target as HTMLInputElement).value; save(); } }));
+  const num = (key: 'minSeconds' | 'maxSeconds' | 'fadeSeconds' | 'textSize' | 'logoSize' | 'logoY' | 'textY' | 'barY', label: string, step: number, lo: number, hi: number, hint = '') =>
+    field(label, h('input', { type: 'number', inputmode: 'decimal', step, min: lo, max: hi, value: Number(fullLoading(target())[key]), onchange: (e: Event) => { target()[key] = Math.max(lo, Math.min(hi, Number((e.target as HTMLInputElement).value) || 0)); save(); } }), hint);
+  const pick = (key: 'image' | 'logo', label: string) => field(label, h('select', { onchange: (e: Event) => { target()[key] = (e.target as HTMLSelectElement).value; save(); } },
+    h('option', { value: '' }, '— none —'), images().map((a) => h('option', { value: a.name, selected: target()[key] === a.name }, a.name))),
+    images().length ? '' : 'Add a picture in the Assets first');
+  const check = (key: 'waitForModels' | 'atStart', label: string) => h('label', { class: 'field' }, h('span', null, label),
+    h('input', { type: 'checkbox', checked: fullLoading(target())[key], onchange: (e: Event) => { target()[key] = (e.target as HTMLInputElement).checked; save(); } }));
+  function fill() {
+    const cfg = cur();
+    const on = !!cfg && cfg.on !== false;
+    body.replaceChildren(
+      h('div', { class: 'seg', 'data-role': 'loading-scope' },
+        h('button', { class: 'btn small' + (scope === 'room' ? ' on' : ''), onclick: () => { scope = 'room'; fill(); } }, `This room`),
+        h('button', { class: 'btn small' + (scope === 'game' ? ' on' : ''), onclick: () => { scope = 'game'; fill(); } }, 'Every room')),
+      h('p', { class: 'hint tiny' }, scope === 'room' ? `Only going into "${room.name}". A room's own screen replaces the game's.` : 'Every room without a screen of its own goes in behind this one, and so does the start of the game.'),
+      h('label', { class: 'field' }, h('span', null, 'Show a loading screen'),
+        h('input', { type: 'checkbox', 'data-role': 'loading-on', checked: on, onchange: (e: Event) => {
+          const v = (e.target as HTMLInputElement).checked;
+          if (scope === 'room') { if (v) target().on = true; else room.loading = { ...(room.loading ?? {}), on: false }; }
+          else if (v) target().on = true; else delete p.settings.loading;
+          changed('scene'); fill();
+        } })),
+      on ? h('div', null,
+        canvas,
+        h('div', { class: 'sec5' }, 'Look'),
+        colour('background', 'Background colour'), pick('image', 'Background picture'),
+        field('Picture fills', h('select', { onchange: (e: Event) => { target().fit = (e.target as HTMLSelectElement).value as LoadingScreen['fit']; save(); } },
+          (['cover', 'contain', 'stretch'] as const).map((f) => h('option', { value: f, selected: fullLoading(target()).fit === f }, f === 'cover' ? 'Fill (crop the edges)' : f === 'contain' ? 'Fit (show all)' : 'Stretch')))),
+        pick('logo', 'Logo'), num('logoSize', 'Logo width (0.1 to 1 of the screen)', 0.05, 0.05, 1), num('logoY', 'Logo height down (0 top to 1 bottom)', 0.05, 0, 1),
+        h('div', { class: 'sec5' }, 'Words'),
+        text('title', 'Title', 'My Game'), text('text', 'Message or tips (one a line; several rotate)', 'Loading…', true),
+        colour('textColour', 'Words colour'), num('textSize', 'Words size', 1, 8, 64), num('textY', 'Words height down (0 to 1)', 0.05, 0, 1),
+        h('div', { class: 'sec5' }, 'Progress'),
+        field('Progress', h('select', { onchange: (e: Event) => { target().bar = (e.target as HTMLSelectElement).value as LoadingScreen['bar']; save(); } },
+          ([['bar', 'Bar'], ['dots', 'Dots'], ['none', 'None']] as const).map(([v, l]) => h('option', { value: v, selected: fullLoading(target()).bar === v }, l)))),
+        colour('barColour', 'Progress colour'), num('barY', 'Progress height down (0 to 1)', 0.05, 0, 1),
+        h('div', { class: 'sec5' }, 'Time'),
+        num('minSeconds', 'Stays at least (seconds)', 0.1, 0, 30, 'Even if the room is ready sooner'),
+        num('maxSeconds', 'Never longer than (seconds)', 1, 0.5, 120, 'However slow a model is'),
+        num('fadeSeconds', 'Fade in and out (seconds)', 0.05, 0.05, 3),
+        check('waitForModels', 'Wait for the room’s 3D models'), check('atStart', 'Also when the game starts'),
+        h('button', { class: 'btn small', onclick: () => { t0 = performance.now(); draw(); } }, '↻ Restart the preview'),
+      ) : h('p', { class: 'hint' }, scope === 'room' ? 'No loading screen going into this room.' : 'No game-wide loading screen.'),
+    );
+    draw();
+  }
+  fill();
+  timer = window.setInterval(() => { if (!canvas.isConnected) { window.clearInterval(timer); return; } draw(); }, 120);
+  sheet(`⏳ Loading screen`, body, { onClose: () => window.clearInterval(timer) });
+}
+void LOADING_DEFAULT;
 
 /**
  * 🔄 Help › Check for updates: the site's page asked for afresh (past the browser's copy) and the version inside it

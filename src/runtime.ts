@@ -62,6 +62,7 @@ import { gmlScriptToJs } from './gml/script';
 import { behaviourEvents } from './behaviours';
 import { mechanicEvents } from './mechanics/uses';
 import type { LiveModels, LiveDraw, Cell } from './live3d';
+import { loadingFor, drawLoadingScreen, type LoadingFull } from './loadingScreen';
 import { clampView, nodeView } from './views';
 import { modelBytes } from './modelBytes';
 import { Masks } from './collision';
@@ -1694,7 +1695,7 @@ export class Game {
   private roomIndex = 0;
   /** Going to another room: fading out, switching behind black, fading in. */
   private realDt = 1 / 60;
-  private going: { to: number; t: number; phase: 'out' | 'hold' | 'in'; tr: Required<Transition> } | null = null;
+  private going: { to: number; t: number; phase: 'out' | 'hold' | 'in'; tr: Required<Transition>; load?: { cfg: LoadingFull; shown: number; clock: number } } | null = null;
   /** 💬 The story playing: which line, how much of it is typed out, how long it has been done. */
   private story: { s: Story; i: number; shown: number; done: number; pause: boolean } | null = null;
   /** The old room's last picture (slide, zoom, crossfade). */
@@ -3700,6 +3701,23 @@ export class Game {
     const start = (this.project.settings.saveRoom && this.saved.room ? findRoom(this.project, this.saved.room) : null)
       ?? (this.opts.startRoom ? findRoom(this.project, this.opts.startRoom) : null) ?? this.rooms[0];
     this.placeRoom(Math.max(0, this.rooms.indexOf(start)));
+    // ⏳ the game's first room goes in behind its loading screen too (unless it says not)
+    const first = Math.max(0, this.rooms.indexOf(start)), lf = loadingFor(this.rooms[first], this.project);
+    if (lf && lf.atStart) this.going = { to: first, t: 0, phase: 'hold', tr: { kind: 'fade', dir: 'left', colour: lf.background, seconds: lf.fadeSeconds, hold: 0 }, load: { cfg: lf, shown: 0, clock: 0 } };
+  }
+
+  /** ⏳ How many of the room's 3D models are ready (a model with an error is done: nothing more will come of waiting). */
+  private modelsProgress(): { done: number; total: number } {
+    let done = 0, total = 0;
+    for (const inst of this.instances) {
+      if (!inst.alive || !inst.isModel) continue;
+      total++;
+      const look = inst.ownLook ?? inst.obj.sprite.model;
+      if (!look || !this.live) { done++; continue; }
+      const st = look.ccbs ? this.live.ccbsStatus(inst.id) : this.live.status(look);
+      if (st !== 'loading') done++;
+    }
+    return { done, total };
   }
 
   // ============================================================
@@ -3915,7 +3933,10 @@ export class Game {
       seconds: Math.max(0.05, own?.seconds ?? ROOM_FADE), hold: Math.max(0, own?.hold ?? ROOM_HOLD),
     };
     if (tr.kind === 'cut') { tr.seconds = 0.01; }
-    this.going = { to: index, t: -after, phase: 'out', tr };
+    // ⏳ a loading screen for the room: it fades in over the game, stays while the room's models load, and fades away
+    const lf = loadingFor(this.rooms[index], this.project);
+    if (lf) { tr.kind = 'fade'; tr.colour = lf.background; tr.seconds = lf.fadeSeconds; tr.hold = 0; }
+    this.going = { to: index, t: -after, phase: 'out', tr, ...(lf ? { load: { cfg: lf, shown: 0, clock: 0 } } : {}) };
   }
   // ============================================================
   // 💬 Stories
@@ -4549,6 +4570,15 @@ export class Game {
         // 🚪 the room ending: its copies' "When the room ends" first
         if (this.listensFor('roomEnd')) for (const i of this.instances) if (i.alive) this.runType(i, 'roomEnd');
         this.saveGame(); this.placeRoom(g.to); this.saveGame(); g.phase = 'hold'; g.t = 0;
+      }
+      else if (g.phase === 'hold' && g.load) {
+        // ⏳ behind the loading screen: until its least time has passed and the room's models are ready (or its most)
+        const L = g.load, m = this.modelsProgress();
+        L.clock += this.realDt;
+        const target = Math.min(m.total ? m.done / m.total : 1, L.cfg.minSeconds > 0 ? Math.min(1, g.t / L.cfg.minSeconds) : 1);
+        L.shown += (target - L.shown) * Math.min(1, this.realDt * 8);
+        const ready = !L.cfg.waitForModels || m.done >= m.total;
+        if ((g.t >= L.cfg.minSeconds && ready) || g.t >= L.cfg.maxSeconds) { L.shown = 1; g.phase = 'in'; g.t = 0; }
       }
       else if (g.phase === 'hold' && g.t >= g.tr.hold) { g.phase = 'in'; g.t = 0; }
       else if (g.phase === 'in' && g.t >= g.tr.seconds) { this.going = null; this.snap = null; }
@@ -6553,6 +6583,19 @@ export class Game {
     const g = this.going!, tr = g.tr, W = this.viewW, H = this.viewH;
     const p = g.phase === 'hold' ? 1 : g.phase === 'out' ? Math.min(1, g.t / tr.seconds) : Math.max(0, 1 - g.t / tr.seconds);
     const e = p * p * (3 - 2 * p); // (eased)
+    // ⏳ a loading screen: its colour over the whole screen (the bars too), then its picture, words and progress
+    if (g.load) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = e; ctx.fillStyle = g.load.cfg.background;
+      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      ctx.restore();
+      drawLoadingScreen(ctx, W, H, g.load.cfg, {
+        progress: g.phase === 'in' ? 1 : g.load.shown, time: g.load.clock, alpha: e,
+        imageOf: (name) => { const a = this.project.assets.find((x) => x.name === name && x.mime.startsWith('image/')); const im = a ? this.images.get(a.id) : null; return im && im.complete && im.naturalWidth ? im : null; },
+      });
+      return;
+    }
     ctx.fillStyle = tr.colour;
     if (tr.kind === 'wipe') {
       // out: the panel comes in from the start side; in: it goes on out across the far side
