@@ -186,7 +186,7 @@ const heroNode = (i: number, cx: number): Op[] => {
 
 /** A command button: a big rounded panel with its label. */
 const button = (name: string, label: string, cx: number, cy: number, fill: string, cmd: string): Op[] => [
-  { op: 'node.ensure', name, look: { shape: 'rect', color: '#00000000', w: 190, h: 54 } },
+  { op: 'node.ensure', name, look: { shape: 'rect', emoji: '', color: '#00000000', w: 190, h: 54 } },
   { op: 'block.add', node: { name }, event: { type: 'tapSelf' }, block: 'code', args: { code: `game.rpgAct('${cmd}');` } },
   { op: 'block.add', node: { name }, event: { type: 'drawGui' }, block: 'drawPanel', args: { where: 'at', x: 'self.x', y: 'self.y', w: 'self.w', h: 'self.h', fill, alpha: 100, round: 18, border: 3, borderColor: '#ffffff' } },
   text(name, label, 'self.cx', 'self.cy', 20, '#ffffff', 170),

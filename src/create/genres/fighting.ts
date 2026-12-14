@@ -259,7 +259,7 @@ const HUD = [
 
 /** A button's node: a see-through rectangle where the finger goes. Its picture is drawn by the arena's screen code. */
 const button = ([name, , , cx, cy, w, h]: (typeof BUTTONS)[number]): Op[] => [
-  { op: 'node.ensure', name, look: { shape: 'rect', color: '#00000000', w, h } },
+  { op: 'node.ensure', name, look: { shape: 'rect', emoji: '', color: '#00000000', w, h } },
   ...(name === 'BtnPunch' || name === 'BtnKick' || name === 'BtnSpecial'
     ? [{ op: 'block.add', node: { name }, event: { type: 'tapSelf' }, block: 'code', args: { code: `game.fightAct('${name === 'BtnPunch' ? 'punch' : name === 'BtnKick' ? 'kick' : 'special'}');` } } as Op]
     : []),

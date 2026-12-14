@@ -206,7 +206,7 @@ const showButton = (n: number) => [
 
 /** A button: a big box (the node is clear; its panel and its words are drawn over it). */
 const button = (name: string, cx: number, cy: number, fill: string, i: number): Op[] => [
-  { op: 'node.ensure', name, look: { shape: 'rect', color: '#00000000', w: 390, h: 46 } },
+  { op: 'node.ensure', name, look: { shape: 'rect', emoji: '', color: '#00000000', w: 390, h: 46 } },
   { op: 'block.add', node: { name }, event: { type: 'tapSelf' }, block: 'code', args: { code: pick(i) } },
   { op: 'block.add', node: { name }, event: { type: 'step' }, block: 'code', args: { code: showButton(i + 1) } },
   { op: 'block.add', node: { name }, event: { type: 'drawGui' }, block: 'drawPanel', args: { where: 'at', x: 'self.x', y: 'self.y', w: 'self.w', h: 'self.h', fill, alpha: 100, round: 18, border: 3, borderColor: '#ffffff' } },

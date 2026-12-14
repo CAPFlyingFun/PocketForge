@@ -170,7 +170,7 @@ const pad = (i: number, lanes: number): Op[] => {
   const name = `Pad${i + 1}`;
   const LW = W / lanes;
   return [
-    { op: 'node.ensure', name, look: { shape: 'rect', color: '#00000000', w: Math.round(LW - 10), h: PAD_H } },
+    { op: 'node.ensure', name, look: { shape: 'rect', emoji: '', color: '#00000000', w: Math.round(LW - 10), h: PAD_H } },
     { op: 'block.add', node: { name }, event: { type: 'tapSelf' }, block: 'code', args: { code: `game.rhTap(${i});` } },
     { op: 'block.add', node: { name }, event: { type: 'drawGui' }, block: 'drawPanel', args: { where: 'at', x: 'self.x', y: 'self.y', w: 'self.w', h: 'self.h', fill: LANE_COLOURS[i], alpha: `game.vars.fl${i} > 0 ? 100 : 62`, round: 20, border: 4, borderColor: '#ffffff' } },
     { op: 'block.add', node: { name }, event: { type: 'drawGui' }, block: 'drawTextBox', args: { text: LANE_ICONS[i], where: 'at', x: 'self.cx', y: 'self.cy', size: 38, color: '#ffffff', font: 'rounded', align: 'center', valign: 'middle' } },

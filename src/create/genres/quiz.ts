@@ -147,7 +147,7 @@ const pick = (n: number) => `game.quizPick(${n}, self.cx, self.cy);`;
 
 /** A button: a big box (the node is clear; its panel and its words are drawn over it). */
 const button = (name: string, cx: number, cy: number, fill: string, n: number): Op[] => [
-  { op: 'node.ensure', name, look: { shape: 'rect', color: '#00000000', w: 380, h: 72 } },
+  { op: 'node.ensure', name, look: { shape: 'rect', emoji: '', color: '#00000000', w: 380, h: 72 } },
   { op: 'block.add', node: { name }, event: { type: 'tapSelf' }, block: 'code', args: { code: pick(n) } },
   { op: 'block.add', node: { name }, event: { type: 'drawGui' }, block: 'drawPanel', args: { where: 'at', x: 'self.x', y: 'self.y', w: 'self.w', h: 'self.h', fill, alpha: 100, round: 22, border: 3, borderColor: '#ffffff' } },
   { op: 'block.add', node: { name }, event: { type: 'drawGui' }, block: 'drawTextBox', args: { text: `{game.vars.a${n}}`, where: 'at', x: 'self.cx', y: 'self.cy', size: 24, color: '#ffffff', font: 'rounded', align: 'center', valign: 'middle', wrap: 340 } },

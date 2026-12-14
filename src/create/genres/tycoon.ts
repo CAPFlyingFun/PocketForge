@@ -111,7 +111,7 @@ const FARM_STEP = [
 
 /** A big tappable box with a panel and words on it. */
 const box = (name: string, cx: number, cy: number, w: number, h: number, fill: string, call: string, text: string, size: number): Op[] => [
-  { op: 'node.ensure', name, look: { shape: 'rect', color: '#00000000', w, h } },
+  { op: 'node.ensure', name, look: { shape: 'rect', emoji: '', color: '#00000000', w, h } },
   { op: 'block.add', node: { name }, event: { type: 'tapSelf' }, block: 'code', args: { code: call } },
   { op: 'block.add', node: { name }, event: { type: 'drawGui' }, block: 'drawPanel', args: { where: 'at', x: 'self.x', y: 'self.y', w: 'self.w', h: 'self.h', fill, alpha: 100, round: 18, border: 3, borderColor: '#ffffff' } },
   { op: 'block.add', node: { name }, event: { type: 'drawGui' }, block: 'drawTextBox', args: { text, where: 'at', x: 'self.cx', y: 'self.cy', size, color: '#ffffff', font: 'rounded', align: 'center', valign: 'middle', wrap: w - 20 } },
@@ -123,7 +123,7 @@ const plot = (i: number): Op[] => {
   const name = `Plot${i + 1}`;
   const [cx, cy] = PLOT_AT[i];
   return [
-    { op: 'node.ensure', name, look: { shape: 'rect', color: '#00000000', w: PLOT, h: PLOT } },
+    { op: 'node.ensure', name, look: { shape: 'rect', emoji: '', color: '#00000000', w: PLOT, h: PLOT } },
     { op: 'block.add', node: { name }, event: { type: 'tapSelf' }, block: 'code', args: { code: `game.tyPlot(${i + 1});` } },
     { op: 'block.add', node: { name }, event: { type: 'drawGui' }, block: 'drawPanel', args: { where: 'at', x: 'self.x', y: 'self.y', w: 'self.w', h: 'self.h', fill: '#6b4a2b', alpha: 100, round: 16, border: 3, borderColor: '#c9a46b' } },
     { op: 'block.add', node: { name }, event: { type: 'drawGui' }, block: 'drawTextBox', args: { text: `{game.vars.pe${i + 1}}`, where: 'at', x: 'self.cx', y: 'self.cy - 10', size: 52, color: '#ffffff', font: 'rounded', align: 'center', valign: 'middle' } },

@@ -166,7 +166,7 @@ const thing = (name: string, cx: number, cy: number): Op[] => [
 ];
 /** A bag slot. */
 const slot = (n: number, cx: number): Op[] => [
-  { op: 'node.ensure', name: `Slot${n}`, look: { shape: 'rect', color: '#00000000', w: 60, h: 60 } },
+  { op: 'node.ensure', name: `Slot${n}`, look: { shape: 'rect', emoji: '', color: '#00000000', w: 60, h: 60 } },
   { op: 'block.add', node: { name: `Slot${n}` }, event: { type: 'tapSelf' }, block: 'code', args: { code: `if (game.pcSlot) game.pcSlot(${n});` } },
   { op: 'block.add', node: { name: `Slot${n}` }, event: { type: 'drawGui' }, block: 'code', args: { code: slotDraw(n) } },
   { op: 'copy.ensure', node: { name: `Slot${n}` }, count: 1, at: [roomAt(W, H, cx, SLOT_Y)] },
@@ -217,7 +217,7 @@ export const pointclickGenre: GenreDef = {
     own('Five things to tap: a painting, a shelf, a drawer, a chest and the door', THINGS.flatMap(([name, cx, cy]) => thing(name, cx, cy))),
     own('A bag with four slots (tap one to pick the item; tap a thing to use it) and a 💡 hint button', [
       ...SLOTS.flatMap((cx, i) => slot(i + 1, cx)),
-      { op: 'node.ensure', name: 'Hint', look: { shape: 'rect', color: '#00000000', w: 100, h: 50 } },
+      { op: 'node.ensure', name: 'Hint', look: { shape: 'rect', emoji: '', color: '#00000000', w: 100, h: 50 } },
       { op: 'block.add', node: { name: 'Hint' }, event: { type: 'tapSelf' }, block: 'code', args: { code: 'if (game.pcHint) game.pcHint();' } },
       { op: 'block.add', node: { name: 'Hint' }, event: { type: 'drawGui' }, block: 'drawPanel', args: { where: 'at', x: 'self.x', y: 'self.y', w: 'self.w', h: 'self.h', fill: '#3d5a9e', alpha: 100, round: 16, border: 2, borderColor: '#ffffff' } },
       { op: 'block.add', node: { name: 'Hint' }, event: { type: 'drawGui' }, block: 'drawTextBox', args: { text: '{game.vars.hintLabel}', where: 'at', x: 'self.cx', y: 'self.cy', size: 16, color: '#ffffff', font: 'rounded', align: 'center', valign: 'middle', wrap: 92 } },
