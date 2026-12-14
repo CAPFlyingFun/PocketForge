@@ -39,6 +39,7 @@ export const STYLES: StyleDef[] = [
   { id: 'merge', icon: '🧩', name: 'Merge puzzle', what: 'Drag matching pieces together to grow them.', words: 'merge merging puzzle grid board combine 2048 tiles brain casual', status: 'ready', genre: 'merge' },
   // --- waiting on mechanics ---
   { id: 'idle', icon: '🪙', name: 'Idle / clicker', what: 'Tap to earn, buy helpers that earn for you, and prestige.', words: 'idle clicker incremental tap earn auto upgrades prestige cookie money generator', status: 'ready', genre: 'idle' },
+  { id: 'vnovel', icon: '📖', name: 'Visual novel / story', what: 'Read a story with characters and make choices that change how it ends.', words: 'visual novel story dialogue choices branching narrative interactive fiction text adventure dating sim', status: 'ready', genre: 'vnovel' },
   { id: 'quiz', icon: '🧠', name: 'Quiz / trivia', what: 'Answer questions: three big answers to tap, a streak, and lives.', words: 'quiz trivia questions answers knowledge test word spelling guess who wants to be a millionaire', status: 'ready', genre: 'quiz' },
   { id: 'match3', icon: '🍬', name: 'Match-3 puzzle', what: 'Swap tiles to line up three; they fall and refill.', words: 'match match3 match-3 candy crush swap tiles gems bejeweled combo jewel', status: 'ready', genre: 'match3' },
   { id: 'cards', icon: '🃏', name: 'Card battler', what: 'Build a deck, draw a hand, play cards to beat the enemy.', words: 'card cards deck hand draw battler hearthstone tcg collectible shuffle', status: 'ready', genre: 'cards' },
