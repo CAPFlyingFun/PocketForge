@@ -1486,6 +1486,9 @@ const ROOM_HOLD = 0.45;
 const STORY_CPS = 40;
 const STORY_READ = 1.6;
 
+/** How long (ms) after the screen changes shape the live models are left as they were, so the screen and camera come first. GAME TUNING. */
+const SETTLE_MS = 450;
+
 /** Room drawn round a live model's box, as shares of its height: each side, and under it (GAME TUNING). */
 export const LIVE_PAD_X = 0.22, LIVE_PAD_B = 0.12;
 
@@ -2033,6 +2036,9 @@ export class Game {
   private stopped = false;
   /** Where each live model was drawn last frame (precise masks read it). */
   private lastCells: Map<number, Cell> | null = null;
+  /** The 3D surface's size as last drawn, and until when the live models rest after it changed (see draw3d). */
+  private sizeSeen = '';
+  private settleUntil = 0;
   private frameNo = 0;
   /** Collision masks (collision.ts). */
   readonly masks = new Masks(this.images, (inst) => {
@@ -5292,6 +5298,17 @@ export class Game {
     const s3 = this.s3d;
     s3.canvas.hidden = false;
     this.canvas.classList.add('over3d');
+    // 📐 A NEW SHAPE OF SCREEN (a turn of the phone, a window resized) comes FIRST: the 3D surface takes it at once, and for a
+    // moment after (SETTLE_MS) the live models are not posed again -- their last pictures stand -- so the camera and the
+    // screen's shape are right at the very next frame, however heavy a body is (Joshua, 2026-12-14: "it should focus on
+    // changing screen size and orientation first, then model").
+    const sizeKey = `${cw}x${ch}@${dpr}`;
+    if (sizeKey !== this.sizeSeen) {
+      if (this.sizeSeen) this.settleUntil = performance.now() + SETTLE_MS;
+      this.sizeSeen = sizeKey;
+      s3.fit(cw, ch);
+    }
+    const settling = !!this.lastCells && performance.now() < this.settleUntil;
     const view = { ...view3dOf(room), ...this.cam3d };
     s3.setRoom(room, this.width, this.height, room?.background ?? this.project.settings.background, this.tiles, this.images, view);
     // 🎥 the room's 3D camera in use (camera3d.ts): where it is and where it looks, eased after it by its smooth
@@ -5369,7 +5386,11 @@ export class Game {
       // (the camera placed once the real models are posed -- a first-person camera at a head bone -- and the cards then
       // turned to it, before they're drawn)
       try {
-        cells = this.live.frame(this.liveItems, this.dt, real ? s3.models : null, () => { placeCamera(); for (const c of cardDirs) c.item.dir = c.dir + view.yaw; });
+        if (settling) {
+          // (a turn of the screen just now: the camera only; the models keep their last pictures)
+          placeCamera(); for (const c of cardDirs) c.item.dir = c.dir + view.yaw;
+          cells = this.lastCells;
+        } else cells = this.live.frame(this.liveItems, this.dt, real ? s3.models : null, () => { placeCamera(); for (const c of cardDirs) c.item.dir = c.dir + view.yaw; });
       } catch (err) { this.log(`3D drawing failed: ${(err as Error).message}`, 'error'); this.live = null; placeCamera(); }
       this.lastCells = cells;
       this.readKicks();

@@ -340,6 +340,8 @@
 .goal-tab span { white-space: nowrap; }
 .goal-tab.on { background: #264070; color: #fff; }
 .goal-tab:active { background: var(--panel-2); color: var(--text); }
+/* (a game playing has the whole screen: the bar is hidden -- not removed, so nothing under it moves -- Joshua, 2026-12-14) */
+html.pf-playing .goal-nav { visibility: hidden; pointer-events: none; }
 /* (Classic: the older ＋ ⌖ ✎ 🧩 bar, as it was) */
 .shell5[data-nav="classic"] ~ .goal-nav { display: none; }
 .shell5[data-nav="goal"] > .phone-actions { display: none !important; }

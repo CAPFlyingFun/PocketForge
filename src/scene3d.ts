@@ -248,6 +248,18 @@ export class Scene3D {
    */
   maxRatio = 3;
 
+  /**
+   * 📐 The drawing surface made the screen's new size NOW (a turn of the phone): the game does this first, before it poses
+   * anything live, so a heavy model never keeps the screen's shape waiting.
+   */
+  fit(cssW: number, cssH: number) {
+    const dpr = Math.min(this.maxRatio, window.devicePixelRatio || 1);
+    if (this.canvas.width !== Math.round(cssW * dpr) || this.canvas.height !== Math.round(cssH * dpr)) this.renderer.setSize(cssW, cssH, false);
+    this.renderer.setPixelRatio(dpr);
+    this.camera.aspect = cssW / Math.max(1, cssH);
+    this.camera.updateProjectionMatrix();
+  }
+
   /** Draw the things standing in the room, in a viewport (CSS pixels of the canvas). */
   render(items: Item3D[], cssW: number, cssH: number, vp?: { x: number; y: number; w: number; h: number }) {
     this.frameNo++;
