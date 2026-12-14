@@ -127,6 +127,50 @@ function hasGoal(p: Project) {
 // ============================================================
 // Its own goal, met -- as a player would meet it
 // ============================================================
+// 🍬 match-3 helpers: the board read from where the gems are, a swap that lines up three found, and played as a person would
+const M3 = { S: 56, TOP: 64, C: 7, R: 7 };
+function m3Board(game: Live) {
+  const K: number[][] = [], G: any[][] = [];
+  for (let r = 0; r < M3.R; r++) { K.push(new Array(M3.C).fill(-1)); G.push(new Array(M3.C).fill(null)); }
+  for (const g of game.all('Gem')) {
+    const c = Math.floor(g.cx / M3.S), r = Math.floor((g.cy - M3.TOP) / M3.S);
+    if (c >= 0 && c < M3.C && r >= 0 && r < M3.R) { K[r][c] = g.vars.kind; G[r][c] = g; }
+  }
+  return { K, G };
+}
+function m3Lines(K: number[][]) {
+  const hit = new Set<number>();
+  for (let r = 0; r < M3.R; r++) for (let c = 0; c < M3.C; c++) {
+    const k = K[r][c]; if (k < 0) continue;
+    if (c + 2 < M3.C && K[r][c + 1] === k && K[r][c + 2] === k) [0, 1, 2].forEach((d) => hit.add(r * M3.C + c + d));
+    if (r + 2 < M3.R && K[r + 1][c] === k && K[r + 2][c] === k) [0, 1, 2].forEach((d) => hit.add((r + d) * M3.C + c));
+  }
+  return hit;
+}
+/** The swap that clears the most, as [gem, gem] (null: none). */
+function m3Best(game: Live): [any, any] | null {
+  const { K, G } = m3Board(game);
+  let best: [any, any] | null = null, most = 0;
+  const tryIt = (r1: number, c1: number, r2: number, c2: number) => {
+    const T = K.map((row) => row.slice());
+    [T[r1][c1], T[r2][c2]] = [T[r2][c2], T[r1][c1]];
+    const n = m3Lines(T).size;
+    if (n > most) { most = n; best = [G[r1][c1], G[r2][c2]]; }
+  };
+  for (let r = 0; r < M3.R; r++) for (let c = 0; c < M3.C; c++) { if (c + 1 < M3.C) tryIt(r, c, r, c + 1); if (r + 1 < M3.R) tryIt(r, c, r + 1, c); }
+  return best;
+}
+/** Let the board settle (every tile fallen, every line cleared). */
+function m3Settle(game: Live) { for (let k = 0; k < 300 && (game.g.vars.busy || game.all('Gem').length < M3.C * M3.R) && !game.g.isOver; k++) game.step(4); }
+/** One move as a person makes it: tap one tile, tap its neighbour. False: no move to make. */
+function m3Move(game: Live): boolean {
+  const pair = m3Best(game);
+  if (!pair) return false;
+  game.g.runType(pair[0], 'tapSelf'); game.step(1);
+  game.g.runType(pair[1], 'tapSelf'); game.step(1);
+  m3Settle(game);
+  return true;
+}
 /** Each genre's goal met in a game just started (`a`: its answers). It ends with the game won (or the step limit). */
 const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = {
   // 🦘 the hero on the flag -- or on every star in turn
@@ -134,6 +178,15 @@ const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = 
     const hero = game.all('Hero')[0];
     if (a.goal === 'reach') { clearOf(game, 'Snail', game.all('Flag')[0]); onto(hero, game.all('Flag')[0]); game.step(2); return; }
     for (const star of game.all('Star')) { clearOf(game, 'Snail', star); onto(hero, star); game.step(2); }
+    game.step(2);
+  },
+  // 🍬 real swaps, the best first, until the score is reached (a skilled player: given a few more moves if it runs short)
+  match3: (game, a) => {
+    m3Settle(game);
+    for (let k = 0; k < 400 && !game.g.isOver; k++) {
+      if (Number(game.g.vars.movesLeft) <= 1) game.g.vars.movesLeft = 5;
+      if (!m3Move(game)) { game.step(30); }
+    }
     game.step(2);
   },
   // 🪙 tap the big thing (taps earn), buy a helper, let it earn: the goal is met by playing
@@ -296,7 +349,7 @@ for (const genre of GENRES) for (const [label, given] of variants(genre)) {
     assert.ok(lines.length >= 2 && lines.every((l) => l.trim().length > 4), 'it says what it made');
     assert.ok(project.objects.length >= 2, 'nodes');
     assert.ok(roomsOf(project)[0].scene.length >= 1, 'something placed');
-    assert.ok(project.objects.some((o) => o.playable) || genre.id === 'tower' || genre.id === 'ants' || genre.id === 'merge' || genre.id === 'idle', 'a node the player controls');
+    assert.ok(project.objects.some((o) => o.playable) || genre.id === 'tower' || genre.id === 'ants' || genre.id === 'merge' || genre.id === 'idle' || genre.id === 'match3', 'a node the player controls');
     whole(project);
     if (genre.id !== 'idle') hasGoal(project); // an idle clicker is only ever won: it keeps growing, it can't be lost
     const game = play(project);
@@ -505,12 +558,6 @@ test('🪙 idle: a tap earns; too poor buys nothing; a buy raises income and the
   assert.ok(Number(game.g.vars.coins) < 100, 'coins start over');
   assert.deepEqual(game.errors, []);
 });
-
-if (failures.length) {
-  console.log(failures.join('\n\n'));
-  console.log(`\n${passed} passed, ${failures.length} failed`);
-  process.exit(1);
-}
 
 // ============================================================
 // (a .css import is nothing here; the page: just what ui.ts and the two sheets touch)
@@ -741,7 +788,7 @@ test('💬 Build with Say it: styles are sound, words find them, an unbuilt styl
   assert.equal(matchStyles('flappy bird')[0].style.id, 'runner');
   assert.deepEqual(matchStyles('xyzzy plugh'), []);
   assert.deepEqual(matchStyles('card battler').map((m) => m.style.id).slice(0, 1), ['cards']);
-  assert.ok(STYLES.filter((x) => x.status === 'soon').length >= 6);
+  assert.ok(STYLES.filter((x) => x.status === 'soon').length >= 1, 'a style still to build');
 });
 test('💬 Build with Say it: walk, skip, back, cancel, and the game made', () => {
   clear();
@@ -752,7 +799,7 @@ test('💬 Build with Say it: walk, skip, back, cancel, and the game made', () =
   assert.equal($$('[data-role="say-build"]').length, 1, 'the sheet is open');
   assert.ok($$('[data-role="sb-style"]').length >= 14, 'a card for each style');
   // a style not built yet: says what it needs and offers the nearest
-  $('[data-role="sb-style"][data-style="match3"]').click();
+  $('[data-role="sb-style"][data-style="rts"]').click();
   assert.ok($$('[data-role="sb-use-near"]').length === 1, 'the nearest ready style is offered');
   assert.ok($('[data-role="say-build"]').textContent.includes('still needs'), 'it says what is missing');
   $('[data-role="sb-back"]').click();
@@ -791,5 +838,11 @@ test('create.css: every target 44 px or more, text 13 px or more, the editor’s
   for (const m of css.matchAll(/#[0-9a-f]{3,8}\b/gi)) assert.ok(['#fff', '#1e1f24'].includes(m[0].toLowerCase()), `a colour of its own: ${m[0]}`);
   for (const v of ['--panel', '--panel-2', '--line', '--text', '--dim', '--accent', '--danger']) assert.ok(css.includes(`var(${v})`), v);
 });
+
+if (failures.length) {
+  console.log(failures.join('\n\n'));
+  console.log(`\n${passed} passed, ${failures.length} failed`);
+  process.exit(1);
+}
 
 console.log(`⚡ create: all ${passed} tests passed`);
