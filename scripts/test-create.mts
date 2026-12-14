@@ -183,8 +183,44 @@ const NO_PLAYER = [
   'pointclick',
   'rpgbattle',
   'vnovel',
+  'sandbox',
 ];
+/** 🧱 sandbox helpers: taps made as a person's finger would (the pointer put there, then the real screen-tap handler). */
+const SB = { GX: 23, GY: 60, S: 48, PX: 20, PSTEP: 78, PY: 546 };
+const SB_DROP: Record<number, number> = { 1: 2, 2: 2, 3: 3, 4: 4, 5: 5, 6: 4, 7: 5 };
+const SB_ID: Record<string, number> = { S: 3, W: 4, G: 5, D: 2 };
+function sbTapAt(game: Live, x: number, y: number) { game.g.pointer.x = x; game.g.pointer.y = y; game.g.runType(game.all('World')[0], 'tapScreen'); game.step(1); }
+const sbCell = (game: Live, r: number, c: number) => sbTapAt(game, SB.GX + c * SB.S + 24, SB.GY + r * SB.S + 24);
+const sbSlot = (game: Live, i: number) => sbTapAt(game, SB.PX + i * SB.PSTEP + 37, SB.PY + 24);
+/** Choose a tool: 0 the pick, else a block number (2 dirt, 3 stone, 4 wood, 5 glass). */
+const sbPick = (game: Live, sel: number) => { if (game.g.vars.sel !== sel) sbSlot(game, sel === 0 ? 0 : sel - 1); };
+/** Gather one of block `id` by breaking something that gives it, away from the blueprint. False: nothing to break. */
+function sbGather(game: Live, id: number, keep: Set<string>): boolean {
+  const grid = game.g.vars.grid as number[][];
+  for (let r = 9; r >= 0; r--) for (let c = 0; c < 8; c++) {
+    const b = grid[r][c];
+    if (b && SB_DROP[b] === id && !keep.has(`${r},${c}`)) { sbPick(game, 0); sbCell(game, r, c); return true; }
+  }
+  return false;
+}
+/** Build the whole blueprint as a person would: gather what is short, clear a wrong block, choose the block, tap the square. */
+function sbBuild(game: Live) {
+  const v = game.g.vars;
+  const plan: [number, number, number][] = [];
+  const keep = new Set<string>();
+  (v.bp as string[]).forEach((row, r) => [...row].forEach((ch, c) => { if (ch !== '.') { plan.push([r, c, SB_ID[ch]]); keep.add(`${r},${c}`); } }));
+  for (const [r, c, id] of plan.sort((a, b) => b[0] - a[0])) {
+    if (game.g.isOver) break;
+    if (v.grid[r][c] === id) continue;
+    if (v.grid[r][c] !== 0) { sbPick(game, 0); sbCell(game, r, c); }
+    for (let k = 0; k < 30 && v.inv[id] < 1; k++) if (!sbGather(game, id, keep)) break;
+    sbPick(game, id); sbCell(game, r, c);
+  }
+  game.step(2);
+}
 const GOALS: Record<string, (game: Live, a: Record<string, unknown>) => void> = {
+  // 🧱 the blueprint built through the real taps: gather by breaking, choose a block, place it in each square
+  sandbox: (game) => { sbBuild(game); },
   // 🦘 the hero on the flag -- or on every star in turn
   platformer: (game, a) => {
     const hero = game.all('Hero')[0];
@@ -376,6 +412,7 @@ const MIXES: Record<string, Record<string, unknown>[]> = {
   merge: [{ theme: 'space', goal: 2, every: '2' }, { theme: 'sweets', goal: 5, every: '5' }],
   tycoon: [{ crop: 'pumpkins', grow: 2, days: 1, goal: 30, plots: 6 }, { crop: 'carrots', grow: 60, coins: 500, goal: 5000, days: 60 }],
   rpgbattle: [{ party: 'healer', battles: 6, difficulty: 'hard', potions: 0, theme: 'undead' }, { hero: '🥷', battles: 1, difficulty: 'easy', theme: 'dragons' }],
+  sandbox: [{ world: 'desert', plan: 'tower', start: 'few', limit: 1, ghost: false }, { world: 'snow', plan: 'bridge', start: 'lots', limit: 30 }],
   vnovel: [{ story: 'haunted', hero: 'Mia', speed: 'instant', mood: 'sunny' }, { story: 'dragon', face: '🦊', hero: 'Zed' }],
   cards: [{ hero: '🥷', enemy: 'dragon', hp: 10, ehp: 60, deck: 'attack' }, { enemy: 'ghost', deck: 'defence', ehp: 20 }, { enemy: 'robot' }],
 };
@@ -1043,6 +1080,59 @@ test('📖 vnovel: a tap finishes a typed line then moves on; a choice jumps and
     assert.deepEqual([good.errors, bad.errors, mixed.errors], [[], [], []]);
   }
   assert.deepEqual(game.errors, []);
+});
+
+test('🧱 sandbox: taps break and place, the blueprint counts only the right blocks, a ghost can be off, and time can run out', () => {
+  const made = (given: Record<string, unknown> = {}) => { const g = play(assembleGame(genreById('sandbox')!, given).project); g.step(2); return g; };
+  const game = made({ plan: 'hut' });
+  const v = game.g.vars;
+  assert.equal(v.total, 18, 'the hut is 18 squares');
+  assert.equal(v.built, 0);
+  assert.equal(v.inv[4], 0, 'nothing in the pocket to start');
+  // placing with nothing in the pocket does nothing
+  sbPick(game, 4); sbCell(game, 3, 3);
+  assert.equal(v.grid[3][3], 0, 'no wood, no block');
+  // breaking a tree trunk gives wood; a crystal gives glass; grass gives dirt
+  sbPick(game, 0); sbCell(game, 5, 0); sbCell(game, 4, 0);
+  assert.equal(v.inv[4], 4, 'two trunk blocks: 4 wood');
+  assert.equal(v.grid[5][0], 0);
+  sbCell(game, 8, 1); assert.equal(v.inv[5], 1, 'a crystal: 1 glass');
+  sbCell(game, 6, 3); assert.equal(v.inv[2], 1, 'grass: 1 dirt');
+  // a right block in a blueprint square counts; a wrong one does not, and can be taken away again
+  sbPick(game, 4); sbCell(game, 2, 1);
+  assert.equal(v.grid[2][1], 4); assert.equal(v.inv[4], 3);
+  assert.equal(v.built, 1, 'wood in a wood square');
+  sbPick(game, 2); sbCell(game, 5, 1);
+  assert.equal(v.grid[5][1], 2); assert.equal(v.built, 1, 'dirt where stone goes does not count');
+  sbPick(game, 0); sbCell(game, 5, 1);
+  assert.equal(v.inv[2], 1); assert.equal(v.built, 1);
+  // a tap on the palette picks a tool and never places or breaks
+  sbSlot(game, 3); assert.equal(v.sel, 4, 'the third slot after the pick is wood');
+  sbSlot(game, 0); assert.equal(v.sel, 0);
+  // the whole blueprint, from here, wins; the three plans and the three starts
+  sbBuild(game);
+  assert.equal(game.g.result, 'won');
+  assert.deepEqual(game.errors, []);
+  for (const plan of ['hut', 'tower', 'bridge']) for (const start of ['none', 'few', 'lots']) {
+    const g = made({ plan, start, world: plan === 'tower' ? 'snow' : 'meadow' });
+    sbBuild(g);
+    assert.equal(g.g.result, 'won', `${plan} from ${start}`);
+    assert.deepEqual(g.errors, []);
+  }
+  // the ghost: on by default, off when asked
+  assert.equal(made({}).g.vars.ghost, 1);
+  assert.equal(made({ ghost: false }).g.vars.ghost, 0);
+  // starting blocks fill the pocket
+  assert.equal(made({ start: 'lots' }).g.vars.inv[3], 12);
+  // time: 1 minute runs out and loses; 0 minutes is a very long time
+  const slow = made({ limit: 1 });
+  slow.step(60 * 61);
+  assert.equal(slow.g.result, 'lost', 'out of time');
+  const endless = made({ limit: 0 });
+  endless.step(60 * 600);
+  assert.equal(endless.g.isOver, false, 'no limit: still going after ten minutes');
+  assert.equal(endless.g.vars.clock, '∞');
+  assert.deepEqual([slow.errors, endless.errors], [[], []]);
 });
 
 (globalThis as any).document = page;
