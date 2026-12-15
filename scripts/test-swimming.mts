@@ -115,7 +115,7 @@ test('breath drains underwater and refills in the air', () => {
 });
 test('out of breath: told once, then damage a second through self.vars.damage', () => {
   const w = world({ breath: 2, drown: 3 }); w.at(150); const dmg: number[] = [];
-  w.game.send = (m: string) => { w.sent.push(m); if (m === 'damage') dmg.push(w.self.vars.damage); };
+  w.game.send = (m: string) => { w.sent.push(m); if (m === 'damage') dmg.push(w.game.curSelf && w.game.curSelf.vars.damage); };
   for (let i = 0; i < 60 * 5; i++) w.frame();
   assert.equal(w.sent.filter((m) => m === 'out of breath').length, 1);
   assert.ok(dmg.length >= 3 && dmg.length <= 4, 'about one a second: ' + dmg.length); assert.ok(dmg.every((d) => d === 3)); assert.equal(w.self.vars.oxygen, 0);

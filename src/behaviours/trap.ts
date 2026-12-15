@@ -158,7 +158,7 @@ export const trap: BehaviourDef = {
   words: 'trap spikes spike snare bomb mine landmine hazard hidden armed trigger sprung rearm fuse blast radius slow damage cycle timer floor pit',
   help: [
     'It is armed until something it can hurt overlaps it (the hero, or the nodes or tags named), or, with a cycle, until the cycle runs out. Tick “Hidden” and it is invisible until it springs.',
-    'Kinds: 🔺 spikes (hurt each one on it once per spring, while sprung), 🪢 snare (the caught one’s variable speedScale goes low for a few seconds, then is put back) and 💣 bomb (a fuse burns, then everything within the radius is hurt).',
+    'Kinds: 🔺 spikes (hurt each one on it once per spring, while sprung), 🪢 snare (the caught one’s variable speedScale goes low for a few seconds, then is put back; put ☠ Status effects on them so it slows) and 💣 bomb (a fuse burns, then everything within the radius is hurt).',
     'Damage goes by 📨 “damage”, as ❤️ Health & damage takes it: the trap’s own variable damage is the amount. It never hurts its own 🤝 team nor one that can’t be hurt this moment.',
     'Cycle: give it seconds and it needs no one: down for that long, up for the active seconds, down again. Blank cycle: it waits to be stepped on and, after the rearm time (blank: never), sets itself again.',
     'It tells this copy 📨 sprung and rearmed.',
@@ -170,7 +170,7 @@ export const trap: BehaviourDef = {
     { key: 'cycle', label: 'Cycle: down for (s)', kind: 'number', default: '', blank: 'waits to be stepped on', min: 0, max: 3600, hint: 'Give seconds and it springs by itself, over and over.' },
     { key: 'active', label: 'Up for (s)', kind: 'number', default: 0.6, min: 0.05, max: 3600, shown: (s) => kindOf(s) !== 'bomb' },
     { key: 'damage', label: 'Damage', kind: 'number', default: 1, min: 0, max: 1000000, hint: 'Its variable damage, as it starts. 0: it hurts nobody (a snare that only slows).' },
-    { key: 'slow', label: 'Speed while snared (0–1)', kind: 'number', default: 0.3, min: 0, max: 1, shown: (s) => kindOf(s) === 'snare', hint: 'Their variable speedScale: 1 normal.' },
+    { key: 'slow', label: 'Speed while snared (0–1)', kind: 'number', default: 0.3, min: 0, max: 1, shown: (s) => kindOf(s) === 'snare', hint: 'Sets their speedScale (1 normal). The one caught needs ☠ Status effects (Scale its speed on) to actually slow.' },
     { key: 'duration', label: 'Snared for (s)', kind: 'number', default: 3, min: 0.1, max: 3600, shown: (s) => kindOf(s) === 'snare' },
     { key: 'fuse', label: 'Fuse (s)', kind: 'number', default: 1, min: 0, max: 600, shown: (s) => kindOf(s) === 'bomb' },
     { key: 'radius', label: 'Blast radius (px)', kind: 'number', default: 80, min: 1, max: 5000, shown: (s) => kindOf(s) === 'bomb', hint: 'Everything within this of it (from its edge) takes the damage.' },
