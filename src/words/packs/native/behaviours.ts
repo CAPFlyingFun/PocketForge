@@ -926,6 +926,13 @@ export const BEHAVIOURS: PackPart = {
   bh('reputation', 1, { phrases: [`give ${IT} (reputation|faction standing|factions)`, `make ${IT} track (reputation|faction standing)`], says: 'give it reputation', tests: [['give it reputation'], ['make it track faction standing']] }),
   bh('builder', 1, { phrases: [`give ${IT} (build mode|a build mode|a building mode)`, `let ${IT} (build|place) (structures|buildings)`], says: 'give it build mode', tests: [['give it build mode'], ['let it build structures']] }),
   bh('builder', 2, { phrases: [`give ${IT} build mode with {items}`], slots: { items: s('text') }, says: 'give it build mode with {items}', tests: [['give it build mode with wall', { items: 'wall' }]] }),
+  bh('pressurePlate', 1, { phrases: [`make ${IT} (a pressure plate|a floor switch|a pressure pad)`], says: 'make it a pressure plate', tests: [['make it a pressure plate'], ['make it a floor switch']] }),
+  bh('pressurePlate', 2, { phrases: [`make ${IT} a pressure plate that needs {count} things on it`], slots: { count: s('number') }, says: 'make it a pressure plate that needs {count} things', tests: [['make it a pressure plate that needs 2 things on it', { count: 2 }]] }),
+  bh('pressurePlate', 3, { phrases: [`make ${IT} a (latching|sticky) pressure plate`, `make ${IT} a pressure plate that stays pressed`], settings: { stay: true }, says: 'make it a pressure plate that stays pressed', tests: [['make it a latching pressure plate'], ['make it a pressure plate that stays pressed']] }),
+  bh('fishing', 1, { phrases: [`make ${IT} (a fisher|an angler|able to fish)`, `give ${IT} (a fishing rod|fishing)`], says: 'make it able to fish', tests: [['make it a fisher'], ['make it able to fish']] }),
+  bh('fishing', 2, { phrases: [`let ${IT} (cast a line|catch fish)`, `give ${IT} a fishing rod`], says: 'give it a fishing rod', tests: [['give it a fishing rod'], ['let it catch fish']] }),
+  bh('dodgeRoll', 1, { phrases: [`give ${IT} (a dodge roll|a roll|a dodge)`, `let ${IT} (dodge roll|dodge|roll)`], says: 'give it a dodge roll', tests: [['give it a dodge roll'], ['let it roll']] }),
+  bh('dodgeRoll', 2, { phrases: [`give ${IT} a dodge roll that costs {staminaCost} stamina`], slots: { staminaCost: s('number') }, says: 'give it a dodge roll that costs {staminaCost} stamina', tests: [['give it a dodge roll that costs 20 stamina', { staminaCost: 20 }]] }),
   bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',

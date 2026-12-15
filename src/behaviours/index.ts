@@ -99,6 +99,9 @@ import { fogOfWar } from './fogOfWar';
 import { drivable } from './drivable';
 import { reputation } from './reputation';
 import { builder } from './builder';
+import { pressurePlate } from './pressurePlate';
+import { fishing } from './fishing';
+import { dodgeRoll } from './dodgeRoll';
 import { survival } from './survival';
 import { combatant } from './combatant';
 import { npcTalker } from './npcTalker';
@@ -108,11 +111,11 @@ export type { BehaviourDef, BehaviourHost, BehaviourUse, OptionalEvent, SettingD
 /** 🧲 Every behaviour, in the order the ＋ Add behaviour picker lists them (in their groups). */
 export const BEHAVIOURS: BehaviourDef[] = [
   draggable, gridSnap,
-  platformer, platform, topDown, humanControls, moveAbilities, lookAround3d, vehicle, mover, spawner, waves, joint,
+  platformer, platform, topDown, humanControls, moveAbilities, dodgeRoll, lookAround3d, vehicle, mover, spawner, waves, joint,
   physicsBody, gate,
   wander, flock, pathfinding, followAttack, companion, hunter, predator, visionCone, turret,
   health, autoShooter, bodyStats,
-  bobSway, pulse, lightSource, flashFade, shake, screenFx, tween, weatherEffects, colony, colonyNest, colonyPaths, interactable, survival, checkpoint, reputation, drivable, fogOfWar, carryThrow, noiseAlert, pathFollower, equipment, cutscene, achievements, seasons, timingMinigame, scoreCombo, saveSlots, bodyTemp, prop, statusBars, minimap, ambientLife, combatant, statusEffects, npcTalker, dialogueChoices, quests, crafting, crops, shop, hotbar, builder, lootDrop, lockedDoor, schedule,
+  bobSway, pulse, lightSource, flashFade, shake, screenFx, tween, weatherEffects, colony, colonyNest, colonyPaths, interactable, survival, checkpoint, reputation, drivable, fogOfWar, carryThrow, noiseAlert, pathFollower, equipment, cutscene, achievements, seasons, timingMinigame, scoreCombo, saveSlots, bodyTemp, prop, statusBars, minimap, ambientLife, combatant, statusEffects, npcTalker, dialogueChoices, quests, crafting, crops, fishing, shop, hotbar, builder, lootDrop, lockedDoor, pressurePlate, schedule,
   collectible, inventory, loot,
   // ⚔️ the Battle Bag presets: a bag of pieces that send units down a lane, in waves
   bagSpawner, mergeLevels, laneFighter, waveDirector, summonTray, trashCan, bagTotals, laneBase,
