@@ -39,7 +39,7 @@ function stepCode(s: Settings): string {
     '  const k = self.vars._fish;',
     '  const dt = Math.min(0.1, Number(game.dt) || 1 / 60);',
     `  const users = ${namesIn(s.by).length ? `game.all(${q(namesIn(s.by).join(', '))})` : '[game.controlled]'};`,
-    '  const hero = k.who && k.who.alive ? k.who : (users.find((c) => c && c !== self && c.alive) || null);',
+    '  const hero = k.who && k.who.alive ? k.who : (users.find((c) => c && c.alive) || null);',
     `  const isWater = (x, y) => String(game.tileAt(x, y) || '').toLowerCase().includes(${q(tag)});`,
     '  const nearWater = (h) => {',
     `    const r = ${lit(reach)};`,

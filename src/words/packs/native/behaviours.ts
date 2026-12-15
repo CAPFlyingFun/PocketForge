@@ -933,6 +933,12 @@ export const BEHAVIOURS: PackPart = {
   bh('fishing', 2, { phrases: [`let ${IT} (cast a line|catch fish)`, `give ${IT} a fishing rod`], says: 'give it a fishing rod', tests: [['give it a fishing rod'], ['let it catch fish']] }),
   bh('dodgeRoll', 1, { phrases: [`give ${IT} (a dodge roll|a roll|a dodge)`, `let ${IT} (dodge roll|dodge|roll)`], says: 'give it a dodge roll', tests: [['give it a dodge roll'], ['let it roll']] }),
   bh('dodgeRoll', 2, { phrases: [`give ${IT} a dodge roll that costs {staminaCost} stamina`], slots: { staminaCost: s('number') }, says: 'give it a dodge roll that costs {staminaCost} stamina', tests: [['give it a dodge roll that costs 20 stamina', { staminaCost: 20 }]] }),
+  bh('stealth', 1, { phrases: [`give ${IT} (stealth|sneaking|crouching)`, `let ${IT} (sneak|crouch|sneak and crouch)`, `let ${IT} (sneak|crouch) and (hide in|duck into) (bushes|cover)`], says: 'give it stealth', tests: [['give it stealth'], ['let it sneak'], ['let it crouch and hide in bushes']] }),
+  bh('stealth', 2, { phrases: [`give ${IT} stealth that hides in {tag}`], slots: { tag: s('text') }, says: 'give it stealth that hides in {tag}', tests: [['give it stealth that hides in hay', { tag: 'hay' }]] }),
+  bh('stealth', 3, { phrases: [`let ${IT} crouch at {slow} percent speed`], slots: { slow: s('number') }, says: 'let it crouch at {slow} percent speed', tests: [['let it crouch at 30 percent speed', { slow: 30 }]] }),
+  bh('encumbrance', 1, { phrases: [`give ${IT} (carry weight|encumbrance|a weight limit)`, `make ${IT} (slower|slow) when (carrying too much|overloaded|heavy)`], says: 'give it carry weight', tests: [['give it carry weight'], ['give it encumbrance'], ['make it slow when overloaded']] }),
+  bh('encumbrance', 2, { phrases: [`give ${IT} (carry weight|encumbrance|a weight limit) of {capacity}`], slots: { capacity: s('number') }, says: 'give it a weight limit of {capacity}', tests: [['give it a weight limit of 50', { capacity: 50 }]] }),
+  bh('encumbrance', 3, { phrases: [`give ${IT} carry weight with weights {weights}`], slots: { weights: s('text') }, says: 'give it carry weight with weights {weights}', tests: [['give it carry weight with weights wood:2', { weights: 'wood:2' }]] }),
   bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',

@@ -120,6 +120,8 @@ const OFF: [id: string, called: string, test: string][] = [
   ['pressurePlate', '(pressure plate|floor switch|pressure pad)', 'remove pressure plate from the rock'],
   ['fishing', '(fishing|a fishing rod)', 'remove fishing from the rock'],
   ['dodgeRoll', '(dodge roll|dodge|roll)', 'remove dodge roll from the rock'],
+  ['stealth', '(stealth|sneaking|crouching)', 'remove stealth from the rock'],
+  ['encumbrance', '(carry weight|encumbrance|weight limit)', 'remove carry weight from the rock'],
   ['colony', '(colony worker|colony job)', 'remove colony worker from the rock'],
   ['loot', '(loot|drops loot)', 'remove loot from the rock'],
   ['mover', '(moves by itself|mover)', 'remove moves by itself from the rock'],
