@@ -230,6 +230,8 @@ function factsOf(events: EventDef[], live: (ev: EventDef) => { a: Action }[] = l
       if (name && (a.block === 'setGlobal' || ((a.block === 'setVar' || a.block === 'keepHighest' || a.block === 'keepLowest') && global))) f.gameSets.add(name);
       if (name && (a.block === 'addGlobal' || (a.block === 'addVar' && global))) f.gameAdds.add(name);
       if (a.block === 'getWeather' || a.block === 'weatherPretend') for (const n of WEATHER_VAR_NAMES) f.gameSets.add(n);
+      if (a.block === 'dayNightStart' || a.block === 'dayNightSet') for (const n of ['clockHour', 'clockMinute', 'clockText', 'isNight', 'daylight']) f.gameSets.add(n);
+      if (a.block === 'progressAdd' || a.block === 'progressMilestones' || a.block === 'progressLevels') for (const n of ['progressWins', 'progressLevel', 'progressXp', 'progressNext', 'progressUnlockedCount']) f.gameSets.add(n);
       if (ENDS.has(a.block)) f.ends = true;
       if (a.block === 'cameraFollow') f.camera = true;
       for (const v of Object.values(args)) {

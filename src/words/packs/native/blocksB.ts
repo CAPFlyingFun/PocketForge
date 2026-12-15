@@ -603,6 +603,57 @@ export const BLOCKS_B: PackPart = {
       says: 'hide the weather look',
       tests: [['hide the weather look', {}]],
     }),
+    b('progressAdd', 1, {
+      phrases: ['add {n} to [the] progress', '(count|record) {n} (progress|win|wins)', 'progress (up|forward) by {n}'],
+      slots: { n: s('number') },
+      says: 'add {n} to progress',
+      tests: [['add 1 to progress', { n: 1 }], ['record 3 wins', { n: 3 }]],
+    }),
+    b('progressAdd', 2, {
+      phrases: ['(count|record) a (win|victory)', 'add (a|one) (win|point of progress)'],
+      args: { n: 1 },
+      says: 'record a win',
+      tests: [['record a win']],
+    }),
+    b('progressMilestones', 1, {
+      phrases: ['set [the] milestones [to] {list}', '(unlock|make) milestones {list}'],
+      slots: { list: s('text') },
+      says: 'set milestones {list}',
+      tests: [['set milestones 5:Park map', { list: '5:Park map' }]],
+    }),
+    b('progressLevels', 1, {
+      phrases: ['(set|use) levels [of] {base} xp [growing] {growth} times [bigger]', 'levels (start|begin) at {base} xp and grow {growth} times'],
+      slots: { base: s('number'), growth: s('number') },
+      says: 'levels: {base} xp, each {growth} times bigger',
+      tests: [['set levels of 10 xp growing 1.5 times bigger', { base: 10, growth: 1.5 }]],
+    }),
+    b('progressGate', 1, {
+      phrases: ['only continue if {id} is unlocked', 'only (go on|continue) if (the player|I) (has|have) unlocked {id}'],
+      slots: { id: s('text') },
+      says: 'only continue if {id} is unlocked',
+      tests: [['only continue if skins is unlocked', { id: 'skins' }]],
+    }),
+    b('progressReset', 1, {
+      phrases: ['(reset|clear|erase|forget) [the] progress', 'start progress over'],
+      says: 'reset progress',
+      tests: [['reset progress']],
+    }),
+    b('dayNightStart', 1, {
+      phrases: ['start [the] day and night (clock|cycle)', 'start [the] day and night', 'turn on [the] day and night [cycle]', 'make it (day and night|go from day to night)'],
+      says: 'start the day and night clock',
+      tests: [['start the day and night clock']],
+    }),
+    b('dayNightSet', 1, {
+      phrases: ['set [the] (time|clock) to {hour} o clock', 'make it {hour} o clock'],
+      slots: { hour: s('number') },
+      says: 'set the time to {hour} o clock',
+      tests: [['set the time to 9 o clock', { hour: 9 }]],
+    }),
+    b('dayNightStop', 1, {
+      phrases: ['(stop|turn off) [the] day and night (clock|cycle)', '(stop|turn off) [the] day and night'],
+      says: 'stop the day and night clock',
+      tests: [['stop the day and night clock']],
+    }),
     b('gameOver', 1, {
       phrases: ['game over', 'end the game', 'you lose'],
       says: 'game over',

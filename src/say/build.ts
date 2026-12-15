@@ -23,7 +23,7 @@ import type { CEntry } from './compile';
 import type { Hit } from './match';
 import type { Read, RV, Ref, VarRef } from './roles';
 import type { NodeInfo, SayWorld } from './world';
-import { CMP_WORDS, guardToIf, ifCode, type CondLeft, type CondSpec } from './conditions';
+import { CMP_WORDS, guardToIf, ifCode, weatherTest, type CondLeft, type CondSpec } from './conditions';
 import { relativeOps, type RelSpec } from './relative';
 
 // ============================================================
@@ -564,6 +564,12 @@ export function renderCond(c: CondSpec, cl: Clause, at: number, one: boolean): R
     case 'chance': {
       const a: Action = { block: 'ifThen', args: { what: 'random(0, 100)', op: c.neg ? '>=' : '<', value: c.pct } };
       return { opens: [a], code: ifCode(a), said: c.neg ? `the other ${100 - c.pct}% of the time` : `${c.pct}% of the time`, found: null };
+    }
+    case 'weather': {
+      const test = weatherTest(c.kind);
+      const a: Action = { block: 'ifThen', args: { what: test, op: '==', value: c.neg ? 'false' : 'true' } };
+      const words = c.kind === 'night' || c.kind === 'day' ? `it’s ${c.neg ? 'not ' : ''}${c.kind === 'night' ? 'night' : 'day'}` : `the weather is ${c.neg ? 'not ' : ''}${c.kind}`;
+      return { opens: [a], code: c.neg ? `!${test}` : test, said: words, found: null };
     }
     case 'count': {
       const node = nodeOf(c.node, cl, at);

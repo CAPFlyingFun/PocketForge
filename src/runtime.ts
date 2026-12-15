@@ -75,6 +75,8 @@ import { allIds, codeName, idBase } from './names';
 import { BODY_CONTROL_LIST, PLAIN_CONTROL_KEYS, bodyControl, clampControl, controlName, savedBodyControl } from './ccbsControls';
 import { applyAlways, applyStartRules } from './varRules';
 import { isNothing, lootList, pickLoot, scatterOffsets } from './loot';
+import { DayNight } from './dayNight';
+import { Progression, parseMilestones, type ProgressStorage } from './progression';
 import { WeatherFx, askWeather, pretendNow, weatherVars, type WeatherKind, type WeatherWhere } from './weather';
 
 /** 🏷️ (what a node is, in code: Rock in [Rock, Pebble] knows its name by this) */
@@ -1814,6 +1816,7 @@ export class Game {
   readonly particles = new Particles();
   /** 🌦 live weather (weather.ts): what was read, and how it is drawn over the room */
   readonly weatherFx = new WeatherFx();
+  readonly dayNight = new DayNight();
   /** ✨ A burst of particles at a place: 'sparks', 'smoke', 'confetti', 'hearts', 'stars', 'explosion', 'dust', 'bubbles', 'splash', 'leaves' -- or any emoji. */
   burst(kind = 'sparks', x = 0, y = 0, count?: number, colour?: string) { this.particles.burst(String(kind), x, y, count, colour); }
   /** 🔊 Sounds and music (sound.ts). */
@@ -2098,6 +2101,7 @@ export class Game {
     this.rooms = roomsOf(project);
     this.saveSlotNow = project.profile?.on ? chosenSlot(project.name, project.profile.slots ?? 1) : 1;
     this.saved = readSave(project.name, this.saveSlotNow);
+    this.progressSync();
     try { this.best = this.bestKept = Number(localStorage.getItem(this.bestKey()) ?? 0) || 0; } catch { this.best = 0; }
     this.rememberCharacters();
     this.width = this.viewW = project.settings.width;
@@ -2918,6 +2922,20 @@ export class Game {
   weatherLook(sky: unknown, precip: unknown) {
     this.weatherFx.look = { sky: !!sky && sky !== 'off', precip: !!precip && precip !== 'off' };
   }
+  // ---------- 🌗 DAY & NIGHT (dayNight.ts) ----------
+  /** 🌗 Start the clock at `hour`, `speed` game minutes per real second; its overlay is drawn over the room. */
+  dayNightStart(hour: number, speed: number, glow: unknown = 'on') {
+    this.dayNight.start(Number(hour) || 0, Number(speed) || 0, !!glow && glow !== 'off');
+    this.dayNightPut();
+  }
+  /** 🌗 Jump the clock to hour:minute. */
+  dayNightSet(hour: number, minute = 0) {
+    this.dayNight.setHour((Number(hour) || 0) + (Number(minute) || 0) / 60);
+    this.dayNightPut();
+  }
+  dayNightStop() { this.dayNight.enabled = false; }
+  /** clockHour, clockMinute, clockText, isNight, daylight on the game's variables. */
+  private dayNightPut() { Object.assign(this.vars, this.dayNight.vars()); }
   /** The variable tables a "whose" means: the game's ('global'), one copy's, or every copy of an object, or one by its ID. */
   private varsOn(who: unknown): Record<string, any>[] {
     if (who === 'global' || who === this.vars) return [this.vars];
@@ -3563,6 +3581,29 @@ export class Game {
     this.cleanup.push(() => box.remove());
     setTimeout(() => input.focus(), 50);
   }
+
+  // 🏆 PROGRESS: a per-game count with milestones + optional levels (src/progression.ts), kept on this device per game
+  private prog: Progression | null = null;
+  private progStorage(): ProgressStorage {
+    const k = (key: string) => `pocketforge-progress:${this.project.name}:${key}`;
+    return {
+      get: (key) => { try { return localStorage.getItem(k(key)); } catch { return null; } },
+      set: (key, v) => { localStorage.setItem(k(key), v); },   // throws on purpose: Progression marks saveFailed
+    };
+  }
+  private progress(): Progression { return (this.prog ??= new Progression({ key: 'wins', storage: this.progStorage() })); }
+  /** Copy progressWins / progressLevel / progressXp / progressNext / progressUnlockedCount into game vars and show queued banners. */
+  private progressSync() {
+    const p = this.progress();
+    Object.assign(this.vars, p.vars());
+    let b: string | undefined;
+    while ((b = p.takeBanner())) this.message(b, 2.5);
+  }
+  progressAdd(n = 1) { this.progress().add(Number(n) || 0); this.progressSync(); }
+  progressMilestones(text: string) { this.progress().setMilestones(parseMilestones(text)); this.progressSync(); }
+  progressLevels(base = 10, growth = 1.5) { this.progress().setLevel({ base: Number(base) || 10, growth: Number(growth) || 1 }); this.progressSync(); }
+  progressUnlocked(id: string) { return this.progress().unlocked(String(id)); }
+  progressReset() { this.progress().reset(); this.progressSync(); }
 
   // 💾 SAVE SLOTS: the whole game as it is -- its room, score, variables, lives, health and every copy where it stands
   private slotKey(n: number) { return `pocketforge-slot:${this.project.name}:${Math.round(Number(n) || 1)}`; }
@@ -4651,6 +4692,11 @@ export class Game {
     if (this.project.settings.bestScore && Math.floor(this.score) > this.best) this.best = Math.floor(this.score);
     if (this.best > this.bestKept && Math.floor(this.time) !== Math.floor(this.time - this.dt)) this.keepBest();
     this.particles.step(this.dt);
+    if (this.dayNight.enabled) {
+      this.dayNight.weatherKind = String(this.vars.weatherKind || 'clear');
+      this.dayNight.step(this.dt);
+      this.dayNightPut();
+    }
     if (this.weatherFx.on) this.weatherFx.step(this.dt, this.viewW, this.viewH);
     this.readKeys();
     this.readInputs();
@@ -5239,6 +5285,7 @@ export class Game {
     if (this.uiWhole) { ctx.restore(); ctx.save(); }
 
     // 🌦 the weather's look, over the room and under the HUD
+    if (this.dayNight.enabled) this.dayNight.draw(ctx, this.viewW, this.viewH);
     if (this.weatherFx.on) this.weatherFx.draw(ctx, this.viewW, this.viewH);
     this.drawHud(ctx);
     ctx.restore();
@@ -5528,6 +5575,7 @@ export class Game {
     ctx.save();
     ctx.translate(this.offX, this.offY);
     ctx.scale(this.scale, this.scale);
+    if (this.dayNight.enabled) this.dayNight.draw(ctx, this.viewW, this.viewH);
     if (this.weatherFx.on) this.weatherFx.draw(ctx, this.viewW, this.viewH);
     this.drawHud(ctx);
     ctx.restore();

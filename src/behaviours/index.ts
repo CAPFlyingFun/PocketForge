@@ -55,6 +55,8 @@ import { turnBattler } from './turnBattler';
 import { battleWaves } from './battleWaves';
 import { bodyStats } from './bodyStats';
 import { humanControls } from './humanControls';
+import { weatherEffects } from './weatherEffects';
+import { colony } from './colony';
 
 export type { BehaviourDef, BehaviourHost, BehaviourUse, OptionalEvent, SettingDef, Settings, SettingValue } from './types';
 
@@ -65,7 +67,7 @@ export const BEHAVIOURS: BehaviourDef[] = [
   physicsBody, gate,
   wander, flock, pathfinding, followAttack, hunter,
   health, autoShooter, bodyStats,
-  bobSway, pulse, flashFade, shake, tween,
+  bobSway, pulse, flashFade, shake, tween, weatherEffects, colony,
   collectible, inventory, loot,
   // ⚔️ the Battle Bag presets: a bag of pieces that send units down a lane, in waves
   bagSpawner, mergeLevels, laneFighter, waveDirector, summonTray, trashCan, bagTotals, laneBase,

@@ -70,6 +70,8 @@ const OFF: [id: string, called: string, test: string][] = [
   ['tween', '(tween|tweening)', 'remove the tween from the rock'],
   ['collectible', '(collectible|pickup)', 'remove collectible from the rock'],
   ['inventory', '(inventory|bag)', 'take the bag off the rock'],
+  ['weatherEffects', '(weather effects|weather reaction)', 'remove weather effects from the rock'],
+  ['colony', '(colony worker|colony job)', 'remove colony worker from the rock'],
   ['loot', '(loot|drops loot)', 'remove loot from the rock'],
   ['mover', '(moves by itself|mover)', 'remove moves by itself from the rock'],
   ['spawner', 'spawner', 'remove the spawner from the rock'],

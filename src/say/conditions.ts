@@ -29,6 +29,26 @@ import type { NodeInfo } from './world';
 export const NEAR_PX = 100;
 export const FAR_PX = 300;
 
+/** What the weather can be said to be. */
+export type WeatherWord = 'rain' | 'snow' | 'storm' | 'fog' | 'clear' | 'cloudy' | 'night' | 'day';
+/** Words for each (what follows "it is" / "it's" / "the weather is"). */
+const WEATHER_SAYS: Record<string, WeatherWord> = {
+  raining: 'rain', rainy: 'rain', rain: 'rain', rains: 'rain', wet: 'rain',
+  snowing: 'snow', snowy: 'snow', snow: 'snow', snows: 'snow',
+  stormy: 'storm', storming: 'storm', storm: 'storm', thunderstorming: 'storm',
+  foggy: 'fog', fog: 'fog', misty: 'fog',
+  sunny: 'clear', clear: 'clear', fine: 'clear',
+  cloudy: 'cloudy', overcast: 'cloudy',
+  night: 'night', nighttime: 'night', dark: 'night', nightfall: 'night',
+  day: 'day', daytime: 'day', daylight: 'day', light: 'day',
+};
+/** The code that says it (the Game's own weather variables). */
+export function weatherTest(kind: WeatherWord): string {
+  if (kind === 'night') return '(game.vars.weatherDay === 0)';
+  if (kind === 'day') return '(game.vars.weatherDay !== 0)';
+  return `(game.vars.weatherKind === '${kind}')`;
+}
+
 /** The left side of a comparison: a variable, or the game's own score / lives / health, or code. */
 export type CondLeft = { var: VarRef } | { game: 'score' | 'lives' | 'health' } | { code: string; shown: string };
 /** A number or code. */
@@ -42,6 +62,8 @@ export type CondSpec =
   | { t: 'touch'; node: Ref; subject?: Ref; neg?: boolean }
   | { t: 'key'; key: string; how: 'held' | 'pressed' | 'released'; neg?: boolean }
   | { t: 'chance'; pct: number; neg?: boolean }
+  /** 🌦 the weather (live or pretend): rain, snow, storm, fog, clear, cloudy -- or night / day */
+  | { t: 'weather'; kind: WeatherWord; neg?: boolean }
   | { t: 'count'; node: Ref; op: Cmp; n: number }
   /** A pack's condition: an If block, or a guard (made an If when it's put in). */
   | { t: 'block'; action: Action; said: string; neg?: boolean }
@@ -61,7 +83,7 @@ export function negate(c: CondSpec): CondSpec {
     case 'cmp': return { ...c, op: INVERT[c.op] };
     case 'near': return { t: 'far', node: c.node, px: c.px, ...(c.subject ? { subject: c.subject } : {}) };
     case 'far': return { t: 'near', node: c.node, px: c.px, ...(c.subject ? { subject: c.subject } : {}) };
-    case 'touch': case 'key': case 'chance': case 'block': return { ...c, neg: !c.neg };
+    case 'touch': case 'key': case 'chance': case 'weather': case 'block': return { ...c, neg: !c.neg };
     case 'count': return { ...c, op: INVERT[c.op] };
     case 'all': return { t: 'any', parts: c.parts.map(negate) };
     case 'any': return { t: 'all', parts: c.parts.map(negate) };
@@ -92,6 +114,23 @@ function single(cx: ReadCx, p0: number, depth = 0): { end: number; spec: CondSpe
   const w = (i: number) => W(toks, i);
   // "not …"
   if (w(p) === 'not') for (const s of single(cx, p + 1, depth + 1)) out.push({ ...s, spec: negate(s.spec), lit: s.lit + 1 });
+  // ---- weather: "it's raining", "it is night", "the weather is snowy", "it rains", "when it's dark" ----
+  {
+    let q = p, neg = false;
+    if ((w(q) === 'the' && w(q + 1) === 'weather') || w(q) === 'weather') { q += w(q) === 'weather' ? 1 : 2; if (w(q) === 'is' || w(q) === 'gets' || w(q) === 'turns') q++; }
+    else if (w(q) === 'it' || w(q) === 'its') { q++; if (w(q) === 'is' || w(q) === 's' || w(q) === 'gets' || w(q) === 'becomes') q++; }
+    else q = -1;
+    if (q >= 0) {
+      if (w(q) === 'not') { neg = true; q++; }
+      if (w(q) === 'a' || w(q) === 'the') q++;
+      const kind = WEATHER_SAYS[w(q)];
+      if (kind) out.push({ end: q + 1, spec: { t: 'weather', kind, ...(neg ? { neg: true } : {}) }, lit: q + 1 - p, guess: 0 });
+    }
+    // "the weather is bad / stormy" read above; "at night" / "in the daytime" / "after dark"
+    if ((w(p) === 'at' || w(p) === 'during' || w(p) === 'after') && ['night', 'nighttime', 'dark', 'day', 'daytime'].includes(w(p + 1))) {
+      out.push({ end: p + 2, spec: { t: 'weather', kind: WEATHER_SAYS[w(p + 1)] }, lit: 2, guess: 0 });
+    }
+  }
   // ---- chance: "50% of the time", "half the time", "1 in 3", "a 20% chance" ----
   {
     const n = plainNumber(toks, p);

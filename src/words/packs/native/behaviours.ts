@@ -784,6 +784,29 @@ export const BEHAVIOURS: PackPart = {
       says: 'make it a collectible that comes back after {respawn} seconds',
       tests: [['make it a pickup that comes back after 10 seconds', { respawn: 10 }]],
     }),
+    bh('weatherEffects', 1, {
+      phrases: [`make ${IT} (react to|feel|be affected by) [the] weather`, `give ${IT} weather effects`],
+      says: 'make it react to the weather',
+      tests: [['make it react to the weather'], ['give the player weather effects']],
+    }),
+    bh('colony', 1, {
+      phrases: [`make ${IT} a (forager|food gatherer)`, `make ${IT} a colony forager`],
+      settings: { job: 'forager' },
+      says: 'make it a forager',
+      tests: [['make it a forager']],
+    }),
+    bh('colony', 2, {
+      phrases: [`make ${IT} a (soldier|colony soldier|defender)`],
+      settings: { job: 'soldier' },
+      says: 'make it a soldier',
+      tests: [['make it a soldier']],
+    }),
+    bh('colony', 3, {
+      phrases: [`make ${IT} a (builder|colony builder|nest builder)`],
+      settings: { job: 'builder' },
+      says: 'make it a builder',
+      tests: [['make it a builder']],
+    }),
     bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',

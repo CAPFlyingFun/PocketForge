@@ -1007,6 +1007,58 @@ game.camera.pitch = ${a.pitch};` : ''}`,
     toCode: (a) => `game.weatherPretend(${str(a.kind || 'clear')}, ${str(a.time || 'day')});`,
   },
   {
+    // 🏆 per-game progress: a count that unlocks milestones in order (game.progress* in runtime.ts)
+    id: 'progressAdd', category: 'Game', label: '🏆 Add {n} to progress',
+    params: [{ key: 'n', label: 'How much (wins, gems, kills…)', kind: 'expr', default: 1 }],
+    toCode: (a) => `game.progressAdd(${ex(a.n, '1')});`,
+  },
+  {
+    id: 'progressMilestones', category: 'Game', label: '🏆 Set milestones {list}',
+    params: [{ key: 'list', label: 'Milestones: at:Name, at:Name (e.g. 5:Park map, 15:🎨 Skins)', kind: 'text', default: '5:Park map, 15:Skins' }],
+    toCode: (a) => `game.progressMilestones(${str(a.list)});`,
+  },
+  {
+    id: 'progressLevels', category: 'Game', label: '🏆 Levels: first level at {base} xp, each {growth}× bigger',
+    params: [
+      { key: 'base', label: 'XP for level 2', kind: 'expr', default: 10 },
+      { key: 'growth', label: 'Each step is this many times the one before (1 = even)', kind: 'expr', default: 1.5 },
+    ],
+    toCode: (a) => `game.progressLevels(${ex(a.base, '10')}, ${ex(a.growth, '1.5')});`,
+  },
+  {
+    id: 'progressReset', category: 'Game', label: '🏆 Reset progress',
+    params: [],
+    toCode: () => `game.progressReset();`,
+  },
+  {
+    // a gate, like "Only continue if": a milestone's id is its name in lower case with dashes ("Park map" = park-map)
+    id: 'progressGate', category: 'Logic', label: '🏆 Only continue if {id} is unlocked',
+    params: [{ key: 'id', label: 'Milestone id (its name in lower case with dashes: "Park map" = park-map)', kind: 'text', default: 'park-map' }],
+    toCode: (a) => `if (!game.progressUnlocked(${str(a.id)})) return; // stop here until it is unlocked`,
+  },
+  {
+    id: 'dayNightStart', category: 'Game', label: '🌗 Start the day & night clock: {hour}:00, {speed} game min per second, sun/moon {glow}',
+    params: [
+      { key: 'hour', label: 'Start hour (0-23)', kind: 'expr', default: 8 },
+      { key: 'speed', label: 'Game minutes per real second', kind: 'expr', default: 2 },
+      { key: 'glow', label: 'Sun and moon glow', kind: 'choice', default: 'on', options: [['on', 'on'], ['off', 'off']] },
+    ],
+    toCode: (a) => `game.dayNightStart(${ex(a.hour, '8')}, ${ex(a.speed, '2')}, ${str(a.glow || 'on')});`,
+  },
+  {
+    id: 'dayNightSet', category: 'Game', label: '🌗 Set the time to {hour}:{minute}',
+    params: [
+      { key: 'hour', label: 'Hour (0-23)', kind: 'expr', default: 12 },
+      { key: 'minute', label: 'Minute', kind: 'expr', default: 0 },
+    ],
+    toCode: (a) => `game.dayNightSet(${ex(a.hour, '12')}, ${ex(a.minute, '0')});`,
+  },
+  {
+    id: 'dayNightStop', category: 'Game', label: '🌗 Stop the day & night clock',
+    params: [],
+    toCode: () => `game.dayNightStop();`,
+  },
+  {
     id: 'weatherLook', category: 'Game', label: '🌈 Weather look: sky {sky}, rain / snow / fog {precip}',
     params: [
       { key: 'sky', label: 'Tint the sky to the weather', kind: 'choice', default: 'on', options: [['on', 'on'], ['off', 'off']] },
