@@ -490,6 +490,23 @@ export const BEHAVIOURS: PackPart = {
       tests: [['make it chase the player from 400 pixels away', { sight: 400 }]],
     }),
 
+    bh('hunter', 1, {
+      phrases: [`make ${IT} (hunt|hunt down) weaker things`, `make ${IT} a hunter`, `give ${IT} hunter ai`],
+      says: 'make it a hunter',
+      tests: [['make it a hunter'], ['give it hunter ai']],
+    }),
+    bh('predator', 1, {
+      phrases: [`make ${IT} a predator`, `give ${IT} predator ai`],
+      says: 'make it a predator',
+      tests: [['make it a predator'], ['give it predator ai']],
+    }),
+    bh('predator', 2, {
+      phrases: [`make ${IT} (stalk|hunt) [the] {prey} and (chase|attack) (it|them)`],
+      slots: { prey: s('node') },
+      says: 'make it hunt the {prey}',
+      tests: [['make it hunt the rabbit and chase it', { prey: 'Rabbit' }]],
+    }),
+
     // ---------------- ❤️ Health & fighting ----------------
     bh('health', 1, {
       phrases: [`give ${IT} health`, `give ${IT} hit points`, `make ${IT} able to (get hurt|be hurt)`],
@@ -838,6 +855,7 @@ export const BEHAVIOURS: PackPart = {
     says: 'make it a world prop',
     tests: [['make it harvestable'], ['make the rock a trap']],
   }),
+  bh('bodyTemp', 1, { phrases: [`give ${IT} (body temperature|warmth)`, `make ${IT} (freeze|overheat)`], says: 'give it body temperature', tests: [['give it body temperature']] }),
   bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',
