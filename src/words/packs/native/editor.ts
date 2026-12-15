@@ -103,6 +103,8 @@ const OFF: [id: string, called: string, test: string][] = [
   ['lootDrop', '(loot drop|loot table|weighted loot|loot pickup)', 'remove loot drop from the rock'],
   ['saveSlots', '(save slots|autosave|save system)', 'remove save slots from the rock'],
   ['companion', '(companion|sidekick|pet)', 'remove the companion from the rock'],
+  ['crops', '(crops|crop|growing plant|seedling)', 'remove crops from the rock'],
+  ['scoreCombo', '(score combo|combo counter)', 'remove score combo from the rock'],
   ['colony', '(colony worker|colony job)', 'remove colony worker from the rock'],
   ['loot', '(loot|drops loot)', 'remove loot from the rock'],
   ['mover', '(moves by itself|mover)', 'remove moves by itself from the rock'],

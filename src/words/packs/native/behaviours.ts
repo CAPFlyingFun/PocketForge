@@ -906,6 +906,9 @@ export const BEHAVIOURS: PackPart = {
   bh('companion', 2, { phrases: [`make ${IT} (a companion|a sidekick|a pet) of [the] {leader}`, `make ${IT} (accompany|heel to) [the] {leader}`], slots: { leader: s('node') }, says: 'make it a companion of the {leader}', tests: [['make it a companion of the hero', { leader: 'Hero' }]] }),
   bh('companion', 3, { phrases: [`make ${IT} a companion that (fights|helps against) [the] {enemies}`], slots: { enemies: s('node') }, says: 'make it a companion that fights the {enemies}', tests: [['make it a companion that fights the rat', { enemies: 'Rat' }]] }),
   bh('companion', 4, { phrases: [`make ${IT} a companion that fetches [the] {fetch}`], slots: { fetch: s('node') }, says: 'make it a companion that fetches the {fetch}', tests: [['make it a companion that fetches the coin', { fetch: 'Coin' }]] }),
+  bh('crops', 1, { phrases: [`make ${IT} (a crop|a plant|a seedling|farmable)`, `give ${IT} (crops|growing stages)`], says: 'make it a growing crop', tests: [['make it a crop'], ['make the rock a seedling']] }),
+  bh('scoreCombo', 1, { phrases: [`give ${IT} a (score combo|combo counter|combo multiplier)`, `make ${IT} track combos`], says: 'give it a score combo', tests: [['give it a score combo'], ['make it track combos']] }),
+  bh('scoreCombo', 2, { phrases: [`give ${IT} a score combo on {message}`], slots: { message: s('text') }, says: 'give it a score combo on {message}', tests: [['give it a score combo on killed', { message: 'killed' }]] }),
   bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',

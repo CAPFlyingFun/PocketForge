@@ -62,11 +62,11 @@ test('milestones send combo once each, with the level', () => {
   assert.deepEqual(milestonesOf('x5, 10, 5, 1, nope'), [5, 10]);
 });
 test('high score follows the score and is kept per project', () => {
+  for (const k of Object.keys(store)) delete store[k];
   const w = world();
   w.hit(); w.hit(); assert.equal(w.game.vars.highScore, 300);
   assert.equal(store['pocketforge-highscore:P:highScore'], '300');
-  const again = world(); assert.equal(again.game.vars.highScore, 0); // a new game object... reads the store back:
-  assert.equal(Number(store['pocketforge-highscore:P:highScore']), 300);
+  assert.equal(world().game.vars.highScore, 300); // a new game reads it back
   const w2 = world({ persist: false }); assert.ok(w2.game.vars.highScore >= 0);
 });
 test('high score read back at the start; a broken store does not throw', () => {
