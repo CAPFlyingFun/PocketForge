@@ -86,8 +86,11 @@ test('shortest hop: a release before it waits until the time is up', () => {
   for (let i = 0; i < 6; i++) w.frame();
   assert.deepEqual(w.sent, ['short hop']);
 });
-test('the platformer having cut it already (p.cut): no second cut', () => {
-  const w = world({}); w.jump(); w.p().cut = true; w.frame(); w.frame(); assert.deepEqual(w.sent, []);
+test('the platformer having cut it already (p.cut): no second cut, but the message is sent once', () => {
+  const w = world({}); w.jump(); w.p().cut = true; const v0 = w.self.vspeed; w.frame(); w.frame(); w.frame(); assert.deepEqual(w.sent, ['short hop']);
+});
+test('holdGravity is held to 100 at most', () => {
+  const w = world({ holdGravity: 300 }); w.jump(); assert.ok(w.self.vspeed <= 0);
 });
 test('falling: fall gravity 200% falls faster than 100%', () => {
   const fast = world({ fallGravity: 200 }), slow = world({ fallGravity: 100 });

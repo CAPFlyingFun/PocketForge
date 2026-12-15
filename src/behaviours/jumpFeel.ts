@@ -18,7 +18,7 @@
 import type { BehaviourDef, Settings } from './types';
 import { code, event, lines, lit, messageEvent, num, q, text } from './make';
 
-const holdOf = (s: Settings) => num(s.holdGravity, 70, 10, 300);
+const holdOf = (s: Settings) => num(s.holdGravity, 70, 10, 100);
 const cutOf = (s: Settings) => num(s.cut, 45, 0, 100);
 const minOf = (s: Settings) => num(s.minHold, 0.05, 0, 1);
 const fallOf = (s: Settings) => num(s.fallGravity, 130, 10, 600);
@@ -51,14 +51,18 @@ function stepCode(s: Settings): string {
     `    if (${pressed.join(' || ')}) v.pressAt = now;`,
     `    const held = ${held.join(' || ')} || now - v.pressAt < 0.001;`,
     '    // a new jump (the platformer set p.jumping this frame)',
-    '    if (p.jumping && !v.was) { v.was = true; v.start = now; }',
+    '    if (p.jumping && !v.was) { v.was = true; v.start = now; v.cutSeen = false; }',
+    '    // any later jump in the air (double jump, wall kick) lifts the speed again: restart the shortest-hop timer',
+    '    if (p.jumping && v.prevV !== undefined && self.vspeed < v.prevV - 0.5) { v.start = now; v.cutSeen = false; }',
     '    if (!p.jumping) v.was = false;',
     '    const rising = p.jumping && self.vspeed < 0;',
+    '    // the platformer\'s own "Let go early to hop" cut it first: still say so (untick that box to use the Cut setting)',
+    '    if (rising && p.cut && !held && !v.cutSeen && !false) { v.cutSeen = true; game.send(\'short hop\', self); }',
     '    if (rising) {',
     `      if (!held && !p.cut && now - v.start >= ${lit(minOf(s))}) {`,
     '        // ✂ let go on the way up: a short hop',
     `        self.vspeed *= ${lit(cutOf(s) / 100)};`,
-    '        p.cut = true;',
+    '        p.cut = true; v.cutSeen = true;',
     "        game.send('short hop', self);",
     '      } else if (held && !p.cut && g > 0) {',
     '        // ⬆ held: lighter gravity, a higher jump',
@@ -66,13 +70,14 @@ function stepCode(s: Settings): string {
     '      }',
     '    }',
     '    let fast = false;',
-    '    if (self.vspeed > 0 && !p.ground && g > 0) {',
+    '    const sliding = (self.vars._wj && self.vars._wj.sliding) || self.vars.wallSliding === true;',
+    '    if (self.vspeed > 0 && !p.ground && g > 0 && !sliding) {',
     "      const down = game.keyHeld('Down') || game.keyHeld('S') || (game.joy && game.joy.y > 0.5);",
     `      fast = !!down && ${lit(fastOf(s))} !== 100;`,
     `      self.vspeed += g * k * ((fast ? ${lit(fastOf(s))} : ${lit(fallOf(s))}) / 100 - 1);`,
     '    }',
     '    if (fast && !v.fast) game.send(\'fast fall\', self);',
-    '    v.fast = fast; self.vars.fastFalling = fast;',
+    '    v.fast = fast; self.vars.fastFalling = fast; v.prevV = self.vspeed;',
     '  }',
     '}',
   );
@@ -93,7 +98,7 @@ export const jumpFeel: BehaviourDef = {
     'In a top-down game or a 3D room it does nothing.',
   ],
   settings: [
-    { key: 'holdGravity', label: 'Gravity while holding jump (%)', kind: 'number', default: 70, min: 10, max: 300, hint: 'Under 100: the jump goes higher the longer it is held.' },
+    { key: 'holdGravity', label: 'Gravity while holding jump (%)', kind: 'number', default: 70, min: 10, max: 100, hint: 'Under 100: the jump goes higher the longer it is held.' },
     { key: 'cut', label: 'Cut the rise to (%)', kind: 'number', default: 45, min: 0, max: 100, hint: 'Its upward speed when jump is let go early. 100 = no cut.' },
     { key: 'minHold', label: 'Shortest hop (seconds)', kind: 'number', default: 0.05, min: 0, max: 1 },
     { key: 'fallGravity', label: 'Fall gravity (%)', kind: 'number', default: 130, min: 10, max: 600 },
