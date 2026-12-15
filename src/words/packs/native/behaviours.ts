@@ -869,6 +869,15 @@ export const BEHAVIOURS: PackPart = {
   }),
   bh('ambientLife', 1, { phrases: [`give ${IT} (ambient life|butterflies|fireflies|ambient creatures)`], says: 'give it ambient life', tests: [['give it ambient life'], ['give the rock butterflies']] }),
   bh('crafting', 1, { phrases: [`make ${IT} (a crafting station|a workbench|a furnace)`, `give ${IT} (recipes|crafting)`], says: 'make it a crafting station', tests: [['make it a workbench']] }),
+  bh('checkpoint', 1, { phrases: [`make ${IT} a (respawn point|save point|checkpoint flag)`, `give ${IT} a checkpoint`], says: 'make it a respawn point', tests: [['make it a respawn point'], ['give it a checkpoint']] }),
+  bh('visionCone', 1, {
+    phrases: [`give ${IT} a vision cone`, `make ${IT} a (stealth guard|guard with a vision cone)`],
+    says: 'give it a vision cone',
+    tests: [['give it a vision cone'], ['make it a stealth guard']],
+  }),
+  bh('turret', 1, { phrases: [`make ${IT} a (turret|tower|cannon)`], says: 'make it a turret', tests: [['make it a turret']] }),
+    bh('turret', 2, { phrases: [`make ${IT} a (turret|tower|cannon) that shoots {target}`], slots: { target: s('node') }, says: 'make it a turret that shoots {target}', tests: [['make it a turret that shoots goblins', { target: 'Goblin' }]] }),
+  bh('moveAbilities', 1, { phrases: [`give ${IT} (a dash|move abilities|double jump|wall jump|a sprint)`, `let ${IT} (dash|sprint|double jump|wall jump)`], says: 'give it move abilities', tests: [['give it a dash'], ['let it double jump']] }),
   bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',

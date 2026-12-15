@@ -70,6 +70,10 @@ import { quests } from './quests';
 import { lightSource } from './lightSource';
 import { ambientLife } from './ambientLife';
 import { crafting } from './crafting';
+import { checkpoint } from './checkpoint';
+import { visionCone } from './visionCone';
+import { turret } from './turret';
+import { moveAbilities } from './moveAbilities';
 import { survival } from './survival';
 import { combatant } from './combatant';
 import { npcTalker } from './npcTalker';
@@ -79,11 +83,11 @@ export type { BehaviourDef, BehaviourHost, BehaviourUse, OptionalEvent, SettingD
 /** 🧲 Every behaviour, in the order the ＋ Add behaviour picker lists them (in their groups). */
 export const BEHAVIOURS: BehaviourDef[] = [
   draggable, gridSnap,
-  platformer, platform, topDown, humanControls, vehicle, mover, spawner, joint,
+  platformer, platform, topDown, humanControls, moveAbilities, vehicle, mover, spawner, joint,
   physicsBody, gate,
-  wander, flock, pathfinding, followAttack, hunter, predator,
+  wander, flock, pathfinding, followAttack, hunter, predator, visionCone, turret,
   health, autoShooter, bodyStats,
-  bobSway, pulse, lightSource, flashFade, shake, tween, weatherEffects, colony, colonyNest, colonyPaths, interactable, survival, bodyTemp, prop, statusBars, minimap, ambientLife, combatant, statusEffects, npcTalker, quests, crafting,
+  bobSway, pulse, lightSource, flashFade, shake, tween, weatherEffects, colony, colonyNest, colonyPaths, interactable, survival, checkpoint, bodyTemp, prop, statusBars, minimap, ambientLife, combatant, statusEffects, npcTalker, quests, crafting,
   collectible, inventory, loot,
   // ⚔️ the Battle Bag presets: a bag of pieces that send units down a lane, in waves
   bagSpawner, mergeLevels, laneFighter, waveDirector, summonTray, trashCan, bagTotals, laneBase,
