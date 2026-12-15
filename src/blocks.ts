@@ -990,6 +990,31 @@ game.camera.pitch = ${a.pitch};` : ''}`,
     toCode: (a) => `game.hud = ${filled(a.text)};`,
   },
   {
+    // 🌦 (Joshua, 2026-12-14: a free "Get Live Weather", the idea from Ant Scout) -- weather.ts; the reading lands on game variables
+    id: 'getWeather', category: 'Game', label: '🌦 Get live weather: {where} {place}',
+    params: [
+      { key: 'where', label: 'Where', kind: 'choice', default: 'zip', options: [['gps', 'where I am (the device’s GPS)'], ['zip', 'a US ZIP code'], ['city', 'a city name']] },
+      { key: 'place', label: 'ZIP code or city (not needed for GPS)', kind: 'text', default: '32501' },
+    ],
+    toCode: (a) => `game.weatherGet(${str(a.where || 'gps')}, ${str(a.place)});`,
+  },
+  {
+    id: 'weatherPretend', category: 'Game', label: '🌦 Pretend the weather is {kind} ({time})',
+    params: [
+      { key: 'kind', label: 'Weather', kind: 'choice', default: 'rain', options: [['clear', '☀️ Clear'], ['cloudy', '☁️ Cloudy'], ['fog', '🌫️ Fog'], ['rain', '🌧️ Rain'], ['snow', '❄️ Snow'], ['storm', '⛈️ Thunderstorm']] },
+      { key: 'time', label: 'Time of day', kind: 'choice', default: 'day', options: [['day', 'Day'], ['night', 'Night']] },
+    ],
+    toCode: (a) => `game.weatherPretend(${str(a.kind || 'clear')}, ${str(a.time || 'day')});`,
+  },
+  {
+    id: 'weatherLook', category: 'Game', label: '🌈 Weather look: sky {sky}, rain / snow / fog {precip}',
+    params: [
+      { key: 'sky', label: 'Tint the sky to the weather', kind: 'choice', default: 'on', options: [['on', 'on'], ['off', 'off']] },
+      { key: 'precip', label: 'Draw rain, snow, fog and lightning', kind: 'choice', default: 'on', options: [['on', 'on'], ['off', 'off']] },
+    ],
+    toCode: (a) => `game.weatherLook(${str(a.sky || 'on')}, ${str(a.precip || 'on')});`,
+  },
+  {
     id: 'message', category: 'Game', label: 'Show message {text}',
     params: [
       { key: 'text', label: 'Text ({name} puts a variable in)', kind: 'text', default: 'Nice!' },

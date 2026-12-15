@@ -75,6 +75,7 @@ import { allIds, codeName, idBase } from './names';
 import { BODY_CONTROL_LIST, PLAIN_CONTROL_KEYS, bodyControl, clampControl, controlName, savedBodyControl } from './ccbsControls';
 import { applyAlways, applyStartRules } from './varRules';
 import { isNothing, lootList, pickLoot, scatterOffsets } from './loot';
+import { WeatherFx, askWeather, pretendNow, weatherVars, type WeatherKind, type WeatherWhere } from './weather';
 
 /** 🏷️ (what a node is, in code: Rock in [Rock, Pebble] knows its name by this) */
 export const NODE = Symbol('node');
@@ -1811,6 +1812,8 @@ export class Game {
   }
   /** ✨ Particles flying in the room (particles.ts). */
   readonly particles = new Particles();
+  /** 🌦 live weather (weather.ts): what was read, and how it is drawn over the room */
+  readonly weatherFx = new WeatherFx();
   /** ✨ A burst of particles at a place: 'sparks', 'smoke', 'confetti', 'hearts', 'stars', 'explosion', 'dust', 'bubbles', 'splash', 'leaves' -- or any emoji. */
   burst(kind = 'sparks', x = 0, y = 0, count?: number, colour?: string) { this.particles.burst(String(kind), x, y, count, colour); }
   /** 🔊 Sounds and music (sound.ts). */
@@ -2887,6 +2890,33 @@ export class Game {
       const c = Number(vars[name]);
       vars[name] = !Number.isFinite(c) || vars[name] === '' || vars[name] == null ? v : high ? Math.max(c, v) : Math.min(c, v);
     }
+  }
+  // ---------- 🌦 LIVE WEATHER (weather.ts; the 🌦 blocks) ----------
+  private weatherAsked = 0;
+  /** Put a reading on the game's variables (weatherTempF, weatherText…) and, if its look is on, draw it. */
+  private weatherPut(now: ReturnType<typeof pretendNow> | null, ready: number) {
+    Object.assign(this.vars, weatherVars(now, ready));
+    if (now) this.weatherFx.now = now;
+  }
+  /**
+   * 🌦 Get the real weather (free, no key): `where` is 'gps' (the device), 'zip' or 'city' (`place` is the ZIP or the city).
+   * It does not wait: weatherReady is 0 until the reading lands, then 1 (live), 2 (kept from earlier, no internet) or -1.
+   */
+  weatherGet(where: WeatherWhere | string, place = '') {
+    const w: WeatherWhere = where === 'zip' || where === 'city' ? where : 'gps';
+    const ask = ++this.weatherAsked;
+    this.vars.weatherReady = 0;
+    askWeather(w, String(place ?? '')).then((r) => { if (ask === this.weatherAsked) this.weatherPut(r.now, r.ready); });
+  }
+  /** 🌦 Pretend the weather is `kind` (clear, cloudy, fog, rain, snow, storm), by day or night -- for a game that sets its own. */
+  weatherPretend(kind: WeatherKind | string, time: string = 'day') {
+    const k: WeatherKind = (['clear', 'cloudy', 'fog', 'rain', 'snow', 'storm'] as string[]).includes(String(kind)) ? kind as WeatherKind : 'clear';
+    this.weatherAsked++; // a reading still on its way does not undo it
+    this.weatherPut(pretendNow(k, time !== 'night'), 1);
+  }
+  /** 🌈 What the weather does to the room: its sky tint and its rain, snow, fog and lightning. */
+  weatherLook(sky: unknown, precip: unknown) {
+    this.weatherFx.look = { sky: !!sky && sky !== 'off', precip: !!precip && precip !== 'off' };
   }
   /** The variable tables a "whose" means: the game's ('global'), one copy's, or every copy of an object, or one by its ID. */
   private varsOn(who: unknown): Record<string, any>[] {
@@ -4621,6 +4651,7 @@ export class Game {
     if (this.project.settings.bestScore && Math.floor(this.score) > this.best) this.best = Math.floor(this.score);
     if (this.best > this.bestKept && Math.floor(this.time) !== Math.floor(this.time - this.dt)) this.keepBest();
     this.particles.step(this.dt);
+    if (this.weatherFx.on) this.weatherFx.step(this.dt, this.viewW, this.viewH);
     this.readKeys();
     this.readInputs();
     // (👆 this frame's look round: what was dragged since the last one)
@@ -5207,6 +5238,8 @@ export class Game {
     // (📌 UI on the whole screen: out of the game's clip, so it reaches into the bars)
     if (this.uiWhole) { ctx.restore(); ctx.save(); }
 
+    // 🌦 the weather's look, over the room and under the HUD
+    if (this.weatherFx.on) this.weatherFx.draw(ctx, this.viewW, this.viewH);
     this.drawHud(ctx);
     ctx.restore();
     this.drawScreen(ctx, dpr, ch);
@@ -5495,6 +5528,7 @@ export class Game {
     ctx.save();
     ctx.translate(this.offX, this.offY);
     ctx.scale(this.scale, this.scale);
+    if (this.weatherFx.on) this.weatherFx.draw(ctx, this.viewW, this.viewH);
     this.drawHud(ctx);
     ctx.restore();
     this.drawScreen(ctx, dpr, ch);

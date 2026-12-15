@@ -66,7 +66,7 @@ test('Beginner English is itself: its id, name, icon and a line on what it is', 
 /** The blocks blocksB gives words to, by category. */
 const MINE: Record<string, string[]> = {
   Logic: 'ifNear ifCompare ifThen ifNearThen ifDistThen elseThen endIf setAlarm cancelAlarm ifChance ifScore ifVar ifKey ifAction takeControl controlStep ifControlled ifCode ifOnGround ifReady ifCarrying ifFps capCopies ifCount timerStart timerControl timerRead ifTimer setState ifState ifSlot ifRiding'.split(' '),
-  Game: 'sendMessage setHud message gameOver gotoRoom nextRoom restartRoom youWin playStory say saveGame eraseSave restart setQuality uiShow uiSet askText saveSlot loadSlot'.split(' '),
+  Game: 'sendMessage setHud message gameOver gotoRoom nextRoom restartRoom youWin playStory say saveGame eraseSave restart setQuality uiShow uiSet askText saveSlot loadSlot getWeather weatherPretend weatherLook'.split(' '),
   Objects: 'spawn spawnRandom destroySelf destroyOther setTile attachTo lockTurn detach pickUp dropIt spawnAtPoint attachAtPoint letGo joinTo unjoin'.split(' '),
   Score: 'addScore setScore addLives setLives addHealth setHealth'.split(' '),
   Variables: 'setVar addVar setVarRandom setGlobal addGlobal clampVar keepHighest keepLowest setVarOf setNoise'.split(' '),

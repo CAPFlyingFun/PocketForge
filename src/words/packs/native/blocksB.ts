@@ -564,6 +564,45 @@ export const BLOCKS_B: PackPart = {
       says: 'show message {text} for {seconds} seconds',
       tests: [['show message Level up for 2 seconds', { text: 'Level up', seconds: 2 }]],
     }),
+    // 🌦 live weather (weather.ts)
+    b('getWeather', 1, {
+      phrases: ['get [the] (live|real|current) weather (here|where I am|from my (location|gps))', 'get [the] (live|real|current) weather using [the] gps'],
+      args: { where: 'gps', place: '' },
+      says: 'get the live weather where I am',
+      tests: [['get the live weather here', {}], ['get the real weather from my location', {}]],
+    }),
+    b('getWeather', 2, {
+      phrases: ['get [the] (live|real|current) weather (for|of) [the] (zip|zip code) {place}', 'get [the] (live|real|current) weather (for|of) zip {place}'],
+      slots: { place: s('text') },
+      args: { where: 'zip' },
+      says: 'get the live weather for ZIP {place}',
+      tests: [['get the live weather for zip 32501', { place: '32501' }]],
+    }),
+    b('getWeather', 3, {
+      phrases: ['get [the] (live|real|current) weather (for|of|in) [the] city [of] {place}'],
+      slots: { place: s('text') },
+      args: { where: 'city' },
+      says: 'get the live weather for {place}',
+      tests: [['get the live weather for city Pensacola', { place: 'Pensacola' }]],
+    }),
+    b('weatherPretend', 1, {
+      phrases: ['(pretend|make) [it] (is|be|the weather is) {kind}'],
+      slots: { kind: s('text') },
+      says: 'pretend the weather is {kind}',
+      tests: [['pretend it is rain', { kind: 'rain' }], ['make the weather is snow', { kind: 'snow' }]],
+    }),
+    b('weatherLook', 1, {
+      phrases: ['(show|draw) [the] weather [on (the|my) (screen|room)]', 'turn on [the] weather (look|effects)'],
+      args: { sky: 'on', precip: 'on' },
+      says: 'show the weather on the room',
+      tests: [['show the weather', {}], ['turn on the weather effects', {}]],
+    }),
+    b('weatherLook', 2, {
+      phrases: ['(hide|turn off) [the] weather (look|effects)', "(don't|do not) show [the] weather"],
+      args: { sky: 'off', precip: 'off' },
+      says: 'hide the weather look',
+      tests: [['hide the weather look', {}]],
+    }),
     b('gameOver', 1, {
       phrases: ['game over', 'end the game', 'you lose'],
       says: 'game over',
