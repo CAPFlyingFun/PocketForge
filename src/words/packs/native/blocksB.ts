@@ -633,6 +633,30 @@ export const BLOCKS_B: PackPart = {
       says: 'only continue if {id} is unlocked',
       tests: [['only continue if skins is unlocked', { id: 'skins' }]],
     }),
+    b('unitsUse', 1, {
+      phrases: ['(use|show|switch to) [the] metric [units]', 'go metric'],
+      args: { system: 'metric' },
+      says: 'use metric units',
+      tests: [['use metric units', {}], ['switch to metric', {}]],
+    }),
+    b('unitsUse', 2, {
+      phrases: ['(use|show|switch to) [the] (imperial|us|american) [units]', 'go imperial'],
+      args: { system: 'imperial' },
+      says: 'use imperial units',
+      tests: [['use imperial units', {}], ['go imperial', {}]],
+    }),
+    b('unitsUse', 3, {
+      phrases: ['(use|show) units (by|from) [the] (device|player|language)', 'pick [the] units automatically'],
+      args: { system: 'auto' },
+      says: 'pick the units automatically',
+      tests: [['pick the units automatically', {}]],
+    }),
+    b('unitsConvert', 1, {
+      phrases: ['convert {value} {from} to {to} into {name}'],
+      slots: { value: s('number'), from: s('text'), to: s('text'), name: s('text') },
+      says: 'convert {value} {from} to {to} into {name}',
+      tests: [['convert 100 ft to m into dist', { value: 100, from: 'ft', to: 'm', name: 'dist' }]],
+    }),
     b('progressReset', 1, {
       phrases: ['(reset|clear|erase|forget) [the] progress', 'start progress over'],
       says: 'reset progress',

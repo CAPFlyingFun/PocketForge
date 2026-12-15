@@ -167,6 +167,14 @@ const placeOf = (a: Record<string, any>, W: string, H: string): [string, string,
 /** Blank stays out (undefined), a colour or text goes in quoted. */
 const opt = (v: unknown) => (v === undefined || String(v).trim() === '' ? 'undefined' : str(String(v)));
 
+/** 📏 the units the convert block offers (units.ts knows them all) */
+const UNIT_OPTIONS: [string, string][] = [
+  ['ft', 'feet (ft)'], ['m', 'metres (m)'], ['in', 'inches (in)'], ['cm', 'centimetres (cm)'], ['yd', 'yards (yd)'], ['mi', 'miles (mi)'], ['km', 'kilometres (km)'],
+  ['mph', 'miles per hour (mph)'], ['kph', 'km per hour (kph)'], ['mps', 'metres per second'],
+  ['F', 'degrees Fahrenheit (°F)'], ['C', 'degrees Celsius (°C)'],
+  ['lb', 'pounds (lb)'], ['kg', 'kilograms (kg)'], ['oz', 'ounces (oz)'], ['g', 'grams (g)'],
+  ['gal', 'gallons (gal)'], ['L', 'litres (L)'], ['floz', 'fluid ounces'], ['ml', 'millilitres (ml)'],
+];
 export const BLOCKS: BlockDef[] = [
   // ---------------- Move ----------------
   {
@@ -997,6 +1005,22 @@ game.camera.pitch = ${a.pitch};` : ''}`,
       { key: 'place', label: 'ZIP code or city (not needed for GPS)', kind: 'text', default: '32501' },
     ],
     toCode: (a) => `game.weatherGet(${str(a.where || 'gps')}, ${str(a.place)});`,
+  },
+  {
+    // 📏 metric or imperial (units.ts; game.units in runtime.ts)
+    id: 'unitsUse', category: 'Game', label: '📏 Show numbers in {system} units',
+    params: [{ key: 'system', label: 'Units', kind: 'choice', default: 'auto', options: [['auto', '🌍 By the player’s device'], ['metric', 'Metric (°C, kph, m, kg)'], ['imperial', 'Imperial (°F, mph, ft, lb)']] }],
+    toCode: (a) => `game.unitsUse(${str(a.system || 'auto')});`,
+  },
+  {
+    id: 'unitsConvert', category: 'Game', label: '📏 Convert {value} from {from} to {to} into {name}',
+    params: [
+      { key: 'value', label: 'Number', kind: 'expr', default: 100 },
+      { key: 'from', label: 'From', kind: 'choice', default: 'ft', options: UNIT_OPTIONS },
+      { key: 'to', label: 'To', kind: 'choice', default: 'm', options: UNIT_OPTIONS },
+      { key: 'name', label: 'Game variable to put it in', kind: 'text', default: 'converted' },
+    ],
+    toCode: (a) => `game.unitsConvert(${ex(a.value, '0')}, ${str(a.from || 'ft')}, ${str(a.to || 'm')}, ${str(a.name || 'converted')});`,
   },
   {
     id: 'weatherPretend', category: 'Game', label: '🌦 Pretend the weather is {kind} ({time})',

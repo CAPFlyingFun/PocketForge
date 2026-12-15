@@ -77,6 +77,7 @@ import { applyAlways, applyStartRules } from './varRules';
 import { isNothing, lootList, pickLoot, scatterOffsets } from './loot';
 import { DayNight } from './dayNight';
 import { Progression, parseMilestones, type ProgressStorage } from './progression';
+import { convertRounded, systemOf, weatherUnitVars, type UnitSystem } from './units';
 import { WeatherFx, askWeather, pretendNow, weatherVars, type WeatherKind, type WeatherWhere } from './weather';
 
 /** 🏷️ (what a node is, in code: Rock in [Rock, Pebble] knows its name by this) */
@@ -2899,8 +2900,22 @@ export class Game {
   private weatherAsked = 0;
   /** Put a reading on the game's variables (weatherTempF, weatherText…) and, if its look is on, draw it. */
   private weatherPut(now: ReturnType<typeof pretendNow> | null, ready: number) {
-    Object.assign(this.vars, weatherVars(now, ready));
-    if (now) this.weatherFx.now = now;
+    Object.assign(this.vars, weatherVars(now, ready), weatherUnitVars(now, this.units));
+    if (now) { this.weatherFx.now = now; this.lastWeather = { now, ready }; }
+  }
+  // ---------- 📏 UNITS: metric or imperial ----------
+  /** The system numbers are shown in (weatherTemp, weatherWind, tempUnit…). Auto: imperial in the US, else metric. */
+  units: UnitSystem = systemOf('auto');
+  private lastWeather: { now: ReturnType<typeof pretendNow>; ready: number } | null = null;
+  /** 📏 Show numbers in 'metric', 'imperial' or 'auto' (by the device's language); the weather variables follow at once. */
+  unitsUse(choice: unknown) {
+    this.units = systemOf(choice);
+    Object.assign(this.vars, weatherUnitVars(this.lastWeather?.now ?? null, this.units));
+  }
+  /** 📏 Convert `value` from one unit to another (ft, m, mph, kph, F, C, lb, kg, gal, L…) into the game variable `name`. */
+  unitsConvert(value: unknown, from: string, to: string, name: string) {
+    const r = convertRounded(Number(value), from, to);
+    if (name && Number.isFinite(r)) this.vars[String(name)] = r;
   }
   /**
    * 🌦 Get the real weather (free, no key): `where` is 'gps' (the device), 'zip' or 'city' (`place` is the ZIP or the city).
