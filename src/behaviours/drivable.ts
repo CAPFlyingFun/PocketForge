@@ -65,7 +65,7 @@ function stepCode(s: Settings): string {
       : '    if (self.touches(c)) { hero = c; break; }',
     '  }',
     '  d.near = !!hero;',
-    `  if (hero && game.keyPressed(${q(key)})) {`,
+    `  if (hero && game.keyPressedRaw(${q(key)})) {`,
     '    // 🚙 the hero climbs in: hidden, carried, and the controls pass to this vehicle',
     '    d.rider = hero;',
     '    d.near = false;',

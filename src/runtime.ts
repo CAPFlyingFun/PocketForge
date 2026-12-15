@@ -1838,6 +1838,8 @@ export class Game {
   /** ⌨ Is a key held down? By name: 'W', 'Space', 'Up', 'Enter', 'Shift'… */
   keyHeld(key: string) { return this.inputOk() && this.keys.has(keyCode(key)); }
   /** ⌨ Was a key pressed this frame (only the first frame)? */
+  /** 🚗 raw press check that ignores whose turn it is for input (get-in keys) */
+  keyPressedRaw(key: string) { return this.pressedNow.has(keyCode(key)); }
   keyPressed(key: string) { return this.inputOk() && this.pressedNow.has(keyCode(key)); }
   /** ⌨ Was a key let go this frame? */
   keyReleased(key: string) { return this.inputOk() && this.releasedNow.has(keyCode(key)); }

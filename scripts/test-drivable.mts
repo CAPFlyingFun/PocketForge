@@ -51,6 +51,7 @@ class G {
   dt = 1 / 60; width = 2000; height = 2000; is3d = false; roomTiles: { size: number } | null = null; solid = new Set<string>();
   all(n: string) { const w = n.split(',').map((x) => x.trim()); return this.instances.filter((i) => i.alive && w.includes(i.name)); }
   keyPressed(k: string) { return this.pressed.has(k); }
+  keyPressedRaw(k: string) { return this.pressed.has(k); }
   keyHeld(k: string) { return this.held.has(k) || this.pressed.has(k); }
   stick(_: string) { return { x: 0, y: 0 }; }
   takeControl(who: Inst) { if (who.obj.playable) this.controlled = who; return this.controlled; }
