@@ -857,6 +857,18 @@ export const BEHAVIOURS: PackPart = {
   }),
   bh('bodyTemp', 1, { phrases: [`give ${IT} (body temperature|warmth)`, `make ${IT} (freeze|overheat)`], says: 'give it body temperature', tests: [['give it body temperature']] }),
   bh('colonyPaths', 1, { phrases: [`make ${IT} a (colony pathfinder|trail follower|scent trail forager)`, `give ${IT} colony paths`], says: 'make it a colony pathfinder', tests: [['make it a trail follower']] }),
+  bh('quests', 1, {
+    phrases: [`give ${IT} (a quest log|quests|a checklist)`, `make ${IT} track quests`],
+    says: 'give it a quest log',
+    tests: [['give it a quest log'], ['make it track quests']],
+  }),
+  bh('lightSource', 1, {
+    phrases: [`make ${IT} (a light|glow|a torch|a lamp)`, `make ${IT} light up the dark`],
+    says: 'make it a light',
+    tests: [['make it a torch'], ['make it light up the dark']],
+  }),
+  bh('ambientLife', 1, { phrases: [`give ${IT} (ambient life|butterflies|fireflies|ambient creatures)`], says: 'give it ambient life', tests: [['give it ambient life'], ['give the rock butterflies']] }),
+  bh('crafting', 1, { phrases: [`make ${IT} (a crafting station|a workbench|a furnace)`, `give ${IT} (recipes|crafting)`], says: 'make it a crafting station', tests: [['make it a workbench']] }),
   bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',
