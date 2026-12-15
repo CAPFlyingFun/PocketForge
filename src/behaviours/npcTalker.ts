@@ -138,7 +138,7 @@ function drawCode(s: Settings): string {
     '    const x = self.cx - w / 2, y = self.y - h - 10;',
     '    draw.rect(x, y, w, h, \'#ffffff\', true);',
     '    draw.rect(x, y, w, h, \'#222222\', false);',
-    `    draw.text(n.said, self.cx, y + 6, '#222222', ${lit(size)}, 'center');`,
+    `    draw.text(n.said, self.cx, y + 6, { size: ${lit(size)}, colour: '#222222', bold: true, align: 'center', valign: 'top', outline: '' });`,
     '  }',
     '}',
   );
