@@ -42,7 +42,7 @@ test('every setting at its edges compiles, no var', () => {
 });
 test('metadata: group, events, optional messages', () => {
   assert.equal(stealth.group, '🧠 Thinking (AI)');
-  assert.deepEqual(events({}).map((e) => e.type).sort(), ['create', 'step']);
+  assert.deepEqual(events({}).map((e) => e.type).sort(), ['create', 'step', 'stepEnd']);
   assert.deepEqual(stealth.optional!.map((o) => o.make().param), ['hidden', 'seen']);
   assert.ok(stealth.summary({}).includes('bush'));
 });

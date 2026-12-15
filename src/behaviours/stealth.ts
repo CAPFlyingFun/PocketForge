@@ -49,7 +49,7 @@ function stepCode(s: Settings): string {
     '  }',
     '  const hidden = inSpot;',
     '  // 🧎 slower while crouched (a platformer keeps its own fall: only the sideways speed is scaled there)',
-    `  if (v.crouch) { self.hspeed *= ${lit(slowOf(s))}; if (!self.vars._plat) self.vspeed *= ${lit(slowOf(s))}; }`,
+    `  if (v.crouch) { v.rawH = self.hspeed; v.rawV = self.vspeed; self.hspeed *= ${lit(slowOf(s))}; if (!self.vars._plat) self.vspeed *= ${lit(slowOf(s))}; v.setH = self.hspeed; v.setV = self.vspeed; v.scaled = true; }`,
     '  const shade = Number(self.vars.inShadow) > 0 || self.vars.inShadow === true || Number(game.vars.inShadow) > 0 || game.vars.inShadow === true;',
     `  let vis = 1; if (v.crouch) vis *= ${lit(crouchVisOf(s))}; if (shade) vis *= ${lit(shadowVisOf(s))};`,
     '  self.vars.crouching = v.crouch;',
@@ -86,6 +86,7 @@ export const stealth: BehaviourDef = {
   events: (s) => [
     event('create', [code(createCode())]),
     event('step', [code(stepCode(s))]),
+    event('stepEnd', [code(`{ const v = self.vars._st; if (v && v.scaled) { if (self.hspeed === v.setH) self.hspeed = v.rawH; if (self.vspeed === v.setV) self.vspeed = v.rawV; v.scaled = false; } }`)]),
   ],
   optional: [
     { key: 'hidden', icon: '🌿', label: 'When it hides', help: 'It went into a hiding spot.', make: () => messageEvent('hidden', '🥷 Stealth sends "hidden" to this copy when it hides.\nYour blocks go under this line.') },

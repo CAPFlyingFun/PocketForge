@@ -939,6 +939,13 @@ export const BEHAVIOURS: PackPart = {
   bh('encumbrance', 1, { phrases: [`give ${IT} (carry weight|encumbrance|a weight limit)`, `make ${IT} (slower|slow) when (carrying too much|overloaded|heavy)`], says: 'give it carry weight', tests: [['give it carry weight'], ['give it encumbrance'], ['make it slow when overloaded']] }),
   bh('encumbrance', 2, { phrases: [`give ${IT} (carry weight|encumbrance|a weight limit) of {capacity}`], slots: { capacity: s('number') }, says: 'give it a weight limit of {capacity}', tests: [['give it a weight limit of 50', { capacity: 50 }]] }),
   bh('encumbrance', 3, { phrases: [`give ${IT} carry weight with weights {weights}`], slots: { weights: s('text') }, says: 'give it carry weight with weights {weights}', tests: [['give it carry weight with weights wood:2', { weights: 'wood:2' }]] }),
+  bh('lives', 1, { phrases: [`give ${IT} (lives|extra lives)`, `make ${IT} lose a life when ${IT} dies`], says: 'give it lives', tests: [['give it lives'], ['make it lose a life when it dies']] }),
+  bh('lives', 2, { phrases: [`give ${IT} {lives} lives`, `give ${IT} {lives} (tries|chances)`], slots: { lives: s('number') }, says: 'give it {lives} lives', tests: [['give it 5 lives', { lives: 5 }], ['give the rock 2 chances', { lives: 2 }]] }),
+  bh('trap', 1, { phrases: [`make ${IT} a (spike trap|damage trap|hazard trap)`], says: 'make it a spike trap', tests: [['make it a spike trap'], ['make it a hazard trap']] }),
+  bh('trap', 2, { phrases: [`make ${IT} a (snare|snare trap)`], settings: { kind: 'snare' }, says: 'make it a snare', tests: [['make it a snare']] }),
+  bh('trap', 3, { phrases: [`make ${IT} a (bomb trap|landmine|mine|bomb)`], settings: { kind: 'bomb' }, says: 'make it a bomb trap', tests: [['make it a bomb trap'], ['make it a landmine']] }),
+  bh('trap', 4, { phrases: [`make ${IT} a spike trap that does {damage} damage`], slots: { damage: s('number') }, says: 'make it a spike trap that does {damage} damage', tests: [['make it a spike trap that does 5 damage', { damage: 5 }]] }),
+  bh('trap', 5, { phrases: [`make ${IT} a spike trap that springs every {cycle} seconds`], slots: { cycle: s('number') }, says: 'make it a spike trap that springs every {cycle} seconds', tests: [['make it a spike trap that springs every 3 seconds', { cycle: 3 }]] }),
   bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',

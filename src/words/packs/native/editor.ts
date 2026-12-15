@@ -122,6 +122,8 @@ const OFF: [id: string, called: string, test: string][] = [
   ['dodgeRoll', '(dodge roll|dodge|roll)', 'remove dodge roll from the rock'],
   ['stealth', '(stealth|sneaking|crouching)', 'remove stealth from the rock'],
   ['encumbrance', '(carry weight|encumbrance|weight limit)', 'remove carry weight from the rock'],
+  ['lives', '(lives|extra lives)', 'remove lives from the rock'],
+  ['trap', '(spike trap|snare|bomb trap)', 'remove spike trap from the rock'],
   ['colony', '(colony worker|colony job)', 'remove colony worker from the rock'],
   ['loot', '(loot|drops loot)', 'remove loot from the rock'],
   ['mover', '(moves by itself|mover)', 'remove moves by itself from the rock'],

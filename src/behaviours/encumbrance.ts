@@ -95,6 +95,7 @@ function stepCode(s: Settings): string {
     '// ⚖️ Encumbrance: weigh what it carries, slow it past its capacity, tell it when that changes',
     'if (self.vars._enc) {',
     '  const e = self.vars._enc;',
+    '  if (e.scaled) { if (self.hspeed === e.setH) self.hspeed = e.rawH; if (self.vspeed === e.setV) self.vspeed = e.rawV; e.scaled = false; }',
     toolsCode(s),
     '  let c = tally();',
     viaVars(s) && hard > 0 && '  // game variables: a count that went up past the hard max is put back to what it was',
@@ -120,6 +121,18 @@ function stepCode(s: Settings): string {
     '}',
   );
 }
+
+const scaleCode = () => lines(
+  '// ⚖️ its speed, scaled by the load just before the game moves it (given back at "Every frame, last")',
+  '{',
+  '  const e = self.vars._enc;',
+  '  if (e && e.mine > 0 && e.mine < 1) {',
+  '    e.rawH = self.hspeed; e.rawV = self.vspeed;',
+  '    self.hspeed *= e.mine; if (!self.vars._plat) self.vspeed *= e.mine;',
+  '    e.setH = self.hspeed; e.setV = self.vspeed; e.scaled = true;',
+  '  }',
+  '}',
+);
 
 function pickedCode(s: Settings): string {
   const hard = hardOf(s);
@@ -157,6 +170,7 @@ export const encumbrance: BehaviourDef = {
     { key: 'defaultWeight', label: 'Weight of anything else', kind: 'number', default: 1, min: 0, max: 9999 },
     { key: 'capacity', label: 'Carries easily up to', kind: 'number', default: 20, min: 0, max: 999999 },
     { key: 'hardMax', label: 'Can’t pick up past (0: no limit)', kind: 'number', default: 40, min: 0, max: 999999 },
+    { key: 'scale', label: 'Scale its speed', kind: 'bool', default: true, hint: 'Slows 🕹 Top-down / 🏃 Platformer by the load. Untick when ☠ Status effects below already scales by speedScale.' },
     { key: 'slowest', label: 'Slowest speed (% of normal)', kind: 'number', default: 30, min: 0, max: 100 },
   ],
   summary: (s) => `${viaVars(s) ? 'variables' : listOf(s)} · easy to ${lit(capOf(s))}${hardOf(s) > 0 ? ` · max ${lit(hardOf(s))}` : ''} · ${weightsOf(s).length} weight${weightsOf(s).length === 1 ? '' : 's'}`,
@@ -167,6 +181,7 @@ export const encumbrance: BehaviourDef = {
   },
   events: (s) => [
     event('create', [code(createCode(s))]),
+    ...(s.scale !== false && s.scale !== 0 && s.scale !== "false" ? [event("step", [code(scaleCode())])] : []),
     event('stepEnd', [code(stepCode(s))]),
     ...(!viaVars(s) && hardOf(s) > 0 ? [event('message', [code(pickedCode(s))], 'picked up item')] : []),
   ],
