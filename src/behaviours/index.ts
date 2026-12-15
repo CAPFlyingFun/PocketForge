@@ -65,6 +65,7 @@ import { minimap } from './minimap';
 import { prop } from './prop';
 import { predator } from './predator';
 import { bodyTemp } from './bodyTemp';
+import { colonyPaths } from './colonyPaths';
 import { survival } from './survival';
 import { combatant } from './combatant';
 import { npcTalker } from './npcTalker';
@@ -78,7 +79,7 @@ export const BEHAVIOURS: BehaviourDef[] = [
   physicsBody, gate,
   wander, flock, pathfinding, followAttack, hunter, predator,
   health, autoShooter, bodyStats,
-  bobSway, pulse, flashFade, shake, tween, weatherEffects, colony, colonyNest, interactable, survival, bodyTemp, prop, statusBars, minimap, combatant, statusEffects, npcTalker,
+  bobSway, pulse, flashFade, shake, tween, weatherEffects, colony, colonyNest, colonyPaths, interactable, survival, bodyTemp, prop, statusBars, minimap, combatant, statusEffects, npcTalker,
   collectible, inventory, loot,
   // ⚔️ the Battle Bag presets: a bag of pieces that send units down a lane, in waves
   bagSpawner, mergeLevels, laneFighter, waveDirector, summonTray, trashCan, bagTotals, laneBase,

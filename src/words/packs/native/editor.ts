@@ -83,6 +83,7 @@ const OFF: [id: string, called: string, test: string][] = [
   ['minimap', '(minimap|radar|mini map)', 'remove the minimap from the rock'],
   ['prop', '(world prop|harvestable|shelter|trap)', 'remove world prop from the rock'],
   ['bodyTemp', '(body temperature|warmth)', 'remove body temperature from the rock'],
+  ['colonyPaths', '(colony paths|colony pathfinder|scent trail)', 'remove colony paths from the rock'],
   ['colony', '(colony worker|colony job)', 'remove colony worker from the rock'],
   ['loot', '(loot|drops loot)', 'remove loot from the rock'],
   ['mover', '(moves by itself|mover)', 'remove moves by itself from the rock'],

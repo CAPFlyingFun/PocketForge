@@ -856,6 +856,7 @@ export const BEHAVIOURS: PackPart = {
     tests: [['make it harvestable'], ['make the rock a trap']],
   }),
   bh('bodyTemp', 1, { phrases: [`give ${IT} (body temperature|warmth)`, `make ${IT} (freeze|overheat)`], says: 'give it body temperature', tests: [['give it body temperature']] }),
+  bh('colonyPaths', 1, { phrases: [`make ${IT} a (colony pathfinder|trail follower|scent trail forager)`, `give ${IT} colony paths`], says: 'make it a colony pathfinder', tests: [['make it a trail follower']] }),
   bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',
