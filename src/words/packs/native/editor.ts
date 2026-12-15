@@ -107,6 +107,8 @@ const OFF: [id: string, called: string, test: string][] = [
   ['scoreCombo', '(score combo|combo counter)', 'remove score combo from the rock'],
   ['timingMinigame', '(timing minigame|skill check|minigame)', 'remove the timing minigame from the rock'],
   ['seasons', '(seasons|calendar|season cycle)', 'remove seasons from the rock'],
+  ['achievements', '(achievements|trophies)', 'remove achievements from the rock'],
+  ['cutscene', '(cutscene|cinematic|scripted sequence)', 'remove the cutscene from the rock'],
   ['colony', '(colony worker|colony job)', 'remove colony worker from the rock'],
   ['loot', '(loot|drops loot)', 'remove loot from the rock'],
   ['mover', '(moves by itself|mover)', 'remove moves by itself from the rock'],
