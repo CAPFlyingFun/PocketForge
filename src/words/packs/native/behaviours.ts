@@ -878,6 +878,12 @@ export const BEHAVIOURS: PackPart = {
   bh('turret', 1, { phrases: [`make ${IT} a (turret|tower|cannon)`], says: 'make it a turret', tests: [['make it a turret']] }),
     bh('turret', 2, { phrases: [`make ${IT} a (turret|tower|cannon) that shoots {target}`], slots: { target: s('node') }, says: 'make it a turret that shoots {target}', tests: [['make it a turret that shoots goblins', { target: 'Goblin' }]] }),
   bh('moveAbilities', 1, { phrases: [`give ${IT} (a dash|move abilities|double jump|wall jump|a sprint)`, `let ${IT} (dash|sprint|double jump|wall jump)`], says: 'give it move abilities', tests: [['give it a dash'], ['let it double jump']] }),
+  bh('screenFx', 1, { phrases: [`make ${IT} fade the screen out and in`, `give ${IT} screen effects`], says: 'give it screen effects', tests: [['give it screen effects']] }),
+  bh('screenFx', 2, { phrases: [`give ${IT} a low health vignette on {vignetteVar}`], slots: { vignetteVar: s('text') }, says: 'give it a low health vignette on {vignetteVar}', tests: [['give it a low health vignette on hp', { vignetteVar: 'hp' }]] }),
+  bh('shop', 1, { phrases: [`make ${IT} (a shop|a merchant|a vendor|a store|a market stall)`, `give ${IT} a shop menu`], says: 'make it a shop', tests: [['make it a merchant']] }),
+  bh('shop', 2, { phrases: [`make ${IT} a shop selling {items}`], slots: { items: s('text') }, says: 'make it a shop selling {items}', tests: [['make it a shop selling potions', { items: 'potions' }]] }),
+  bh('dialogueChoices', 1, { phrases: [`give ${IT} (a branching conversation|a conversation menu|a reply menu)`, `make ${IT} offer (replies|conversation choices)`], says: 'give it a conversation menu', tests: [['give it a reply menu'], ['make it offer replies']] }),
+  bh('dialogueChoices', 2, { phrases: [`give ${IT} a (conversation|reply) menu within {near} pixels`], slots: { near: s('number') }, says: 'give it a conversation menu within {near} px', tests: [['give it a reply menu within 80 pixels', { near: 80 }]] }),
   bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',

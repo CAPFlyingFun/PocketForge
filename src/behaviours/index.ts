@@ -74,6 +74,9 @@ import { checkpoint } from './checkpoint';
 import { visionCone } from './visionCone';
 import { turret } from './turret';
 import { moveAbilities } from './moveAbilities';
+import { screenFx } from './screenFx';
+import { shop } from './shop';
+import { dialogueChoices } from './dialogueChoices';
 import { survival } from './survival';
 import { combatant } from './combatant';
 import { npcTalker } from './npcTalker';
@@ -87,7 +90,7 @@ export const BEHAVIOURS: BehaviourDef[] = [
   physicsBody, gate,
   wander, flock, pathfinding, followAttack, hunter, predator, visionCone, turret,
   health, autoShooter, bodyStats,
-  bobSway, pulse, lightSource, flashFade, shake, tween, weatherEffects, colony, colonyNest, colonyPaths, interactable, survival, checkpoint, bodyTemp, prop, statusBars, minimap, ambientLife, combatant, statusEffects, npcTalker, quests, crafting,
+  bobSway, pulse, lightSource, flashFade, shake, screenFx, tween, weatherEffects, colony, colonyNest, colonyPaths, interactable, survival, checkpoint, bodyTemp, prop, statusBars, minimap, ambientLife, combatant, statusEffects, npcTalker, dialogueChoices, quests, crafting, shop,
   collectible, inventory, loot,
   // ⚔️ the Battle Bag presets: a bag of pieces that send units down a lane, in waves
   bagSpawner, mergeLevels, laneFighter, waveDirector, summonTray, trashCan, bagTotals, laneBase,
