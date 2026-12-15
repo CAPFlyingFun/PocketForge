@@ -111,6 +111,8 @@ const OFF: [id: string, called: string, test: string][] = [
   ['cutscene', '(cutscene|cinematic|scripted sequence)', 'remove the cutscene from the rock'],
   ['equipment', '(equipment|gear slots|equipment slots)', 'remove equipment from the rock'],
   ['pathFollower', '(waypoint walker|waypoint follower|creep)', 'remove the waypoint walker from the rock'],
+  ['noiseAlert', '(noise alert|hearing|ears)', 'remove noise alert from the rock'],
+  ['carryThrow', '(carry and throw|carry & throw|pick up and throw)', 'remove carry and throw from the rock'],
   ['colony', '(colony worker|colony job)', 'remove colony worker from the rock'],
   ['loot', '(loot|drops loot)', 'remove loot from the rock'],
   ['mover', '(moves by itself|mover)', 'remove moves by itself from the rock'],

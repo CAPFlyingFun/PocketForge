@@ -917,6 +917,9 @@ export const BEHAVIOURS: PackPart = {
   bh('equipment', 2, { phrases: [`give ${IT} equipment slots for {slots}`], slots: { slots: s('text') }, says: 'give it equipment slots for {slots}', tests: [['give it equipment slots for weapon', { slots: 'weapon' }]] }),
   bh('pathFollower', 1, { phrases: [`make ${IT} a (waypoint walker|waypoint follower|tower defence creep|creep)`], says: 'make it a waypoint walker', tests: [['make it a waypoint walker'], ['make it a creep']] }),
   bh('pathFollower', 2, { phrases: [`make ${IT} walk (along|through) [the] waypoints {points}`], slots: { points: s('text') }, says: 'make it walk along the waypoints {points}', tests: [['make it walk along the waypoints Gate', { points: 'Gate' }]] }),
+  bh('noiseAlert', 1, { phrases: [`give ${IT} (noise alert|ears|hearing)`, `make ${IT} (hear|listen for) (noise|noises|footsteps)`], says: 'give it noise alert', tests: [['give it ears'], ['make it listen for footsteps']] }),
+  bh('carryThrow', 1, { phrases: [`let ${IT} (pick up|lift|grab) and throw (things|crates|objects)`, `give ${IT} carry and throw`], says: 'let it pick up and throw things', tests: [['let it pick up and throw things'], ['give it carry and throw']] }),
+  bh('carryThrow', 2, { phrases: [`let ${IT} throw things that hurt {hits}`], slots: { hits: s('node') }, settings: { damage: 10, hitMessage: 'damage' }, says: 'let it throw things that hurt {hits}', tests: [['let it throw things that hurt goblins', { hits: 'goblins' }]] }),
   bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',
