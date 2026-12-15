@@ -121,6 +121,8 @@ const OFF: [id: string, called: string, test: string][] = [
   ['pressurePlate', '(pressure plate|floor switch|pressure pad)', 'remove pressure plate from the rock'],
   ['fishing', '(fishing|a fishing rod)', 'remove fishing from the rock'],
   ['knockback', '(knockback|knocked back|hit stun)', 'remove knockback from the rock'],
+  ['forceZone', '(wind|current|conveyor|force zone)', 'remove force zone from the rock'],
+  ['magnet', '(magnet|attract)', 'remove magnet from the rock'],
   ['climbing', '(climbing|climb|ladder)', 'remove climbing from the rock'],
   ['swimming', '(swimming|swim|breath)', 'remove swimming from the rock'],
   ['dodgeRoll', '(dodge roll|dodge|roll)', 'remove dodge roll from the rock'],
