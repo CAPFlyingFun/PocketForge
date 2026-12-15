@@ -126,6 +126,7 @@ const OFF: [id: string, called: string, test: string][] = [
   ['dayNight', '(day night cycle|day and night cycle|daylight cycle|sun cycle)', 'remove the day night cycle from the rock'],
   ['variableJump', '(variable jump|jump height|short hop|fast fall)', 'remove the variable jump from the rock'],
   ['bouncePad', '(bounce pad|trampoline|springboard)', 'remove bounce pad from the rock'],
+  ['slipperySurface', '(slippery surface|ice|icy floor)', 'remove slippery surface from the rock'],
   ['teleporter', '(teleporter|warp)', 'remove teleporter from the rock'],
   ['forceZone', '(wind|current|conveyor|force zone)', 'remove force zone from the rock'],
   ['magnet', '(magnet|attract)', 'remove magnet from the rock'],
