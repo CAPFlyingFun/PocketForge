@@ -288,7 +288,7 @@ const C: Case[] = [
   ['bench', 'bench', '50% of the time play pop', R(L('Ship', 'step', B('ifThen', { op: '<', value: 50 }), B('playSound'), B('endIf')))],
   ['bench', 'bench', 'play pop 50% of the time', R(L('Ship', 'step', B('ifThen', { op: '<', value: 50 }), B('playSound'), B('endIf')))],
   ['bench', 'bench', 'if it is raining play pop', R(L('Ship', 'step', B('ifThen', { what: "(game.vars.weatherKind === 'rain')", value: 'true' }), B('playSound'), B('endIf')))],
-  ['bench', 'bench', 'when it is night flash', R(L('Ship', 'step', B('ifThen', { what: '(game.vars.weatherDay === 0)', value: 'true' }), B('flash'), B('endIf')))],
+  ['bench', 'bench', 'when it is night flash', R(L('Ship', 'step', B('ifThen', { what: '(game.dayNight.enabled ? game.vars.isNight === 1 : game.vars.weatherDay === 0)', value: 'true' }), B('flash'), B('endIf')))],
   ['bench', 'bench', 'unless the weather is snowy flash', R(L('Ship', 'step', B('ifThen', { what: "(game.vars.weatherKind === 'snow')", value: 'false' }), B('flash'), B('endIf')))],
   ['bench', 'bench', "if it's stormy play pop", R(L('Ship', 'step', B('ifThen', { what: "(game.vars.weatherKind === 'storm')", value: 'true' }), B('playSound'), B('endIf')))],
   ['bench', 'bench', 'half the time spawn a rock', R(L('Ship', 'step', B('ifThen', { op: '<', value: 50 }), B('spawn'), B('endIf')))],

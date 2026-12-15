@@ -44,8 +44,8 @@ const WEATHER_SAYS: Record<string, WeatherWord> = {
 };
 /** The code that says it (the Game's own weather variables). */
 export function weatherTest(kind: WeatherWord): string {
-  if (kind === 'night') return '(game.vars.weatherDay === 0)';
-  if (kind === 'day') return '(game.vars.weatherDay !== 0)';
+  if (kind === 'night') return '(game.dayNight.enabled ? game.vars.isNight === 1 : game.vars.weatherDay === 0)';
+  if (kind === 'day') return '(game.dayNight.enabled ? game.vars.isNight !== 1 : game.vars.weatherDay !== 0)';
   return `(game.vars.weatherKind === '${kind}')`;
 }
 

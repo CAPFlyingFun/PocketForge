@@ -5572,11 +5572,12 @@ export class Game {
     // 🖌 Draw events (in the room): where the 3D camera sees them, at the height of what draws
     this.runDraws(ctx, 'draw', (inst) => (x, y) => s3.project(x, y, this.zDrawn(inst) + inst.h, cw, ch));
     this.drawWorldUi(ctx, (inst) => (x, y) => s3.project(x, y, inst ? this.zDrawn(inst) + inst.h : 0, cw, ch));
+    // 🌗🌦 sky tint and weather cover the whole 3D screen (not just the letterboxed play area)
+    if (this.dayNight.enabled) this.dayNight.draw(ctx, cw, ch);
+    if (this.weatherFx.on) this.weatherFx.draw(ctx, cw, ch);
     ctx.save();
     ctx.translate(this.offX, this.offY);
     ctx.scale(this.scale, this.scale);
-    if (this.dayNight.enabled) this.dayNight.draw(ctx, this.viewW, this.viewH);
-    if (this.weatherFx.on) this.weatherFx.draw(ctx, this.viewW, this.viewH);
     this.drawHud(ctx);
     ctx.restore();
     this.drawScreen(ctx, dpr, ch);
