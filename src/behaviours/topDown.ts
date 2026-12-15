@@ -218,7 +218,7 @@ function stepCode(s: Settings): string {
     '}',
     '// 🕹 how hard the player pushes, 0 to 1: the left joystick, the arrow keys / WASD, or a controller\'s stick',
     'const stick = game.stick(\'left\');',
-    'const push = Math.min(1, Math.hypot(stick.x, stick.y));',
+    'const push = game.vars.cutsceneActive ? 0 : Math.min(1, Math.hypot(stick.x, stick.y)); // 🎞 a cutscene freezes the hero',
     '// ...and which way, in the room (up the screen is up: turned with the camera, if it turns)',
     'const way = self.stickMove(\'left\', \'screen\');',
     'const len = Math.hypot(way.x, way.y);',

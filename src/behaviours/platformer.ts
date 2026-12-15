@@ -126,7 +126,7 @@ function stepCode(s: Settings): string {
     '  const p = self.vars._plat, now = game.time;',
     '  p.stepped = now;',
     '  // ⬅➡ run: the left joystick (on a phone, a thumb on the left of the screen; arrow keys, A / D, a controller)',
-    '  p.push = game.joy.x;',
+    '  p.push = game.vars.cutsceneActive ? 0 : game.joy.x; // 🎞 a cutscene freezes the hero',
     `  const want = p.push * ${lit(speed)};`,
     `  // toward that speed: from standing to full speed in ${sec(acc)}, from full speed to a stop in ${sec(dec)} (turning round, it slows first)`,
     '  const hs = self.hspeed;',
