@@ -1,0 +1,24 @@
+# Asks the REAL Open-Meteo / ZIP services (the build sandbox cannot reach them) and checks PocketForge's live
+# weather code reads them correctly. Runs on claude-work when the weather code changes, and by hand. Deploys nothing.
+name: Live weather check
+
+on:
+  push:
+    branches: [claude-work]
+    paths: ['src/weather.ts', 'scripts/check-live-weather.mts', '.github/workflows/live-weather.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/check-live-weather.mts
