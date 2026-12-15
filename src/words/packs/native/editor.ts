@@ -122,6 +122,7 @@ const OFF: [id: string, called: string, test: string][] = [
   ['fishing', '(fishing|a fishing rod)', 'remove fishing from the rock'],
   ['knockback', '(knockback|knocked back|hit stun)', 'remove knockback from the rock'],
   ['breakable', '(breakable|destructible|smashable)', 'remove breakable from the rock'],
+  ['wallJump', '(wall kick|wall kicks|wall sliding|wall slide)', 'remove the wall kick from the rock'],
   ['teleporter', '(teleporter|warp)', 'remove teleporter from the rock'],
   ['forceZone', '(wind|current|conveyor|force zone)', 'remove force zone from the rock'],
   ['magnet', '(magnet|attract)', 'remove magnet from the rock'],
