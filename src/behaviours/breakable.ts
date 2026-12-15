@@ -151,7 +151,7 @@ export const breakable: BehaviourDef = {
     '“Broken by touching” lists nodes or tags (Boulder, Axe): each one that starts touching it is one hit. With a speed as well, they count only while moving at least that fast.',
     '“Breaks when hit at” (px per frame, 0 off): with nothing named, the hero hitting it that fast counts. And it takes a hit itself when it was moving that fast and is stopped suddenly: a crate that falls and lands.',
     'Each hit flashes it and shakes it a little (it is put back where it was). Its hits left are in its variable hitsLeft.',
-    'At 0 it tells itself 📨 “broke” (and “died”, so 🎒 Loot drop set to “when its ❤️ Health runs out” drops its loot, and “when it’s destroyed” works too), throws a few bits of its own emoji, and is destroyed. “Comes back after” (seconds): it hides instead and returns whole.',
+    'At 0 it tells itself 📨 “broke” (and “died”, so 🎒 Loot drop set to “when its ❤️ Health runs out” drops its loot, and “when it’s destroyed” works too), throws a few bits of its own emoji, and is destroyed. “Comes back after” (seconds): it hides instead and returns whole (then Loot drop “when it’s destroyed” never fires: use “when its Health runs out”). With ❤️ Health on the same node, every damage counts for both.',
     'It needs no other behaviour. It tells this copy 📨 cracked, broke, died and rebuilt.',
   ],
   settings: [

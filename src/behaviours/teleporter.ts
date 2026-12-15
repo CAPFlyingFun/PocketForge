@@ -15,7 +15,7 @@
 //   ✨ When created        what it keeps (self.vars._tp: on)
 //   🌇 Every frame, last   who overlaps it, the move, the cooldown, the messages
 //   📨 the on / off words  (only when they are set)
-// It tells ITS OWN copy 📨 "teleported" (who went through is `other`) and the arrival node 📨 "arrived".
+// It tells ITS OWN copy 📨 "teleported" (who went through is the variable lastTraveller, on both nodes; `other` is the portal) and the arrival node 📨 "arrived".
 // ------------------------------------------------------------
 import type { BehaviourDef, Settings } from './types';
 import { bool, code, event, flat, lines, lit, messageEvent, num, q, text } from './make';
@@ -69,11 +69,12 @@ function stepCode(s: Settings): string {
     '          c.x = px - c.w / 2; c.y = py - c.h / 2;',
     keepSpeed(s) ? '          c.hspeed = hs; c.vspeed = vs;' : '          c.hspeed = 0; c.vspeed = 0;',
     flashOn(s) ? "          if (typeof c.flash === 'function') c.flash(0.3);" : '          // (no flash)',
+    '          self.vars.lastTraveller = c; if (d) d.vars.lastTraveller = c;',
     "          game.send('teleported', self);",
     '        }',
-    `        self.vars._tpUntil = now + ${lit(cd)};`,
+    `        self.vars._tpUntil = now + ${lit(Math.max(cd, 0.2))}; // (never under 0.2 s: a partner pair would ping-pong)`,
     '        if (d) {',
-    s.oneWay === true ? '          d.vars._tpUntil = 1e12; // 🚪 one way: it never sends back' : `          d.vars._tpUntil = now + ${lit(cd)};`,
+    s.oneWay === true ? '          d.vars._tpUntil = 1e12; // 🚪 one way: it never sends back' : `          d.vars._tpUntil = now + ${lit(Math.max(cd, 0.2))};`,
     "          game.send('arrived', d);",
     '        }',
     '      }',
