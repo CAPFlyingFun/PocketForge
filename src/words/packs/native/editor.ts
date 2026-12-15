@@ -99,6 +99,8 @@ const OFF: [id: string, called: string, test: string][] = [
   ['waves', '(survival waves|enemy waves|wave spawner)', 'remove the wave spawner from the rock'],
   ['lockedDoor', '(locked door|key door|pressure plate door)', 'remove locked door from the rock'],
   ['schedule', '(daily schedule|routine|schedule)', 'remove the schedule from the rock'],
+  ['lookAround3d', '(look around|first person view|third person view)', 'remove look around from the rock'],
+  ['lootDrop', '(loot drop|loot table|weighted loot|loot pickup)', 'remove loot drop from the rock'],
   ['colony', '(colony worker|colony job)', 'remove colony worker from the rock'],
   ['loot', '(loot|drops loot)', 'remove loot from the rock'],
   ['mover', '(moves by itself|mover)', 'remove moves by itself from the rock'],

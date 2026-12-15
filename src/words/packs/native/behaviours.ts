@@ -894,6 +894,12 @@ export const BEHAVIOURS: PackPart = {
   bh('lockedDoor', 3, { phrases: [`make ${IT} (a pressure plate door|open on a pressure plate)`], says: 'make it a pressure plate door', tests: [['make it a pressure plate door']] }),
   bh('schedule', 1, { phrases: [`give ${IT} a (daily schedule|daily routine|routine)`, `make ${IT} (follow a schedule|keep a routine)`], says: 'give it a daily schedule', tests: [['give it a daily schedule']] }),
   bh('schedule', 2, { phrases: [`give ${IT} a (schedule|routine) of {plan}`], slots: { plan: s('text') }, says: 'give it a schedule of {plan}', tests: [['give it a schedule of bakery', { plan: 'bakery' }]] }),
+  bh('lookAround3d', 1, { phrases: [`give ${IT} (first|third) person (look|view|camera)`, `let the player look around [in 3d]`, `give [it] look around`], says: 'let the player look around', tests: [['let the player look around']] }),
+  bh('lookAround3d', 2, { phrases: [`give ${IT} a look sensitivity of {sens}`], slots: { sens: s('number') }, says: 'give it a look sensitivity of {sens}', tests: [['give it a look sensitivity of 1', { sens: 1 }]] }),
+  bh('lootDrop', 1, { phrases: [`make ${IT} drop (items|loot) from a (weighted|loot) table`, `give ${IT} a loot drop`], says: 'give it a loot drop', tests: [['give it a loot drop']] }),
+  bh('lootDrop', 2, { phrases: [`make ${IT} drop (items|loot) as pickups`, `make ${IT} drop pickups that fly to the player`], settings: { mode: 'pickup' }, says: 'make it drop pickups', tests: [['make it drop loot as pickups']] }),
+  bh('lootDrop', 3, { phrases: [`make ${IT} a (loot pickup|magnet pickup)`], settings: { role: 'pickup' }, says: 'make it a loot pickup', tests: [['make it a loot pickup']] }),
+  bh('lootDrop', 4, { phrases: [`make ${IT} drop {table} (when|as) (it dies|it is destroyed)`], slots: { table: s('text') }, says: 'make it drop {table}', tests: [['make it drop coins when it dies', { table: 'coins' }]] }),
   bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',
