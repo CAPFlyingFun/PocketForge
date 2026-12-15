@@ -91,7 +91,7 @@ function stepCode(s: Settings): string {
       '    if (self.vars.oxygen <= 0) {',
       "      if (!sw.empty) { sw.empty = true; game.send('out of breath', self); }",
       '      // 🩹 a drowning hit a second: self.vars.damage is the amount, 📨 "damage" goes to itself',
-      '      if (game.time - sw.hurtAt >= 1) {',
+      '      if (game.time - sw.hurtAt >= 1 && !(self.vars._health && self.vars._health.out)) {',
       '        sw.hurtAt = game.time;',
       `        const drown = ${lit(drownOf(s))};`,
       "        // (Health ignores a hit sent by itself, so the water hits it: a stand-in sender, its own damage untouched)",
