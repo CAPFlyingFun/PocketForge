@@ -909,6 +909,8 @@ export const BEHAVIOURS: PackPart = {
   bh('crops', 1, { phrases: [`make ${IT} (a crop|a plant|a seedling|farmable)`, `give ${IT} (crops|growing stages)`], says: 'make it a growing crop', tests: [['make it a crop'], ['make the rock a seedling']] }),
   bh('scoreCombo', 1, { phrases: [`give ${IT} a (score combo|combo counter|combo multiplier)`, `make ${IT} track combos`], says: 'give it a score combo', tests: [['give it a score combo'], ['make it track combos']] }),
   bh('scoreCombo', 2, { phrases: [`give ${IT} a score combo on {message}`], slots: { message: s('text') }, says: 'give it a score combo on {message}', tests: [['give it a score combo on killed', { message: 'killed' }]] }),
+  bh('timingMinigame', 1, { phrases: [`make ${IT} a (timing minigame|skill check|lockpicking game|fishing minigame)`, `give ${IT} a timing minigame`], says: 'make it a timing minigame', tests: [['make it a skill check'], ['give it a timing minigame']] }),
+  bh('seasons', 1, { phrases: [`give ${IT} (seasons|a calendar|a season cycle)`], says: 'give it seasons', tests: [['give it seasons'], ['give the rock a calendar']] }),
   bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',
