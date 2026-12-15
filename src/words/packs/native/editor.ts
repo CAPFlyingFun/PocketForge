@@ -97,6 +97,8 @@ const OFF: [id: string, called: string, test: string][] = [
   ['dialogueChoices', '(dialogue choices|conversation menu|reply menu)', 'remove dialogue choices from the rock'],
   ['hotbar', '(hotbar|item bar|item slots)', 'remove the hotbar from the rock'],
   ['waves', '(survival waves|enemy waves|wave spawner)', 'remove the wave spawner from the rock'],
+  ['lockedDoor', '(locked door|key door|pressure plate door)', 'remove locked door from the rock'],
+  ['schedule', '(daily schedule|routine|schedule)', 'remove the schedule from the rock'],
   ['colony', '(colony worker|colony job)', 'remove colony worker from the rock'],
   ['loot', '(loot|drops loot)', 'remove loot from the rock'],
   ['mover', '(moves by itself|mover)', 'remove moves by itself from the rock'],

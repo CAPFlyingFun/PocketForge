@@ -889,6 +889,11 @@ export const BEHAVIOURS: PackPart = {
   bh('waves', 1, { phrases: [`make ${IT} a (wave spawner|survival waves|tower defence waves)`], says: 'make it a wave spawner', tests: [['make it a wave spawner']] }),
   bh('waves', 2, { phrases: [`make ${IT} a wave spawner (of|for) [the] {what}`], slots: { what: s('node') }, says: 'make it a wave spawner of {what}', tests: [['make it a wave spawner of rock', { what: 'Rock' }]] }),
   bh('waves', 3, { phrases: [`make ${IT} a wave spawner of [the] {what} walking to [the] {target}`], slots: { what: s('node'), target: s('node') }, says: 'make it a wave spawner of {what} walking to {target}', tests: [['make it a wave spawner of rock walking to base', { what: 'Rock', target: 'Base' }]] }),
+  bh('lockedDoor', 1, { phrases: [`make ${IT} a locked door`, `lock ${IT} until (I|the player) (has|have|finds) a key`], says: 'make it a locked door', tests: [['make it a locked door']] }),
+  bh('lockedDoor', 2, { phrases: [`make ${IT} a (switch|code) door that opens with {name}`], slots: { name: s('text') }, says: 'make it open with {name}', tests: [['make it a switch door that opens with lever', { name: 'lever' }]] }),
+  bh('lockedDoor', 3, { phrases: [`make ${IT} (a pressure plate door|open on a pressure plate)`], says: 'make it a pressure plate door', tests: [['make it a pressure plate door']] }),
+  bh('schedule', 1, { phrases: [`give ${IT} a (daily schedule|daily routine|routine)`, `make ${IT} (follow a schedule|keep a routine)`], says: 'give it a daily schedule', tests: [['give it a daily schedule']] }),
+  bh('schedule', 2, { phrases: [`give ${IT} a (schedule|routine) of {plan}`], slots: { plan: s('text') }, says: 'give it a schedule of {plan}', tests: [['give it a schedule of bakery', { plan: 'bakery' }]] }),
   bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',
