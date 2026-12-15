@@ -119,6 +119,8 @@ const OFF: [id: string, called: string, test: string][] = [
   ['builder', '(build mode|builder|placement mode)', 'remove build mode from the rock'],
   ['pressurePlate', '(pressure plate|floor switch|pressure pad)', 'remove pressure plate from the rock'],
   ['fishing', '(fishing|a fishing rod)', 'remove fishing from the rock'],
+  ['knockback', '(knockback|knocked back|hit stun)', 'remove knockback from the rock'],
+  ['swimming', '(swimming|swim|breath)', 'remove swimming from the rock'],
   ['dodgeRoll', '(dodge roll|dodge|roll)', 'remove dodge roll from the rock'],
   ['stealth', '(stealth|sneaking|crouching)', 'remove stealth from the rock'],
   ['encumbrance', '(carry weight|encumbrance|weight limit)', 'remove carry weight from the rock'],
