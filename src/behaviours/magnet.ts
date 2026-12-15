@@ -49,13 +49,17 @@ function stepCode(s: Settings): string {
       )
       : lines(
         '      if (d <= near) {',
-        '        // ✅ reached: counted, told, maybe destroyed',
+        '        // ✅ reached: counted and told once (a node left in place is not counted again until it leaves)',
+        '        k.got = k.got || [];',
+        '        if (k.got.includes(o)) continue;',
+        '        k.got.push(o);',
         '        self.vars.magnetCount = (Number(self.vars.magnetCount) || 0) + 1;',
         "        game.send('magnet collected', self);",
         "        game.send('collected', o);",
         bool(s.destroy) ? '        o.destroy();' : '        // (not destroyed: it stays where it is)',
         '        continue;',
         '      }',
+        '      if (k.got && k.got.length) k.got = k.got.filter((g) => g.alive && g !== o);',
         '      const m = Math.min(sp, d);',
         '      o.x += dx / d * m; o.y += dy / d * m;',
       ),

@@ -27,7 +27,7 @@ import { code, event, lines, lit, messageEvent, num, q, text, bool } from './mak
 const MODES = ['push', 'drift', 'updraft', 'pull-to-centre'];
 const modeOf = (s: Settings) => (MODES.includes(text(s.mode)) ? text(s.mode) : 'push');
 const angleOf = (s: Settings) => num(s.angle, 0, -360, 360);
-const forceOf = (s: Settings) => num(s.force, 0.15, 0, 1000);
+const forceOf = (s: Settings) => num(s.force, 1, 0, 1000);
 const speedOf = (s: Settings) => num(s.speed, 1, -1000, 1000);
 const gustOf = (s: Settings) => num(s.gust, 0, 0, 3600);
 const whoOf = (s: Settings) => text(s.who) || 'hero';
@@ -106,7 +106,7 @@ export const forceZone: BehaviourDef = {
     { key: 'who', label: 'Pushes (hero, everything, or a node / tag)', kind: 'text', default: 'hero' },
     { key: 'mode', label: 'Mode', kind: 'choice', default: 'push', options: [['push', '🌬️ push: speeds them up'], ['drift', '🧱 drift: carries them (conveyor)'], ['updraft', '🎈 updraft: lifts them'], ['pull-to-centre', '🕳️ pull to centre: gravity well']] },
     { key: 'angle', label: 'Angle (°: 0 is ➡, 90 is ⬆)', kind: 'number', default: 0, min: -360, max: 360, shown: (s) => modeOf(s) === 'push' || modeOf(s) === 'drift' },
-    { key: 'force', label: 'Force (px a frame²)', kind: 'number', default: 0.15, min: 0, max: 1000, shown: (s) => modeOf(s) !== 'drift' },
+    { key: 'force', label: 'Force (px a frame²)', kind: 'number', default: 1, min: 0, max: 1000, shown: (s) => modeOf(s) !== 'drift' },
     { key: 'speed', label: 'Carry speed (px a frame)', kind: 'number', default: 1, min: -1000, max: 1000, shown: (s) => modeOf(s) === 'drift' },
     { key: 'gust', label: 'Gust (s on, then s off; 0 = constant)', kind: 'number', default: 0, min: 0, max: 3600 },
     { key: 'startOn', label: 'Starts on', kind: 'bool', default: true },

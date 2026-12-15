@@ -50,8 +50,8 @@ test('it compiles at every edge setting', () => {
         for (const e of forceZone.events(s, {} as never)) compile(e);
       }
 });
-test('push: adds force to hspeed each frame, default right 0.15', () => {
-  const w = world(); w.run(2); assert.ok(Math.abs(w.hero.hspeed - 0.3) < 1e-9); assert.equal(w.hero.vspeed, 0);
+test('push: adds force to hspeed each frame, default right 1', () => {
+  const w = world(); w.run(2); assert.ok(Math.abs(w.hero.hspeed - 2) < 1e-9); assert.equal(w.hero.vspeed, 0);
   assert.equal(w.rock.hspeed, 0, 'default pushes the hero only');
 });
 test('angle: 90 is up (negative vspeed), 180 left', () => {
