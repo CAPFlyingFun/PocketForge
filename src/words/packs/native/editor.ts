@@ -113,6 +113,8 @@ const OFF: [id: string, called: string, test: string][] = [
   ['pathFollower', '(waypoint walker|waypoint follower|creep)', 'remove the waypoint walker from the rock'],
   ['noiseAlert', '(noise alert|hearing|ears)', 'remove noise alert from the rock'],
   ['carryThrow', '(carry and throw|carry & throw|pick up and throw)', 'remove carry and throw from the rock'],
+  ['fogOfWar', '(fog of war|fog)', 'remove fog of war from the rock'],
+  ['drivable', '(drivable|get in and out|enterable)', 'remove drivable from the rock'],
   ['colony', '(colony worker|colony job)', 'remove colony worker from the rock'],
   ['loot', '(loot|drops loot)', 'remove loot from the rock'],
   ['mover', '(moves by itself|mover)', 'remove moves by itself from the rock'],

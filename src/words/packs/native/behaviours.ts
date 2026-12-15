@@ -920,6 +920,9 @@ export const BEHAVIOURS: PackPart = {
   bh('noiseAlert', 1, { phrases: [`give ${IT} (noise alert|ears|hearing)`, `make ${IT} (hear|listen for) (noise|noises|footsteps)`], says: 'give it noise alert', tests: [['give it ears'], ['make it listen for footsteps']] }),
   bh('carryThrow', 1, { phrases: [`let ${IT} (pick up|lift|grab) and throw (things|crates|objects)`, `give ${IT} carry and throw`], says: 'let it pick up and throw things', tests: [['let it pick up and throw things'], ['give it carry and throw']] }),
   bh('carryThrow', 2, { phrases: [`let ${IT} throw things that hurt {hits}`], slots: { hits: s('node') }, settings: { damage: 10, hitMessage: 'damage' }, says: 'let it throw things that hurt {hits}', tests: [['let it throw things that hurt goblins', { hits: 'goblins' }]] }),
+  bh('fogOfWar', 1, { phrases: [`give ${IT} (fog of war|a fog of war|fog)`, `make the room dark except round ${IT}`], says: 'give it fog of war', tests: [['give it fog of war'], ['make the room dark except round it']] }),
+  bh('drivable', 1, { phrases: [`let the hero (get in|climb in|hop in) ${IT}`, `make ${IT} (enterable|a ride|something the hero can ride)`, 'add get in and out', 'let the hero ride (it|this)'], says: 'let the hero get in it', tests: [['let the hero get in it'], ['make the rock enterable']] }),
+  bh('drivable', 2, { phrases: [`make ${IT} run on fuel`, `give ${IT} fuel`], settings: { fuel: 'fuel' }, says: 'make it run on fuel', tests: [['give it fuel']] }),
   bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',
