@@ -884,6 +884,11 @@ export const BEHAVIOURS: PackPart = {
   bh('shop', 2, { phrases: [`make ${IT} a shop selling {items}`], slots: { items: s('text') }, says: 'make it a shop selling {items}', tests: [['make it a shop selling potions', { items: 'potions' }]] }),
   bh('dialogueChoices', 1, { phrases: [`give ${IT} (a branching conversation|a conversation menu|a reply menu)`, `make ${IT} offer (replies|conversation choices)`], says: 'give it a conversation menu', tests: [['give it a reply menu'], ['make it offer replies']] }),
   bh('dialogueChoices', 2, { phrases: [`give ${IT} a (conversation|reply) menu within {near} pixels`], slots: { near: s('number') }, says: 'give it a conversation menu within {near} px', tests: [['give it a reply menu within 80 pixels', { near: 80 }]] }),
+  bh('hotbar', 1, { phrases: [`give ${IT} a (hotbar|item bar|row of item slots)`], says: 'give it a hotbar', tests: [['give it a hotbar']] }),
+  bh('hotbar', 2, { phrases: [`give ${IT} a hotbar with {slots}`], slots: { slots: s('text') }, says: 'give it a hotbar with {slots}', tests: [['give it a hotbar with wood', { slots: 'wood' }]] }),
+  bh('waves', 1, { phrases: [`make ${IT} a (wave spawner|survival waves|tower defence waves)`], says: 'make it a wave spawner', tests: [['make it a wave spawner']] }),
+  bh('waves', 2, { phrases: [`make ${IT} a wave spawner (of|for) [the] {what}`], slots: { what: s('node') }, says: 'make it a wave spawner of {what}', tests: [['make it a wave spawner of rock', { what: 'Rock' }]] }),
+  bh('waves', 3, { phrases: [`make ${IT} a wave spawner of [the] {what} walking to [the] {target}`], slots: { what: s('node'), target: s('node') }, says: 'make it a wave spawner of {what} walking to {target}', tests: [['make it a wave spawner of rock walking to base', { what: 'Rock', target: 'Base' }]] }),
   bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',

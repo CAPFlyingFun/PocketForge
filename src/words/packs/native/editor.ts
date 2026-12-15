@@ -95,6 +95,8 @@ const OFF: [id: string, called: string, test: string][] = [
   ['screenFx', '(screen effects|screen fx)', 'remove screen effects from the rock'],
   ['shop', '(shop|merchant|vendor|store|market stall)', 'remove the shop from the rock'],
   ['dialogueChoices', '(dialogue choices|conversation menu|reply menu)', 'remove dialogue choices from the rock'],
+  ['hotbar', '(hotbar|item bar|item slots)', 'remove the hotbar from the rock'],
+  ['waves', '(survival waves|enemy waves|wave spawner)', 'remove the wave spawner from the rock'],
   ['colony', '(colony worker|colony job)', 'remove colony worker from the rock'],
   ['loot', '(loot|drops loot)', 'remove loot from the rock'],
   ['mover', '(moves by itself|mover)', 'remove moves by itself from the rock'],

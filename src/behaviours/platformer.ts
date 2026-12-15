@@ -342,7 +342,7 @@ function stepEndCode(s: Settings): string {
     '  if (hitY || ground) self.vspeed = 0;',
     '  // (for your blocks: "Only continue if it\'s standing on a solid tile / against a wall / under a ceiling")',
     '  self.onGround = ground;',
-    '  self.onWall = hitX;',
+    '  self.onWall = hitX || !!(self.obj && self.obj.solidTiles && self.onWall); // (the runtime\'s own tile move may already have found the wall and zeroed hspeed)',
     '  self.onCeiling = hitY && dy < 0;',
     '  // 📨 landed, fell off; a platform it comes to stand on hears "stood on"',
     '  const wasGround = p.ground, wasOn = p.on;',

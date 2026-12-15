@@ -77,6 +77,8 @@ import { moveAbilities } from './moveAbilities';
 import { screenFx } from './screenFx';
 import { shop } from './shop';
 import { dialogueChoices } from './dialogueChoices';
+import { hotbar } from './hotbar';
+import { waves } from './waves';
 import { survival } from './survival';
 import { combatant } from './combatant';
 import { npcTalker } from './npcTalker';
@@ -86,11 +88,11 @@ export type { BehaviourDef, BehaviourHost, BehaviourUse, OptionalEvent, SettingD
 /** 🧲 Every behaviour, in the order the ＋ Add behaviour picker lists them (in their groups). */
 export const BEHAVIOURS: BehaviourDef[] = [
   draggable, gridSnap,
-  platformer, platform, topDown, humanControls, moveAbilities, vehicle, mover, spawner, joint,
+  platformer, platform, topDown, humanControls, moveAbilities, vehicle, mover, spawner, waves, joint,
   physicsBody, gate,
   wander, flock, pathfinding, followAttack, hunter, predator, visionCone, turret,
   health, autoShooter, bodyStats,
-  bobSway, pulse, lightSource, flashFade, shake, screenFx, tween, weatherEffects, colony, colonyNest, colonyPaths, interactable, survival, checkpoint, bodyTemp, prop, statusBars, minimap, ambientLife, combatant, statusEffects, npcTalker, dialogueChoices, quests, crafting, shop,
+  bobSway, pulse, lightSource, flashFade, shake, screenFx, tween, weatherEffects, colony, colonyNest, colonyPaths, interactable, survival, checkpoint, bodyTemp, prop, statusBars, minimap, ambientLife, combatant, statusEffects, npcTalker, dialogueChoices, quests, crafting, shop, hotbar,
   collectible, inventory, loot,
   // ⚔️ the Battle Bag presets: a bag of pieces that send units down a lane, in waves
   bagSpawner, mergeLevels, laneFighter, waveDirector, summonTray, trashCan, bagTotals, laneBase,
