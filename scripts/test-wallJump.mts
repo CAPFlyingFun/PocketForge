@@ -101,8 +101,11 @@ test('most wall jumps before landing: the limit holds, landing gives them back',
   const w = fall(world({ maxJumps: 2 }), 3);
   for (let i = 0; i < 4; i++) { w.self.vspeed = 1; w.raw.add('Space'); w.frame(); w.raw.clear(); w.self.x = 188; }
   assert.equal(w.self.vars.wallJumps, 2); assert.equal(w.sent.filter((m) => m === 'wall jumped').length, 2);
-  w.self.vars._plat.ground = true; w.frame(); w.self.vars._plat.ground = false; w.self.vspeed = 1; w.raw.add('Space'); w.frame();
+  w.self.vars._plat.ground = true; w.frame(); w.self.vars._plat.ground = false; for (let i = 0; i < 8; i++) { w.self.vspeed = 1; w.self.x = 188; w.frame(); } w.self.vspeed = 1; w.raw.add('Space'); w.frame();
   assert.equal(w.self.vars.wallJumps, 1);
+  // a press right after leaving the ground is the platformer's own jump, not a wall kick
+  const g = fall(world({}), 3); g.self.vars._plat.ground = true; g.frame(); g.self.vars._plat.ground = false; g.self.vspeed = -3; g.raw.add('Space'); g.frame();
+  assert.equal(g.self.vars.wallJumps, 0);
 });
 test('no limit with 0', () => {
   const w = fall(world({}), 3); for (let i = 0; i < 6; i++) { w.raw.add('Space'); w.frame(); w.raw.clear(); w.self.x = 188; }

@@ -124,6 +124,7 @@ const OFF: [id: string, called: string, test: string][] = [
   ['breakable', '(breakable|destructible|smashable)', 'remove breakable from the rock'],
   ['wallJump', '(wall kick|wall kicks|wall sliding|wall slide)', 'remove the wall kick from the rock'],
   ['dayNight', '(day night cycle|day and night cycle|daylight cycle|sun cycle)', 'remove the day night cycle from the rock'],
+  ['variableJump', '(variable jump|jump height|short hop|fast fall)', 'remove the variable jump from the rock'],
   ['teleporter', '(teleporter|warp)', 'remove teleporter from the rock'],
   ['forceZone', '(wind|current|conveyor|force zone)', 'remove force zone from the rock'],
   ['magnet', '(magnet|attract)', 'remove magnet from the rock'],
