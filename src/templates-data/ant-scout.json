@@ -28,7 +28,7 @@
       {
        "block": "setHud",
        "args": {
-        "text": "🍖 {self.hunger} · 💧 {self.thirst} · ❤️ {self.hp}"
+        "text": "🍖 {hunger} · 💧 {thirst} · ❤️ {hp}"
        }
       }
      ]

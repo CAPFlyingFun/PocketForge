@@ -98,7 +98,7 @@ export function antScout(dir?: string): Project {
       { id: 'health', settings: { name: 'hp', most: 100, touch: `Mousetrap ${N.trapDmg}, Outlet ${N.zapDmg}`, safe: 0.6, end: 'over', over: '💀 The ant starved or was eaten', bar: 'always' } },
       { id: 'survival', settings: { live: true, needs: drain, most: 100, zones: 'Anthill, Nest' /* (refills every need at 5 a second: the checker reads "Nest:*:8" as a node name, so no rate is written) */, reach: Math.round(N.nestRadius * N.CELL), pause: true, health: 'hp', harm: N.starve, regen: N.regen, regenAt: Math.round(N.regenAt) } },
     ],
-    events: [ev('step', [b('setHud', { text: '🍖 {self.hunger} · 💧 {self.thirst} · ❤️ {self.hp}' })])],
+    events: [ev('step', [b('setHud', { text: '🍖 {hunger} · 💧 {thirst} · ❤️ {hp}' })])],
   });
   const worker = node('worker', 'Worker', '🐜', 22, {
     layer: 2, behaviours: [{ id: 'colony', settings: { job: 'forager', home: 'Anthill', food: 'Food', stockpile: 'colonyFood', speed: 1.6, radius: 320 } }],
