@@ -807,6 +807,25 @@ export const BEHAVIOURS: PackPart = {
       says: 'make it a builder',
       tests: [['make it a builder']],
     }),
+    bh('colonyNest', 1, {
+      phrases: [`make ${IT} a (colony nest|nest that hatches workers)`, `give ${IT} a colony nest`],
+      says: 'make it a colony nest',
+      tests: [['make it a colony nest']],
+    }),
+    bh('interactable', 1, {
+      phrases: [`make ${IT} (interactable|a door|a chest|a switch|a sign)`, 'let (me|the player) (use|open) (it|this)'],
+      says: 'make it interactable',
+      tests: [['make it interactable'], ['make the rock a door']],
+    }),
+    bh('survival', 1, {
+      phrases: [`give ${IT} (survival needs|hunger and thirst)`, `make ${IT} get hungry and thirsty`],
+      says: 'give it survival needs',
+      tests: [['give it survival needs']],
+    }),
+    bh('combatant', 1, { phrases: [`make ${IT} (a fighter|a combatant|attack things)`, `give ${IT} a (melee|bite|sword) attack`], settings: { style: 'melee' }, says: 'give it a melee attack', tests: [['make it a fighter']] }),
+    bh('combatant', 2, { phrases: [`give ${IT} a (ranged|shooting) attack`], settings: { style: 'ranged' }, says: 'give it a ranged attack', tests: [['give it a ranged attack']] }),
+    bh('npcTalker', 1, { phrases: [`make ${IT} (an npc|a villager|a shopkeeper|talk)`, `give ${IT} (dialogue|speech lines)`], says: 'make it an NPC that talks', tests: [['make it a villager']] }),
+    bh('npcTalker', 2, { phrases: [`make ${IT} a (trader|merchant)`], settings: { trade: true }, says: 'make it a trader', tests: [['make it a merchant']] }),
     bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',

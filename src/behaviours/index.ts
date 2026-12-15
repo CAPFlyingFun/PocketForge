@@ -57,6 +57,11 @@ import { bodyStats } from './bodyStats';
 import { humanControls } from './humanControls';
 import { weatherEffects } from './weatherEffects';
 import { colony } from './colony';
+import { colonyNest } from './colonyNest';
+import { interactable } from './interactable';
+import { survival } from './survival';
+import { combatant } from './combatant';
+import { npcTalker } from './npcTalker';
 
 export type { BehaviourDef, BehaviourHost, BehaviourUse, OptionalEvent, SettingDef, Settings, SettingValue } from './types';
 
@@ -67,7 +72,7 @@ export const BEHAVIOURS: BehaviourDef[] = [
   physicsBody, gate,
   wander, flock, pathfinding, followAttack, hunter,
   health, autoShooter, bodyStats,
-  bobSway, pulse, flashFade, shake, tween, weatherEffects, colony,
+  bobSway, pulse, flashFade, shake, tween, weatherEffects, colony, colonyNest, interactable, survival, combatant, npcTalker,
   collectible, inventory, loot,
   // ⚔️ the Battle Bag presets: a bag of pieces that send units down a lane, in waves
   bagSpawner, mergeLevels, laneFighter, waveDirector, summonTray, trashCan, bagTotals, laneBase,
