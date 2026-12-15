@@ -114,6 +114,7 @@ import { jumpFeel } from './jumpFeel';
 import { bouncePad } from './bouncePad';
 import { slipperySurface } from './slipperySurface';
 import { conveyorBelt } from './conveyorBelt';
+import { crumblingPlatform } from './crumblingPlatform';
 import { knockback } from './knockback';
 import { dodgeRoll } from './dodgeRoll';
 import { stealth } from './stealth';
@@ -133,7 +134,7 @@ export const BEHAVIOURS: BehaviourDef[] = [
   physicsBody, gate,
   wander, flock, pathfinding, followAttack, companion, hunter, predator, visionCone, turret,
   health, autoShooter, bodyStats,
-  bobSway, pulse, lightSource, flashFade, shake, screenFx, tween, weatherEffects, colony, colonyNest, colonyPaths, interactable, survival, checkpoint, lives, reputation, drivable, fogOfWar, carryThrow, noiseAlert, stealth, pathFollower, equipment, encumbrance, cutscene, achievements, seasons, dayNight, timingMinigame, scoreCombo, saveSlots, bodyTemp, prop, statusBars, minimap, ambientLife, combatant, statusEffects, npcTalker, dialogueChoices, quests, crafting, crops, fishing, swimming, climbing, shop, hotbar, builder, lootDrop, magnet, lockedDoor, pressurePlate, teleporter, movingPlatform, wallJump, jumpFeel, bouncePad, slipperySurface, conveyorBelt, trap, breakable, forceZone, knockback, schedule,
+  bobSway, pulse, lightSource, flashFade, shake, screenFx, tween, weatherEffects, colony, colonyNest, colonyPaths, interactable, survival, checkpoint, lives, reputation, drivable, fogOfWar, carryThrow, noiseAlert, stealth, pathFollower, equipment, encumbrance, cutscene, achievements, seasons, dayNight, timingMinigame, scoreCombo, saveSlots, bodyTemp, prop, statusBars, minimap, ambientLife, combatant, statusEffects, npcTalker, dialogueChoices, quests, crafting, crops, fishing, swimming, climbing, shop, hotbar, builder, lootDrop, magnet, lockedDoor, pressurePlate, teleporter, movingPlatform, wallJump, jumpFeel, bouncePad, slipperySurface, conveyorBelt, crumblingPlatform, trap, breakable, forceZone, knockback, schedule,
   collectible, inventory, loot,
   // ⚔️ the Battle Bag presets: a bag of pieces that send units down a lane, in waves
   bagSpawner, mergeLevels, laneFighter, waveDirector, summonTray, trashCan, bagTotals, laneBase,

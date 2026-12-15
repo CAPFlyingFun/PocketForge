@@ -16,7 +16,7 @@
 //   ✨ When created        what it keeps (self.vars._belt)
 //   🔁 Every frame         turning round, who is on it, the carry (before the game moves them)
 // What it keeps: self.vars._belt (who is on it, which way it runs, when it turns next).
-// Gap: it moves x directly and does not push a node through a wall.
+// Gap: it moves x directly; speed is capped at 12 px/frame (above about 34 a platformer is pushed out of a thin wall the far way).
 // ------------------------------------------------------------
 import type { BehaviourDef, Settings } from './types';
 import { bool, code, event, flat, lines, lit, messageEvent, num, q, text } from './make';
@@ -25,7 +25,7 @@ const WHO = ['hero', 'everything', 'tag'] as const;
 const whoOf = (s: Settings) => ((WHO as readonly string[]).includes(String(s.who)) ? String(s.who) : 'hero');
 const namesIn = (v: string | number | boolean | undefined) => text(v).split(',').map((n) => n.trim()).filter(Boolean);
 /** Carry speed, px a frame. GAME TUNING (a platformer runs at about 4 to 6). */
-const speedOf = (s: Settings) => num(s.speed, 2, 0, 100);
+const speedOf = (s: Settings) => num(s.speed, 2, 0, 12);
 const dirOf = (s: Settings) => (text(s.direction).toLowerCase() === 'left' ? 'left' : 'right');
 /** Seconds between turning round (0 = never). GAME TUNING. */
 const reverseOf = (s: Settings) => num(s.reverseEvery, 0, 0, 3600);
@@ -107,7 +107,7 @@ export const conveyorBelt: BehaviourDef = {
   settings: [
     { key: 'who', label: 'Who it carries', kind: 'choice', default: 'hero', options: [['hero', '🎮 the hero'], ['everything', '🌍 everything standing on it'], ['tag', '🏷 a node or tag']] },
     { key: 'tag', label: 'Nodes or tags', kind: 'object', default: '', blank: '(pick a node or tag)', shown: (s) => whoOf(s) === 'tag' },
-    { key: 'speed', label: 'Speed (px a frame)', kind: 'number', default: 2, min: 0, max: 100 },
+    { key: 'speed', label: 'Speed (px a frame)', kind: 'number', default: 2, min: 0, max: 12 },
     { key: 'direction', label: 'Direction', kind: 'choice', default: 'right', options: [['right', '➡ right'], ['left', '⬅ left']] },
     { key: 'topOnly', label: 'Only when standing on top of it', kind: 'bool', default: true },
     { key: 'reverseEvery', label: 'Reverse every (seconds, 0 = never)', kind: 'number', default: 0, min: 0, max: 3600 },
