@@ -900,6 +900,12 @@ export const BEHAVIOURS: PackPart = {
   bh('lootDrop', 2, { phrases: [`make ${IT} drop (items|loot) as pickups`, `make ${IT} drop pickups that fly to the player`], settings: { mode: 'pickup' }, says: 'make it drop pickups', tests: [['make it drop loot as pickups']] }),
   bh('lootDrop', 3, { phrases: [`make ${IT} a (loot pickup|magnet pickup)`], settings: { role: 'pickup' }, says: 'make it a loot pickup', tests: [['make it a loot pickup']] }),
   bh('lootDrop', 4, { phrases: [`make ${IT} drop {table} (when|as) (it dies|it is destroyed)`], slots: { table: s('text') }, says: 'make it drop {table}', tests: [['make it drop coins when it dies', { table: 'coins' }]] }),
+  bh('saveSlots', 1, { phrases: [`give ${IT} (save slots|autosave|a save system)`], says: 'give it save slots', tests: [['give it save slots'], ['give it autosave']] }),
+  bh('saveSlots', 2, { phrases: [`give ${IT} save slots (keeping|for) {vars}`], slots: { vars: s('text') }, says: 'give it save slots keeping {vars}', tests: [['give it save slots keeping hp', { vars: 'hp' }]] }),
+  bh('companion', 1, { phrases: [`make ${IT} a (companion|sidekick|pet)`, `give ${IT} a companion`], says: 'make it a companion', tests: [['make it a companion']] }),
+  bh('companion', 2, { phrases: [`make ${IT} (a companion|a sidekick|a pet) of [the] {leader}`, `make ${IT} (accompany|heel to) [the] {leader}`], slots: { leader: s('node') }, says: 'make it a companion of the {leader}', tests: [['make it a companion of the hero', { leader: 'Hero' }]] }),
+  bh('companion', 3, { phrases: [`make ${IT} a companion that (fights|helps against) [the] {enemies}`], slots: { enemies: s('node') }, says: 'make it a companion that fights the {enemies}', tests: [['make it a companion that fights the rat', { enemies: 'Rat' }]] }),
+  bh('companion', 4, { phrases: [`make ${IT} a companion that fetches [the] {fetch}`], slots: { fetch: s('node') }, says: 'make it a companion that fetches the {fetch}', tests: [['make it a companion that fetches the coin', { fetch: 'Coin' }]] }),
   bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',

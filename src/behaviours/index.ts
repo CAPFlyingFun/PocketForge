@@ -83,6 +83,8 @@ import { lockedDoor } from './lockedDoor';
 import { schedule } from './schedule';
 import { lookAround3d } from './lookAround3d';
 import { lootDrop } from './lootDrop';
+import { saveSlots } from './saveSlots';
+import { companion } from './companion';
 import { survival } from './survival';
 import { combatant } from './combatant';
 import { npcTalker } from './npcTalker';
@@ -94,9 +96,9 @@ export const BEHAVIOURS: BehaviourDef[] = [
   draggable, gridSnap,
   platformer, platform, topDown, humanControls, moveAbilities, lookAround3d, vehicle, mover, spawner, waves, joint,
   physicsBody, gate,
-  wander, flock, pathfinding, followAttack, hunter, predator, visionCone, turret,
+  wander, flock, pathfinding, followAttack, companion, hunter, predator, visionCone, turret,
   health, autoShooter, bodyStats,
-  bobSway, pulse, lightSource, flashFade, shake, screenFx, tween, weatherEffects, colony, colonyNest, colonyPaths, interactable, survival, checkpoint, bodyTemp, prop, statusBars, minimap, ambientLife, combatant, statusEffects, npcTalker, dialogueChoices, quests, crafting, shop, hotbar, lootDrop, lockedDoor, schedule,
+  bobSway, pulse, lightSource, flashFade, shake, screenFx, tween, weatherEffects, colony, colonyNest, colonyPaths, interactable, survival, checkpoint, saveSlots, bodyTemp, prop, statusBars, minimap, ambientLife, combatant, statusEffects, npcTalker, dialogueChoices, quests, crafting, shop, hotbar, lootDrop, lockedDoor, schedule,
   collectible, inventory, loot,
   // ⚔️ the Battle Bag presets: a bag of pieces that send units down a lane, in waves
   bagSpawner, mergeLevels, laneFighter, waveDirector, summonTray, trashCan, bagTotals, laneBase,
