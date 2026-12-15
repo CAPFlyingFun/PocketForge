@@ -37,7 +37,7 @@ const weightVar = (s: Settings) => (text(s.weightVar).replace(/[^\w]+/g, '_').re
 const power = (s: Settings) => num(s.power, 9, 1, 100);
 const lift = (s: Settings) => num(s.lift, 6, 0, 100);
 const reach = (s: Settings) => num(s.reach, 12, 0, 500);
-const damage = (s: Settings) => num(s.damage, 0, 0, 1000000);
+const damage = (s: Settings) => num(s.damage, 1, 0, 1000000);
 const slowPer = (s: Settings) => (s.slow === undefined || bool(s.slow) ? num(s.slowPer, 8, 0, 100) : 0);
 const slowest = (s: Settings) => num(s.slowest, 0.3, 0.05, 1);
 
@@ -212,7 +212,7 @@ export const carryThrow: BehaviourDef = {
     { key: 'slowPer', label: 'Slowed by (% per point of weight)', kind: 'number', default: 8, min: 0, max: 100, shown: (s) => s.slow === undefined || bool(s.slow) },
     { key: 'slowest', label: 'Never slower than (× its speed)', kind: 'number', default: 0.3, min: 0.05, max: 1, shown: (s) => s.slow === undefined || bool(s.slow) },
     { key: 'hits', label: '💥 A throw can hit', kind: 'object', default: '', blank: 'nothing' },
-    { key: 'damage', label: 'Damage (self.vars.damage)', kind: 'number', default: 0, min: 0, max: 1000000, shown: (s) => !!text(s.hits) },
+    { key: 'damage', label: 'Damage (self.vars.damage)', kind: 'number', default: 1, min: 0, max: 1000000, shown: (s) => !!text(s.hits) },
     { key: 'hitMessage', label: 'Message sent to what it hits', kind: 'text', default: 'hurt', blank: 'none', shown: (s) => !!text(s.hits), hint: 'hurt, or damage for a ❤️ Health node.' },
     { key: 'breaks', label: 'Breaks (is destroyed) on a hit', kind: 'bool', default: false, shown: (s) => !!text(s.hits) },
   ],
