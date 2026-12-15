@@ -18,6 +18,7 @@
 import { progressChip } from '../progress/progressScreen';
 import './home.css';
 import type { Project } from '../types';
+import antScoutData from '../templates-data/ant-scout.json';
 import { h, menu, toast } from '../ui';
 import { state } from '../editor/state';
 import { bugCatcher } from '../sample';
@@ -43,6 +44,7 @@ const STARTERS: Starter[] = [
   { icon: '🛡', name: 'Tank battle', about: 'Steer the tank with the left stick, aim its turret with the right; enemy tanks patrol and attack.', make: tankBattle },
   ...TEMPLATES,
   { icon: '🐜', name: 'Bug Catcher', about: 'A joystick ant catching bugs: spawning, touching, score and game over, all blocks.', make: bugCatcher, sample: true },
+  { icon: '🐜', name: 'Ant Scout', about: 'Backyard, Park, House and Underground: forage, survive, find the gem.', make: () => structuredClone(antScoutData) as unknown as Project, sample: true },
   { icon: '🎒', name: 'Ant Bag Battle', about: 'Buy ants, drag one onto another to merge them; the commander throws them at waves of spiders.', make: antBag, sample: true },
   { icon: '🐜', name: 'Ant Trail', about: 'Ants wander, carry food home, flock and change states; a playable queen.', make: antTrail, sample: true },
   { icon: '🐜', name: 'Ant Farm', about: 'TRADDOMIUM’s 3D ants walked by Bug motion; the queen raises workers.', make: antFarm, sample: true },

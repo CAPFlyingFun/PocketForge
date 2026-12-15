@@ -1,0 +1,4931 @@
+{
+ "format": "pocketforge",
+ "version": 3,
+ "name": "Ant Scout",
+ "settings": {
+  "width": 800,
+  "height": 450,
+  "background": "#4e7a3a",
+  "showScore": true,
+  "scoreLabel": "Gems",
+  "view3d": 90
+ },
+ "objects": [
+  {
+   "id": "ant",
+   "name": "Ant",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "🐜",
+    "color": "#ffffff",
+    "w": 34,
+    "h": 34
+   },
+   "events": [
+    {
+     "type": "step",
+     "actions": [
+      {
+       "block": "setHud",
+       "args": {
+        "text": "🍖 {self.hunger} · 💧 {self.thirst} · ❤️ {self.hp}"
+       }
+      }
+     ]
+    }
+   ],
+   "playable": true,
+   "persistent": true,
+   "solidTiles": true,
+   "layer": 5,
+   "vars": [
+    {
+     "name": "hp",
+     "value": 100
+    },
+    {
+     "name": "hpMax",
+     "value": 100
+    }
+   ],
+   "behaviours": [
+    {
+     "id": "topDown",
+     "settings": {
+      "speed": 3.4,
+      "face": "auto",
+      "solid": true,
+      "inside": true
+     }
+    },
+    {
+     "id": "health",
+     "settings": {
+      "name": "hp",
+      "most": 100,
+      "touch": "Mousetrap 45, Outlet 18",
+      "safe": 0.6,
+      "end": "over",
+      "over": "💀 The ant starved or was eaten",
+      "bar": "always"
+     }
+    },
+    {
+     "id": "survival",
+     "settings": {
+      "live": true,
+      "needs": "hunger 0.35, thirst 0.5",
+      "most": 100,
+      "zones": "Anthill, Nest",
+      "reach": 75,
+      "pause": true,
+      "health": "hp",
+      "harm": 2,
+      "regen": 1.5,
+      "regenAt": 40
+     }
+    }
+   ]
+  },
+  {
+   "id": "worker",
+   "name": "Worker",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "🐜",
+    "color": "#ffffff",
+    "w": 22,
+    "h": 22
+   },
+   "events": [],
+   "layer": 2,
+   "behaviours": [
+    {
+     "id": "colony",
+     "settings": {
+      "job": "forager",
+      "home": "Anthill",
+      "food": "Food",
+      "stockpile": "colonyFood",
+      "speed": 1.6,
+      "radius": 320
+     }
+    }
+   ]
+  },
+  {
+   "id": "anthill",
+   "name": "Anthill",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "⛰️",
+    "color": "#ffffff",
+    "w": 110,
+    "h": 110
+   },
+   "events": [],
+   "layer": 1,
+   "behaviours": [
+    {
+     "id": "interactable",
+     "settings": {
+      "kind": "door",
+      "how": "walk",
+      "room": "Underground",
+      "spawn": "down",
+      "reach": 0,
+      "prompt": ""
+     }
+    },
+    {
+     "id": "colonyNest",
+     "settings": {
+      "worker": "Worker",
+      "stockpile": "colonyFood",
+      "cost": 5,
+      "cooldown": 6,
+      "first": 8,
+      "maxPop": 8,
+      "food": "Food",
+      "foodRespawn": 22,
+      "foodArea": 700,
+      "foodKeep": 8
+     }
+    }
+   ]
+  },
+  {
+   "id": "nest",
+   "name": "Nest",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "🕳️",
+    "color": "#ffffff",
+    "w": 150,
+    "h": 150
+   },
+   "events": [],
+   "layer": -1
+  },
+  {
+   "id": "food",
+   "name": "Food",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "🌾",
+    "color": "#ffffff",
+    "w": 26,
+    "h": 26
+   },
+   "events": [],
+   "behaviours": [
+    {
+     "id": "collectible",
+     "settings": {
+      "gives": "own",
+      "name": "hunger",
+      "amount": 34,
+      "respawn": 22,
+      "burst": "sparks",
+      "magnet": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "parkfood",
+   "name": "Park food",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "🍓",
+    "color": "#ffffff",
+    "w": 28,
+    "h": 28
+   },
+   "events": [],
+   "behaviours": [
+    {
+     "id": "collectible",
+     "settings": {
+      "gives": "own",
+      "name": "hunger",
+      "amount": 40,
+      "respawn": 20,
+      "burst": "sparks",
+      "magnet": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "housefood",
+   "name": "Crumb",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "🍞",
+    "color": "#ffffff",
+    "w": 26,
+    "h": 26
+   },
+   "events": [],
+   "behaviours": [
+    {
+     "id": "collectible",
+     "settings": {
+      "gives": "own",
+      "name": "hunger",
+      "amount": 50,
+      "respawn": 26,
+      "burst": "sparks",
+      "magnet": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "sugar",
+   "name": "Sugar",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "🍬",
+    "color": "#ffffff",
+    "w": 34,
+    "h": 34
+   },
+   "events": [],
+   "behaviours": [
+    {
+     "id": "collectible",
+     "settings": {
+      "gives": "own",
+      "name": "hunger",
+      "amount": 40,
+      "respawn": 180,
+      "burst": "sparks",
+      "magnet": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "water",
+   "name": "Water",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "💧",
+    "color": "#ffffff",
+    "w": 24,
+    "h": 24
+   },
+   "events": [],
+   "behaviours": [
+    {
+     "id": "collectible",
+     "settings": {
+      "gives": "own",
+      "name": "thirst",
+      "amount": 30,
+      "respawn": 18,
+      "burst": "sparks"
+     }
+    }
+   ]
+  },
+  {
+   "id": "gem",
+   "name": "Gem",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "💎",
+    "color": "#ffffff",
+    "w": 38,
+    "h": 38
+   },
+   "events": [],
+   "behaviours": [
+    {
+     "id": "collectible",
+     "settings": {
+      "gives": "score",
+      "amount": 1,
+      "burst": "sparks"
+     }
+    }
+   ]
+  },
+  {
+   "id": "pebble",
+   "name": "Pebble",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "🪨",
+    "color": "#ffffff",
+    "w": 20,
+    "h": 20
+   },
+   "events": [],
+   "layer": 1
+  },
+  {
+   "id": "rock",
+   "name": "Rock",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "🪨",
+    "color": "#ffffff",
+    "w": 40,
+    "h": 40
+   },
+   "events": []
+  },
+  {
+   "id": "twig",
+   "name": "Twig",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "🪵",
+    "color": "#ffffff",
+    "w": 38,
+    "h": 38
+   },
+   "events": []
+  },
+  {
+   "id": "flower",
+   "name": "Flower",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "🌼",
+    "color": "#ffffff",
+    "w": 30,
+    "h": 30
+   },
+   "events": []
+  },
+  {
+   "id": "tuft",
+   "name": "Grass",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "🌿",
+    "color": "#ffffff",
+    "w": 28,
+    "h": 28
+   },
+   "events": []
+  },
+  {
+   "id": "spider",
+   "name": "Spider",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "🕷️",
+    "color": "#ffffff",
+    "w": 40,
+    "h": 40
+   },
+   "events": [],
+   "layer": 3,
+   "vars": [
+    {
+     "name": "hp",
+     "value": 3
+    }
+   ],
+   "behaviours": [
+    {
+     "id": "health",
+     "settings": {
+      "name": "hp",
+      "most": 3,
+      "end": "destroy",
+      "burst": "explosion",
+      "bar": "hurt"
+     }
+    },
+    {
+     "id": "wander",
+     "settings": {
+      "area": "home",
+      "radius": 220,
+      "speed": 0.9,
+      "pause": 1.2
+     }
+    },
+    {
+     "id": "followAttack",
+     "settings": {
+      "target": "Ant",
+      "sight": 210,
+      "speed": 1.5,
+      "range": 6,
+      "every": 1.1,
+      "damage": 14,
+      "lose": 330,
+      "after": "home"
+     }
+    }
+   ]
+  },
+  {
+   "id": "beetle",
+   "name": "Beetle",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "🪲",
+    "color": "#ffffff",
+    "w": 46,
+    "h": 46
+   },
+   "events": [],
+   "layer": 3,
+   "vars": [
+    {
+     "name": "hp",
+     "value": 5
+    }
+   ],
+   "behaviours": [
+    {
+     "id": "health",
+     "settings": {
+      "name": "hp",
+      "most": 5,
+      "end": "destroy",
+      "burst": "explosion",
+      "bar": "hurt"
+     }
+    },
+    {
+     "id": "wander",
+     "settings": {
+      "area": "home",
+      "radius": 200,
+      "speed": 0.7,
+      "pause": 1.5
+     }
+    },
+    {
+     "id": "followAttack",
+     "settings": {
+      "target": "Ant",
+      "sight": 180,
+      "speed": 1,
+      "range": 6,
+      "every": 1.3,
+      "damage": 10,
+      "lose": 270,
+      "after": "home"
+     }
+    }
+   ]
+  },
+  {
+   "id": "outlet",
+   "name": "Outlet",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "⚡",
+    "color": "#ffffff",
+    "w": 70,
+    "h": 70
+   },
+   "events": [],
+   "layer": 1
+  },
+  {
+   "id": "trap",
+   "name": "Mousetrap",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "🪤",
+    "color": "#ffffff",
+    "w": 56,
+    "h": 56
+   },
+   "events": [],
+   "layer": 1
+  },
+  {
+   "id": "spill",
+   "name": "Spill",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "💦",
+    "color": "#ffffff",
+    "w": 130,
+    "h": 130
+   },
+   "events": [],
+   "layer": -1
+  },
+  {
+   "id": "parkgate",
+   "name": "Park gate",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "🚪",
+    "color": "#ffffff",
+    "w": 90,
+    "h": 90
+   },
+   "events": [],
+   "layer": 1,
+   "behaviours": [
+    {
+     "id": "interactable",
+     "settings": {
+      "kind": "door",
+      "how": "walk",
+      "room": "Park",
+      "spawn": "fromYard",
+      "reach": 0,
+      "prompt": ""
+     }
+    }
+   ]
+  },
+  {
+   "id": "housedoor",
+   "name": "House door",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "🚪",
+    "color": "#ffffff",
+    "w": 90,
+    "h": 90
+   },
+   "events": [],
+   "layer": 1,
+   "behaviours": [
+    {
+     "id": "interactable",
+     "settings": {
+      "kind": "door",
+      "how": "walk",
+      "room": "House",
+      "spawn": "fromYard",
+      "reach": 0,
+      "prompt": ""
+     }
+    }
+   ]
+  },
+  {
+   "id": "gate",
+   "name": "Gate home",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "🏡",
+    "color": "#ffffff",
+    "w": 90,
+    "h": 90
+   },
+   "events": [],
+   "layer": 1,
+   "behaviours": [
+    {
+     "id": "interactable",
+     "settings": {
+      "kind": "door",
+      "how": "walk",
+      "room": "Backyard",
+      "spawn": "fromPark",
+      "reach": 0,
+      "prompt": ""
+     }
+    }
+   ]
+  },
+  {
+   "id": "backdoor",
+   "name": "Back door",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "🚪",
+    "color": "#ffffff",
+    "w": 90,
+    "h": 90
+   },
+   "events": [],
+   "layer": 1,
+   "behaviours": [
+    {
+     "id": "interactable",
+     "settings": {
+      "kind": "door",
+      "how": "walk",
+      "room": "Backyard",
+      "spawn": "fromHouse",
+      "reach": 0,
+      "prompt": ""
+     }
+    }
+   ]
+  },
+  {
+   "id": "upshaft",
+   "name": "Shaft up",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "⬆️",
+    "color": "#ffffff",
+    "w": 60,
+    "h": 60
+   },
+   "events": [],
+   "layer": 1,
+   "behaviours": [
+    {
+     "id": "interactable",
+     "settings": {
+      "kind": "door",
+      "how": "walk",
+      "room": "Backyard",
+      "spawn": "fromHill",
+      "reach": 0,
+      "prompt": ""
+     }
+    }
+   ]
+  },
+  {
+   "id": "mathill",
+   "name": "Hill mat",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "📍",
+    "color": "#ffffff",
+    "w": 16,
+    "h": 16
+   },
+   "events": [],
+   "behaviours": [
+    {
+     "id": "interactable",
+     "settings": {
+      "kind": "switch",
+      "how": "key",
+      "key": "F13",
+      "name": "_mat",
+      "here": "fromHill",
+      "reach": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "matpark",
+   "name": "Park mat",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "📍",
+    "color": "#ffffff",
+    "w": 16,
+    "h": 16
+   },
+   "events": [],
+   "behaviours": [
+    {
+     "id": "interactable",
+     "settings": {
+      "kind": "switch",
+      "how": "key",
+      "key": "F13",
+      "name": "_mat",
+      "here": "fromPark",
+      "reach": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "mathouse",
+   "name": "House mat",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "📍",
+    "color": "#ffffff",
+    "w": 16,
+    "h": 16
+   },
+   "events": [],
+   "behaviours": [
+    {
+     "id": "interactable",
+     "settings": {
+      "kind": "switch",
+      "how": "key",
+      "key": "F13",
+      "name": "_mat",
+      "here": "fromHouse",
+      "reach": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "matdown",
+   "name": "Down mat",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "📍",
+    "color": "#ffffff",
+    "w": 16,
+    "h": 16
+   },
+   "events": [],
+   "behaviours": [
+    {
+     "id": "interactable",
+     "settings": {
+      "kind": "switch",
+      "how": "key",
+      "key": "F13",
+      "name": "_mat",
+      "here": "down",
+      "reach": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "matyard",
+   "name": "Yard mat",
+   "sprite": {
+    "shape": "emoji",
+    "emoji": "📍",
+    "color": "#ffffff",
+    "w": 16,
+    "h": 16
+   },
+   "events": [],
+   "behaviours": [
+    {
+     "id": "interactable",
+     "settings": {
+      "kind": "switch",
+      "how": "key",
+      "key": "F13",
+      "name": "_mat",
+      "here": "fromYard",
+      "reach": 0
+     }
+    }
+   ]
+  }
+ ],
+ "scene": [],
+ "assets": [],
+ "globals": [
+  {
+   "name": "colonyFood",
+   "value": 0
+  }
+ ],
+ "tiles": [
+  {
+   "id": "t-dirt",
+   "name": "Dirt",
+   "emoji": "",
+   "color": "#6b4a2b",
+   "solid": true
+  },
+  {
+   "id": "t-grass",
+   "name": "Grass",
+   "emoji": "",
+   "color": "#4e7a3a",
+   "solid": true
+  },
+  {
+   "id": "t-rock",
+   "name": "Stone",
+   "emoji": "",
+   "color": "#7a7a80",
+   "solid": true
+  }
+ ],
+ "rules": {
+  "win": [
+   {
+    "kind": "score",
+    "value": 1
+   }
+  ],
+  "lose": [
+   {
+    "kind": "time",
+    "value": 3600
+   }
+  ],
+  "showGoal": true,
+  "winText": "💎 You found the gem and brought glory home!",
+  "loseText": "⏰ The day is over"
+ },
+ "rooms": [
+  {
+   "id": "room-backyard",
+   "name": "Backyard",
+   "scene": [
+    {
+     "id": "a1",
+     "objectId": "food",
+     "x": 3186,
+     "y": 783
+    },
+    {
+     "id": "a2",
+     "objectId": "food",
+     "x": 723,
+     "y": 1080
+    },
+    {
+     "id": "a3",
+     "objectId": "food",
+     "x": 3462,
+     "y": 200
+    },
+    {
+     "id": "a4",
+     "objectId": "food",
+     "x": 3500,
+     "y": 379
+    },
+    {
+     "id": "a5",
+     "objectId": "food",
+     "x": 2800,
+     "y": 1054
+    },
+    {
+     "id": "a6",
+     "objectId": "food",
+     "x": 2491,
+     "y": 418
+    },
+    {
+     "id": "a7",
+     "objectId": "food",
+     "x": 1585,
+     "y": 2112
+    },
+    {
+     "id": "a8",
+     "objectId": "food",
+     "x": 688,
+     "y": 660
+    },
+    {
+     "id": "a9",
+     "objectId": "food",
+     "x": 1191,
+     "y": 1434
+    },
+    {
+     "id": "aa",
+     "objectId": "food",
+     "x": 3168,
+     "y": 431
+    },
+    {
+     "id": "ab",
+     "objectId": "food",
+     "x": 884,
+     "y": 324
+    },
+    {
+     "id": "ac",
+     "objectId": "food",
+     "x": 1982,
+     "y": 1236
+    },
+    {
+     "id": "ad",
+     "objectId": "food",
+     "x": 2192,
+     "y": 1507
+    },
+    {
+     "id": "ae",
+     "objectId": "food",
+     "x": 2653,
+     "y": 1789
+    },
+    {
+     "id": "af",
+     "objectId": "water",
+     "x": 1864,
+     "y": 1670
+    },
+    {
+     "id": "ag",
+     "objectId": "water",
+     "x": 2243,
+     "y": 161
+    },
+    {
+     "id": "ah",
+     "objectId": "water",
+     "x": 2186,
+     "y": 2155
+    },
+    {
+     "id": "ai",
+     "objectId": "water",
+     "x": 2812,
+     "y": 740
+    },
+    {
+     "id": "aj",
+     "objectId": "water",
+     "x": 3231,
+     "y": 1471
+    },
+    {
+     "id": "ak",
+     "objectId": "water",
+     "x": 189,
+     "y": 409
+    },
+    {
+     "id": "al",
+     "objectId": "water",
+     "x": 2192,
+     "y": 798
+    },
+    {
+     "id": "am",
+     "objectId": "water",
+     "x": 298,
+     "y": 353
+    },
+    {
+     "id": "an",
+     "objectId": "rock",
+     "x": 2239,
+     "y": 747
+    },
+    {
+     "id": "ao",
+     "objectId": "rock",
+     "x": 2155,
+     "y": 1310
+    },
+    {
+     "id": "ap",
+     "objectId": "rock",
+     "x": 2869,
+     "y": 1172
+    },
+    {
+     "id": "aq",
+     "objectId": "rock",
+     "x": 525,
+     "y": 1580
+    },
+    {
+     "id": "ar",
+     "objectId": "rock",
+     "x": 1497,
+     "y": 2165
+    },
+    {
+     "id": "as",
+     "objectId": "rock",
+     "x": 3100,
+     "y": 816
+    },
+    {
+     "id": "at",
+     "objectId": "rock",
+     "x": 2336,
+     "y": 2261
+    },
+    {
+     "id": "au",
+     "objectId": "rock",
+     "x": 1386,
+     "y": 668
+    },
+    {
+     "id": "av",
+     "objectId": "rock",
+     "x": 1526,
+     "y": 691
+    },
+    {
+     "id": "aw",
+     "objectId": "rock",
+     "x": 557,
+     "y": 1837
+    },
+    {
+     "id": "ax",
+     "objectId": "rock",
+     "x": 586,
+     "y": 1200
+    },
+    {
+     "id": "ay",
+     "objectId": "rock",
+     "x": 2245,
+     "y": 1272
+    },
+    {
+     "id": "az",
+     "objectId": "rock",
+     "x": 1628,
+     "y": 470
+    },
+    {
+     "id": "a10",
+     "objectId": "rock",
+     "x": 1869,
+     "y": 1243
+    },
+    {
+     "id": "a11",
+     "objectId": "rock",
+     "x": 3186,
+     "y": 286
+    },
+    {
+     "id": "a12",
+     "objectId": "rock",
+     "x": 2895,
+     "y": 464
+    },
+    {
+     "id": "a13",
+     "objectId": "rock",
+     "x": 3061,
+     "y": 127
+    },
+    {
+     "id": "a14",
+     "objectId": "rock",
+     "x": 247,
+     "y": 1349
+    },
+    {
+     "id": "a15",
+     "objectId": "rock",
+     "x": 2986,
+     "y": 761
+    },
+    {
+     "id": "a16",
+     "objectId": "rock",
+     "x": 817,
+     "y": 1811
+    },
+    {
+     "id": "a17",
+     "objectId": "rock",
+     "x": 1656,
+     "y": 890
+    },
+    {
+     "id": "a18",
+     "objectId": "rock",
+     "x": 456,
+     "y": 571
+    },
+    {
+     "id": "a19",
+     "objectId": "twig",
+     "x": 1618,
+     "y": 2217
+    },
+    {
+     "id": "a1a",
+     "objectId": "twig",
+     "x": 90,
+     "y": 433
+    },
+    {
+     "id": "a1b",
+     "objectId": "twig",
+     "x": 642,
+     "y": 1651
+    },
+    {
+     "id": "a1c",
+     "objectId": "twig",
+     "x": 980,
+     "y": 1739
+    },
+    {
+     "id": "a1d",
+     "objectId": "twig",
+     "x": 413,
+     "y": 1217
+    },
+    {
+     "id": "a1e",
+     "objectId": "twig",
+     "x": 496,
+     "y": 88
+    },
+    {
+     "id": "a1f",
+     "objectId": "twig",
+     "x": 1859,
+     "y": 224
+    },
+    {
+     "id": "a1g",
+     "objectId": "twig",
+     "x": 3074,
+     "y": 1331
+    },
+    {
+     "id": "a1h",
+     "objectId": "twig",
+     "x": 1728,
+     "y": 1930
+    },
+    {
+     "id": "a1i",
+     "objectId": "twig",
+     "x": 273,
+     "y": 1865
+    },
+    {
+     "id": "a1j",
+     "objectId": "twig",
+     "x": 180,
+     "y": 1480
+    },
+    {
+     "id": "a1k",
+     "objectId": "twig",
+     "x": 2146,
+     "y": 492
+    },
+    {
+     "id": "a1l",
+     "objectId": "twig",
+     "x": 1527,
+     "y": 1936
+    },
+    {
+     "id": "a1m",
+     "objectId": "twig",
+     "x": 2905,
+     "y": 1931
+    },
+    {
+     "id": "a1n",
+     "objectId": "flower",
+     "x": 3088,
+     "y": 2095
+    },
+    {
+     "id": "a1o",
+     "objectId": "flower",
+     "x": 703,
+     "y": 243
+    },
+    {
+     "id": "a1p",
+     "objectId": "flower",
+     "x": 2576,
+     "y": 1873
+    },
+    {
+     "id": "a1q",
+     "objectId": "flower",
+     "x": 1285,
+     "y": 1551
+    },
+    {
+     "id": "a1r",
+     "objectId": "flower",
+     "x": 1487,
+     "y": 125
+    },
+    {
+     "id": "a1s",
+     "objectId": "flower",
+     "x": 1986,
+     "y": 1161
+    },
+    {
+     "id": "a1t",
+     "objectId": "flower",
+     "x": 2856,
+     "y": 1923
+    },
+    {
+     "id": "a1u",
+     "objectId": "flower",
+     "x": 3246,
+     "y": 1379
+    },
+    {
+     "id": "a1v",
+     "objectId": "flower",
+     "x": 973,
+     "y": 78
+    },
+    {
+     "id": "a1w",
+     "objectId": "flower",
+     "x": 2548,
+     "y": 1459
+    },
+    {
+     "id": "a1x",
+     "objectId": "flower",
+     "x": 887,
+     "y": 448
+    },
+    {
+     "id": "a1y",
+     "objectId": "flower",
+     "x": 265,
+     "y": 2268
+    },
+    {
+     "id": "a1z",
+     "objectId": "flower",
+     "x": 2379,
+     "y": 1607
+    },
+    {
+     "id": "a20",
+     "objectId": "flower",
+     "x": 690,
+     "y": 1440
+    },
+    {
+     "id": "a21",
+     "objectId": "flower",
+     "x": 154,
+     "y": 265
+    },
+    {
+     "id": "a22",
+     "objectId": "flower",
+     "x": 2946,
+     "y": 445
+    },
+    {
+     "id": "a23",
+     "objectId": "tuft",
+     "x": 2300,
+     "y": 2183
+    },
+    {
+     "id": "a24",
+     "objectId": "tuft",
+     "x": 2117,
+     "y": 156
+    },
+    {
+     "id": "a25",
+     "objectId": "tuft",
+     "x": 920,
+     "y": 868
+    },
+    {
+     "id": "a26",
+     "objectId": "tuft",
+     "x": 2181,
+     "y": 269
+    },
+    {
+     "id": "a27",
+     "objectId": "tuft",
+     "x": 1671,
+     "y": 682
+    },
+    {
+     "id": "a28",
+     "objectId": "tuft",
+     "x": 2929,
+     "y": 524
+    },
+    {
+     "id": "a29",
+     "objectId": "tuft",
+     "x": 709,
+     "y": 1070
+    },
+    {
+     "id": "a2a",
+     "objectId": "tuft",
+     "x": 1008,
+     "y": 1374
+    },
+    {
+     "id": "a2b",
+     "objectId": "tuft",
+     "x": 2221,
+     "y": 1807
+    },
+    {
+     "id": "a2c",
+     "objectId": "tuft",
+     "x": 2803,
+     "y": 666
+    },
+    {
+     "id": "a2d",
+     "objectId": "tuft",
+     "x": 870,
+     "y": 1768
+    },
+    {
+     "id": "a2e",
+     "objectId": "tuft",
+     "x": 3407,
+     "y": 1506
+    },
+    {
+     "id": "a2f",
+     "objectId": "tuft",
+     "x": 1126,
+     "y": 2069
+    },
+    {
+     "id": "a2g",
+     "objectId": "tuft",
+     "x": 261,
+     "y": 710
+    },
+    {
+     "id": "a2h",
+     "objectId": "tuft",
+     "x": 1480,
+     "y": 2164
+    },
+    {
+     "id": "a2i",
+     "objectId": "tuft",
+     "x": 3466,
+     "y": 1485
+    },
+    {
+     "id": "a2j",
+     "objectId": "tuft",
+     "x": 1720,
+     "y": 975
+    },
+    {
+     "id": "a2k",
+     "objectId": "tuft",
+     "x": 320,
+     "y": 1554
+    },
+    {
+     "id": "a2l",
+     "objectId": "tuft",
+     "x": 1431,
+     "y": 1284
+    },
+    {
+     "id": "a2m",
+     "objectId": "tuft",
+     "x": 3393,
+     "y": 955
+    },
+    {
+     "id": "a2n",
+     "objectId": "tuft",
+     "x": 1265,
+     "y": 881
+    },
+    {
+     "id": "a2o",
+     "objectId": "tuft",
+     "x": 3455,
+     "y": 1942
+    },
+    {
+     "id": "a2p",
+     "objectId": "tuft",
+     "x": 3506,
+     "y": 2026
+    },
+    {
+     "id": "a2q",
+     "objectId": "tuft",
+     "x": 1156,
+     "y": 1045
+    },
+    {
+     "id": "a2r",
+     "objectId": "tuft",
+     "x": 426,
+     "y": 1424
+    },
+    {
+     "id": "a2s",
+     "objectId": "tuft",
+     "x": 2625,
+     "y": 2189
+    },
+    {
+     "id": "a2t",
+     "objectId": "tuft",
+     "x": 1944,
+     "y": 173
+    },
+    {
+     "id": "a2u",
+     "objectId": "tuft",
+     "x": 408,
+     "y": 1851
+    },
+    {
+     "id": "a2v",
+     "objectId": "tuft",
+     "x": 329,
+     "y": 1965
+    },
+    {
+     "id": "a2w",
+     "objectId": "tuft",
+     "x": 2654,
+     "y": 984
+    },
+    {
+     "id": "a2x",
+     "objectId": "tuft",
+     "x": 974,
+     "y": 1168
+    },
+    {
+     "id": "a2y",
+     "objectId": "tuft",
+     "x": 1946,
+     "y": 1425
+    },
+    {
+     "id": "a2z",
+     "objectId": "tuft",
+     "x": 3339,
+     "y": 808
+    },
+    {
+     "id": "a30",
+     "objectId": "tuft",
+     "x": 1990,
+     "y": 1448
+    },
+    {
+     "id": "a31",
+     "objectId": "tuft",
+     "x": 1822,
+     "y": 603
+    },
+    {
+     "id": "a32",
+     "objectId": "tuft",
+     "x": 3207,
+     "y": 703
+    },
+    {
+     "id": "a33",
+     "objectId": "tuft",
+     "x": 428,
+     "y": 382
+    },
+    {
+     "id": "a34",
+     "objectId": "tuft",
+     "x": 894,
+     "y": 1951
+    },
+    {
+     "id": "a35",
+     "objectId": "tuft",
+     "x": 3059,
+     "y": 1003
+    },
+    {
+     "id": "a36",
+     "objectId": "tuft",
+     "x": 3109,
+     "y": 1900
+    },
+    {
+     "id": "a37",
+     "objectId": "tuft",
+     "x": 1114,
+     "y": 1984
+    },
+    {
+     "id": "a38",
+     "objectId": "tuft",
+     "x": 3357,
+     "y": 1887
+    },
+    {
+     "id": "a39",
+     "objectId": "tuft",
+     "x": 3026,
+     "y": 1801
+    },
+    {
+     "id": "a3a",
+     "objectId": "tuft",
+     "x": 2411,
+     "y": 1274
+    },
+    {
+     "id": "a3b",
+     "objectId": "tuft",
+     "x": 540,
+     "y": 1462
+    },
+    {
+     "id": "a3c",
+     "objectId": "tuft",
+     "x": 2803,
+     "y": 300
+    },
+    {
+     "id": "a3d",
+     "objectId": "tuft",
+     "x": 1175,
+     "y": 1033
+    },
+    {
+     "id": "a3e",
+     "objectId": "tuft",
+     "x": 3058,
+     "y": 146
+    },
+    {
+     "id": "a3f",
+     "objectId": "tuft",
+     "x": 3485,
+     "y": 1531
+    },
+    {
+     "id": "a3g",
+     "objectId": "tuft",
+     "x": 1476,
+     "y": 1621
+    },
+    {
+     "id": "a3h",
+     "objectId": "tuft",
+     "x": 3043,
+     "y": 2197
+    },
+    {
+     "id": "a3i",
+     "objectId": "tuft",
+     "x": 2918,
+     "y": 200
+    },
+    {
+     "id": "a3j",
+     "objectId": "tuft",
+     "x": 1069,
+     "y": 1256
+    },
+    {
+     "id": "a3k",
+     "objectId": "tuft",
+     "x": 3325,
+     "y": 542
+    },
+    {
+     "id": "a3l",
+     "objectId": "tuft",
+     "x": 545,
+     "y": 433
+    },
+    {
+     "id": "a3m",
+     "objectId": "tuft",
+     "x": 1336,
+     "y": 1249
+    },
+    {
+     "id": "a3n",
+     "objectId": "tuft",
+     "x": 650,
+     "y": 331
+    },
+    {
+     "id": "a3o",
+     "objectId": "tuft",
+     "x": 2805,
+     "y": 1870
+    },
+    {
+     "id": "a3p",
+     "objectId": "tuft",
+     "x": 697,
+     "y": 1358
+    },
+    {
+     "id": "a3q",
+     "objectId": "tuft",
+     "x": 2029,
+     "y": 519
+    },
+    {
+     "id": "a3r",
+     "objectId": "nest",
+     "x": 1077,
+     "y": 933
+    },
+    {
+     "id": "a3s",
+     "objectId": "anthill",
+     "x": 1097,
+     "y": 953
+    },
+    {
+     "id": "a3t",
+     "objectId": "mathill",
+     "x": 1184,
+     "y": 1150
+    },
+    {
+     "id": "a3u",
+     "objectId": "parkgate",
+     "x": 3051,
+     "y": 75
+    },
+    {
+     "id": "a3v",
+     "objectId": "housedoor",
+     "x": 3465,
+     "y": 1443
+    },
+    {
+     "id": "a3w",
+     "objectId": "matpark",
+     "x": 3068,
+     "y": 242
+    },
+    {
+     "id": "a3x",
+     "objectId": "mathouse",
+     "x": 3372,
+     "y": 1480
+    },
+    {
+     "id": "a3y",
+     "objectId": "worker",
+     "x": 1241,
+     "y": 997
+    },
+    {
+     "id": "a3z",
+     "objectId": "worker",
+     "x": 1141,
+     "y": 1097
+    },
+    {
+     "id": "a40",
+     "objectId": "worker",
+     "x": 1041,
+     "y": 997
+    },
+    {
+     "id": "a41",
+     "objectId": "worker",
+     "x": 1141,
+     "y": 897
+    },
+    {
+     "id": "a42",
+     "objectId": "spider",
+     "x": 229,
+     "y": 2138
+    },
+    {
+     "id": "a43",
+     "objectId": "spider",
+     "x": 264,
+     "y": 960
+    },
+    {
+     "id": "a44",
+     "objectId": "spider",
+     "x": 2208,
+     "y": 2143
+    },
+    {
+     "id": "a45",
+     "objectId": "spider",
+     "x": 2895,
+     "y": 650
+    },
+    {
+     "id": "a46",
+     "objectId": "spider",
+     "x": 3370,
+     "y": 1627
+    },
+    {
+     "id": "a47",
+     "objectId": "ant",
+     "x": 1175,
+     "y": 1141
+    }
+   ],
+   "background": "#4e7a3a",
+   "width": 3600,
+   "height": 2400,
+   "camera": {
+    "follow": "Ant",
+    "zoom": 1,
+    "smooth": 0.8
+   }
+  },
+  {
+   "id": "room-park",
+   "name": "Park",
+   "scene": [
+    {
+     "id": "a48",
+     "objectId": "parkfood",
+     "x": 776,
+     "y": 1198
+    },
+    {
+     "id": "a49",
+     "objectId": "parkfood",
+     "x": 3480,
+     "y": 321
+    },
+    {
+     "id": "a4a",
+     "objectId": "parkfood",
+     "x": 1585,
+     "y": 116
+    },
+    {
+     "id": "a4b",
+     "objectId": "parkfood",
+     "x": 2075,
+     "y": 358
+    },
+    {
+     "id": "a4c",
+     "objectId": "parkfood",
+     "x": 2229,
+     "y": 1234
+    },
+    {
+     "id": "a4d",
+     "objectId": "parkfood",
+     "x": 470,
+     "y": 612
+    },
+    {
+     "id": "a4e",
+     "objectId": "parkfood",
+     "x": 143,
+     "y": 692
+    },
+    {
+     "id": "a4f",
+     "objectId": "parkfood",
+     "x": 81,
+     "y": 1686
+    },
+    {
+     "id": "a4g",
+     "objectId": "parkfood",
+     "x": 3244,
+     "y": 106
+    },
+    {
+     "id": "a4h",
+     "objectId": "parkfood",
+     "x": 2695,
+     "y": 374
+    },
+    {
+     "id": "a4i",
+     "objectId": "parkfood",
+     "x": 79,
+     "y": 472
+    },
+    {
+     "id": "a4j",
+     "objectId": "parkfood",
+     "x": 1680,
+     "y": 1255
+    },
+    {
+     "id": "a4k",
+     "objectId": "parkfood",
+     "x": 1920,
+     "y": 722
+    },
+    {
+     "id": "a4l",
+     "objectId": "parkfood",
+     "x": 2217,
+     "y": 2259
+    },
+    {
+     "id": "a4m",
+     "objectId": "parkfood",
+     "x": 2733,
+     "y": 1543
+    },
+    {
+     "id": "a4n",
+     "objectId": "parkfood",
+     "x": 3454,
+     "y": 1987
+    },
+    {
+     "id": "a4o",
+     "objectId": "parkfood",
+     "x": 1181,
+     "y": 872
+    },
+    {
+     "id": "a4p",
+     "objectId": "parkfood",
+     "x": 1098,
+     "y": 1711
+    },
+    {
+     "id": "a4q",
+     "objectId": "parkfood",
+     "x": 537,
+     "y": 899
+    },
+    {
+     "id": "a4r",
+     "objectId": "parkfood",
+     "x": 76,
+     "y": 530
+    },
+    {
+     "id": "a4s",
+     "objectId": "water",
+     "x": 1226,
+     "y": 1541
+    },
+    {
+     "id": "a4t",
+     "objectId": "water",
+     "x": 1332,
+     "y": 1337
+    },
+    {
+     "id": "a4u",
+     "objectId": "water",
+     "x": 953,
+     "y": 1256
+    },
+    {
+     "id": "a4v",
+     "objectId": "water",
+     "x": 3359,
+     "y": 1711
+    },
+    {
+     "id": "a4w",
+     "objectId": "water",
+     "x": 1537,
+     "y": 2191
+    },
+    {
+     "id": "a4x",
+     "objectId": "water",
+     "x": 632,
+     "y": 112
+    },
+    {
+     "id": "a4y",
+     "objectId": "water",
+     "x": 699,
+     "y": 1215
+    },
+    {
+     "id": "a4z",
+     "objectId": "water",
+     "x": 3451,
+     "y": 1818
+    },
+    {
+     "id": "a50",
+     "objectId": "water",
+     "x": 878,
+     "y": 425
+    },
+    {
+     "id": "a51",
+     "objectId": "water",
+     "x": 1823,
+     "y": 931
+    },
+    {
+     "id": "a52",
+     "objectId": "rock",
+     "x": 74,
+     "y": 788
+    },
+    {
+     "id": "a53",
+     "objectId": "rock",
+     "x": 1513,
+     "y": 363
+    },
+    {
+     "id": "a54",
+     "objectId": "rock",
+     "x": 2853,
+     "y": 887
+    },
+    {
+     "id": "a55",
+     "objectId": "rock",
+     "x": 876,
+     "y": 513
+    },
+    {
+     "id": "a56",
+     "objectId": "rock",
+     "x": 2925,
+     "y": 1862
+    },
+    {
+     "id": "a57",
+     "objectId": "rock",
+     "x": 1642,
+     "y": 1023
+    },
+    {
+     "id": "a58",
+     "objectId": "rock",
+     "x": 1174,
+     "y": 88
+    },
+    {
+     "id": "a59",
+     "objectId": "rock",
+     "x": 887,
+     "y": 106
+    },
+    {
+     "id": "a5a",
+     "objectId": "rock",
+     "x": 123,
+     "y": 1045
+    },
+    {
+     "id": "a5b",
+     "objectId": "rock",
+     "x": 426,
+     "y": 245
+    },
+    {
+     "id": "a5c",
+     "objectId": "rock",
+     "x": 2935,
+     "y": 1436
+    },
+    {
+     "id": "a5d",
+     "objectId": "rock",
+     "x": 694,
+     "y": 1642
+    },
+    {
+     "id": "a5e",
+     "objectId": "rock",
+     "x": 1032,
+     "y": 427
+    },
+    {
+     "id": "a5f",
+     "objectId": "rock",
+     "x": 3275,
+     "y": 1938
+    },
+    {
+     "id": "a5g",
+     "objectId": "rock",
+     "x": 2071,
+     "y": 293
+    },
+    {
+     "id": "a5h",
+     "objectId": "rock",
+     "x": 3272,
+     "y": 908
+    },
+    {
+     "id": "a5i",
+     "objectId": "rock",
+     "x": 1180,
+     "y": 2187
+    },
+    {
+     "id": "a5j",
+     "objectId": "rock",
+     "x": 107,
+     "y": 1326
+    },
+    {
+     "id": "a5k",
+     "objectId": "rock",
+     "x": 1797,
+     "y": 242
+    },
+    {
+     "id": "a5l",
+     "objectId": "rock",
+     "x": 2329,
+     "y": 1583
+    },
+    {
+     "id": "a5m",
+     "objectId": "rock",
+     "x": 2918,
+     "y": 1781
+    },
+    {
+     "id": "a5n",
+     "objectId": "rock",
+     "x": 2684,
+     "y": 1210
+    },
+    {
+     "id": "a5o",
+     "objectId": "rock",
+     "x": 2628,
+     "y": 742
+    },
+    {
+     "id": "a5p",
+     "objectId": "rock",
+     "x": 1987,
+     "y": 137
+    },
+    {
+     "id": "a5q",
+     "objectId": "rock",
+     "x": 1589,
+     "y": 1967
+    },
+    {
+     "id": "a5r",
+     "objectId": "rock",
+     "x": 2998,
+     "y": 442
+    },
+    {
+     "id": "a5s",
+     "objectId": "twig",
+     "x": 2203,
+     "y": 1569
+    },
+    {
+     "id": "a5t",
+     "objectId": "twig",
+     "x": 1864,
+     "y": 1198
+    },
+    {
+     "id": "a5u",
+     "objectId": "twig",
+     "x": 1750,
+     "y": 771
+    },
+    {
+     "id": "a5v",
+     "objectId": "twig",
+     "x": 2313,
+     "y": 1618
+    },
+    {
+     "id": "a5w",
+     "objectId": "twig",
+     "x": 1505,
+     "y": 1624
+    },
+    {
+     "id": "a5x",
+     "objectId": "twig",
+     "x": 800,
+     "y": 1143
+    },
+    {
+     "id": "a5y",
+     "objectId": "twig",
+     "x": 424,
+     "y": 879
+    },
+    {
+     "id": "a5z",
+     "objectId": "twig",
+     "x": 2548,
+     "y": 1733
+    },
+    {
+     "id": "a60",
+     "objectId": "twig",
+     "x": 873,
+     "y": 1366
+    },
+    {
+     "id": "a61",
+     "objectId": "twig",
+     "x": 269,
+     "y": 1440
+    },
+    {
+     "id": "a62",
+     "objectId": "twig",
+     "x": 2982,
+     "y": 2138
+    },
+    {
+     "id": "a63",
+     "objectId": "twig",
+     "x": 994,
+     "y": 882
+    },
+    {
+     "id": "a64",
+     "objectId": "twig",
+     "x": 507,
+     "y": 540
+    },
+    {
+     "id": "a65",
+     "objectId": "twig",
+     "x": 467,
+     "y": 1796
+    },
+    {
+     "id": "a66",
+     "objectId": "twig",
+     "x": 1916,
+     "y": 1859
+    },
+    {
+     "id": "a67",
+     "objectId": "twig",
+     "x": 2697,
+     "y": 286
+    },
+    {
+     "id": "a68",
+     "objectId": "twig",
+     "x": 1346,
+     "y": 1991
+    },
+    {
+     "id": "a69",
+     "objectId": "twig",
+     "x": 2359,
+     "y": 1140
+    },
+    {
+     "id": "a6a",
+     "objectId": "flower",
+     "x": 860,
+     "y": 661
+    },
+    {
+     "id": "a6b",
+     "objectId": "flower",
+     "x": 960,
+     "y": 1151
+    },
+    {
+     "id": "a6c",
+     "objectId": "flower",
+     "x": 1141,
+     "y": 2156
+    },
+    {
+     "id": "a6d",
+     "objectId": "flower",
+     "x": 1892,
+     "y": 170
+    },
+    {
+     "id": "a6e",
+     "objectId": "flower",
+     "x": 2956,
+     "y": 875
+    },
+    {
+     "id": "a6f",
+     "objectId": "flower",
+     "x": 362,
+     "y": 2256
+    },
+    {
+     "id": "a6g",
+     "objectId": "flower",
+     "x": 3193,
+     "y": 1494
+    },
+    {
+     "id": "a6h",
+     "objectId": "flower",
+     "x": 1784,
+     "y": 2203
+    },
+    {
+     "id": "a6i",
+     "objectId": "flower",
+     "x": 430,
+     "y": 405
+    },
+    {
+     "id": "a6j",
+     "objectId": "flower",
+     "x": 1011,
+     "y": 431
+    },
+    {
+     "id": "a6k",
+     "objectId": "flower",
+     "x": 2255,
+     "y": 960
+    },
+    {
+     "id": "a6l",
+     "objectId": "flower",
+     "x": 2437,
+     "y": 1080
+    },
+    {
+     "id": "a6m",
+     "objectId": "flower",
+     "x": 2590,
+     "y": 1101
+    },
+    {
+     "id": "a6n",
+     "objectId": "flower",
+     "x": 3429,
+     "y": 1728
+    },
+    {
+     "id": "a6o",
+     "objectId": "flower",
+     "x": 896,
+     "y": 264
+    },
+    {
+     "id": "a6p",
+     "objectId": "flower",
+     "x": 1471,
+     "y": 217
+    },
+    {
+     "id": "a6q",
+     "objectId": "flower",
+     "x": 2522,
+     "y": 1073
+    },
+    {
+     "id": "a6r",
+     "objectId": "flower",
+     "x": 2983,
+     "y": 1077
+    },
+    {
+     "id": "a6s",
+     "objectId": "flower",
+     "x": 2586,
+     "y": 898
+    },
+    {
+     "id": "a6t",
+     "objectId": "flower",
+     "x": 2367,
+     "y": 1719
+    },
+    {
+     "id": "a6u",
+     "objectId": "flower",
+     "x": 3037,
+     "y": 1346
+    },
+    {
+     "id": "a6v",
+     "objectId": "flower",
+     "x": 1342,
+     "y": 136
+    },
+    {
+     "id": "a6w",
+     "objectId": "flower",
+     "x": 2370,
+     "y": 879
+    },
+    {
+     "id": "a6x",
+     "objectId": "flower",
+     "x": 1736,
+     "y": 1761
+    },
+    {
+     "id": "a6y",
+     "objectId": "flower",
+     "x": 1567,
+     "y": 1718
+    },
+    {
+     "id": "a6z",
+     "objectId": "flower",
+     "x": 1328,
+     "y": 1953
+    },
+    {
+     "id": "a70",
+     "objectId": "flower",
+     "x": 1007,
+     "y": 2003
+    },
+    {
+     "id": "a71",
+     "objectId": "flower",
+     "x": 621,
+     "y": 1861
+    },
+    {
+     "id": "a72",
+     "objectId": "flower",
+     "x": 2736,
+     "y": 1095
+    },
+    {
+     "id": "a73",
+     "objectId": "flower",
+     "x": 2273,
+     "y": 1374
+    },
+    {
+     "id": "a74",
+     "objectId": "flower",
+     "x": 1293,
+     "y": 1509
+    },
+    {
+     "id": "a75",
+     "objectId": "flower",
+     "x": 1660,
+     "y": 1230
+    },
+    {
+     "id": "a76",
+     "objectId": "flower",
+     "x": 658,
+     "y": 2041
+    },
+    {
+     "id": "a77",
+     "objectId": "flower",
+     "x": 252,
+     "y": 332
+    },
+    {
+     "id": "a78",
+     "objectId": "tuft",
+     "x": 3252,
+     "y": 2221
+    },
+    {
+     "id": "a79",
+     "objectId": "tuft",
+     "x": 1082,
+     "y": 1138
+    },
+    {
+     "id": "a7a",
+     "objectId": "tuft",
+     "x": 2814,
+     "y": 2037
+    },
+    {
+     "id": "a7b",
+     "objectId": "tuft",
+     "x": 2375,
+     "y": 1066
+    },
+    {
+     "id": "a7c",
+     "objectId": "tuft",
+     "x": 1285,
+     "y": 1529
+    },
+    {
+     "id": "a7d",
+     "objectId": "tuft",
+     "x": 740,
+     "y": 1242
+    },
+    {
+     "id": "a7e",
+     "objectId": "tuft",
+     "x": 2994,
+     "y": 1792
+    },
+    {
+     "id": "a7f",
+     "objectId": "tuft",
+     "x": 3418,
+     "y": 178
+    },
+    {
+     "id": "a7g",
+     "objectId": "tuft",
+     "x": 2825,
+     "y": 2296
+    },
+    {
+     "id": "a7h",
+     "objectId": "tuft",
+     "x": 1547,
+     "y": 1947
+    },
+    {
+     "id": "a7i",
+     "objectId": "tuft",
+     "x": 2932,
+     "y": 1427
+    },
+    {
+     "id": "a7j",
+     "objectId": "tuft",
+     "x": 336,
+     "y": 2172
+    },
+    {
+     "id": "a7k",
+     "objectId": "tuft",
+     "x": 707,
+     "y": 745
+    },
+    {
+     "id": "a7l",
+     "objectId": "tuft",
+     "x": 130,
+     "y": 679
+    },
+    {
+     "id": "a7m",
+     "objectId": "tuft",
+     "x": 286,
+     "y": 531
+    },
+    {
+     "id": "a7n",
+     "objectId": "tuft",
+     "x": 3499,
+     "y": 2147
+    },
+    {
+     "id": "a7o",
+     "objectId": "tuft",
+     "x": 3040,
+     "y": 785
+    },
+    {
+     "id": "a7p",
+     "objectId": "tuft",
+     "x": 3420,
+     "y": 1811
+    },
+    {
+     "id": "a7q",
+     "objectId": "tuft",
+     "x": 272,
+     "y": 82
+    },
+    {
+     "id": "a7r",
+     "objectId": "tuft",
+     "x": 546,
+     "y": 2251
+    },
+    {
+     "id": "a7s",
+     "objectId": "tuft",
+     "x": 1821,
+     "y": 1996
+    },
+    {
+     "id": "a7t",
+     "objectId": "tuft",
+     "x": 1108,
+     "y": 2223
+    },
+    {
+     "id": "a7u",
+     "objectId": "tuft",
+     "x": 1785,
+     "y": 1042
+    },
+    {
+     "id": "a7v",
+     "objectId": "tuft",
+     "x": 647,
+     "y": 729
+    },
+    {
+     "id": "a7w",
+     "objectId": "tuft",
+     "x": 602,
+     "y": 2236
+    },
+    {
+     "id": "a7x",
+     "objectId": "tuft",
+     "x": 484,
+     "y": 2233
+    },
+    {
+     "id": "a7y",
+     "objectId": "tuft",
+     "x": 3208,
+     "y": 1325
+    },
+    {
+     "id": "a7z",
+     "objectId": "tuft",
+     "x": 2595,
+     "y": 1344
+    },
+    {
+     "id": "a80",
+     "objectId": "tuft",
+     "x": 2574,
+     "y": 1414
+    },
+    {
+     "id": "a81",
+     "objectId": "tuft",
+     "x": 666,
+     "y": 570
+    },
+    {
+     "id": "a82",
+     "objectId": "tuft",
+     "x": 1326,
+     "y": 204
+    },
+    {
+     "id": "a83",
+     "objectId": "tuft",
+     "x": 770,
+     "y": 1886
+    },
+    {
+     "id": "a84",
+     "objectId": "tuft",
+     "x": 877,
+     "y": 931
+    },
+    {
+     "id": "a85",
+     "objectId": "tuft",
+     "x": 1873,
+     "y": 219
+    },
+    {
+     "id": "a86",
+     "objectId": "tuft",
+     "x": 3084,
+     "y": 1644
+    },
+    {
+     "id": "a87",
+     "objectId": "tuft",
+     "x": 1178,
+     "y": 2273
+    },
+    {
+     "id": "a88",
+     "objectId": "tuft",
+     "x": 548,
+     "y": 510
+    },
+    {
+     "id": "a89",
+     "objectId": "tuft",
+     "x": 1520,
+     "y": 1178
+    },
+    {
+     "id": "a8a",
+     "objectId": "tuft",
+     "x": 2564,
+     "y": 2294
+    },
+    {
+     "id": "a8b",
+     "objectId": "tuft",
+     "x": 1909,
+     "y": 2056
+    },
+    {
+     "id": "a8c",
+     "objectId": "tuft",
+     "x": 564,
+     "y": 923
+    },
+    {
+     "id": "a8d",
+     "objectId": "tuft",
+     "x": 3133,
+     "y": 1993
+    },
+    {
+     "id": "a8e",
+     "objectId": "tuft",
+     "x": 132,
+     "y": 978
+    },
+    {
+     "id": "a8f",
+     "objectId": "tuft",
+     "x": 2700,
+     "y": 612
+    },
+    {
+     "id": "a8g",
+     "objectId": "tuft",
+     "x": 871,
+     "y": 816
+    },
+    {
+     "id": "a8h",
+     "objectId": "tuft",
+     "x": 429,
+     "y": 2107
+    },
+    {
+     "id": "a8i",
+     "objectId": "tuft",
+     "x": 1183,
+     "y": 2125
+    },
+    {
+     "id": "a8j",
+     "objectId": "tuft",
+     "x": 349,
+     "y": 2296
+    },
+    {
+     "id": "a8k",
+     "objectId": "tuft",
+     "x": 1778,
+     "y": 1133
+    },
+    {
+     "id": "a8l",
+     "objectId": "tuft",
+     "x": 2536,
+     "y": 974
+    },
+    {
+     "id": "a8m",
+     "objectId": "tuft",
+     "x": 2372,
+     "y": 1007
+    },
+    {
+     "id": "a8n",
+     "objectId": "tuft",
+     "x": 2185,
+     "y": 1763
+    },
+    {
+     "id": "a8o",
+     "objectId": "tuft",
+     "x": 1836,
+     "y": 434
+    },
+    {
+     "id": "a8p",
+     "objectId": "tuft",
+     "x": 355,
+     "y": 564
+    },
+    {
+     "id": "a8q",
+     "objectId": "tuft",
+     "x": 2747,
+     "y": 2230
+    },
+    {
+     "id": "a8r",
+     "objectId": "tuft",
+     "x": 676,
+     "y": 1844
+    },
+    {
+     "id": "a8s",
+     "objectId": "tuft",
+     "x": 1091,
+     "y": 2251
+    },
+    {
+     "id": "a8t",
+     "objectId": "tuft",
+     "x": 2547,
+     "y": 1159
+    },
+    {
+     "id": "a8u",
+     "objectId": "tuft",
+     "x": 1071,
+     "y": 346
+    },
+    {
+     "id": "a8v",
+     "objectId": "tuft",
+     "x": 3231,
+     "y": 2106
+    },
+    {
+     "id": "a8w",
+     "objectId": "gate",
+     "x": 1755,
+     "y": 2245
+    },
+    {
+     "id": "a8x",
+     "objectId": "matyard",
+     "x": 1792,
+     "y": 2132
+    },
+    {
+     "id": "a8y",
+     "objectId": "spider",
+     "x": 2203,
+     "y": 742
+    },
+    {
+     "id": "a8z",
+     "objectId": "spider",
+     "x": 2891,
+     "y": 729
+    },
+    {
+     "id": "a90",
+     "objectId": "spider",
+     "x": 3251,
+     "y": 1493
+    },
+    {
+     "id": "a91",
+     "objectId": "spider",
+     "x": 878,
+     "y": 1600
+    },
+    {
+     "id": "a92",
+     "objectId": "spider",
+     "x": 2381,
+     "y": 565
+    },
+    {
+     "id": "a93",
+     "objectId": "spider",
+     "x": 3368,
+     "y": 465
+    },
+    {
+     "id": "a94",
+     "objectId": "spider",
+     "x": 434,
+     "y": 1027
+    },
+    {
+     "id": "a95",
+     "objectId": "spider",
+     "x": 838,
+     "y": 1657
+    }
+   ],
+   "background": "#3f6a33",
+   "width": 3600,
+   "height": 2400,
+   "camera": {
+    "follow": "Ant",
+    "zoom": 1,
+    "smooth": 0.8
+   }
+  },
+  {
+   "id": "room-house",
+   "name": "House",
+   "scene": [
+    {
+     "id": "a96",
+     "objectId": "backdoor",
+     "x": 105,
+     "y": 1825
+    },
+    {
+     "id": "a97",
+     "objectId": "matyard",
+     "x": 282,
+     "y": 1862
+    },
+    {
+     "id": "a98",
+     "objectId": "rock",
+     "x": 1210,
+     "y": 550
+    },
+    {
+     "id": "a99",
+     "objectId": "rock",
+     "x": 1810,
+     "y": 550
+    },
+    {
+     "id": "a9a",
+     "objectId": "rock",
+     "x": 1210,
+     "y": 1190
+    },
+    {
+     "id": "a9b",
+     "objectId": "rock",
+     "x": 1810,
+     "y": 1190
+    },
+    {
+     "id": "a9c",
+     "objectId": "spill",
+     "x": 595,
+     "y": 615
+    },
+    {
+     "id": "a9d",
+     "objectId": "spill",
+     "x": 2275,
+     "y": 1375
+    },
+    {
+     "id": "a9e",
+     "objectId": "outlet",
+     "x": 2605,
+     "y": 325
+    },
+    {
+     "id": "a9f",
+     "objectId": "outlet",
+     "x": 1525,
+     "y": 1725
+    },
+    {
+     "id": "a9g",
+     "objectId": "trap",
+     "x": 872,
+     "y": 1492
+    },
+    {
+     "id": "a9h",
+     "objectId": "trap",
+     "x": 2132,
+     "y": 892
+    },
+    {
+     "id": "a9i",
+     "objectId": "trap",
+     "x": 2672,
+     "y": 652
+    },
+    {
+     "id": "a9j",
+     "objectId": "housefood",
+     "x": 887,
+     "y": 1501
+    },
+    {
+     "id": "a9k",
+     "objectId": "housefood",
+     "x": 2147,
+     "y": 901
+    },
+    {
+     "id": "a9l",
+     "objectId": "housefood",
+     "x": 2687,
+     "y": 661
+    },
+    {
+     "id": "a9m",
+     "objectId": "sugar",
+     "x": 2773,
+     "y": 223
+    },
+    {
+     "id": "a9n",
+     "objectId": "housefood",
+     "x": 1095,
+     "y": 561
+    },
+    {
+     "id": "a9o",
+     "objectId": "housefood",
+     "x": 2476,
+     "y": 418
+    },
+    {
+     "id": "a9p",
+     "objectId": "housefood",
+     "x": 2035,
+     "y": 199
+    },
+    {
+     "id": "a9q",
+     "objectId": "housefood",
+     "x": 2659,
+     "y": 1541
+    },
+    {
+     "id": "a9r",
+     "objectId": "housefood",
+     "x": 2493,
+     "y": 678
+    },
+    {
+     "id": "a9s",
+     "objectId": "housefood",
+     "x": 2099,
+     "y": 476
+    },
+    {
+     "id": "a9t",
+     "objectId": "housefood",
+     "x": 752,
+     "y": 730
+    },
+    {
+     "id": "a9u",
+     "objectId": "housefood",
+     "x": 1442,
+     "y": 1099
+    },
+    {
+     "id": "a9v",
+     "objectId": "housefood",
+     "x": 1069,
+     "y": 1149
+    },
+    {
+     "id": "a9w",
+     "objectId": "housefood",
+     "x": 1924,
+     "y": 1301
+    },
+    {
+     "id": "a9x",
+     "objectId": "water",
+     "x": 142,
+     "y": 521
+    },
+    {
+     "id": "a9y",
+     "objectId": "water",
+     "x": 564,
+     "y": 1741
+    },
+    {
+     "id": "a9z",
+     "objectId": "water",
+     "x": 855,
+     "y": 1775
+    },
+    {
+     "id": "aa0",
+     "objectId": "water",
+     "x": 1258,
+     "y": 1730
+    },
+    {
+     "id": "aa1",
+     "objectId": "beetle",
+     "x": 1355,
+     "y": 1559
+    },
+    {
+     "id": "aa2",
+     "objectId": "beetle",
+     "x": 491,
+     "y": 971
+    },
+    {
+     "id": "aa3",
+     "objectId": "beetle",
+     "x": 673,
+     "y": 1069
+    },
+    {
+     "id": "aa4",
+     "objectId": "beetle",
+     "x": 685,
+     "y": 680
+    },
+    {
+     "id": "aa5",
+     "objectId": "spider",
+     "x": 2411,
+     "y": 1157
+    },
+    {
+     "id": "aa6",
+     "objectId": "spider",
+     "x": 2229,
+     "y": 899
+    }
+   ],
+   "background": "#cfc9b8",
+   "width": 3000,
+   "height": 2000,
+   "camera": {
+    "follow": "Ant",
+    "zoom": 1,
+    "smooth": 0.8
+   }
+  },
+  {
+   "id": "room-underground",
+   "name": "Underground",
+   "scene": [
+    {
+     "id": "aa7",
+     "objectId": "nest",
+     "x": 1005,
+     "y": 585
+    },
+    {
+     "id": "aa8",
+     "objectId": "upshaft",
+     "x": 1050,
+     "y": 302
+    },
+    {
+     "id": "aa9",
+     "objectId": "matdown",
+     "x": 1072,
+     "y": 412
+    },
+    {
+     "id": "aaa",
+     "objectId": "gem",
+     "x": 1511,
+     "y": 1631
+    },
+    {
+     "id": "aab",
+     "objectId": "pebble",
+     "x": 1250,
+     "y": 1040
+    },
+    {
+     "id": "aac",
+     "objectId": "pebble",
+     "x": 1382,
+     "y": 1040
+    },
+    {
+     "id": "aad",
+     "objectId": "pebble",
+     "x": 1514,
+     "y": 1040
+    },
+    {
+     "id": "aae",
+     "objectId": "pebble",
+     "x": 1646,
+     "y": 1040
+    },
+    {
+     "id": "aaf",
+     "objectId": "pebble",
+     "x": 1778,
+     "y": 1040
+    },
+    {
+     "id": "aag",
+     "objectId": "pebble",
+     "x": 1910,
+     "y": 1040
+    },
+    {
+     "id": "aah",
+     "objectId": "pebble",
+     "x": 2042,
+     "y": 1040
+    }
+   ],
+   "background": "#3a2a1a",
+   "width": 2100,
+   "height": 3600,
+   "tiles": {
+    "size": 60,
+    "cells": {
+     "0,5": "t-grass",
+     "1,5": "t-grass",
+     "2,5": "t-grass",
+     "3,5": "t-grass",
+     "4,5": "t-grass",
+     "5,5": "t-grass",
+     "6,5": "t-grass",
+     "7,5": "t-grass",
+     "8,5": "t-grass",
+     "9,5": "t-grass",
+     "10,5": "t-grass",
+     "11,5": "t-grass",
+     "12,5": "t-grass",
+     "13,5": "t-grass",
+     "14,5": "t-grass",
+     "15,5": "t-grass",
+     "16,5": "t-grass",
+     "19,5": "t-grass",
+     "20,5": "t-grass",
+     "21,5": "t-grass",
+     "22,5": "t-grass",
+     "23,5": "t-grass",
+     "24,5": "t-grass",
+     "25,5": "t-grass",
+     "26,5": "t-grass",
+     "27,5": "t-grass",
+     "28,5": "t-grass",
+     "29,5": "t-grass",
+     "30,5": "t-grass",
+     "31,5": "t-grass",
+     "32,5": "t-grass",
+     "33,5": "t-grass",
+     "34,5": "t-grass",
+     "0,6": "t-dirt",
+     "1,6": "t-rock",
+     "2,6": "t-dirt",
+     "3,6": "t-dirt",
+     "4,6": "t-dirt",
+     "5,6": "t-dirt",
+     "6,6": "t-dirt",
+     "7,6": "t-dirt",
+     "8,6": "t-dirt",
+     "9,6": "t-dirt",
+     "10,6": "t-dirt",
+     "11,6": "t-dirt",
+     "12,6": "t-dirt",
+     "13,6": "t-dirt",
+     "14,6": "t-dirt",
+     "15,6": "t-dirt",
+     "16,6": "t-dirt",
+     "19,6": "t-dirt",
+     "20,6": "t-dirt",
+     "21,6": "t-dirt",
+     "22,6": "t-dirt",
+     "23,6": "t-dirt",
+     "24,6": "t-dirt",
+     "25,6": "t-dirt",
+     "26,6": "t-dirt",
+     "27,6": "t-rock",
+     "28,6": "t-rock",
+     "29,6": "t-dirt",
+     "30,6": "t-dirt",
+     "31,6": "t-dirt",
+     "32,6": "t-dirt",
+     "33,6": "t-dirt",
+     "34,6": "t-dirt",
+     "0,7": "t-dirt",
+     "1,7": "t-dirt",
+     "2,7": "t-dirt",
+     "3,7": "t-dirt",
+     "4,7": "t-dirt",
+     "5,7": "t-dirt",
+     "6,7": "t-dirt",
+     "7,7": "t-dirt",
+     "8,7": "t-dirt",
+     "9,7": "t-dirt",
+     "10,7": "t-dirt",
+     "11,7": "t-dirt",
+     "12,7": "t-dirt",
+     "13,7": "t-rock",
+     "14,7": "t-dirt",
+     "15,7": "t-dirt",
+     "16,7": "t-dirt",
+     "19,7": "t-dirt",
+     "20,7": "t-dirt",
+     "21,7": "t-dirt",
+     "22,7": "t-dirt",
+     "23,7": "t-dirt",
+     "24,7": "t-dirt",
+     "25,7": "t-dirt",
+     "26,7": "t-dirt",
+     "27,7": "t-dirt",
+     "28,7": "t-dirt",
+     "29,7": "t-dirt",
+     "30,7": "t-dirt",
+     "31,7": "t-dirt",
+     "32,7": "t-dirt",
+     "33,7": "t-rock",
+     "34,7": "t-dirt",
+     "0,8": "t-dirt",
+     "1,8": "t-dirt",
+     "2,8": "t-dirt",
+     "3,8": "t-dirt",
+     "4,8": "t-dirt",
+     "5,8": "t-rock",
+     "6,8": "t-rock",
+     "7,8": "t-rock",
+     "8,8": "t-dirt",
+     "9,8": "t-dirt",
+     "10,8": "t-dirt",
+     "11,8": "t-rock",
+     "12,8": "t-dirt",
+     "13,8": "t-dirt",
+     "14,8": "t-dirt",
+     "15,8": "t-dirt",
+     "16,8": "t-dirt",
+     "19,8": "t-dirt",
+     "20,8": "t-dirt",
+     "21,8": "t-dirt",
+     "22,8": "t-dirt",
+     "23,8": "t-dirt",
+     "24,8": "t-dirt",
+     "25,8": "t-dirt",
+     "26,8": "t-dirt",
+     "27,8": "t-dirt",
+     "28,8": "t-dirt",
+     "29,8": "t-dirt",
+     "30,8": "t-dirt",
+     "31,8": "t-dirt",
+     "32,8": "t-dirt",
+     "33,8": "t-dirt",
+     "34,8": "t-dirt",
+     "0,9": "t-dirt",
+     "1,9": "t-dirt",
+     "2,9": "t-dirt",
+     "3,9": "t-dirt",
+     "4,9": "t-dirt",
+     "5,9": "t-dirt",
+     "6,9": "t-rock",
+     "7,9": "t-dirt",
+     "8,9": "t-dirt",
+     "9,9": "t-dirt",
+     "10,9": "t-dirt",
+     "11,9": "t-dirt",
+     "12,9": "t-dirt",
+     "13,9": "t-dirt",
+     "14,9": "t-dirt",
+     "15,9": "t-dirt",
+     "21,9": "t-dirt",
+     "22,9": "t-dirt",
+     "23,9": "t-dirt",
+     "24,9": "t-dirt",
+     "25,9": "t-dirt",
+     "26,9": "t-dirt",
+     "27,9": "t-dirt",
+     "28,9": "t-dirt",
+     "29,9": "t-dirt",
+     "30,9": "t-dirt",
+     "31,9": "t-dirt",
+     "32,9": "t-rock",
+     "33,9": "t-dirt",
+     "34,9": "t-dirt",
+     "0,10": "t-dirt",
+     "1,10": "t-dirt",
+     "2,10": "t-dirt",
+     "3,10": "t-dirt",
+     "4,10": "t-dirt",
+     "5,10": "t-dirt",
+     "6,10": "t-dirt",
+     "7,10": "t-dirt",
+     "8,10": "t-dirt",
+     "9,10": "t-dirt",
+     "10,10": "t-dirt",
+     "11,10": "t-dirt",
+     "12,10": "t-dirt",
+     "13,10": "t-dirt",
+     "14,10": "t-dirt",
+     "22,10": "t-dirt",
+     "23,10": "t-dirt",
+     "24,10": "t-dirt",
+     "25,10": "t-dirt",
+     "26,10": "t-dirt",
+     "27,10": "t-dirt",
+     "28,10": "t-dirt",
+     "29,10": "t-dirt",
+     "30,10": "t-dirt",
+     "31,10": "t-dirt",
+     "32,10": "t-dirt",
+     "33,10": "t-dirt",
+     "34,10": "t-dirt",
+     "0,11": "t-dirt",
+     "1,11": "t-dirt",
+     "2,11": "t-dirt",
+     "3,11": "t-dirt",
+     "4,11": "t-dirt",
+     "5,11": "t-dirt",
+     "6,11": "t-dirt",
+     "7,11": "t-dirt",
+     "8,11": "t-dirt",
+     "9,11": "t-dirt",
+     "10,11": "t-dirt",
+     "11,11": "t-dirt",
+     "12,11": "t-dirt",
+     "13,11": "t-dirt",
+     "23,11": "t-dirt",
+     "24,11": "t-dirt",
+     "25,11": "t-dirt",
+     "26,11": "t-dirt",
+     "27,11": "t-dirt",
+     "28,11": "t-dirt",
+     "29,11": "t-dirt",
+     "30,11": "t-dirt",
+     "31,11": "t-dirt",
+     "32,11": "t-dirt",
+     "33,11": "t-dirt",
+     "34,11": "t-dirt",
+     "0,12": "t-dirt",
+     "1,12": "t-dirt",
+     "2,12": "t-dirt",
+     "3,12": "t-dirt",
+     "4,12": "t-dirt",
+     "5,12": "t-dirt",
+     "6,12": "t-dirt",
+     "7,12": "t-dirt",
+     "8,12": "t-dirt",
+     "9,12": "t-dirt",
+     "10,12": "t-dirt",
+     "11,12": "t-dirt",
+     "12,12": "t-dirt",
+     "13,12": "t-dirt",
+     "14,12": "t-dirt",
+     "22,12": "t-rock",
+     "23,12": "t-dirt",
+     "24,12": "t-dirt",
+     "25,12": "t-dirt",
+     "26,12": "t-dirt",
+     "27,12": "t-dirt",
+     "28,12": "t-dirt",
+     "29,12": "t-dirt",
+     "30,12": "t-dirt",
+     "31,12": "t-dirt",
+     "32,12": "t-dirt",
+     "33,12": "t-dirt",
+     "34,12": "t-dirt",
+     "0,13": "t-dirt",
+     "1,13": "t-dirt",
+     "2,13": "t-dirt",
+     "3,13": "t-dirt",
+     "4,13": "t-dirt",
+     "5,13": "t-dirt",
+     "6,13": "t-dirt",
+     "7,13": "t-dirt",
+     "8,13": "t-dirt",
+     "9,13": "t-dirt",
+     "10,13": "t-dirt",
+     "11,13": "t-dirt",
+     "12,13": "t-dirt",
+     "13,13": "t-dirt",
+     "14,13": "t-rock",
+     "15,13": "t-rock",
+     "21,13": "t-dirt",
+     "22,13": "t-rock",
+     "23,13": "t-dirt",
+     "24,13": "t-dirt",
+     "25,13": "t-dirt",
+     "26,13": "t-dirt",
+     "27,13": "t-dirt",
+     "28,13": "t-dirt",
+     "29,13": "t-dirt",
+     "30,13": "t-dirt",
+     "31,13": "t-dirt",
+     "32,13": "t-dirt",
+     "33,13": "t-dirt",
+     "34,13": "t-dirt",
+     "0,14": "t-rock",
+     "1,14": "t-dirt",
+     "2,14": "t-dirt",
+     "3,14": "t-dirt",
+     "4,14": "t-dirt",
+     "5,14": "t-dirt",
+     "6,14": "t-dirt",
+     "7,14": "t-dirt",
+     "8,14": "t-dirt",
+     "9,14": "t-dirt",
+     "10,14": "t-dirt",
+     "11,14": "t-dirt",
+     "12,14": "t-dirt",
+     "13,14": "t-dirt",
+     "14,14": "t-dirt",
+     "15,14": "t-dirt",
+     "16,14": "t-dirt",
+     "17,14": "t-dirt",
+     "18,14": "t-dirt",
+     "21,14": "t-dirt",
+     "22,14": "t-dirt",
+     "23,14": "t-dirt",
+     "24,14": "t-dirt",
+     "25,14": "t-dirt",
+     "26,14": "t-dirt",
+     "27,14": "t-dirt",
+     "28,14": "t-dirt",
+     "29,14": "t-rock",
+     "30,14": "t-dirt",
+     "31,14": "t-dirt",
+     "32,14": "t-dirt",
+     "33,14": "t-dirt",
+     "34,14": "t-dirt",
+     "0,15": "t-dirt",
+     "1,15": "t-dirt",
+     "2,15": "t-dirt",
+     "3,15": "t-dirt",
+     "4,15": "t-dirt",
+     "5,15": "t-dirt",
+     "6,15": "t-dirt",
+     "7,15": "t-dirt",
+     "8,15": "t-dirt",
+     "9,15": "t-dirt",
+     "10,15": "t-dirt",
+     "11,15": "t-dirt",
+     "12,15": "t-dirt",
+     "13,15": "t-dirt",
+     "14,15": "t-dirt",
+     "15,15": "t-dirt",
+     "16,15": "t-dirt",
+     "17,15": "t-dirt",
+     "18,15": "t-dirt",
+     "21,15": "t-dirt",
+     "22,15": "t-dirt",
+     "23,15": "t-dirt",
+     "24,15": "t-dirt",
+     "25,15": "t-dirt",
+     "26,15": "t-dirt",
+     "27,15": "t-dirt",
+     "28,15": "t-dirt",
+     "29,15": "t-dirt",
+     "30,15": "t-dirt",
+     "31,15": "t-dirt",
+     "32,15": "t-dirt",
+     "33,15": "t-dirt",
+     "34,15": "t-dirt",
+     "0,16": "t-dirt",
+     "1,16": "t-dirt",
+     "2,16": "t-dirt",
+     "3,16": "t-dirt",
+     "4,16": "t-dirt",
+     "5,16": "t-dirt",
+     "6,16": "t-dirt",
+     "7,16": "t-dirt",
+     "8,16": "t-dirt",
+     "9,16": "t-dirt",
+     "10,16": "t-dirt",
+     "11,16": "t-dirt",
+     "12,16": "t-dirt",
+     "13,16": "t-dirt",
+     "14,16": "t-dirt",
+     "15,16": "t-dirt",
+     "16,16": "t-dirt",
+     "17,16": "t-dirt",
+     "18,16": "t-dirt",
+     "21,16": "t-dirt",
+     "22,16": "t-dirt",
+     "23,16": "t-dirt",
+     "24,16": "t-dirt",
+     "25,16": "t-dirt",
+     "26,16": "t-dirt",
+     "27,16": "t-rock",
+     "28,16": "t-dirt",
+     "29,16": "t-dirt",
+     "30,16": "t-dirt",
+     "31,16": "t-dirt",
+     "32,16": "t-dirt",
+     "33,16": "t-dirt",
+     "34,16": "t-dirt",
+     "0,17": "t-dirt",
+     "1,17": "t-dirt",
+     "2,17": "t-rock",
+     "3,17": "t-dirt",
+     "4,17": "t-dirt",
+     "5,17": "t-dirt",
+     "6,17": "t-dirt",
+     "7,17": "t-dirt",
+     "8,17": "t-dirt",
+     "9,17": "t-dirt",
+     "10,17": "t-dirt",
+     "11,17": "t-dirt",
+     "12,17": "t-dirt",
+     "13,17": "t-dirt",
+     "14,17": "t-dirt",
+     "15,17": "t-dirt",
+     "16,17": "t-dirt",
+     "17,17": "t-dirt",
+     "18,17": "t-dirt",
+     "21,17": "t-dirt",
+     "22,17": "t-dirt",
+     "23,17": "t-dirt",
+     "24,17": "t-dirt",
+     "25,17": "t-dirt",
+     "26,17": "t-dirt",
+     "27,17": "t-dirt",
+     "28,17": "t-dirt",
+     "29,17": "t-rock",
+     "30,17": "t-rock",
+     "31,17": "t-dirt",
+     "32,17": "t-dirt",
+     "33,17": "t-rock",
+     "34,17": "t-dirt",
+     "0,18": "t-dirt",
+     "1,18": "t-dirt",
+     "2,18": "t-dirt",
+     "3,18": "t-dirt",
+     "4,18": "t-dirt",
+     "5,18": "t-dirt",
+     "6,18": "t-dirt",
+     "7,18": "t-dirt",
+     "8,18": "t-dirt",
+     "9,18": "t-dirt",
+     "10,18": "t-dirt",
+     "11,18": "t-dirt",
+     "12,18": "t-dirt",
+     "13,18": "t-dirt",
+     "14,18": "t-dirt",
+     "15,18": "t-dirt",
+     "16,18": "t-dirt",
+     "17,18": "t-dirt",
+     "18,18": "t-dirt",
+     "22,18": "t-rock",
+     "23,18": "t-dirt",
+     "24,18": "t-dirt",
+     "25,18": "t-dirt",
+     "26,18": "t-dirt",
+     "27,18": "t-dirt",
+     "28,18": "t-dirt",
+     "29,18": "t-dirt",
+     "30,18": "t-dirt",
+     "31,18": "t-rock",
+     "32,18": "t-dirt",
+     "33,18": "t-dirt",
+     "34,18": "t-dirt",
+     "0,19": "t-dirt",
+     "1,19": "t-dirt",
+     "2,19": "t-dirt",
+     "3,19": "t-dirt",
+     "4,19": "t-dirt",
+     "5,19": "t-dirt",
+     "6,19": "t-dirt",
+     "7,19": "t-dirt",
+     "8,19": "t-dirt",
+     "9,19": "t-rock",
+     "10,19": "t-dirt",
+     "11,19": "t-dirt",
+     "12,19": "t-dirt",
+     "13,19": "t-dirt",
+     "14,19": "t-dirt",
+     "15,19": "t-dirt",
+     "16,19": "t-dirt",
+     "17,19": "t-dirt",
+     "18,19": "t-dirt",
+     "19,19": "t-dirt",
+     "22,19": "t-dirt",
+     "23,19": "t-dirt",
+     "24,19": "t-dirt",
+     "25,19": "t-dirt",
+     "26,19": "t-dirt",
+     "27,19": "t-dirt",
+     "28,19": "t-dirt",
+     "29,19": "t-dirt",
+     "30,19": "t-dirt",
+     "31,19": "t-dirt",
+     "32,19": "t-dirt",
+     "33,19": "t-dirt",
+     "34,19": "t-dirt",
+     "0,20": "t-dirt",
+     "1,20": "t-rock",
+     "2,20": "t-rock",
+     "3,20": "t-dirt",
+     "4,20": "t-dirt",
+     "5,20": "t-dirt",
+     "6,20": "t-dirt",
+     "7,20": "t-dirt",
+     "8,20": "t-dirt",
+     "9,20": "t-rock",
+     "10,20": "t-dirt",
+     "11,20": "t-dirt",
+     "12,20": "t-dirt",
+     "13,20": "t-dirt",
+     "14,20": "t-dirt",
+     "15,20": "t-dirt",
+     "16,20": "t-dirt",
+     "17,20": "t-dirt",
+     "18,20": "t-dirt",
+     "19,20": "t-dirt",
+     "22,20": "t-dirt",
+     "23,20": "t-dirt",
+     "24,20": "t-dirt",
+     "25,20": "t-dirt",
+     "26,20": "t-dirt",
+     "27,20": "t-dirt",
+     "28,20": "t-dirt",
+     "29,20": "t-dirt",
+     "30,20": "t-dirt",
+     "31,20": "t-dirt",
+     "32,20": "t-dirt",
+     "33,20": "t-dirt",
+     "34,20": "t-dirt",
+     "0,21": "t-dirt",
+     "1,21": "t-dirt",
+     "2,21": "t-dirt",
+     "3,21": "t-dirt",
+     "4,21": "t-dirt",
+     "5,21": "t-dirt",
+     "6,21": "t-dirt",
+     "7,21": "t-rock",
+     "8,21": "t-dirt",
+     "9,21": "t-dirt",
+     "10,21": "t-dirt",
+     "11,21": "t-dirt",
+     "12,21": "t-dirt",
+     "13,21": "t-dirt",
+     "14,21": "t-dirt",
+     "15,21": "t-dirt",
+     "16,21": "t-rock",
+     "17,21": "t-dirt",
+     "18,21": "t-dirt",
+     "19,21": "t-dirt",
+     "22,21": "t-dirt",
+     "23,21": "t-dirt",
+     "24,21": "t-dirt",
+     "25,21": "t-rock",
+     "26,21": "t-dirt",
+     "27,21": "t-dirt",
+     "28,21": "t-dirt",
+     "29,21": "t-dirt",
+     "30,21": "t-dirt",
+     "31,21": "t-dirt",
+     "32,21": "t-dirt",
+     "33,21": "t-dirt",
+     "34,21": "t-dirt",
+     "0,22": "t-dirt",
+     "1,22": "t-dirt",
+     "2,22": "t-dirt",
+     "3,22": "t-dirt",
+     "4,22": "t-dirt",
+     "5,22": "t-dirt",
+     "6,22": "t-dirt",
+     "7,22": "t-dirt",
+     "8,22": "t-dirt",
+     "9,22": "t-dirt",
+     "10,22": "t-dirt",
+     "11,22": "t-dirt",
+     "12,22": "t-dirt",
+     "13,22": "t-dirt",
+     "14,22": "t-dirt",
+     "15,22": "t-dirt",
+     "16,22": "t-dirt",
+     "17,22": "t-dirt",
+     "18,22": "t-dirt",
+     "22,22": "t-dirt",
+     "23,22": "t-dirt",
+     "24,22": "t-dirt",
+     "25,22": "t-dirt",
+     "26,22": "t-dirt",
+     "27,22": "t-dirt",
+     "28,22": "t-dirt",
+     "29,22": "t-dirt",
+     "30,22": "t-dirt",
+     "31,22": "t-dirt",
+     "32,22": "t-dirt",
+     "33,22": "t-dirt",
+     "34,22": "t-dirt",
+     "0,23": "t-dirt",
+     "1,23": "t-dirt",
+     "2,23": "t-dirt",
+     "3,23": "t-dirt",
+     "4,23": "t-dirt",
+     "5,23": "t-dirt",
+     "6,23": "t-rock",
+     "7,23": "t-dirt",
+     "8,23": "t-dirt",
+     "9,23": "t-dirt",
+     "10,23": "t-dirt",
+     "11,23": "t-dirt",
+     "12,23": "t-dirt",
+     "13,23": "t-dirt",
+     "14,23": "t-rock",
+     "15,23": "t-dirt",
+     "16,23": "t-dirt",
+     "22,23": "t-dirt",
+     "23,23": "t-dirt",
+     "24,23": "t-dirt",
+     "25,23": "t-dirt",
+     "26,23": "t-dirt",
+     "27,23": "t-dirt",
+     "28,23": "t-dirt",
+     "29,23": "t-dirt",
+     "30,23": "t-dirt",
+     "31,23": "t-dirt",
+     "32,23": "t-dirt",
+     "33,23": "t-dirt",
+     "34,23": "t-dirt",
+     "0,24": "t-dirt",
+     "1,24": "t-dirt",
+     "2,24": "t-dirt",
+     "3,24": "t-dirt",
+     "4,24": "t-dirt",
+     "5,24": "t-dirt",
+     "6,24": "t-dirt",
+     "7,24": "t-dirt",
+     "8,24": "t-dirt",
+     "9,24": "t-dirt",
+     "10,24": "t-dirt",
+     "11,24": "t-dirt",
+     "12,24": "t-dirt",
+     "13,24": "t-dirt",
+     "14,24": "t-dirt",
+     "15,24": "t-dirt",
+     "16,24": "t-rock",
+     "22,24": "t-dirt",
+     "28,24": "t-dirt",
+     "29,24": "t-dirt",
+     "30,24": "t-dirt",
+     "31,24": "t-dirt",
+     "32,24": "t-dirt",
+     "33,24": "t-dirt",
+     "34,24": "t-dirt",
+     "0,25": "t-dirt",
+     "1,25": "t-dirt",
+     "2,25": "t-dirt",
+     "3,25": "t-dirt",
+     "4,25": "t-dirt",
+     "5,25": "t-dirt",
+     "6,25": "t-dirt",
+     "7,25": "t-dirt",
+     "8,25": "t-dirt",
+     "9,25": "t-rock",
+     "10,25": "t-dirt",
+     "11,25": "t-dirt",
+     "12,25": "t-dirt",
+     "13,25": "t-dirt",
+     "14,25": "t-dirt",
+     "15,25": "t-dirt",
+     "16,25": "t-dirt",
+     "30,25": "t-dirt",
+     "31,25": "t-dirt",
+     "32,25": "t-dirt",
+     "33,25": "t-dirt",
+     "34,25": "t-dirt",
+     "0,26": "t-dirt",
+     "1,26": "t-dirt",
+     "2,26": "t-dirt",
+     "3,26": "t-dirt",
+     "4,26": "t-dirt",
+     "5,26": "t-dirt",
+     "6,26": "t-dirt",
+     "7,26": "t-dirt",
+     "8,26": "t-dirt",
+     "9,26": "t-dirt",
+     "10,26": "t-dirt",
+     "11,26": "t-dirt",
+     "12,26": "t-dirt",
+     "13,26": "t-dirt",
+     "14,26": "t-dirt",
+     "15,26": "t-dirt",
+     "16,26": "t-dirt",
+     "17,26": "t-dirt",
+     "18,26": "t-dirt",
+     "30,26": "t-dirt",
+     "31,26": "t-dirt",
+     "32,26": "t-dirt",
+     "33,26": "t-dirt",
+     "34,26": "t-dirt",
+     "0,27": "t-dirt",
+     "1,27": "t-dirt",
+     "2,27": "t-dirt",
+     "3,27": "t-dirt",
+     "4,27": "t-dirt",
+     "5,27": "t-dirt",
+     "6,27": "t-dirt",
+     "7,27": "t-dirt",
+     "8,27": "t-dirt",
+     "9,27": "t-dirt",
+     "10,27": "t-dirt",
+     "11,27": "t-dirt",
+     "12,27": "t-dirt",
+     "13,27": "t-dirt",
+     "14,27": "t-dirt",
+     "15,27": "t-dirt",
+     "16,27": "t-dirt",
+     "17,27": "t-dirt",
+     "18,27": "t-dirt",
+     "19,27": "t-dirt",
+     "31,27": "t-dirt",
+     "32,27": "t-rock",
+     "33,27": "t-dirt",
+     "34,27": "t-dirt",
+     "0,28": "t-dirt",
+     "1,28": "t-dirt",
+     "2,28": "t-dirt",
+     "3,28": "t-rock",
+     "4,28": "t-dirt",
+     "5,28": "t-dirt",
+     "6,28": "t-dirt",
+     "7,28": "t-dirt",
+     "8,28": "t-dirt",
+     "9,28": "t-dirt",
+     "10,28": "t-dirt",
+     "11,28": "t-dirt",
+     "12,28": "t-rock",
+     "13,28": "t-dirt",
+     "14,28": "t-dirt",
+     "15,28": "t-dirt",
+     "16,28": "t-dirt",
+     "17,28": "t-dirt",
+     "18,28": "t-dirt",
+     "19,28": "t-dirt",
+     "20,28": "t-dirt",
+     "30,28": "t-dirt",
+     "31,28": "t-dirt",
+     "32,28": "t-dirt",
+     "33,28": "t-dirt",
+     "34,28": "t-dirt",
+     "0,29": "t-dirt",
+     "1,29": "t-dirt",
+     "2,29": "t-dirt",
+     "3,29": "t-dirt",
+     "4,29": "t-dirt",
+     "5,29": "t-dirt",
+     "6,29": "t-dirt",
+     "7,29": "t-dirt",
+     "8,29": "t-dirt",
+     "9,29": "t-dirt",
+     "10,29": "t-dirt",
+     "11,29": "t-dirt",
+     "12,29": "t-dirt",
+     "13,29": "t-dirt",
+     "14,29": "t-dirt",
+     "15,29": "t-dirt",
+     "16,29": "t-dirt",
+     "17,29": "t-dirt",
+     "18,29": "t-dirt",
+     "19,29": "t-dirt",
+     "20,29": "t-dirt",
+     "30,29": "t-dirt",
+     "31,29": "t-dirt",
+     "32,29": "t-rock",
+     "33,29": "t-dirt",
+     "34,29": "t-dirt",
+     "0,30": "t-dirt",
+     "1,30": "t-rock",
+     "2,30": "t-dirt",
+     "3,30": "t-dirt",
+     "4,30": "t-dirt",
+     "5,30": "t-dirt",
+     "6,30": "t-dirt",
+     "7,30": "t-dirt",
+     "8,30": "t-dirt",
+     "9,30": "t-dirt",
+     "10,30": "t-dirt",
+     "11,30": "t-dirt",
+     "12,30": "t-dirt",
+     "13,30": "t-dirt",
+     "14,30": "t-dirt",
+     "15,30": "t-dirt",
+     "16,30": "t-dirt",
+     "17,30": "t-dirt",
+     "18,30": "t-dirt",
+     "19,30": "t-dirt",
+     "20,30": "t-dirt",
+     "21,30": "t-dirt",
+     "22,30": "t-dirt",
+     "31,30": "t-dirt",
+     "32,30": "t-dirt",
+     "33,30": "t-dirt",
+     "34,30": "t-dirt",
+     "0,31": "t-dirt",
+     "1,31": "t-dirt",
+     "2,31": "t-dirt",
+     "3,31": "t-rock",
+     "4,31": "t-rock",
+     "5,31": "t-dirt",
+     "6,31": "t-dirt",
+     "7,31": "t-rock",
+     "8,31": "t-dirt",
+     "9,31": "t-dirt",
+     "10,31": "t-dirt",
+     "11,31": "t-dirt",
+     "12,31": "t-dirt",
+     "13,31": "t-dirt",
+     "14,31": "t-dirt",
+     "15,31": "t-dirt",
+     "16,31": "t-dirt",
+     "17,31": "t-dirt",
+     "18,31": "t-dirt",
+     "19,31": "t-dirt",
+     "20,31": "t-dirt",
+     "21,31": "t-dirt",
+     "22,31": "t-dirt",
+     "23,31": "t-dirt",
+     "24,31": "t-dirt",
+     "25,31": "t-dirt",
+     "26,31": "t-dirt",
+     "32,31": "t-dirt",
+     "33,31": "t-dirt",
+     "34,31": "t-dirt",
+     "0,32": "t-dirt",
+     "1,32": "t-dirt",
+     "2,32": "t-dirt",
+     "3,32": "t-dirt",
+     "4,32": "t-dirt",
+     "5,32": "t-rock",
+     "6,32": "t-dirt",
+     "7,32": "t-dirt",
+     "8,32": "t-dirt",
+     "9,32": "t-dirt",
+     "10,32": "t-dirt",
+     "11,32": "t-dirt",
+     "12,32": "t-dirt",
+     "13,32": "t-dirt",
+     "14,32": "t-dirt",
+     "15,32": "t-dirt",
+     "16,32": "t-dirt",
+     "17,32": "t-dirt",
+     "18,32": "t-dirt",
+     "19,32": "t-dirt",
+     "20,32": "t-dirt",
+     "21,32": "t-dirt",
+     "22,32": "t-dirt",
+     "23,32": "t-dirt",
+     "24,32": "t-dirt",
+     "25,32": "t-rock",
+     "26,32": "t-dirt",
+     "27,32": "t-dirt",
+     "31,32": "t-dirt",
+     "32,32": "t-dirt",
+     "33,32": "t-dirt",
+     "34,32": "t-dirt",
+     "0,33": "t-dirt",
+     "1,33": "t-dirt",
+     "2,33": "t-dirt",
+     "3,33": "t-dirt",
+     "4,33": "t-dirt",
+     "5,33": "t-dirt",
+     "6,33": "t-dirt",
+     "7,33": "t-dirt",
+     "8,33": "t-dirt",
+     "9,33": "t-dirt",
+     "10,33": "t-dirt",
+     "11,33": "t-dirt",
+     "12,33": "t-dirt",
+     "13,33": "t-dirt",
+     "14,33": "t-dirt",
+     "15,33": "t-dirt",
+     "16,33": "t-dirt",
+     "17,33": "t-dirt",
+     "18,33": "t-dirt",
+     "19,33": "t-dirt",
+     "20,33": "t-dirt",
+     "21,33": "t-dirt",
+     "22,33": "t-rock",
+     "23,33": "t-dirt",
+     "24,33": "t-dirt",
+     "25,33": "t-dirt",
+     "26,33": "t-rock",
+     "27,33": "t-dirt",
+     "28,33": "t-dirt",
+     "29,33": "t-rock",
+     "30,33": "t-rock",
+     "31,33": "t-dirt",
+     "32,33": "t-rock",
+     "33,33": "t-dirt",
+     "34,33": "t-dirt",
+     "0,34": "t-dirt",
+     "1,34": "t-dirt",
+     "2,34": "t-dirt",
+     "3,34": "t-dirt",
+     "4,34": "t-dirt",
+     "5,34": "t-dirt",
+     "6,34": "t-dirt",
+     "7,34": "t-dirt",
+     "8,34": "t-dirt",
+     "9,34": "t-dirt",
+     "10,34": "t-dirt",
+     "11,34": "t-dirt",
+     "12,34": "t-dirt",
+     "13,34": "t-dirt",
+     "14,34": "t-dirt",
+     "15,34": "t-dirt",
+     "16,34": "t-dirt",
+     "17,34": "t-dirt",
+     "18,34": "t-dirt",
+     "19,34": "t-rock",
+     "20,34": "t-dirt",
+     "21,34": "t-dirt",
+     "22,34": "t-dirt",
+     "23,34": "t-dirt",
+     "24,34": "t-dirt",
+     "25,34": "t-dirt",
+     "26,34": "t-rock",
+     "27,34": "t-dirt",
+     "28,34": "t-dirt",
+     "29,34": "t-dirt",
+     "30,34": "t-dirt",
+     "31,34": "t-dirt",
+     "32,34": "t-dirt",
+     "33,34": "t-dirt",
+     "34,34": "t-dirt",
+     "0,35": "t-dirt",
+     "1,35": "t-dirt",
+     "2,35": "t-dirt",
+     "3,35": "t-dirt",
+     "4,35": "t-dirt",
+     "5,35": "t-dirt",
+     "6,35": "t-dirt",
+     "7,35": "t-dirt",
+     "8,35": "t-dirt",
+     "9,35": "t-dirt",
+     "10,35": "t-rock",
+     "11,35": "t-dirt",
+     "12,35": "t-dirt",
+     "13,35": "t-dirt",
+     "14,35": "t-dirt",
+     "15,35": "t-dirt",
+     "16,35": "t-rock",
+     "17,35": "t-dirt",
+     "18,35": "t-dirt",
+     "19,35": "t-dirt",
+     "20,35": "t-dirt",
+     "21,35": "t-dirt",
+     "22,35": "t-dirt",
+     "23,35": "t-dirt",
+     "24,35": "t-dirt",
+     "25,35": "t-dirt",
+     "26,35": "t-dirt",
+     "27,35": "t-dirt",
+     "28,35": "t-dirt",
+     "29,35": "t-dirt",
+     "30,35": "t-rock",
+     "31,35": "t-dirt",
+     "32,35": "t-rock",
+     "33,35": "t-dirt",
+     "34,35": "t-dirt",
+     "0,36": "t-dirt",
+     "1,36": "t-dirt",
+     "2,36": "t-dirt",
+     "3,36": "t-dirt",
+     "4,36": "t-dirt",
+     "5,36": "t-dirt",
+     "6,36": "t-dirt",
+     "7,36": "t-dirt",
+     "8,36": "t-dirt",
+     "9,36": "t-dirt",
+     "10,36": "t-dirt",
+     "11,36": "t-dirt",
+     "12,36": "t-dirt",
+     "13,36": "t-dirt",
+     "14,36": "t-dirt",
+     "15,36": "t-dirt",
+     "16,36": "t-dirt",
+     "17,36": "t-dirt",
+     "18,36": "t-dirt",
+     "19,36": "t-rock",
+     "20,36": "t-dirt",
+     "21,36": "t-dirt",
+     "22,36": "t-dirt",
+     "23,36": "t-dirt",
+     "24,36": "t-dirt",
+     "25,36": "t-dirt",
+     "26,36": "t-dirt",
+     "27,36": "t-dirt",
+     "28,36": "t-dirt",
+     "29,36": "t-dirt",
+     "30,36": "t-dirt",
+     "31,36": "t-rock",
+     "32,36": "t-dirt",
+     "33,36": "t-rock",
+     "34,36": "t-rock",
+     "0,37": "t-dirt",
+     "1,37": "t-dirt",
+     "2,37": "t-dirt",
+     "3,37": "t-dirt",
+     "4,37": "t-dirt",
+     "5,37": "t-dirt",
+     "6,37": "t-dirt",
+     "7,37": "t-dirt",
+     "8,37": "t-dirt",
+     "9,37": "t-dirt",
+     "10,37": "t-dirt",
+     "11,37": "t-dirt",
+     "12,37": "t-dirt",
+     "13,37": "t-dirt",
+     "14,37": "t-dirt",
+     "15,37": "t-dirt",
+     "16,37": "t-rock",
+     "17,37": "t-dirt",
+     "18,37": "t-dirt",
+     "19,37": "t-dirt",
+     "20,37": "t-dirt",
+     "21,37": "t-dirt",
+     "22,37": "t-rock",
+     "23,37": "t-dirt",
+     "24,37": "t-dirt",
+     "25,37": "t-rock",
+     "26,37": "t-dirt",
+     "27,37": "t-dirt",
+     "28,37": "t-dirt",
+     "29,37": "t-dirt",
+     "30,37": "t-dirt",
+     "31,37": "t-rock",
+     "32,37": "t-dirt",
+     "33,37": "t-dirt",
+     "34,37": "t-dirt",
+     "0,38": "t-dirt",
+     "1,38": "t-dirt",
+     "2,38": "t-dirt",
+     "3,38": "t-dirt",
+     "4,38": "t-dirt",
+     "5,38": "t-dirt",
+     "6,38": "t-dirt",
+     "7,38": "t-dirt",
+     "8,38": "t-dirt",
+     "9,38": "t-dirt",
+     "10,38": "t-dirt",
+     "11,38": "t-dirt",
+     "12,38": "t-dirt",
+     "13,38": "t-dirt",
+     "14,38": "t-dirt",
+     "15,38": "t-dirt",
+     "16,38": "t-dirt",
+     "17,38": "t-dirt",
+     "18,38": "t-dirt",
+     "19,38": "t-dirt",
+     "20,38": "t-dirt",
+     "21,38": "t-dirt",
+     "22,38": "t-dirt",
+     "23,38": "t-dirt",
+     "24,38": "t-dirt",
+     "25,38": "t-dirt",
+     "26,38": "t-rock",
+     "27,38": "t-rock",
+     "28,38": "t-dirt",
+     "29,38": "t-dirt",
+     "30,38": "t-dirt",
+     "31,38": "t-dirt",
+     "32,38": "t-dirt",
+     "33,38": "t-dirt",
+     "34,38": "t-dirt",
+     "0,39": "t-dirt",
+     "1,39": "t-dirt",
+     "2,39": "t-dirt",
+     "3,39": "t-dirt",
+     "4,39": "t-dirt",
+     "5,39": "t-dirt",
+     "6,39": "t-dirt",
+     "7,39": "t-dirt",
+     "8,39": "t-dirt",
+     "9,39": "t-dirt",
+     "10,39": "t-dirt",
+     "11,39": "t-dirt",
+     "12,39": "t-rock",
+     "13,39": "t-dirt",
+     "14,39": "t-dirt",
+     "15,39": "t-dirt",
+     "16,39": "t-rock",
+     "17,39": "t-dirt",
+     "18,39": "t-dirt",
+     "19,39": "t-dirt",
+     "20,39": "t-dirt",
+     "21,39": "t-dirt",
+     "22,39": "t-dirt",
+     "23,39": "t-dirt",
+     "24,39": "t-dirt",
+     "25,39": "t-dirt",
+     "26,39": "t-dirt",
+     "27,39": "t-dirt",
+     "28,39": "t-dirt",
+     "29,39": "t-dirt",
+     "30,39": "t-dirt",
+     "31,39": "t-dirt",
+     "32,39": "t-dirt",
+     "33,39": "t-dirt",
+     "34,39": "t-dirt",
+     "0,40": "t-dirt",
+     "1,40": "t-dirt",
+     "2,40": "t-dirt",
+     "3,40": "t-dirt",
+     "4,40": "t-dirt",
+     "5,40": "t-dirt",
+     "6,40": "t-dirt",
+     "7,40": "t-dirt",
+     "8,40": "t-dirt",
+     "9,40": "t-rock",
+     "10,40": "t-dirt",
+     "11,40": "t-dirt",
+     "12,40": "t-dirt",
+     "13,40": "t-rock",
+     "14,40": "t-dirt",
+     "15,40": "t-dirt",
+     "16,40": "t-rock",
+     "17,40": "t-rock",
+     "18,40": "t-dirt",
+     "19,40": "t-rock",
+     "20,40": "t-dirt",
+     "21,40": "t-dirt",
+     "22,40": "t-dirt",
+     "23,40": "t-dirt",
+     "24,40": "t-dirt",
+     "25,40": "t-dirt",
+     "26,40": "t-dirt",
+     "27,40": "t-dirt",
+     "28,40": "t-rock",
+     "29,40": "t-dirt",
+     "30,40": "t-dirt",
+     "31,40": "t-dirt",
+     "32,40": "t-dirt",
+     "33,40": "t-dirt",
+     "34,40": "t-dirt",
+     "0,41": "t-dirt",
+     "1,41": "t-dirt",
+     "2,41": "t-dirt",
+     "3,41": "t-dirt",
+     "4,41": "t-dirt",
+     "5,41": "t-dirt",
+     "6,41": "t-rock",
+     "7,41": "t-dirt",
+     "8,41": "t-dirt",
+     "9,41": "t-dirt",
+     "10,41": "t-dirt",
+     "11,41": "t-dirt",
+     "12,41": "t-dirt",
+     "13,41": "t-rock",
+     "14,41": "t-dirt",
+     "15,41": "t-dirt",
+     "16,41": "t-dirt",
+     "17,41": "t-dirt",
+     "18,41": "t-dirt",
+     "19,41": "t-dirt",
+     "20,41": "t-dirt",
+     "21,41": "t-dirt",
+     "22,41": "t-dirt",
+     "23,41": "t-dirt",
+     "24,41": "t-dirt",
+     "25,41": "t-dirt",
+     "26,41": "t-dirt",
+     "27,41": "t-dirt",
+     "28,41": "t-dirt",
+     "29,41": "t-dirt",
+     "30,41": "t-dirt",
+     "31,41": "t-dirt",
+     "32,41": "t-dirt",
+     "33,41": "t-dirt",
+     "34,41": "t-dirt",
+     "0,42": "t-dirt",
+     "1,42": "t-dirt",
+     "2,42": "t-dirt",
+     "3,42": "t-rock",
+     "4,42": "t-dirt",
+     "5,42": "t-dirt",
+     "6,42": "t-dirt",
+     "7,42": "t-dirt",
+     "8,42": "t-dirt",
+     "9,42": "t-dirt",
+     "10,42": "t-dirt",
+     "11,42": "t-dirt",
+     "12,42": "t-dirt",
+     "13,42": "t-dirt",
+     "14,42": "t-dirt",
+     "15,42": "t-dirt",
+     "16,42": "t-dirt",
+     "17,42": "t-rock",
+     "18,42": "t-dirt",
+     "19,42": "t-rock",
+     "20,42": "t-dirt",
+     "21,42": "t-dirt",
+     "22,42": "t-rock",
+     "23,42": "t-dirt",
+     "24,42": "t-rock",
+     "25,42": "t-dirt",
+     "26,42": "t-dirt",
+     "27,42": "t-dirt",
+     "28,42": "t-dirt",
+     "29,42": "t-dirt",
+     "30,42": "t-dirt",
+     "31,42": "t-dirt",
+     "32,42": "t-dirt",
+     "33,42": "t-dirt",
+     "34,42": "t-dirt",
+     "0,43": "t-dirt",
+     "1,43": "t-dirt",
+     "2,43": "t-dirt",
+     "3,43": "t-dirt",
+     "4,43": "t-dirt",
+     "5,43": "t-dirt",
+     "6,43": "t-rock",
+     "7,43": "t-dirt",
+     "8,43": "t-dirt",
+     "9,43": "t-dirt",
+     "10,43": "t-dirt",
+     "11,43": "t-dirt",
+     "12,43": "t-dirt",
+     "13,43": "t-dirt",
+     "14,43": "t-dirt",
+     "15,43": "t-dirt",
+     "16,43": "t-dirt",
+     "17,43": "t-dirt",
+     "18,43": "t-rock",
+     "19,43": "t-dirt",
+     "20,43": "t-rock",
+     "21,43": "t-rock",
+     "22,43": "t-dirt",
+     "23,43": "t-dirt",
+     "24,43": "t-dirt",
+     "25,43": "t-dirt",
+     "26,43": "t-dirt",
+     "27,43": "t-dirt",
+     "28,43": "t-dirt",
+     "29,43": "t-dirt",
+     "30,43": "t-dirt",
+     "31,43": "t-dirt",
+     "32,43": "t-dirt",
+     "33,43": "t-dirt",
+     "34,43": "t-dirt",
+     "0,44": "t-dirt",
+     "1,44": "t-dirt",
+     "2,44": "t-dirt",
+     "3,44": "t-rock",
+     "4,44": "t-dirt",
+     "5,44": "t-dirt",
+     "6,44": "t-dirt",
+     "7,44": "t-dirt",
+     "8,44": "t-dirt",
+     "9,44": "t-rock",
+     "10,44": "t-dirt",
+     "11,44": "t-dirt",
+     "12,44": "t-rock",
+     "13,44": "t-dirt",
+     "14,44": "t-dirt",
+     "15,44": "t-dirt",
+     "16,44": "t-dirt",
+     "17,44": "t-dirt",
+     "18,44": "t-rock",
+     "19,44": "t-dirt",
+     "20,44": "t-dirt",
+     "21,44": "t-dirt",
+     "22,44": "t-dirt",
+     "23,44": "t-dirt",
+     "24,44": "t-dirt",
+     "25,44": "t-dirt",
+     "26,44": "t-dirt",
+     "27,44": "t-dirt",
+     "28,44": "t-dirt",
+     "29,44": "t-dirt",
+     "30,44": "t-dirt",
+     "31,44": "t-dirt",
+     "32,44": "t-dirt",
+     "33,44": "t-dirt",
+     "34,44": "t-dirt",
+     "0,45": "t-dirt",
+     "1,45": "t-dirt",
+     "2,45": "t-dirt",
+     "3,45": "t-dirt",
+     "4,45": "t-dirt",
+     "5,45": "t-dirt",
+     "6,45": "t-dirt",
+     "7,45": "t-dirt",
+     "8,45": "t-dirt",
+     "9,45": "t-dirt",
+     "10,45": "t-dirt",
+     "11,45": "t-dirt",
+     "12,45": "t-dirt",
+     "13,45": "t-rock",
+     "14,45": "t-rock",
+     "15,45": "t-dirt",
+     "16,45": "t-dirt",
+     "17,45": "t-dirt",
+     "18,45": "t-dirt",
+     "19,45": "t-dirt",
+     "20,45": "t-dirt",
+     "21,45": "t-dirt",
+     "22,45": "t-dirt",
+     "23,45": "t-dirt",
+     "24,45": "t-dirt",
+     "25,45": "t-dirt",
+     "26,45": "t-dirt",
+     "27,45": "t-dirt",
+     "28,45": "t-dirt",
+     "29,45": "t-dirt",
+     "30,45": "t-dirt",
+     "31,45": "t-dirt",
+     "32,45": "t-dirt",
+     "33,45": "t-dirt",
+     "34,45": "t-dirt",
+     "0,46": "t-dirt",
+     "1,46": "t-dirt",
+     "2,46": "t-dirt",
+     "3,46": "t-rock",
+     "4,46": "t-dirt",
+     "5,46": "t-dirt",
+     "6,46": "t-dirt",
+     "7,46": "t-dirt",
+     "8,46": "t-dirt",
+     "9,46": "t-dirt",
+     "10,46": "t-dirt",
+     "11,46": "t-dirt",
+     "12,46": "t-dirt",
+     "13,46": "t-dirt",
+     "14,46": "t-dirt",
+     "15,46": "t-dirt",
+     "16,46": "t-dirt",
+     "17,46": "t-dirt",
+     "18,46": "t-dirt",
+     "19,46": "t-dirt",
+     "20,46": "t-dirt",
+     "21,46": "t-dirt",
+     "22,46": "t-dirt",
+     "23,46": "t-dirt",
+     "24,46": "t-dirt",
+     "25,46": "t-dirt",
+     "26,46": "t-dirt",
+     "27,46": "t-dirt",
+     "28,46": "t-dirt",
+     "29,46": "t-dirt",
+     "30,46": "t-dirt",
+     "31,46": "t-dirt",
+     "32,46": "t-dirt",
+     "33,46": "t-dirt",
+     "34,46": "t-dirt",
+     "0,47": "t-rock",
+     "1,47": "t-dirt",
+     "2,47": "t-dirt",
+     "3,47": "t-rock",
+     "4,47": "t-rock",
+     "5,47": "t-dirt",
+     "6,47": "t-rock",
+     "7,47": "t-dirt",
+     "8,47": "t-dirt",
+     "9,47": "t-dirt",
+     "10,47": "t-dirt",
+     "11,47": "t-dirt",
+     "12,47": "t-dirt",
+     "13,47": "t-dirt",
+     "14,47": "t-dirt",
+     "15,47": "t-rock",
+     "16,47": "t-dirt",
+     "17,47": "t-dirt",
+     "18,47": "t-dirt",
+     "19,47": "t-dirt",
+     "20,47": "t-dirt",
+     "21,47": "t-dirt",
+     "22,47": "t-dirt",
+     "23,47": "t-dirt",
+     "24,47": "t-dirt",
+     "25,47": "t-dirt",
+     "26,47": "t-dirt",
+     "27,47": "t-dirt",
+     "28,47": "t-dirt",
+     "29,47": "t-dirt",
+     "30,47": "t-dirt",
+     "31,47": "t-dirt",
+     "32,47": "t-dirt",
+     "33,47": "t-dirt",
+     "34,47": "t-dirt",
+     "0,48": "t-rock",
+     "1,48": "t-dirt",
+     "2,48": "t-dirt",
+     "3,48": "t-dirt",
+     "4,48": "t-dirt",
+     "5,48": "t-dirt",
+     "6,48": "t-dirt",
+     "7,48": "t-dirt",
+     "8,48": "t-dirt",
+     "9,48": "t-dirt",
+     "10,48": "t-dirt",
+     "11,48": "t-dirt",
+     "12,48": "t-dirt",
+     "13,48": "t-dirt",
+     "14,48": "t-dirt",
+     "15,48": "t-dirt",
+     "16,48": "t-dirt",
+     "17,48": "t-dirt",
+     "18,48": "t-dirt",
+     "19,48": "t-dirt",
+     "20,48": "t-dirt",
+     "21,48": "t-dirt",
+     "22,48": "t-dirt",
+     "23,48": "t-dirt",
+     "24,48": "t-dirt",
+     "25,48": "t-dirt",
+     "26,48": "t-dirt",
+     "27,48": "t-dirt",
+     "28,48": "t-dirt",
+     "29,48": "t-rock",
+     "30,48": "t-dirt",
+     "31,48": "t-rock",
+     "32,48": "t-dirt",
+     "33,48": "t-dirt",
+     "34,48": "t-dirt",
+     "0,49": "t-dirt",
+     "1,49": "t-dirt",
+     "2,49": "t-dirt",
+     "3,49": "t-dirt",
+     "4,49": "t-rock",
+     "5,49": "t-dirt",
+     "6,49": "t-rock",
+     "7,49": "t-dirt",
+     "8,49": "t-dirt",
+     "9,49": "t-rock",
+     "10,49": "t-dirt",
+     "11,49": "t-rock",
+     "12,49": "t-dirt",
+     "13,49": "t-dirt",
+     "14,49": "t-dirt",
+     "15,49": "t-dirt",
+     "16,49": "t-dirt",
+     "17,49": "t-dirt",
+     "18,49": "t-dirt",
+     "19,49": "t-dirt",
+     "20,49": "t-dirt",
+     "21,49": "t-dirt",
+     "22,49": "t-dirt",
+     "23,49": "t-dirt",
+     "24,49": "t-dirt",
+     "25,49": "t-dirt",
+     "26,49": "t-dirt",
+     "27,49": "t-dirt",
+     "28,49": "t-dirt",
+     "29,49": "t-dirt",
+     "30,49": "t-dirt",
+     "31,49": "t-rock",
+     "32,49": "t-dirt",
+     "33,49": "t-dirt",
+     "34,49": "t-dirt",
+     "0,50": "t-dirt",
+     "1,50": "t-dirt",
+     "2,50": "t-dirt",
+     "3,50": "t-dirt",
+     "4,50": "t-dirt",
+     "5,50": "t-rock",
+     "6,50": "t-dirt",
+     "7,50": "t-rock",
+     "8,50": "t-rock",
+     "9,50": "t-dirt",
+     "10,50": "t-dirt",
+     "11,50": "t-dirt",
+     "12,50": "t-dirt",
+     "13,50": "t-dirt",
+     "14,50": "t-dirt",
+     "15,50": "t-dirt",
+     "16,50": "t-dirt",
+     "17,50": "t-dirt",
+     "18,50": "t-dirt",
+     "19,50": "t-dirt",
+     "20,50": "t-dirt",
+     "21,50": "t-dirt",
+     "22,50": "t-dirt",
+     "23,50": "t-dirt",
+     "24,50": "t-dirt",
+     "25,50": "t-dirt",
+     "26,50": "t-dirt",
+     "27,50": "t-dirt",
+     "28,50": "t-dirt",
+     "29,50": "t-rock",
+     "30,50": "t-dirt",
+     "31,50": "t-dirt",
+     "32,50": "t-dirt",
+     "33,50": "t-dirt",
+     "34,50": "t-dirt",
+     "0,51": "t-dirt",
+     "1,51": "t-dirt",
+     "2,51": "t-dirt",
+     "3,51": "t-dirt",
+     "4,51": "t-dirt",
+     "5,51": "t-rock",
+     "6,51": "t-dirt",
+     "7,51": "t-dirt",
+     "8,51": "t-dirt",
+     "9,51": "t-dirt",
+     "10,51": "t-dirt",
+     "11,51": "t-dirt",
+     "12,51": "t-dirt",
+     "13,51": "t-dirt",
+     "14,51": "t-dirt",
+     "15,51": "t-dirt",
+     "16,51": "t-dirt",
+     "17,51": "t-dirt",
+     "18,51": "t-dirt",
+     "19,51": "t-dirt",
+     "20,51": "t-dirt",
+     "21,51": "t-dirt",
+     "22,51": "t-rock",
+     "23,51": "t-dirt",
+     "24,51": "t-dirt",
+     "25,51": "t-dirt",
+     "26,51": "t-dirt",
+     "27,51": "t-dirt",
+     "28,51": "t-dirt",
+     "29,51": "t-dirt",
+     "30,51": "t-dirt",
+     "31,51": "t-rock",
+     "32,51": "t-dirt",
+     "33,51": "t-dirt",
+     "34,51": "t-rock",
+     "0,52": "t-rock",
+     "1,52": "t-rock",
+     "2,52": "t-dirt",
+     "3,52": "t-dirt",
+     "4,52": "t-dirt",
+     "5,52": "t-dirt",
+     "6,52": "t-dirt",
+     "7,52": "t-dirt",
+     "8,52": "t-dirt",
+     "9,52": "t-dirt",
+     "10,52": "t-dirt",
+     "11,52": "t-dirt",
+     "12,52": "t-dirt",
+     "13,52": "t-dirt",
+     "14,52": "t-dirt",
+     "15,52": "t-dirt",
+     "16,52": "t-dirt",
+     "17,52": "t-dirt",
+     "18,52": "t-dirt",
+     "19,52": "t-dirt",
+     "20,52": "t-dirt",
+     "21,52": "t-dirt",
+     "22,52": "t-dirt",
+     "23,52": "t-dirt",
+     "24,52": "t-dirt",
+     "25,52": "t-rock",
+     "26,52": "t-dirt",
+     "27,52": "t-dirt",
+     "28,52": "t-dirt",
+     "29,52": "t-dirt",
+     "30,52": "t-dirt",
+     "31,52": "t-dirt",
+     "32,52": "t-dirt",
+     "33,52": "t-rock",
+     "34,52": "t-dirt",
+     "0,53": "t-dirt",
+     "1,53": "t-dirt",
+     "2,53": "t-dirt",
+     "3,53": "t-dirt",
+     "4,53": "t-dirt",
+     "5,53": "t-dirt",
+     "6,53": "t-dirt",
+     "7,53": "t-dirt",
+     "8,53": "t-dirt",
+     "9,53": "t-dirt",
+     "10,53": "t-dirt",
+     "11,53": "t-dirt",
+     "12,53": "t-dirt",
+     "13,53": "t-dirt",
+     "14,53": "t-dirt",
+     "15,53": "t-dirt",
+     "16,53": "t-dirt",
+     "17,53": "t-dirt",
+     "18,53": "t-dirt",
+     "19,53": "t-dirt",
+     "20,53": "t-dirt",
+     "21,53": "t-dirt",
+     "22,53": "t-dirt",
+     "23,53": "t-dirt",
+     "24,53": "t-dirt",
+     "25,53": "t-dirt",
+     "26,53": "t-dirt",
+     "27,53": "t-dirt",
+     "28,53": "t-dirt",
+     "29,53": "t-dirt",
+     "30,53": "t-dirt",
+     "31,53": "t-dirt",
+     "32,53": "t-dirt",
+     "33,53": "t-dirt",
+     "34,53": "t-dirt",
+     "0,54": "t-dirt",
+     "1,54": "t-dirt",
+     "2,54": "t-rock",
+     "3,54": "t-dirt",
+     "4,54": "t-dirt",
+     "5,54": "t-dirt",
+     "6,54": "t-dirt",
+     "7,54": "t-dirt",
+     "8,54": "t-dirt",
+     "9,54": "t-dirt",
+     "10,54": "t-dirt",
+     "11,54": "t-dirt",
+     "12,54": "t-dirt",
+     "13,54": "t-dirt",
+     "14,54": "t-dirt",
+     "15,54": "t-dirt",
+     "16,54": "t-dirt",
+     "17,54": "t-dirt",
+     "18,54": "t-dirt",
+     "19,54": "t-dirt",
+     "20,54": "t-dirt",
+     "21,54": "t-dirt",
+     "22,54": "t-dirt",
+     "23,54": "t-dirt",
+     "24,54": "t-dirt",
+     "25,54": "t-dirt",
+     "26,54": "t-dirt",
+     "27,54": "t-dirt",
+     "28,54": "t-dirt",
+     "29,54": "t-dirt",
+     "30,54": "t-dirt",
+     "31,54": "t-dirt",
+     "32,54": "t-dirt",
+     "33,54": "t-dirt",
+     "34,54": "t-dirt",
+     "0,55": "t-dirt",
+     "1,55": "t-dirt",
+     "2,55": "t-dirt",
+     "3,55": "t-dirt",
+     "4,55": "t-dirt",
+     "5,55": "t-dirt",
+     "6,55": "t-dirt",
+     "7,55": "t-dirt",
+     "8,55": "t-dirt",
+     "9,55": "t-dirt",
+     "10,55": "t-dirt",
+     "11,55": "t-dirt",
+     "12,55": "t-dirt",
+     "13,55": "t-dirt",
+     "14,55": "t-dirt",
+     "15,55": "t-dirt",
+     "16,55": "t-rock",
+     "17,55": "t-dirt",
+     "18,55": "t-rock",
+     "19,55": "t-dirt",
+     "20,55": "t-dirt",
+     "21,55": "t-dirt",
+     "22,55": "t-dirt",
+     "23,55": "t-dirt",
+     "24,55": "t-dirt",
+     "25,55": "t-dirt",
+     "26,55": "t-dirt",
+     "27,55": "t-dirt",
+     "28,55": "t-dirt",
+     "29,55": "t-dirt",
+     "30,55": "t-dirt",
+     "31,55": "t-dirt",
+     "32,55": "t-dirt",
+     "33,55": "t-dirt",
+     "34,55": "t-dirt",
+     "0,56": "t-dirt",
+     "1,56": "t-dirt",
+     "2,56": "t-dirt",
+     "3,56": "t-dirt",
+     "4,56": "t-dirt",
+     "5,56": "t-dirt",
+     "6,56": "t-dirt",
+     "7,56": "t-dirt",
+     "8,56": "t-dirt",
+     "9,56": "t-dirt",
+     "10,56": "t-dirt",
+     "11,56": "t-dirt",
+     "12,56": "t-dirt",
+     "13,56": "t-dirt",
+     "14,56": "t-dirt",
+     "15,56": "t-dirt",
+     "16,56": "t-dirt",
+     "17,56": "t-dirt",
+     "18,56": "t-rock",
+     "19,56": "t-dirt",
+     "20,56": "t-dirt",
+     "21,56": "t-dirt",
+     "22,56": "t-dirt",
+     "23,56": "t-dirt",
+     "24,56": "t-dirt",
+     "25,56": "t-dirt",
+     "26,56": "t-dirt",
+     "27,56": "t-dirt",
+     "28,56": "t-dirt",
+     "29,56": "t-dirt",
+     "30,56": "t-dirt",
+     "31,56": "t-dirt",
+     "32,56": "t-rock",
+     "33,56": "t-dirt",
+     "34,56": "t-dirt",
+     "0,57": "t-dirt",
+     "1,57": "t-dirt",
+     "2,57": "t-dirt",
+     "3,57": "t-dirt",
+     "4,57": "t-dirt",
+     "5,57": "t-dirt",
+     "6,57": "t-dirt",
+     "7,57": "t-dirt",
+     "8,57": "t-dirt",
+     "9,57": "t-dirt",
+     "10,57": "t-dirt",
+     "11,57": "t-dirt",
+     "12,57": "t-dirt",
+     "13,57": "t-dirt",
+     "14,57": "t-dirt",
+     "15,57": "t-dirt",
+     "16,57": "t-rock",
+     "17,57": "t-dirt",
+     "18,57": "t-dirt",
+     "19,57": "t-dirt",
+     "20,57": "t-dirt",
+     "21,57": "t-dirt",
+     "22,57": "t-dirt",
+     "23,57": "t-dirt",
+     "24,57": "t-dirt",
+     "25,57": "t-dirt",
+     "26,57": "t-dirt",
+     "27,57": "t-dirt",
+     "28,57": "t-dirt",
+     "29,57": "t-dirt",
+     "30,57": "t-dirt",
+     "31,57": "t-dirt",
+     "32,57": "t-dirt",
+     "33,57": "t-dirt",
+     "34,57": "t-dirt",
+     "0,58": "t-dirt",
+     "1,58": "t-dirt",
+     "2,58": "t-dirt",
+     "3,58": "t-dirt",
+     "4,58": "t-dirt",
+     "5,58": "t-dirt",
+     "6,58": "t-dirt",
+     "7,58": "t-dirt",
+     "8,58": "t-dirt",
+     "9,58": "t-rock",
+     "10,58": "t-dirt",
+     "11,58": "t-dirt",
+     "12,58": "t-dirt",
+     "13,58": "t-dirt",
+     "14,58": "t-dirt",
+     "15,58": "t-dirt",
+     "16,58": "t-dirt",
+     "17,58": "t-dirt",
+     "18,58": "t-rock",
+     "19,58": "t-dirt",
+     "20,58": "t-dirt",
+     "21,58": "t-rock",
+     "22,58": "t-dirt",
+     "23,58": "t-dirt",
+     "24,58": "t-dirt",
+     "25,58": "t-dirt",
+     "26,58": "t-dirt",
+     "27,58": "t-dirt",
+     "28,58": "t-dirt",
+     "29,58": "t-dirt",
+     "30,58": "t-rock",
+     "31,58": "t-dirt",
+     "32,58": "t-dirt",
+     "33,58": "t-dirt",
+     "34,58": "t-dirt",
+     "0,59": "t-dirt",
+     "1,59": "t-dirt",
+     "2,59": "t-dirt",
+     "3,59": "t-dirt",
+     "4,59": "t-dirt",
+     "5,59": "t-dirt",
+     "6,59": "t-dirt",
+     "7,59": "t-dirt",
+     "8,59": "t-dirt",
+     "9,59": "t-dirt",
+     "10,59": "t-dirt",
+     "11,59": "t-dirt",
+     "12,59": "t-rock",
+     "13,59": "t-dirt",
+     "14,59": "t-dirt",
+     "15,59": "t-dirt",
+     "16,59": "t-dirt",
+     "17,59": "t-dirt",
+     "18,59": "t-dirt",
+     "19,59": "t-dirt",
+     "20,59": "t-rock",
+     "21,59": "t-dirt",
+     "22,59": "t-dirt",
+     "23,59": "t-rock",
+     "24,59": "t-dirt",
+     "25,59": "t-dirt",
+     "26,59": "t-dirt",
+     "27,59": "t-dirt",
+     "28,59": "t-dirt",
+     "29,59": "t-dirt",
+     "30,59": "t-dirt",
+     "31,59": "t-dirt",
+     "32,59": "t-dirt",
+     "33,59": "t-dirt",
+     "34,59": "t-dirt"
+    }
+   },
+   "camera": {
+    "follow": "Ant",
+    "zoom": 1,
+    "smooth": 0.8
+   }
+  }
+ ]
+}

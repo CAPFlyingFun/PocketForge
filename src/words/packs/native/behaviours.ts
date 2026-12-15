@@ -826,7 +826,19 @@ export const BEHAVIOURS: PackPart = {
     bh('combatant', 2, { phrases: [`give ${IT} a (ranged|shooting) attack`], settings: { style: 'ranged' }, says: 'give it a ranged attack', tests: [['give it a ranged attack']] }),
     bh('npcTalker', 1, { phrases: [`make ${IT} (an npc|a villager|a shopkeeper|talk)`, `give ${IT} (dialogue|speech lines)`], says: 'make it an NPC that talks', tests: [['make it a villager']] }),
     bh('npcTalker', 2, { phrases: [`make ${IT} a (trader|merchant)`], settings: { trade: true }, says: 'make it a trader', tests: [['make it a merchant']] }),
-    bh('inventory', 1, {
+    bh('statusBars', 1, {
+    phrases: [`give ${IT} (status bars|floating bars|a hud)`, `show ${IT} (health|hunger) bars`],
+    says: 'give it status bars',
+    tests: [['give it status bars']],
+  }),
+  bh('statusEffects', 1, { phrases: [`give ${IT} status effects`, `make ${IT} (poisonable|burnable|freezable)`], says: 'give it status effects', tests: [['give it status effects']] }),
+  bh('minimap', 1, { phrases: [`give ${IT} a (minimap|radar|mini map)`, 'add a minimap'], says: 'give it a minimap', tests: [['give it a minimap']] }),
+  bh('prop', 1, {
+    phrases: [`make ${IT} (a prop|harvestable|a tree|a rock|a trap|a shelter)`, `let ${IT} be (harvested|pushed)`],
+    says: 'make it a world prop',
+    tests: [['make it harvestable'], ['make the rock a trap']],
+  }),
+  bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',
       tests: [['give it a bag'], ['give the player an inventory']],
