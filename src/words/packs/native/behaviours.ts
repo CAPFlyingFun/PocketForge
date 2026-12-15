@@ -923,6 +923,9 @@ export const BEHAVIOURS: PackPart = {
   bh('fogOfWar', 1, { phrases: [`give ${IT} (fog of war|a fog of war|fog)`, `make the room dark except round ${IT}`], says: 'give it fog of war', tests: [['give it fog of war'], ['make the room dark except round it']] }),
   bh('drivable', 1, { phrases: [`let the hero (get in|climb in|hop in) ${IT}`, `make ${IT} (enterable|a ride|something the hero can ride)`, 'add get in and out', 'let the hero ride (it|this)'], says: 'let the hero get in it', tests: [['let the hero get in it'], ['make the rock enterable']] }),
   bh('drivable', 2, { phrases: [`make ${IT} run on fuel`, `give ${IT} fuel`], settings: { fuel: 'fuel' }, says: 'make it run on fuel', tests: [['give it fuel']] }),
+  bh('reputation', 1, { phrases: [`give ${IT} (reputation|faction standing|factions)`, `make ${IT} track (reputation|faction standing)`], says: 'give it reputation', tests: [['give it reputation'], ['make it track faction standing']] }),
+  bh('builder', 1, { phrases: [`give ${IT} (build mode|a build mode|a building mode)`, `let ${IT} (build|place) (structures|buildings)`], says: 'give it build mode', tests: [['give it build mode'], ['let it build structures']] }),
+  bh('builder', 2, { phrases: [`give ${IT} build mode with {items}`], slots: { items: s('text') }, says: 'give it build mode with {items}', tests: [['give it build mode with wall', { items: 'wall' }]] }),
   bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',

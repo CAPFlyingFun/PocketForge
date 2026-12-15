@@ -115,6 +115,8 @@ const OFF: [id: string, called: string, test: string][] = [
   ['carryThrow', '(carry and throw|carry & throw|pick up and throw)', 'remove carry and throw from the rock'],
   ['fogOfWar', '(fog of war|fog)', 'remove fog of war from the rock'],
   ['drivable', '(drivable|get in and out|enterable)', 'remove drivable from the rock'],
+  ['reputation', '(reputation|faction standing|factions)', 'remove reputation from the rock'],
+  ['builder', '(build mode|builder|placement mode)', 'remove build mode from the rock'],
   ['colony', '(colony worker|colony job)', 'remove colony worker from the rock'],
   ['loot', '(loot|drops loot)', 'remove loot from the rock'],
   ['mover', '(moves by itself|mover)', 'remove moves by itself from the rock'],
