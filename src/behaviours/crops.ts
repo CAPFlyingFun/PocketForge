@@ -45,7 +45,7 @@ function stepCode(s: Settings): string {
     'if (self.vars._crop) {',
     '  const k = self.vars._crop;',
     `  const stages = ${JSON.stringify(stages)}, secs = ${JSON.stringify(secs)}, last = stages.length - 1;`,
-    '  const show = (e) => { if (/^\\d+$/.test(e)) { self.imageIndex = Number(e); self.imageSpeed = 0; } else self.emoji = e; };',
+    '  const show = (e) => { if (k.emoji0 === undefined) k.emoji0 = self.emoji; if (/^\\d+$/.test(e)) { self.emoji = k.emoji0; self.imageIndex = Number(e); self.imageSpeed = 0; } else self.emoji = e; };',
     '  const dt = Math.min(0.1, game.dt || 1 / 60);',
     '  if (!k.shown) { k.shown = true; show(k.state === \'withered\' ? ' + q(text(s.witherLook) || '🥀') + ' : stages[k.stage]); }',
     '  const gv = game.vars || {}, wr = Number(gv.weatherReady) > 0;',
