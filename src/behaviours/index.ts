@@ -91,6 +91,8 @@ import { timingMinigame } from './timingMinigame';
 import { seasons } from './seasons';
 import { achievements } from './achievements';
 import { cutscene } from './cutscene';
+import { equipment } from './equipment';
+import { pathFollower } from './pathFollower';
 import { survival } from './survival';
 import { combatant } from './combatant';
 import { npcTalker } from './npcTalker';
@@ -104,7 +106,7 @@ export const BEHAVIOURS: BehaviourDef[] = [
   physicsBody, gate,
   wander, flock, pathfinding, followAttack, companion, hunter, predator, visionCone, turret,
   health, autoShooter, bodyStats,
-  bobSway, pulse, lightSource, flashFade, shake, screenFx, tween, weatherEffects, colony, colonyNest, colonyPaths, interactable, survival, checkpoint, cutscene, achievements, seasons, timingMinigame, scoreCombo, saveSlots, bodyTemp, prop, statusBars, minimap, ambientLife, combatant, statusEffects, npcTalker, dialogueChoices, quests, crafting, crops, shop, hotbar, lootDrop, lockedDoor, schedule,
+  bobSway, pulse, lightSource, flashFade, shake, screenFx, tween, weatherEffects, colony, colonyNest, colonyPaths, interactable, survival, checkpoint, pathFollower, equipment, cutscene, achievements, seasons, timingMinigame, scoreCombo, saveSlots, bodyTemp, prop, statusBars, minimap, ambientLife, combatant, statusEffects, npcTalker, dialogueChoices, quests, crafting, crops, shop, hotbar, lootDrop, lockedDoor, schedule,
   collectible, inventory, loot,
   // ⚔️ the Battle Bag presets: a bag of pieces that send units down a lane, in waves
   bagSpawner, mergeLevels, laneFighter, waveDirector, summonTray, trashCan, bagTotals, laneBase,

@@ -913,6 +913,10 @@ export const BEHAVIOURS: PackPart = {
   bh('seasons', 1, { phrases: [`give ${IT} (seasons|a calendar|a season cycle)`], says: 'give it seasons', tests: [['give it seasons'], ['give the rock a calendar']] }),
   bh('achievements', 1, { phrases: [`give ${IT} (achievements|trophies)`, `make ${IT} track achievements`], says: 'give it achievements', tests: [['give it achievements'], ['make it track achievements']] }),
   bh('cutscene', 1, { phrases: [`give ${IT} a cutscene`, `make ${IT} play (a cutscene|a cinematic)`], says: 'give it a cutscene', tests: [['give it a cutscene'], ['make it play a cinematic']] }),
+  bh('equipment', 1, { phrases: [`give ${IT} (equipment|gear slots|equipment slots)`, `let ${IT} equip gear`], says: 'give it equipment slots', tests: [['give it equipment'], ['let it equip gear']] }),
+  bh('equipment', 2, { phrases: [`give ${IT} equipment slots for {slots}`], slots: { slots: s('text') }, says: 'give it equipment slots for {slots}', tests: [['give it equipment slots for weapon', { slots: 'weapon' }]] }),
+  bh('pathFollower', 1, { phrases: [`make ${IT} a (waypoint walker|waypoint follower|tower defence creep|creep)`], says: 'make it a waypoint walker', tests: [['make it a waypoint walker'], ['make it a creep']] }),
+  bh('pathFollower', 2, { phrases: [`make ${IT} walk (along|through) [the] waypoints {points}`], slots: { points: s('text') }, says: 'make it walk along the waypoints {points}', tests: [['make it walk along the waypoints Gate', { points: 'Gate' }]] }),
   bh('inventory', 1, {
       phrases: [`give ${IT} (an inventory|a bag|a backpack)`, `make ${IT} carry (things|items|stuff)`, 'add an inventory'],
       says: 'give it a bag',
