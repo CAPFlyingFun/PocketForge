@@ -322,12 +322,11 @@ interface KickUniforms {
   units: { value: THREE.Matrix3 };
 }
 /**
- * 🫀 At most this many live bodies run at once (each is the builder's room, hidden, some 290 MB while it runs): ONE on a
- * phone (a finger and no mouse or trackpad beside it), two on a computer -- a main character's. GAME TUNING.
+ * 🫀 At most this many live bodies run at once. It was ONE on a phone and two on a computer (a guess at memory); Joshua's
+ * phone runs several (the builder, Galaxy Defenders and TRADDOMIUM do), so it is the same everywhere now: a high ceiling that
+ * only stops a runaway game, not a limit on a phone. GAME TUNING.
  */
-export const LIVE_BODY_MOST = (() => {
-  try { return matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches ? 1 : 2; } catch { return 2; }
-})();
+export const LIVE_BODY_MOST = 12;
 /** A copy's live body: opening, running, or why it couldn't open. */
 interface BodySlot { body: LiveBody | null; failed: string; seen: number; stepped: number; started: number }
 
