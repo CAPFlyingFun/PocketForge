@@ -7,7 +7,13 @@
  *   FIT        his red lines: 0% on her all the way to its hem, 100% straight from her hips, and between them that
  *              share of the way from her to the cloth (`skirtDraft.SKIRT_FIT`)
  *   FLARE      how far it opens from where it is let go: 0% falls straight, 100% a full skirt
- *   HELD AT    its four anchors, each on or off (his: "front/back/both sides"; all off, it falls)
+ *   TIGHTNESS  its waist cord (2026-12-03, his: "you can adjust how tight or loose to set it, but the default is just
+ *              enough to stop it from falling"; `skirt/waistCord.ts`): 50% just holds, looser slides lower on her hips,
+ *              tighter grips harder -- no cut: the cord's length changes as a finger drags
+ *   HELD AT    her two hips, each on or off (2026-12-03, his: "try only the side hip points… and not front and back":
+ *              a skirt's top is latched there, `skirtDraft.SKIRT_LATCH`; both off, it falls)
+ *   LET IT FALL  the skirt let fall off her to the floor, and PUT IT BACK ON (2026-12-03, his: "only if you allow it (a
+ *              toggle or button)"): its cord let out wide, her skin's hold off -- a game's moment, not kept with her
  *   SKIRT DEFAULTS   the outfit's own skirt again
  *
  * A SKIRT IS CUT AGAIN FOR EVERY ONE OF THEM, so a slider reports every move with `final` false -- the room shows it,
@@ -23,6 +29,7 @@
  * 30 px tall. Colours are the room's `--sl-*` tokens. Plain DOM: it reads the skirt's constants, never the room.
  */
 import { SKIRT_CUT, anchorsOf, clampSkirt, fitOf, type SkirtAnchors, type SkirtSettings } from './skirt/skirtDraft';
+import { SKIRT_CORD, cordLength, tightOf } from './skirt/waistCord';
 
 /** Her own heights, metres from the floor as she stands at rest: her hip, knee and ankle joints. */
 export interface SkirtMeasures { readonly hip: number; readonly knee: number; readonly ankle: number }
@@ -37,12 +44,20 @@ export interface SkirtPanelHooks {
   readonly change: (next: SkirtSettings, final: boolean) => void;
   /** Her landmarks for the lines; null until a skirt is cut for her. */
   readonly measures: () => SkirtMeasures | null;
+  /**
+   * LET IT FALL (2026-12-03, his: "Loose should allow it to fall off completely… but like, only if you allow it (a toggle
+   * or button)… so like in games where they have a bikini under their outfits, the skirt can drop"): whether it is let
+   * fall now, and to let it fall or put it back on her. Absent: no such button.
+   */
+  readonly fall?: { readonly on: () => boolean; readonly set: (on: boolean) => void };
 }
 
 /** `data-field` of each slider's line (its input follows it), for a probe. */
-export const SKIRT_PANEL_FIELD = Object.freeze({ length: 'sarahlab-skirt-length', fit: 'sarahlab-skirt-fit', flare: 'sarahlab-skirt-flare' });
+export const SKIRT_PANEL_FIELD = Object.freeze({ length: 'sarahlab-skirt-length', fit: 'sarahlab-skirt-fit', flare: 'sarahlab-skirt-flare', tight: 'sarahlab-skirt-tight' });
 /** `data-action` of each button: `${lengthStop}<id>`, `${fitStop}<id>`, `${anchor}<front|back|left|right>`. */
-export const SKIRT_PANEL_ACTION = Object.freeze({ lengthStop: 'sarahlab:skirt:length:', fitStop: 'sarahlab:skirt:fit:', anchor: 'sarahlab:skirt:anchor:', defaults: 'sarahlab:skirt:defaults' });
+export const SKIRT_PANEL_ACTION = Object.freeze({ lengthStop: 'sarahlab:skirt:length:', fitStop: 'sarahlab:skirt:fit:', anchor: 'sarahlab:skirt:anchor:', defaults: 'sarahlab:skirt:defaults', fall: 'sarahlab:skirt:fall' });
+/** The LET IT FALL button's words, let fall or not. */
+export const FALL_LABEL = Object.freeze({ on: 'PUT IT BACK ON', off: 'LET IT FALL' });
 /** The panel's `data-role`. */
 export const SKIRT_PANEL_ROLE = 'sarahlab-skirt-panel';
 /** Ends a line while a finger drags its slider. */
@@ -61,7 +76,9 @@ export const SKIRT_LENGTH_STOPS: readonly SkirtStop[] = Object.freeze([
 export const SKIRT_FIT_STOPS: readonly SkirtStop[] = Object.freeze([
   { id: 'tight', label: 'TIGHT', at: 0 }, { id: 'half', label: 'HALF', at: 0.5 }, { id: 'straight', label: 'STRAIGHT', at: 1 },
 ]);
-const ANCHORS: readonly (readonly [keyof SkirtAnchors, string])[] = [['front', 'FRONT'], ['back', 'BACK'], ['left', 'LEFT'], ['right', 'RIGHT']];
+// (her front and back were anchors too until 2026-12-03: a skirt's top is latched at her two hips now, and a save that
+//  let one of them go keeps it, read by nothing)
+const ANCHORS: readonly (readonly [keyof SkirtAnchors, string])[] = [['left', 'LEFT'], ['right', 'RIGHT']];
 
 // ------------------------------------------------------------------------------------------------ the lines
 
@@ -95,6 +112,11 @@ export function fitLine(fit: number, dragging = false): string {
   return `FIT · ${p}% · ${p < 50 ? 'close to her' : p > 50 ? 'loose' : 'half-way'}${tail}`;
 }
 /** FLARE at `flare` (0..1). */
+/** TIGHTNESS at `tight` (0..1): the cord's own length against the ring as cut. */
+export function tightLine(tight: number): string {
+  const p = Math.round(tight * 100), d = Math.round(SKIRT_CORD.tight * 100), than = Math.round((cordLength(1, tight) / cordLength(1, SKIRT_CORD.tight) - 1) * 1000) / 10;
+  return `TIGHTNESS · ${p}% · ${p === d ? 'just holds' : p < d ? `looser, ${than}% longer · slides lower` : `tighter, ${-than}% shorter · grips harder`}`;
+}
 export function flareLine(flare: number, dragging = false): string {
   const p = percent(flare);
   return `FLARE · ${p <= 0 ? 'none · falls straight' : p >= 100 ? '100% · a full skirt' : `${p}%`}${dragging ? LET_GO_TO_CUT : ''}`;
@@ -114,8 +136,9 @@ const SLIDERS: Readonly<Record<SliderKey, SliderSpec>> = Object.freeze({
   length: { name: 'Skirt length', get: (s) => s.length, set: (s, x) => ({ ...s, length: x }), line: (x, _s, m, d) => lengthLine(x, m, d), presets: { stops: SKIRT_LENGTH_STOPS, action: SKIRT_PANEL_ACTION.lengthStop } },
   fit: { name: 'Skirt fit', get: (s) => fitOf(s), set: (s, x) => ({ ...s, fit: x }), line: (x, _s, _m, d) => fitLine(x, d), presets: { stops: SKIRT_FIT_STOPS, action: SKIRT_PANEL_ACTION.fitStop } },
   flare: { name: 'Skirt flare', get: (s) => s.flare, set: (s, x) => ({ ...s, flare: x }), line: (x, _s, _m, d) => flareLine(x, d) },
+  tight: { name: 'Waist cord tightness', get: (s) => tightOf(s), set: (s, x) => ({ ...s, tight: x }), line: (x) => tightLine(x) },
 });
-const ORDER: readonly SliderKey[] = ['length', 'fit', 'flare'];
+const ORDER: readonly SliderKey[] = ['length', 'fit', 'flare', 'tight'];
 
 // ------------------------------------------------------------------------------------------------ the look
 // (the new tee's panel's, `garmentPanel.ts`: the room's own controls in the theme's tokens, held to a narrow column)
@@ -185,6 +208,13 @@ export class SkirtPanel {
     body.append(hold, row);
     const foot = el('div', ROW_CSS);
     foot.style.marginTop = '6px';
+    const fall = this.hooks.fall;
+    if (fall) {
+      const b = this.fallButton = el('button', CHIP_CSS);
+      b.type = 'button'; b.dataset.action = SKIRT_PANEL_ACTION.fall; b.textContent = FALL_LABEL.off; b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', (e) => { e.stopPropagation(); if (this.disposed) return; fall.set(!fall.on()); this.refresh(); });
+      foot.appendChild(b);
+    }
     foot.appendChild(this.button('SKIRT DEFAULTS', SKIRT_PANEL_ACTION.defaults, () => this.hooks.own(), false));
     body.appendChild(foot);
     this.element.appendChild(body);
@@ -206,7 +236,10 @@ export class SkirtPanel {
     const m = this.hooks.measures();
     for (const c of this.sliders.values()) this.show(c, s, m);
     this.light(s);
+    const f = this.hooks.fall, b = this.fallButton;
+    if (f && b) { const on = f.on(); b.textContent = on ? FALL_LABEL.on : FALL_LABEL.off; b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
   }
+  private fallButton: HTMLButtonElement | null = null;
 
   dispose(): void {
     this.disposed = true;

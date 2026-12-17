@@ -21,6 +21,7 @@
 import type { LayerDetail } from './detailMaterials';
 import type { CoverageParams } from './paintTemplates';
 import { hexToLinear } from './fabricTint';
+import type { Accent, Finish } from './accents';
 export type FabricLayout = 'grid' | 'strips';
 export type FabricFamilyId = 'jersey' | 'athletic' | 'sweater' | 'ribbed' | 'pantyhose' | 'flat';
 
@@ -124,6 +125,13 @@ export interface FabricChoice {
   readonly stitch: number;
   /** 1 opaque; lower is see-through on a garment, a lighter coat when painted on. Null: the family's own default. */
   readonly opacity: number | null;
+  /**
+   * HOW IT TAKES THE LIGHT (`accents.ts` `Finish`: GLOSS, METAL, SHIMMER; Joshua, 2026-12-15). Absent, or a number of it
+   * absent: the fabric's own, as before.
+   */
+  readonly finish?: Finish;
+  /** ITS ACCENTS (`accents.ts`): stripes, bands, panels and body-part shapes drawn over a painted piece. Absent: none. */
+  readonly accents?: readonly Accent[];
 }
 
 export const DEFAULT_CHOICE: FabricChoice = Object.freeze({ fabric: null, match: true, trim: null, stitch: 1, opacity: null });

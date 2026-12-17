@@ -31,6 +31,7 @@
  */
 import { dressForm, hullAt } from '../garment/measure';
 import type { BodyInput } from '../garment/types';
+import { SKIRT_CORD, tightOf } from './waistCord';
 
 export type SkirtTop = 'over' | 'under';
 export interface SkirtSettings {
@@ -56,6 +57,11 @@ export interface SkirtSettings {
    * was before it. Between: that share of the way from the one to the other (`SKIRT_FIT`). Absent: 1.
    */
   readonly fit?: number;
+  /**
+   * ITS WAIST CORD'S TIGHTNESS (`waistCord.ts`; Joshua, 2026-12-03: "you can adjust how tight or loose to set it, but the
+   * default is just enough to stop it from falling"): 0 loose .. 1 tight. Absent: the cord's own (50%, just holds).
+   */
+  readonly tight?: number;
 }
 /** A skirt's FIT as a number: 1, straight from her hips, where it says nothing (every skirt before there was one). */
 export const fitOf = (s: { readonly fit?: number | undefined }): number => (Number.isFinite(s.fit) ? Math.min(1, Math.max(0, s.fit!)) : 1);
@@ -86,11 +92,13 @@ export const clampSkirt = (s: Partial<SkirtSettings>): SkirtSettings => ({
   ...((() => { const k = anchorsOf(s); return k.front && k.back && k.left && k.right ? {} : { anchors: k }; })()),
   // (...and straight from her hips by saying nothing, the same)
   ...(fitOf(s) < 1 ? { fit: fitOf(s) } : {}),
+  // (...and its cord as tight as the cord's own by saying nothing)
+  ...(Math.abs(tightOf(s) - SKIRT_CORD.tight) > 5e-4 ? { tight: tightOf(s) } : {}),
 });
 /** Two skirts cut the same: every number of theirs, their anchors and their fit said or not. */
 export function sameSkirt(a: Partial<SkirtSettings>, b: Partial<SkirtSettings>): boolean {
   const x = clampSkirt(a), y = clampSkirt(b), p = anchorsOf(x), q = anchorsOf(y);
-  return x.top === y.top && x.tucked === y.tucked && Math.abs(x.length - y.length) < 5e-4 && Math.abs(x.flare - y.flare) < 5e-4 && Math.abs(fitOf(x) - fitOf(y)) < 5e-4
+  return x.top === y.top && x.tucked === y.tucked && Math.abs(x.length - y.length) < 5e-4 && Math.abs(x.flare - y.flare) < 5e-4 && Math.abs(fitOf(x) - fitOf(y)) < 5e-4 && Math.abs(tightOf(x) - tightOf(y)) < 5e-4
     && p.front === q.front && p.back === q.back && p.left === q.left && p.right === q.right;
 }
 
@@ -108,7 +116,7 @@ export function readSkirtRecord(v: unknown): SkirtRecord | null {
   if (r.version !== SKIRT_RECORD_VERSION || typeof r.settings !== 'object' || r.settings === null) return null;
   const q = r.settings as Record<string, unknown>, num = (x: unknown): number => (typeof x === 'number' ? x : NaN), k = (typeof q.anchors === 'object' && q.anchors !== null ? q.anchors : {}) as Record<string, unknown>;
   return { version: SKIRT_RECORD_VERSION, settings: clampSkirt({
-    top: q.top === 'under' ? 'under' : 'over', tucked: q.tucked !== false, length: num(q.length), flare: num(q.flare), fit: num(q.fit),
+    top: q.top === 'under' ? 'under' : 'over', tucked: q.tucked !== false, length: num(q.length), flare: num(q.flare), fit: num(q.fit), tight: num(q.tight),
     anchors: { front: k.front !== false, back: k.back !== false, left: k.left !== false, right: k.right !== false },
   }) };
 }
@@ -233,6 +241,55 @@ export interface SkirtDraft {
   readonly heldRows: number;
   /** the share of its columns the under-belly waistband's line crossed (`SKIRT_LINE`): 1 all round her; 0 with no line handed in, or a skirt over her belly; under `SKIRT_LINE.least`, the line was not used */
   readonly lineFound: number;
+  /** LATCHED AT HER HIPS (`SKIRT_LATCH`): its ring straight from her two hip latches to her front and to her back, carried whole by her hips; false, each ring point held to its own spot of her skin, as until 2026-12-03 */
+  readonly latched: boolean;
+}
+
+/**
+ * ITS TOP IS LATCHED AT HER HIPS, AND STRAIGHT FROM THERE (Joshua, 2026-12-03, of the skirts' tops bowing as she sits:
+ * "All skirts should be a straight line all around to be honest, not bow up… would removing the back and front points
+ * help with that, and maybe try only the side hip points… then, don't have to worry about trying to link or not link
+ * front and back to different poses"; with a picture of a bikini bottom latched at each hip, its top running from the
+ * latch under her belly in front and across the top of her seat behind: "if you look at the side where it connects,
+ * that bottom would be like the top of the skirt and it would be held on at the sides"). Under her belly, the ring is:
+ * - at her SIDES, where the under-belly waistband's line crosses them (`SKIRT_LINE`): the two latches;
+ * - IN FRONT, one straight line (seen from her side) from the latches down under her belly: as steep as the line needs
+ *   to stay at or under that waistband's line over all of her front (so it never crosses onto her belly), which follows
+ *   her belly down as it grows;
+ * - BEHIND, one straight line from the latches across her back, `backDrop` lower at her back's middle (0: level with them);
+ * and the whole ring is carried by her hips (`clothSkirt.ts`, her pelvis), never by her skin spot by spot: no pose bends it.
+ * GAME TUNING (metres, and a share of her front's reach): `backDrop`; `underLine`, how far under the waistband's line her
+ * reach is her skin's own (on it, the line's: `ringReach`); `frontFrom`, from how far forward of the latches
+ * her front's columns say how steep the front is (nearer the latches the line and the waistband are one, and a ratio of
+ * two small numbers is noise).
+ */
+export const SKIRT_LATCH = Object.freeze({ backDrop: 0, frontFrom: 0.3, underLine: 0.03 });
+
+/**
+ * THE RING'S HEIGHTS, LATCHED (`SKIRT_LATCH`): `y` the waistband's line's height at each of `cols` columns round her (the
+ * first her front, a quarter round her +x side), `z` how far forward of her middle each column's point is (metres).
+ * The latches are the two side columns'; the front a straight line from them, the back another. Hands back the heights
+ * and the front's slope (metres down a metre forward, + going down) and the side height, so a second pass can lay the
+ * same lines at the ring's own reach.
+ */
+export function latchedHeights(y: ArrayLike<number>, z: ArrayLike<number>, cols: number, latch: { readonly side?: number; readonly frontSlope?: number } = {}): { readonly y: Float64Array; readonly side: number; readonly frontSlope: number; readonly backSlope: number } {
+  const q = Math.round(cols / 4), side = latch.side ?? (y[q % cols] + y[(3 * q) % cols]) / 2;
+  const zSide = (z[q % cols] + z[(3 * q) % cols]) / 2;
+  let zFront = 0, zBack = 0;
+  for (let c = 0; c < cols; c++) { const d = z[c] - zSide; if (d > zFront) zFront = d; if (-d > zBack) zBack = -d; }
+  let frontSlope = latch.frontSlope ?? 0;
+  if (latch.frontSlope === undefined && zFront > 1e-6) {
+    // (the steepest the line needs to be anywhere over her front to stay at or under the waistband's line)
+    for (let c = 0; c < cols; c++) { const d = z[c] - zSide; if (d < SKIRT_LATCH.frontFrom * zFront) continue; const k = (side - y[c]) / d; if (k > frontSlope) frontSlope = k; }
+  }
+  const backSlope = zBack > 1e-6 ? SKIRT_LATCH.backDrop / zBack : 0, out = new Float64Array(cols);
+  for (let c = 0; c < cols; c++) { const d = z[c] - zSide; out[c] = d >= 0 ? side - frontSlope * d : side + backSlope * d; }
+  return { y: out, side, frontSlope, backSlope };
+}
+/** How much of the ring's hold there is at angle `a` round her, LATCHED (`SKIRT_LATCH`): her two hips alone -- each holds its half, easing to half at her front and back; both on, all of it. */
+export function latchShare(anchors: SkirtAnchors, a: number): number {
+  const w = (1 + Math.sin(a)) / 2;
+  return (anchors.left ? w : 0) + (anchors.right ? 1 - w : 0);
 }
 
 /**
@@ -424,7 +481,7 @@ export function heldSpans(d: Pick<SkirtDraft, 'count' | 'columns' | 'heldRows'> 
  * shaped (`SKIRT_LINE`; one a point of `body.positions`). Without it, or where that line is not found round her, the
  * ring is at `SKIRT_TOPS`' heights.
  */
-export function draftSkirt(body: BodyInput, settings: SkirtSettings, inside: ArrayLike<number> | null = null): SkirtDraft {
+export function draftSkirt(body: BodyInput, settings: SkirtSettings, inside: ArrayLike<number> | null = null, latch = true): SkirtDraft {
   const C = SKIRT_CUT, s = clampSkirt(settings), J = body.joints, anchors = anchorsOf(s);
   const hipY = (J.hip[0][1] + J.hip[1][1]) / 2, trunk = J.neck[1] - hipY;
   if (!(trunk > 0.2)) throw new RangeError(`draftSkirt: her trunk reads ${trunk} m`);
@@ -436,7 +493,8 @@ export function draftSkirt(body: BodyInput, settings: SkirtSettings, inside: Arr
   let hemY = hemOf(J, s.length);
   // UNDER HER BELLY, ON THE UNDER-BELLY WAISTBAND'S OWN LINE (`SKIRT_LINE`): the ring's heights and how far out it is,
   // off her skin itself; and under it only her skin under that line
-  let under: { readonly form: BodyInput; readonly r: Float64Array; readonly cz: number } | null = null, lineFound = 0;
+  let under: { readonly form: BodyInput; readonly r: Float64Array; readonly cz: number; readonly y: ArrayLike<number> } | null = null, lineFound = 0;
+  let latched: { side: number; frontSlope: number; backSlope: number } | null = null;
   if (s.top === 'under' && inside && inside.length * 3 === body.positions.length) {
     const cut = underLine(body, inside, SKIRT_LINE.inside);
     let zMin = Infinity, zMax = -Infinity;
@@ -445,10 +503,15 @@ export function draftSkirt(body: BodyInput, settings: SkirtSettings, inside: Arr
       const cz = (zMin + zMax) / 2, on = ringOn(cut.line, 0, cz, cols);
       lineFound = on.found;
       if (on.found >= SKIRT_LINE.least) {
-        const y = evened(on.y, SKIRT_LINE.smooth), r = evened(on.r, SKIRT_LINE.smooth);
+        const r = evened(on.r, SKIRT_LINE.smooth);
+        let y: ArrayLike<number> = evened(on.y, SKIRT_LINE.smooth);
+        const lineY = y;
+        // LATCHED AT HER HIPS (`SKIRT_LATCH`): straight from the latches, first at the line's own reach (a second pass,
+        // below, lays the same lines at the ring's)
+        if (latch) { const l = latchedHeights(y, Array.from(r, (v, c) => Math.cos((c / cols) * Math.PI * 2) * v), cols); y = l.y; latched = { side: l.side, frontSlope: l.frontSlope, backSlope: l.backSlope }; }
         lowest = Infinity; highest = -Infinity;
         for (let c = 0; c < cols; c++) { ringY[c] = y[c]; if (y[c] < lowest) lowest = y[c]; if (y[c] > highest) highest = y[c]; }
-        under = { form: cut.covered, r, cz };
+        under = { form: cut.covered, r, cz, y: lineY };
       }
     }
   }
@@ -472,6 +535,33 @@ export function draftSkirt(body: BodyInput, settings: SkirtSettings, inside: Arr
     const f = Math.min(levels - 1, Math.max(0, (y - form.y0) / form.step)), i = Math.min(levels - 1, Math.floor(f)), j = Math.min(levels - 1, i + 1), p = table[i * cols + c], q = table[j * cols + c];
     return p !== p ? (q !== q ? 0 : q) : q !== q ? p : p + (f - i) * (q - p);
   };
+  // (LATCHED: each column's ring point found ON the two straight lines, at her outline's own reach there -- where, in
+  // that column's upright half-plane, her outline `ease` off her meets the line: the first crossing going up from under
+  // the waistband's line, so never above it. Laid at the waistband line's reach instead, the ring's own reach under a
+  // belly is another, and seen from her side it bent 3 cm at her 100% (MEASURED on her body file))
+  // (HER REACH UNDER A LATCHED RING: at the waistband's line itself her skin under it is cut there, and a slice of it at
+  // that height holds only the cut's edge -- MEASURED on her body file, 8.6 cm at her sides where she is 16.6 -- so on
+  // the line it is the line's own reach, and 3 cm and more under it her skin's, eased between)
+  const ringReach = (c: number, y: number): number => {
+    if (!under || !latched) return reachAt(c, y);
+    const w = Math.min(1, Math.max(0, (under.y[c] - y) / SKIRT_LATCH.underLine));
+    return under.r[c] + (reachAt(c, y) - under.r[c]) * w;
+  };
+  if (latched) {
+    const e = s.tucked ? C.easeTucked : C.ease, lo0 = form.y0 + 1e-4;
+    for (let c = 0; c < cols; c++) {
+      const k = Math.cos((c / cols) * Math.PI * 2), slope = k >= 0 ? latched.frontSlope : -latched.backSlope;
+      const f = (y: number) => y - (latched!.side - slope * k * (ringReach(c, y) + e));
+      const top = ringY[c];
+      if (!(f(top) >= 0)) continue;
+      let a = Math.max(lo0, top - 0.3), b = top;
+      // (up from under it in centimetre steps to the first crossing, then halved down to a tenth of a millimetre)
+      if (f(a) >= 0) { ringY[c] = a; continue; }
+      for (let y = a + 0.01; y < top; y += 0.01) { if (f(y) >= 0) { b = y; break; } a = y; }
+      for (let i = 0; i < 20 && b - a > 1e-4; i++) { const m = (a + b) / 2; if (f(m) >= 0) b = m; else a = m; }
+      ringY[c] = b;
+    }
+  }
   // THE NEAREST OF HER OUTLINE, `ease` off it, TO A POINT OF THE CLOTH AS CUT, at a height (between two slices: between
   // their two; a slice with nothing of her takes the other's; a point the outline holds, or nearer it than `ease`, is
   // its own): where a point of the ON-HER cut is laid (`SKIRT_FIT`, "each point's place is the nearest of her").
@@ -492,8 +582,8 @@ export function draftSkirt(body: BodyInput, settings: SkirtSettings, inside: Arr
   // FIT (`SKIRT_FIT`): under 1 its second cut, ON HER (`hug`), beside the cloth's own, which is as it always was
   const fit = fitOf(s), hug = fit < 1 ? new Float32Array(count * 3) : null, on = [0, 0];
   for (let c = 0; c < cols; c++) {
-    const a = (c / cols) * Math.PI * 2, y0 = ringY[c], held = anchorShare(anchors, a);
-    const r0 = (under ? under.r[c] : reachAt(c, y0)) + ease;
+    const a = (c / cols) * Math.PI * 2, y0 = ringY[c], held = latched ? latchShare(anchors, a) : anchorShare(anchors, a);
+    const r0 = (under && !latched ? under.r[c] : ringReach(c, y0)) + ease;
     let widest = r0;
     for (let r = 0; r < rows; r++) {
       const y = y0 + (hemY - y0) * (r / (rows - 1)), drop = y0 - y;
@@ -522,5 +612,5 @@ export function draftSkirt(body: BodyInput, settings: SkirtSettings, inside: Arr
     if ((r + c) & 1) { triangles[t++] = p00; triangles[t++] = p11; triangles[t++] = p01; triangles[t++] = p00; triangles[t++] = p10; triangles[t++] = p11; }
     else { triangles[t++] = p00; triangles[t++] = p10; triangles[t++] = p01; triangles[t++] = p01; triangles[t++] = p10; triangles[t++] = p11; }
   }
-  return { count, columns: cols, rows, rest, triangles, pin, ringY, hemY, fit, hug, heldRows: hug ? rows : 1, axis: [cx, cz], lineFound };
+  return { count, columns: cols, rows, rest, triangles, pin, ringY, hemY, fit, hug, heldRows: hug ? rows : 1, axis: [cx, cz], lineFound, latched: !!latched };
 }

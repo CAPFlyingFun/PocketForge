@@ -17,7 +17,7 @@ import { BODY_REGIONS, type BodyMap } from './bodyRegions';
 import { leotardFrontStencil } from './leotardStencil';
 import { bikiniBottomField } from './bikiniBottomStencil';
 import { ATHLETIC_BOTTOM, athleticBottomCarry, athleticBottomField } from './athleticBottomStencil';
-import { CHEST_CUTOUT, NECK_RANGE, NECK_STYLES, SHIRT_HEM_BAND, type CutoutParams, TOP_OUTLINES, cutCoverage, hasNoHem, isCutTop, isOnePiece, takesTurtleneck, topCut, topCutSpec, type CutTopKind, type NeckStyle, type TopBands, type TopCut, type TopFrame } from './topCut';
+import { CHEST_CUTOUT, NECK_RANGE, NECK_STYLES, SHIRT_HEM_BAND, SIDE_STRAPS, type CutoutParams, type StrapParams, TOP_OUTLINES, armholeSize, cutCoverage, hasNoHem, isCutTop, isOnePiece, takesTurtleneck, topCut, topCutSpec, type CutTopKind, type NeckStyle, type TopBands, type TopCut, type TopFrame } from './topCut';
 import { waistLine, type LowBands } from './bottomCut';
 import { TOP_DETAIL_STYLES, topDetailSpec, type TopDetailName, type TopDetailSpec } from './topDetails';
 
@@ -48,6 +48,20 @@ export interface CoverageParams {
    * (`bottomCut.gussetAt`): a stride pulls the two legs' openings apart there.
    */
   readonly legOpen?: { readonly outer: number; readonly front: number; readonly inner: number; readonly back: number; readonly gusset?: number } | null;
+  /**
+   * Legwear's TOP SLANTED round the thigh (`bottomCut.LEG_SLANT`; Joshua, 2026-12-08, his Breezy against his reference:
+   * "the leggings slant"): 0 a flat ring at LEG TOP, as always; 1 the reference's -- highest at the outside of the
+   * thigh, then the back, the front, lowest on the inside -- LEG TOP the mean of the four. Absent: 0.
+   */
+  readonly legSlant?: number | null;
+  /** A drawn tee's ARMHOLE with no sleeve (`topCut.armholeSize`): 0 the smallest, 1 the largest. Absent: its default. (Not `armhole`, an outline's own.) */
+  readonly armOpening?: number | null;
+  /**
+   * A crop top's SIDE STRAPS (`topCut.SIDE_STRAPS`; Joshua, 2026-12-08, his Breezy: "the side belt/strap connector"): their
+   * width (metres; 0 none), how far round her from her front (degrees) and how low they go (metres over her hip joints).
+   * Absent or null: none.
+   */
+  readonly straps?: StrapParams | null;
   /** Lower body: carry on over the feet. */
   readonly feet: boolean;
   /** Upper body: hem at front and back, neckline at front and back, on the trunk (null: no upper part). */
@@ -721,7 +735,7 @@ export const BAND_DIAL = Object.freeze({ min: 0.5, max: 12, unset: 3,
    * breaks up in the fold under her belly. Its cause is not looked for yet. */
   hoopMax: 1.5 });
 /** The sliders a template offers, and the parameter each moves. */
-export interface CoverageDial { readonly id: 'rise' | 'riseBack' | 'band' | 'legCut' | 'legEnd' | 'legStart' | 'hem' | 'length' | 'neck' | 'neckline' | 'neckWidth' | 'cutoutWidth' | 'cutoutHeight' | 'cutoutDrop' | 'sleeve'; readonly name: string; readonly min: number; readonly max: number }
+export interface CoverageDial { readonly id: 'rise' | 'riseBack' | 'band' | 'legCut' | 'legEnd' | 'legStart' | 'legSlant' | 'armOpening' | 'strapWidth' | 'strapRound' | 'strapDown' | 'hem' | 'length' | 'neck' | 'neckline' | 'neckWidth' | 'cutoutWidth' | 'cutoutHeight' | 'cutoutDrop' | 'sleeve'; readonly name: string; readonly min: number; readonly max: number }
 export const COVERAGE_DIALS: readonly CoverageDial[] = Object.freeze([
   { id: 'rise', name: 'WAISTBAND (FRONT)', min: -0.2, max: 0.7 },
   { id: 'riseBack', name: 'HIPS & BACK RISE', min: 0, max: 0.6 },
@@ -729,6 +743,8 @@ export const COVERAGE_DIALS: readonly CoverageDial[] = Object.freeze([
   // half as thick… or better yet, make it adjustable once it's working properly")
   { id: 'band', name: 'EDGING WIDTH (CM)', min: BAND_DIAL.min, max: BAND_DIAL.max },
   { id: 'legStart', name: 'LEG TOP', min: 0, max: 0.95 },
+  // (legwear's top slanted round the thigh, the outside highest: `bottomCut.LEG_SLANT`)
+  { id: 'legSlant', name: 'SLANT · OUTSIDE HIGHER', min: 0, max: 1 },
   { id: 'legEnd', name: 'LEG LENGTH', min: 0, max: 1 },
   { id: 'legCut', name: 'LEG CUT HEIGHT', min: -0.2, max: 0.35 },
   { id: 'hem', name: 'HEM / BELLY', min: -0.3, max: 0.75 },
@@ -742,7 +758,22 @@ export const COVERAGE_DIALS: readonly CoverageDial[] = Object.freeze([
   { id: 'cutoutHeight', name: 'CUTOUT HEIGHT (CM)', min: CHEST_CUTOUT.range.height[0] * 100, max: CHEST_CUTOUT.range.height[1] * 100 },
   { id: 'cutoutDrop', name: 'CUTOUT DROP (CM UNDER HER NECK)', min: CHEST_CUTOUT.range.drop[0] * 100, max: CHEST_CUTOUT.range.drop[1] * 100 },
   { id: 'sleeve', name: 'SLEEVE', min: -0.05, max: 1 },
+  // (a drawn tee's armhole with its SLEEVE at its least: `topCut.TEE_ARMHOLE`)
+  { id: 'armOpening', name: 'ARMHOLE · NO SLEEVE', min: 0, max: 1 },
+  // (a crop top's side straps, in CENTIMETRES and DEGREES on her: `topCut.SIDE_STRAPS`)
+  { id: 'strapWidth', name: 'SIDE STRAPS · WIDTH (CM)', min: 0, max: SIDE_STRAPS.most * 100 },
+  { id: 'strapRound', name: 'SIDE STRAPS · ROUND HER (°)', min: SIDE_STRAPS.roundRange[0], max: SIDE_STRAPS.roundRange[1] },
+  { id: 'strapDown', name: 'SIDE STRAPS · DOWN TO (CM OVER HER HIPS)', min: SIDE_STRAPS.downRange[0] * 100, max: SIDE_STRAPS.downRange[1] * 100 },
 ].map((d) => Object.freeze(d)) as CoverageDial[]);
+
+/**
+ * BREEZY'S UNFINISHED PIECES, OFF ON THE SITE (Joshua, 2026-12-08: "hold off on doing clothing, let me have the GDM agent do
+ * it instead"; handed over unfinished on claude-work, CLAUDE.md "Breezy"): a sleeveless tee's ARMHOLE (`topCut.TEE_ARMHOLE`),
+ * a crop top's SIDE STRAPS (`topCut.SIDE_STRAPS`) and legwear's top SLANTED (`bottomCut.LEG_SLANT`) are drawn and offered in
+ * the work preview alone (`__CCBS_PREVIEW__`, as `GAME_PARKED_ON` is); on the site a tee at its least SLEEVE is as v0.9.93
+ * had it, and none of the three is a dial. Mutable for a test alone.
+ */
+export const BREEZY_WIP = { on: typeof __CCBS_PREVIEW__ !== 'undefined' && __CCBS_PREVIEW__ };
 
 /** Which dials a set of parameters uses. */
 export function dialsFor(p: CoverageParams): CoverageDial['id'][] {
@@ -750,7 +781,7 @@ export function dialsFor(p: CoverageParams): CoverageDial['id'][] {
   if (p.riseFront !== null && p.riseFront > -5 && p.riseFront < 1) out.push('rise', 'riseBack');
   // (its band's depth where its edges are drawn: `bottomCut.isDrawnBottom`)
   if (p.riseFront !== null && p.riseFront > -5 && p.riseFront < 1 && p.hemFront === null && p.neckFront === null && !p.legCut && !p.outline) out.push('band');
-  if (p.riseFront !== null && p.legStart > 0) out.push('legStart');
+  if (p.riseFront !== null && p.legStart > 0) out.push('legStart', ...(BREEZY_WIP.on ? ['legSlant'] as const : []));
   // (a one-piece's leg openings are DRAWN, her bikini bottom's own two: no height to move until his line can be -- `isOnePiece`)
   if (p.legCut) { if (!isOnePiece(p)) out.push('legCut'); } else if (p.riseFront !== null) out.push('legEnd');
   // (a shirt's length is a dial only while a painted shirt has any length to choose from: PAINTED_SHIRT_LONGEST)
@@ -760,6 +791,10 @@ export function dialsFor(p: CoverageParams): CoverageDial['id'][] {
   if (takesTurtleneck(p) && p.cutout) out.push('cutoutWidth', 'cutoutHeight', 'cutoutDrop');
   // (a top of an outline is sleeveless: its armholes are its own)
   if (p.hemFront !== null && !(p.top && (p.top in TOP_OUTLINES || p.top === 'bandeau'))) out.push('sleeve');
+  // (and its armhole, for when its sleeve is at its least: a drawn tee's, `topCut.TEE_ARMHOLE`)
+  if (BREEZY_WIP.on && p.hemFront !== null && takesTurtleneck(p) && !hasNoHem(p)) out.push('armOpening');
+  // (a crop top's side straps, down from its own hem: `topCut.SIDE_STRAPS`)
+  if (BREEZY_WIP.on && takesStraps(p)) out.push('strapWidth', 'strapRound', 'strapDown');
   return out;
 }
 
@@ -770,6 +805,7 @@ export function dialValue(p: CoverageParams, dial: CoverageDial['id']): number {
     case 'riseBack': return p.riseBack ?? 0;
     case 'band': return (p.lowBand?.waist ?? BAND_DIAL.unset / 100) * 100;
     case 'legStart': return p.legStart;
+    case 'legSlant': return p.legSlant ?? 0;
     case 'legEnd': return p.legEnd;
     case 'legCut': return p.legCut?.side ?? 0;
     case 'hem': return p.hemFront ?? 0;
@@ -781,6 +817,10 @@ export function dialValue(p: CoverageParams, dial: CoverageDial['id']): number {
     case 'cutoutHeight': return (p.cutout?.height ?? CHEST_CUTOUT.default.height) * 100;
     case 'cutoutDrop': return (p.cutout?.drop ?? CHEST_CUTOUT.default.drop) * 100;
     case 'sleeve': return p.sleeve;
+    case 'armOpening': return armholeSize(p.armOpening);
+    case 'strapWidth': return (p.straps?.width ?? 0) * 100;
+    case 'strapRound': return p.straps?.round ?? SIDE_STRAPS.round;
+    case 'strapDown': return (p.straps?.down ?? SIDE_STRAPS.down) * 100;
   }
 }
 export function withDial(p: CoverageParams, dial: CoverageDial['id'], value: number): CoverageParams {
@@ -790,6 +830,7 @@ export function withDial(p: CoverageParams, dial: CoverageDial['id'], value: num
     case 'riseBack': return { ...p, riseBack: value, riseSide: sideOf(p) + value - (p.riseBack ?? value) };
     case 'band': return { ...p, lowBand: { ...(p.lowBand ?? {}), waist: Math.min(p.lowBowl ? BAND_DIAL.hoopMax : BAND_DIAL.max, Math.max(BAND_DIAL.min, value)) / 100 } };
     case 'legStart': return { ...p, legStart: Math.min(value, p.legEnd) };
+    case 'legSlant': return { ...p, legSlant: Math.min(1, Math.max(0, value)) };
     case 'legEnd': return { ...p, legEnd: Math.max(value, p.legStart) };
     case 'legCut': return p.legCut ? { ...p, legCut: { ...p.legCut, side: value } } : p;
     case 'hem': return { ...p, hemFront: value, hemBack: (p.hemBack ?? value) + value - (p.hemFront ?? value) };
@@ -802,8 +843,16 @@ export function withDial(p: CoverageParams, dial: CoverageDial['id'], value: num
     case 'cutoutHeight': return p.cutout ? { ...p, cutout: { ...p.cutout, height: value / 100 } } : p;
     case 'cutoutDrop': return p.cutout ? { ...p, cutout: { ...p.cutout, drop: value / 100 } } : p;
     case 'sleeve': return { ...p, sleeve: value };
+    case 'armOpening': return { ...p, armOpening: armholeSize(value) };
+    case 'strapWidth': return { ...p, straps: { ...strapsOf(p), width: Math.min(SIDE_STRAPS.most, Math.max(0, value / 100)) } };
+    case 'strapRound': return { ...p, straps: { ...strapsOf(p), round: Math.min(SIDE_STRAPS.roundRange[1], Math.max(SIDE_STRAPS.roundRange[0], value)) } };
+    case 'strapDown': return { ...p, straps: { ...strapsOf(p), down: Math.min(SIDE_STRAPS.downRange[1], Math.max(SIDE_STRAPS.downRange[0], value / 100)) } };
   }
 }
+/** Whether a top takes side straps (`topCut.SIDE_STRAPS`): a crop top -- a tee whose hem is its own, above a shirt's LENGTH. */
+export const takesStraps = (p: CoverageParams): boolean => p.top === 'cropTee' && p.hemFront !== null && p.length === null;
+/** A top's side straps as its sliders have them, its width 0 (none) until WIDTH is moved. */
+const strapsOf = (p: CoverageParams): StrapParams => ({ width: p.straps?.width ?? 0, round: p.straps?.round ?? SIDE_STRAPS.round, down: p.straps?.down ?? SIDE_STRAPS.down });
 
 /** A dial's value held to its slider's range. */
 const onDial = (dial: CoverageDial['id'], v: number): number => { const d = COVERAGE_DIALS.find((x) => x.id === dial)!; return Math.min(d.max, Math.max(d.min, v)); };
@@ -999,7 +1048,9 @@ export function templateCut(map: BodyMap, p: CoverageParams, frame: TopFrame | n
   // (a shirt with a LENGTH has a stitched band at its hem unless it says otherwise -- the ringer's is none -- now its hem
   // is painted and not a drape's band: `PAINTED_SHIRT_DRAPE`)
   const q = p.length !== null && PAINTED_SHIRT_DRAPE === 'off' && p.band?.hem === undefined ? { ...p, band: { ...(p.band ?? {}), hem: SHIRT_HEM_BAND } } : p;
-  return topCut(topCutSpec(q, frame, hasNoHem(p) ? ONE_PIECE_HEM : p.length === null && p.hemFront !== null ? p.hemFront : shirtHem(map, p.length ?? 0)), frame);
+  // (Breezy's armhole and side straps: the work preview's alone, `BREEZY_WIP`)
+  const r = BREEZY_WIP.on ? q : { ...q, straps: null, noArmhole: true };
+  return topCut(topCutSpec(r, frame, hasNoHem(p) ? ONE_PIECE_HEM : p.length === null && p.hemFront !== null ? p.hemFront : shirtHem(map, p.length ?? 0)), frame);
 }
 /** A one-piece's "hem", on her trunk (0 her hip joints, 1 the base of her neck): under the floor. */
 export const ONE_PIECE_HEM = -4;

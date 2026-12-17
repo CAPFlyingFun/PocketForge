@@ -20,6 +20,9 @@ import * as THREE from 'three';
 import type { ShapeFields } from '../view/bodyShapeView';
 import { DETAIL_LOOK, DETAIL_PACK, topDetailGlsl } from './topDetails';
 import { BAND_STEPS, CREASE_STEPS, LOW_CUT, MOON_STEPS, lowGlsl, type BandInner, type FrontMoon } from './bottomCut';
+import { TEE_ARMHOLE } from './topCut';
+import { ACCENT_FRAME_VEC4, ACCENT_VEC4, accentGlsl } from './accentShapes';
+import { FINISH, finishGlsl } from './fabricFinish';
 
 export interface FabricLayer {
   /** The swatch, tiled (MirroredRepeatWrapping). Null switches the layer off. */
@@ -83,7 +86,21 @@ export interface FabricLayer {
    * `setFabricLow` lays her own measures for it on the material. A material is given this code the first time one of
    * its layers is a drawn bottom (it is compiled again once); until then its program is exactly as it was.
    */
-  readonly low?: { readonly waist: readonly [number, number, number, number] | null; readonly end: number | null; readonly start: number | null; readonly open?: readonly [number, number, number] | null; readonly gusset?: number; readonly band: readonly [number, number, number]; readonly shade: number; readonly hinge?: number | null; readonly edging?: { readonly colour: readonly [number, number, number]; readonly knit: number } | null } | null;
+  readonly low?: { readonly waist: readonly [number, number, number, number] | null; readonly end: number | null; readonly start: number | null; readonly open?: readonly [number, number, number] | null; readonly gusset?: number; readonly topOpen?: readonly [number, number, number] | null; readonly band: readonly [number, number, number]; readonly shade: number; readonly hinge?: number | null; readonly edging?: { readonly colour: readonly [number, number, number]; readonly knit: number } | null } | null;
+  /**
+   * ITS FINISH (`accents.ts` `Finish`, as `fabricFinish.finishNumbers` turns it into a physical material's numbers):
+   * its roughness (in place of `roughness`), metalness and shimmer. Absent or null: `roughness` alone, as before. A
+   * material is given the finish's code the first time one of its layers has a finish or accents (it is compiled
+   * again once); until then its program is exactly as it was.
+   */
+  readonly finish?: { readonly roughness: number; readonly metalness: number; readonly shimmer: number } | null;
+  /**
+   * Painted on: ITS ACCENTS (`accents.ts`; `accentShapes.packAccents`, `ACCENT_VEC4` vec4 each, their sixth vec4 the
+   * accent's own finish as the shader takes it: roughness, metalness, shimmer, 1 where it has one of its own), how many,
+   * and `knit`: one over the piece's fabric's average light, so an accent's colour is laid on the piece's own knit as an
+   * edging's is (0: flat). Absent or null: none.
+   */
+  readonly accents?: { readonly data: Float32Array; readonly count: number; readonly knit: number } | null;
 }
 
 type V4 = readonly [number, number, number, number];
@@ -132,6 +149,25 @@ export interface FabricLow {
 export const LOW_SLIP_ATTRIBUTE = 'fabricRegionTint';
 /** GAME TUNING (her mesh's units, about a metre's): how round a painted shirt's hem is where its two lines cross (`FabricCut.skinHem`). */
 export const SKIN_HEM_ROUND = 0.02;
+/**
+ * A PAINTED SHIRT'S HEM IS LEVEL ON HER UP TO HER 50% BELLY, AND ON HER SKIN AS WELL FROM HER 100% (Joshua, 2026-12-15, of
+ * the henley at 0% from her front, its hem band made of her skin's points: "keep the bottom edge flat/straight as least at
+ * lower belly size… big is fine, but like from 0-50%, flat bottom edges. It looks weird with a slight upwards crest").
+ * `FabricCut.skinHem`'s two lines: under `level` % of her belly the level one alone (`ownHem`'s), from `skin` % the higher
+ * of the two as since 2026-11-24, eased between. GAME TUNING.
+ */
+export const SKIN_HEM_BELLY = Object.freeze({ level: 50, skin: 100 });
+/** How much of a painted shirt's hem is the line on her skin at a belly size (%): 0 level alone, 1 the higher of the two (`SKIN_HEM_BELLY`). */
+export function skinHemShare(bellyPct: number): number {
+  const t = Math.min(1, Math.max(0, (bellyPct - SKIN_HEM_BELLY.level) / (SKIN_HEM_BELLY.skin - SKIN_HEM_BELLY.level)));
+  return t * t * (3 - 2 * t);
+}
+/** A painted shirt's hem distance at a point (her units, + inside the shirt), as her skin's shader reads it: her rest height, her slip off her frame (y), her pulled slip (y), the hem's height, how much of it is on her skin (`skinHemShare`). */
+export function skinHemDistance(restY: number, frameSlipY: number, pulledSlipY: number, hemY: number, share: number): number {
+  const k = Math.max(SKIN_HEM_ROUND - Math.abs(pulledSlipY - frameSlipY), 0) / SKIN_HEM_ROUND;
+  const both = Math.max(frameSlipY, pulledSlipY) + k * k * SKIN_HEM_ROUND / 4;
+  return restY + frameSlipY + (both - frameSlipY) * share - hemY;
+}
 
 /**
  * A top's cut as a material reads it (`topCut.ts`; her mesh's own units): `texture`, its two drawings and her middle
@@ -163,6 +199,11 @@ export interface FabricCut {
   readonly seam: readonly [number, number];
   readonly side?: readonly [number, number, number, number] | null;
   readonly start?: readonly [number, number, number] | null;
+  /** A crop top's SIDE STRAPS (`topCut.SIDE_STRAPS`, `TopStraps`): [phi, half width, foot, top] and the line they are laid round. Absent or null: none. */
+  readonly straps?: readonly [number, number, number, number] | null;
+  readonly strapAxis?: readonly [number, number, number, number] | null;
+  /** A sleeveless tee's armhole (`topCut.armholeLimb`): where her side's reach is read (her shoulder joints' depth, the reach its picture's middle byte stands for), its foot's level, her units a metre. */
+  readonly reach?: readonly [number, number, number, number];
   /**
    * ITS HEM IS THE TOP'S OWN EDGE (a sports bra's, a boxy crop tee's: above a shirt's LENGTH, with no drape's band over
    * it): the hem is then a level line on her AS SHE IS SHAPED -- at the height the pixel stands about her frame, its
@@ -186,7 +227,25 @@ export interface FabricCut {
   readonly skinHem?: boolean;
 }
 
-interface Patched { readonly uniforms: Record<string, THREE.IUniform>; readonly layers: number; readonly masked: boolean; readonly cut: boolean; details: boolean; low: boolean }
+interface Patched {
+  readonly uniforms: Record<string, THREE.IUniform>; readonly layers: number; readonly masked: boolean; readonly cut: boolean; details: boolean; low: boolean;
+  /** the finish's code is in its program (`withFinish`) */
+  finish: boolean;
+  /** how many accents its program holds room for (`ACCENT_ROOM`; 0: no accents' code) and each layer's own (`layAccents`) */
+  accents: number; readonly accentData: ({ readonly data: Float32Array; readonly count: number; readonly knit: number } | null)[];
+}
+/**
+ * GAME TUNING: the room a program is compiled with for accents, all her layers together (a vec4 uniform array of six
+ * each): the least that holds them. It only grows, so moving an accent never compiles her skin again; past the most,
+ * the last layers' last accents are left off (her skin's fragment stage has a phone's uniforms to share).
+ */
+export const ACCENT_ROOM = Object.freeze([4, 8, 16, 32] as const);
+/**
+ * GAME TUNING (her mesh's units, about 5 cm): an accent's distance is held to this before its slope is taken. Far from
+ * an accent's edge its distance is of no account, and where a body part stops applying it jumps: held, a jump there is
+ * never a slope wide enough to blur an edge nearby.
+ */
+export const ACCENT_HOLD = 0.06;
 const patched = new WeakMap<THREE.Material, Patched>();
 /**
  * What her skin carries beside its paint, one attribute for the three (a vertex shader has sixteen attributes on many
@@ -222,6 +281,8 @@ function patch(material: THREE.Material, layers: number, masked: boolean, withCu
   const uniforms: Record<string, THREE.IUniform> = {
     fabricShowRegions: { value: 0 }, fabricHangLayer: { value: -1 }, fabricUnderLayer: { value: -1 },
     fabricFieldMap: { value: null }, fabricFieldScale: { value: new THREE.Vector3(1, 1, 1) }, fabricFieldOffset: { value: new THREE.Vector3() }, fabricFieldOpen: { value: 0 },
+    // (a finish's flakes, her mesh's units: `setFabricFinishScale`; her accents' frame and the accents themselves: `setFabricAccentFrame`, `layAccents`)
+    fabricFlakeCell: { value: FINISH.flakeSizeM }, fabricAccentFrame: { value: new Float32Array(ACCENT_FRAME_VEC4 * 4) }, fabricAccents: { value: new Float32Array(4 * ACCENT_VEC4 * 4) },
   };
   if (cut) Object.assign(uniforms, {
     fabricCutMap: { value: null }, fabricCutRect: { value: new THREE.Vector4(0, 0, 1, 1) }, fabricCutDepth: { value: new THREE.Vector4(0, 1, 1, 1) },
@@ -231,8 +292,14 @@ function patch(material: THREE.Material, layers: number, masked: boolean, withCu
     fabricCutSeam: { value: new THREE.Vector2(0, 1) },
     // (her side's drawing, an outline's armscye or a bandeau's armholes: off while its rounding, w, is 0)
     fabricCutSide: { value: new THREE.Vector4(0, 0, 1, 0) }, fabricCutStart: { value: new THREE.Vector3(0, 1e9, 0) },
+    // (a crop top's side straps: off while their half width, y, is 0 -- `topCut.SIDE_STRAPS`)
+    fabricCutStrap: { value: new THREE.Vector4(0, 0, 0, 0) }, fabricCutStrapAxis: { value: new THREE.Vector4(0, 0, 1, 0) },
+    // (a sleeveless tee's armhole: where her side's reach is read, its foot's level, her units a metre -- `topCut.TEE_ARMHOLE`)
+    fabricCutReach: { value: new THREE.Vector4(0, 0, 0, 1) },
     // (1: the hem is the top's own edge, level on her as she is shaped -- `FabricCut.ownHem`; 2: on her skin, `skinHem`)
     fabricCutHem: { value: 0 },
+    // (a painted shirt's: how much of its hem is the line on her skin, by her belly -- `SKIN_HEM_BELLY`, `setFabricSkinHem`)
+    fabricCutSkinShare: { value: 1 },
   });
   for (let i = 0; i < layers; i++) {
     if (cut) {
@@ -250,6 +317,10 @@ function patch(material: THREE.Material, layers: number, masked: boolean, withCu
     uniforms[`fabricRough${i}`] = { value: -1 };
     uniforms[`fabricNippleKeep${i}`] = { value: 1 };
     uniforms[`fabricNavelKeep${i}`] = { value: 1 };
+    // (its finish: roughness or -1 for the fabric's, metalness, shimmer, 1 when it has one; its accents: where its own
+    // start among them all, how many, its knit)
+    uniforms[`fabricFinish${i}`] = { value: new THREE.Vector4(-1, 0, 0, 0) };
+    uniforms[`fabricAccentRange${i}`] = { value: new THREE.Vector4() };
   }
   const previous = material.onBeforeCompile, cacheKey = material.customProgramCacheKey;
   material.onBeforeCompile = function (shader, renderer) {
@@ -292,7 +363,7 @@ function patch(material: THREE.Material, layers: number, masked: boolean, withCu
         // her shapes and morphs have it -- her raised arms' shapes among them (fabricMorphed) -- taken back about her
         // chest's bone (fabricCutChest); her breath and her soft body do not move it. So her armpits' skin is in the tube
         // while it is under its level, and leaves it as her arms lift it over. topCut.ts BANDEAU)
-        'uniform vec4 fabricCutArmL;', 'uniform vec4 fabricCutArmR;', 'uniform vec4 fabricCutLimb;', 'uniform vec4 fabricCutSide;', 'uniform mat4 fabricCutChest;', 'varying float vFabricAlong;',
+        'uniform vec4 fabricCutArmL;', 'uniform vec4 fabricCutArmR;', 'uniform vec4 fabricCutLimb;', 'uniform vec4 fabricCutSide;', 'uniform vec3 fabricCutStart;', 'uniform mat4 fabricCutChest;', 'varying float vFabricAlong;',
         ...idx.flatMap((i) => [`uniform float fabricOn${i};`, `uniform float fabricNippleKeep${i};`, `uniform float fabricNavelKeep${i};`])]
         // (a sheet in a top's fabric that reads the top's cut -- her cleavage bridge -- has a slip of its own, laid from
         // her skin's at its ends: its rim is looked up as her skin's is, at its rest place and its slip)
@@ -330,7 +401,7 @@ function patch(material: THREE.Material, layers: number, masked: boolean, withCu
     // her before this one, follows with its own moves -- softBody.ts patchJiggle)
     if (masked) shader.vertexShader = shader.vertexShader.replace('#include <morphtarget_vertex>', '#include <morphtarget_vertex>\nvec3 fabricMorphed = transformed;');
     // (after her bones: `transformed` is her posed place, in her mesh's own space)
-    if (masked) shader.vertexShader = shader.vertexShader.replace('#include <skinning_vertex>', `${entry.low ? 'vFabricLow.xyz = transformed;\n' : ''}#include <skinning_vertex>\nvFabricAlong = dot(fabricRest.x >= fabricCutLimb.x ? fabricCutArmL : fabricCutArmR, vec4(transformed, 1.0));\n#ifdef USE_SKINNING\nif (fabricCutSide.w < 0.0) { vec4 fbr = bindMatrix * vec4(fabricMorphed, 1.0); vec3 fbC = (fabricCutChest * (bindMatrixInverse * (boneMatX * fbr * skinWeight.x + boneMatY * fbr * skinWeight.y + boneMatZ * fbr * skinWeight.z + boneMatW * fbr * skinWeight.w))).xyz; vFabricAlong = dot(fabricCutArmL, vec4(fbC, 1.0)); }\n#endif${entry.low ? `
+    if (masked) shader.vertexShader = shader.vertexShader.replace('#include <skinning_vertex>', `${entry.low ? 'vFabricLow.xyz = transformed;\n' : ''}#include <skinning_vertex>\nvFabricAlong = dot(fabricRest.x >= fabricCutLimb.x ? fabricCutArmL : fabricCutArmR, vec4(transformed, 1.0));\n#ifdef USE_SKINNING\nif (fabricCutSide.w < 0.0 || (fabricCutSide.w == 0.0 && fabricCutStart.z > 0.0)) { vec4 fbr = bindMatrix * vec4(fabricMorphed, 1.0); vec3 fbC = (fabricCutChest * (bindMatrixInverse * (boneMatX * fbr * skinWeight.x + boneMatY * fbr * skinWeight.y + boneMatZ * fbr * skinWeight.z + boneMatW * fbr * skinWeight.w))).xyz; vFabricAlong = dot(fabricCutArmL, vec4(fbC, 1.0)); }\n#endif${entry.low ? `
 {
   bool fabricLegLeft = fabricRest.x >= fabricLowAxis.x;
   vec4 fabricPosed = vec4(transformed, 1.0);
@@ -463,8 +534,9 @@ function patch(material: THREE.Material, layers: number, masked: boolean, withCu
             fcw = fabricEdge(clamp(0.5 + fws / (2.0 * fabricLowAxis.w), 0.0, 1.0));
           }
           // (a leg opening shaped round the thigh is cut where it lies on the skin, but squatting: \`bottomCut.legSides\`, \`setFabricLowOnSkin\`)
-          float fle = fabricLowLeg${i}.x + fabricLowOpenAt(fabricLowOpen${i}) - (fabricLowOpen${i} == vec4(0.0) ? vFabricLow.w : mix(vFabricLow.w, fabricLowRestAlong(fabricLowPlace), fabricLowOnSkin)), fls = vFabricLow.w - fabricLowLeg${i}.y;
-          float flg = fabricEdge(clamp(0.5 + fle / (2.0 * fabricLowAxis.w), 0.0, 1.0)) * fabricEdge(clamp(0.5 + fls / (2.0 * fabricLowAxis.w), 0.0, 1.0));
+          float fle = fabricLowLeg${i}.x + fabricLowOpenAt(fabricLowOpen${i}) - (fabricLowOpen${i} == vec4(0.0) ? vFabricLow.w : mix(vFabricLow.w, fabricLowRestAlong(fabricLowPlace), fabricLowOnSkin)), fls = vFabricLow.w - fabricLowLeg${i}.y - (fabricLowLeg${i}.w > 0.5 ? fabricLowOpenAt(fabricLowOpen${i}) : 0.0);
+          float flg = fabricEdge(clamp(0.5 + fle / (2.0 * fabricLowAxis.w), 0.0, 1.0)) * fabricEdge(clamp(0.5 + fls / (2.0 * fabricLowAxis.w), 0.0, 1.0));${entry.accents ? `
+          fae${i}.w = fws; fael${i} = fle;` : ''}
           // (a CUT beside it -- the catsuit, \`topCut.isCatsuit\`: its cut is all of it but its legs' ends, which are these)
           fe${i} = fe${i} >= 0.0 ? min(fe${i}, mix(1.0, flg, fabricLegShare)) : fcw * mix(fabricLowLeg${i}.z, flg, fabricLegShare) * fabricNotArm;${lowWaistBand(i)}${lowBand('fle', `fabricLowBand${i}.y`, 'fabricLegShare', i)}${lowBand('fls', `fabricLowBand${i}.z`, 'fabricLegShare', i)}
         }`;
@@ -473,6 +545,48 @@ function patch(material: THREE.Material, layers: number, masked: boolean, withCu
           ${neckOnly ? 'float fd = fn;' : `float fl = fabricCutValue.y;
           float fbl = mix(fabricCutBand${i}.z, fabricCutBand${i}.y, fabricCutValue.z), fbe = fabricCutBand${i}.z > 0.0 ? fabricCutValue.z : 1.0;${band('fl', 'fbl', i, 'fbe')}
           float fd = min(fn, fl);`}${detailLine(i)}`;
+    // HER ACCENTS on layer i (accents.ts, accentShapes.ts): drawn over the piece's own cloth -- after its bands and its
+    // details, before the piece is laid on her by its own cover -- so an accent is never past the piece's own edges. Each
+    // is a signed distance at this pixel's own place on her rest skin with her slip pulled back (as a drawn bottom's
+    // waistband: \`fabricLowPlace\`'s), held to a few hand-widths before its slope is taken (an accent's measure is of no
+    // account far from its edge, and where a part stops applying it jumps), its edge antialiased by its own slope as every
+    // edge here is; its border (a band just outside its edge) under it. A PIPING runs along one of the piece's own edges
+    // (\`fae\`: its neck opening, its sleeve's end or its hem, its waistband; \`fael\`: its legs' ends), its sleeve's and
+    // its hem's by her arm's share. Each laid in its own colour on the piece's own knit (the edging's way: its light over
+    // the fabric's average, held), and with its own finish where it has one (\`faf\`, mixed by its cover).
+    // (A SHEET IN A TOP'S FABRIC -- her cleavage bridge -- takes the accents of the layer it belongs to, at its own rest
+    // place: it spans her cleavage, where a two-tone's or the cups' colour would otherwise stop at its edges)
+    const accentLoop = (i: number, sheet = false) => `
+        if (fabricAccentRange${i}.y > 0.5) {
+          // (her pulled slip is her middle's alone, and nothing past its ends: taken less toward them, none at them)
+          float fas = ${sheet ? '0.0' : 'fabricAccentSlipShare(vFabricPos.y) * (1.0 - fabricShowRegions)'};
+          vec3 faq = ${sheet ? 'vFabricPos' : 'vFabricPos + vFabricTint.xyz * fas'};
+          // (how many times as long across her as at rest her skin is there: the slip's fourth number is how much LONGER)
+          float fax = ${sheet ? '1.0' : '1.0 + max(vFabricTint.w * fas, -0.5)'};
+          float fal = dot(fc, vec3(0.2126, 0.7152, 0.0722));
+          // (how far inside her arm this place is, by place alone -- her armhole, not her limb row: accentShapes.ts ACCENT_ARMSCYE)
+          float fam = fabricAccentArmDistance(faq, vFabricNrm);
+          for (int k = 0; k < ${entry.accents}; k++) {
+            if (float(k) >= fabricAccentRange${i}.y) break;
+            int j = (int(fabricAccentRange${i}.x + 0.5) + k) * ${ACCENT_VEC4};
+            vec4 a0 = fabricAccents[j], a1 = fabricAccents[j + 1], a2 = fabricAccents[j + 2], a3 = fabricAccents[j + 3], a4 = fabricAccents[j + 4], a5 = fabricAccents[j + 5];
+            float d, w = 1.0;
+            if (a0.x > 3.5 && a0.x < 4.5) {
+              float e = a3.w < 0.5 ? fae${i}.x : a3.w < 1.5 ? fae${i}.y : a3.w < 2.5 ? fae${i}.z : a3.w < 3.5 ? fae${i}.w : fael${i};
+              w = a3.w > 0.5 && a3.w < 1.5 ? faa${i} : a3.w > 1.5 && a3.w < 2.5 ? 1.0 - faa${i} : 1.0;
+              d = a2.x - abs(e - a2.w - a2.x);
+            } else d = fabricAccentDistance(a0, a1, a2, faq, fam, fax);
+            d = clamp(d, ${(-ACCENT_HOLD).toFixed(3)}, ${ACCENT_HOLD.toFixed(3)});
+            float fa = max(fwidth(d) * 0.75, 1e-6);
+            if (a4.w > 0.5) { float fb = smoothstep(-fa, fa, d + a2.z) * w; fc = mix(fc, fabricAccentOn(a4.rgb, fal, fabricAccentRange${i}.z), fb); faf${i} = mix(faf${i}, a5.w > 0.5 ? vec4(a5.xyz, 1.0) : faf${i}, fb); }
+            float fi = smoothstep(-fa, fa, d) * w;
+            fc = mix(fc, fabricAccentOn(a3.rgb, fal, fabricAccentRange${i}.z), fi);
+            faf${i} = mix(faf${i}, a5.w > 0.5 ? vec4(a5.xyz, 1.0) : faf${i}, fi);
+          }
+        }`;
+    // a layer's finish as its cloth takes it (\`fabricFinish\`: roughness or -1 for the fabric's own, metalness, shimmer, 1
+    // where it has one)
+    const finishOf = (i: number) => `vec4(fabricFinish${i}.x >= 0.0 ? fabricFinish${i}.x : fabricRough${i}, fabricFinish${i}.yzw)`;
     const sample = (i: number) => `
       if (fabricOn${i} > 0.5) {
         vec3 fq = ${masked ? `(vFabricPos + vFabricSlip * fabricFieldOn${i})` : 'vFabricPos'} / fabricTile${i};
@@ -495,24 +609,33 @@ function patch(material: THREE.Material, layers: number, masked: boolean, withCu
           // slope -- put a third of the cloth on the first pixel of it, on skin both edges have bare. MEASURED
           // 2026-11-15 in the room, the tank: a dotted hairline in the top's shade down the front of each shoulder,
           // stepped as her triangles are)
-          ? `float fm${i} = fabricFieldOn${i} > 0.5 ? fabricFieldValue + 0.5 - fabricFieldLevel${i} : ${i < 3 ? `vFabricMask[${i}]` : `vFabricMask2[${i - 3}]`};
+          ? `${entry.accents ? `vec4 fae${i} = vec4(1e3), faf${i} = ${finishOf(i)}; float fael${i} = 1e3, faa${i} = 0.0;
+        ` : ''}float fm${i} = fabricFieldOn${i} > 0.5 ? fabricFieldValue + 0.5 - fabricFieldLevel${i} : ${i < 3 ? `vFabricMask[${i}]` : `vFabricMask2[${i - 3}]`};
         float fe${i} = -1.0;
-        if (fabricCutOn${i} > 0.5) {${cutLine(i, false)}
+        if (fabricCutOn${i} > 0.5) {${cutLine(i, false)}${entry.accents ? `
+          fae${i}.xyz = vec3(fn, fl, fl); faa${i} = fabricCutValue.z;` : ''}
           fm${i} = 0.5 + fd / (2.0 * fabricCutDepth.w);
           fe${i} = min(fabricEdge(0.5 + fn / (2.0 * fabricCutDepth.w)), fabricEdge(0.5 + fl / (2.0 * fabricCutDepth.w)));
           if (fabricFieldOn${i} > 0.5) fe${i} = min(fe${i}, mix(fabricEdge(fabricFieldValue + 0.5 - fabricFieldLevel${i}), 1.0, smoothstep(0.4, 0.6, vFabricLimb)));
-        }${entry.low ? lowLine(i) : ''}
+        }${entry.low ? lowLine(i) : ''}${entry.accents ? accentLoop(i) : ''}
         float fk = (fe${i} < 0.0 ? fabricEdge(fm${i}) : fe${i}) * (1.0 - pow(1.0 - fabricOpacity${i}, 2.2)) * (1.0 - fabricEdge(vFabricAux.x) * step(abs(fabricHangLayer - ${i}.0), 0.5)) * (1.0 - fabricEdge(vFabricAux.y) * step(abs(fabricUnderLayer - ${i}.0), 0.5));\n        diffuseColor.rgb = mix(diffuseColor.rgb, fc, fk);`
           : cut
             // a sheet in a top's fabric (her cleavage bridge): it ends at the cut's rim as her skin's paint does, and
             // is there only inside it
-            ? `float fk = 1.0;
+            ? `${entry.accents ? `vec4 fae${i} = vec4(1e3), faf${i} = ${finishOf(i)}; float fael${i} = 1e3, faa${i} = 0.0;
+        ` : ''}float fk = 1.0;
         if (fabricCutOn${i} > 0.5) {${cutLine(i, true)}
-          fk = fabricEdge(0.5 + fd / (2.0 * fabricCutDepth.w));
-        }
+          fk = fabricEdge(0.5 + fd / (2.0 * fabricCutDepth.w));${entry.accents ? `
+          fae${i}.x = fn;` : ''}
+        }${entry.accents ? accentLoop(i, true) : ''}
         diffuseColor.rgb = mix(diffuseColor.rgb, fc, ${i === 0 ? '1.0' : 'fk'});\n        fabricCover = max(fabricCover, fk);\n        diffuseColor.a *= fabricOpacity${i};`
             : `float fk = 1.0;\n        diffuseColor.rgb = fc;\n        diffuseColor.a *= fabricOpacity${i};`}
-        if (fabricRough${i} >= 0.0) { fabricMatte = max(fabricMatte, fk); fabricRoughness = fabricRough${i}; }
+        ${entry.finish ? `if (fabricRough${i} >= 0.0) {
+          vec4 fff = ${(masked || cut) && entry.accents ? `faf${i}` : finishOf(i)};
+          fabricRoughness = fabricMatte > 0.0 ? mix(fabricRoughness, fff.x, fk) : fff.x;
+          fabricMetal = mix(fabricMetal, fff.y, fk); fabricShimmer = mix(fabricShimmer, fff.z, fk); fabricStudio = mix(fabricStudio, fff.w, fk);
+          fabricMatte = max(fabricMatte, fk);
+        }` : `if (fabricRough${i} >= 0.0) { fabricMatte = max(fabricMatte, fk); fabricRoughness = fabricRough${i}; }`}
       }`;
     shader.fragmentShader = [
       'varying vec3 vFabricPos;', 'varying vec3 vFabricNrm;', ...(masked ? ['varying vec3 vFabricMask;', ...(layers > 3 ? ['varying vec3 vFabricMask2;'] : []), 'varying vec4 vFabricTint;', 'uniform float fabricShowRegions;', 'varying float vFabricDetailKeep;', 'varying vec3 vFabricAux;', 'centroid varying float vFabricLimb;', 'varying float vFabricAlong;', 'uniform float fabricHangLayer;', 'uniform float fabricUnderLayer;',
@@ -530,7 +653,7 @@ function patch(material: THREE.Material, layers: number, masked: boolean, withCu
       // where the paint's ramp crosses one half, antialiased over about a pixel
       ...(cut ? ['float fabricEdge(float m) { float w = max(fwidth(m) * 0.75, 0.002); return smoothstep(0.5 - w, 0.5 + w, m); }',
         'uniform sampler2D fabricCutMap;', 'uniform vec4 fabricCutRect;', 'uniform vec4 fabricCutDepth;', 'uniform vec4 fabricCutLimb;', 'uniform vec2 fabricCutSeam;',
-        'uniform vec4 fabricCutSide;', 'uniform vec3 fabricCutStart;', 'uniform float fabricCutHem;',
+        'uniform vec4 fabricCutSide;', 'uniform vec3 fabricCutStart;', 'uniform float fabricCutHem;', 'uniform float fabricCutSkinShare;', 'uniform vec4 fabricCutStrap;', 'uniform vec4 fabricCutStrapAxis;', 'uniform vec4 fabricCutReach;',
         ...idx.flatMap((i) => [`uniform float fabricCutOn${i};`, `uniform vec4 fabricCutBand${i};`, `uniform vec4 fabricCutEdge${i};`]),
         // a top's cut at this pixel's own place (topCut.ts `cutAt`): x, how far inside its neck opening's rim -- looked
         // up where the pixel stands about her frame (its rest place and its movement off her frame, `fabricSlip`), in her
@@ -541,6 +664,16 @@ function patch(material: THREE.Material, layers: number, masked: boolean, withCu
         // ARMSCYE (topCut.ts `armscyeAt`, `smoothMax`; w over 0) covers as well (and, a camisole's, under the line its
         // bodice falls away by); A BANDEAU'S ARMHOLES (`armholeAt`, `smoothMin`; w under 0) take the cloth off. The
         // corner between the two is rounded
+        // (A CROP TOP'S SIDE STRAPS -- topCut.ts SIDE_STRAPS, strapAt: how far inside one a pixel is, read where her skin
+        // was put on (her pulled slip, as a drawn bottom's waistband is), round the line fabricCutStrapAxis gives -- its
+        // top's height and depth, its foot's -- fabricCutStrap.x round her from her front, its half width y, from z up to w)
+        ...(masked ? [`float fabricCutStrapAt() {
+          if (fabricCutStrap.y <= 0.0) return -1e9;
+          vec3 q = vFabricPos + vFabricTint.xyz * (1.0 - fabricShowRegions);
+          float t = clamp((q.y - fabricCutStrapAxis.x) / (fabricCutStrapAxis.z - fabricCutStrapAxis.x), 0.0, 1.0);
+          float o = abs(q.x - fabricCutLimb.x), a = q.z * fabricCutLimb.w - mix(fabricCutStrapAxis.y, fabricCutStrapAxis.w, t);
+          return min(min(fabricCutStrap.y - length(vec2(o, a)) * abs(atan(o, a) - fabricCutStrap.x), q.y - fabricCutStrap.z), fabricCutStrap.w - q.y);
+        }`] : []),
         masked ? `vec3 fabricCutAt() {
           vec3 place = vFabricPos + vFabricSlip;
           vec4 c = texture2D(fabricCutMap, (place.xy - fabricCutRect.xy) * fabricCutRect.zw);
@@ -559,9 +692,9 @@ function patch(material: THREE.Material, layers: number, masked: boolean, withCu
           // against a sleeve's own across the one row that joins her arm to her trunk was a slope of many ranges a
           // pixel: a dotted hairline down the front of each shoulder of the leotard. Both are held to a hand's width)
           // (a painted shirt's, \`FabricCut.skinHem\`: the higher of its two places -- level on her as she is shaped, and on
-          // her skin -- rounded where they cross, 2 cm)
+          // her skin -- rounded where they cross, 2 cm; level alone at her small bellies, \`SKIN_HEM_BELLY\`)
           float hv = vFabricSlip.y * min(fabricCutHem, 1.0), hs = vFabricTint.y * (1.0 - fabricShowRegions), hk = max(${SKIN_HEM_ROUND.toFixed(3)} - abs(hs - hv), 0.0) / ${SKIN_HEM_ROUND.toFixed(3)};
-          float hd = vFabricPos.y + (fabricCutHem > 1.5 ? max(hv, hs) + hk * hk * ${(SKIN_HEM_ROUND / 4).toFixed(4)} : hv) - fabricCutLimb.z, sd = fabricCutLimb.y - vFabricAlong;
+          float hd = vFabricPos.y + (fabricCutHem > 1.5 ? mix(hv, max(hv, hs) + hk * hk * ${(SKIN_HEM_ROUND / 4).toFixed(4)}, fabricCutSkinShare) : hv) - fabricCutLimb.z, sd = fabricCutLimb.y - vFabricAlong;
           if (fabricCutLimb.z < -1.0) { hd = min(hd, 0.12); sd = min(sd, 0.12); }
           // (A BANDEAU, a tube -- topCut.ts BANDEAU, bandeauArms: its top edge where its bones carry the point; its edge at
           // her arms, at her rest place, no further out from her middle than her trunk reaches on that side of her -- the
@@ -572,7 +705,32 @@ function patch(material: THREE.Material, layers: number, masked: boolean, withCu
             float lim = fabricCutSide.y + ((vFabricPos.x >= fabricCutLimb.x ? fr.a : fr.g) * 255.0 - 127.5) / 127.5 * fabricCutDepth.w - abs(vFabricPos.x - fabricCutLimb.x);
             return vec3(clamp(-vFabricAlong, -fabricCutDepth.w, fabricCutDepth.w), min(hd, lim), step(lim, hd));
           }
-          return vec3(neck, mix(hd, sd, a), a);
+          // (A SLEEVELESS TEE'S ARMHOLE -- topCut.ts TEE_ARMHOLE, armholeAt, armholeLimb: seen from her side at her rest place, a
+          // rounded U about fabricCutSide.x ahead and fabricCutSide.y high (open above), fabricCutSide.z and fabricCutStart.x
+          // its half width and height, past a gate out from her middle from fabricCutStart.y at its top to fabricCutStart.z at its
+          // foot; her trunk's skin and her arm's alike take its edge, told as a hem's (no sleeve's band in patches over her
+          // shoulder where her arm's skin is). Laid where fabricCutSide.w is 0 and fabricCutStart.z over 0)
+          if (fabricCutSide.w == 0.0 && fabricCutStart.z > 0.0) {
+            float ho = abs(vFabricPos.x - fabricCutLimb.x), hu = vFabricPos.z * fabricCutLimb.w, hy = vFabricPos.y;
+            float he = pow(pow(abs(hu - fabricCutSide.x) / fabricCutSide.z, ${TEE_ARMHOLE.power.toFixed(1)}) + pow(max(0.0, fabricCutSide.y - hy) / fabricCutStart.x, ${TEE_ARMHOLE.power.toFixed(1)}), ${(1 / TEE_ARMHOLE.power).toFixed(6)});
+            float hin = (1.0 - he) * min(fabricCutSide.z, fabricCutStart.x);
+            float hg = mix(fabricCutStart.z, fabricCutStart.y, clamp((hy - fabricCutReach.z) / (fabricCutSide.y + fabricCutStart.x - fabricCutReach.z), 0.0, 1.0)), hgo = ho - hg;
+            float hk = ${TEE_ARMHOLE.round.toFixed(3)} * fabricCutSide.z, hm = max(hk - abs(hin - hgo), 0.0) / hk, hole = min(hin, hgo) - hm * hm * hk * 0.25;
+            // (over its level: her trunk's skin its hem and the hole, her arm's the oblong less the hole, kept apart inside its rim
+            // past the gate -- told as the oblong less the hole alone it was nothing on both sides of that rim, and the edge's
+            // antialiasing drew a faint line round her upper arm. Under its level -- where her bones carry the pixel, about her
+            // chest, vFabricAlong, as a bandeau's top edge -- both by her trunk's reach (fabricCutReach.x her shoulder joints'
+            // depth, y the reach the picture's alpha's middle byte stands for), not by her bones: TEE_ARMHOLE, armholeLimb)
+            float ht = clamp(hgo / hk, 0.0, 1.0), U = fabricCutReach.w;
+            float trunkUp = min(hd, -hole), armUp = min(-hole, hin - ${TEE_ARMHOLE.apart.toFixed(4)} * U * ht * ht * (3.0 - 2.0 * ht));
+            vec4 fr = texture2D(fabricCutMap, (vec2(fabricCutLimb.x + vFabricPos.z * fabricCutLimb.w - fabricCutReach.x, hy) - fabricCutRect.xy) * fabricCutRect.zw);
+            float reach = fabricCutReach.y + (fr.a * 255.0 - 127.5) / 127.5 * fabricCutDepth.w, under = -vFabricAlong;
+            float hinL = min(hin, -under), hc = ${TEE_ARMHOLE.corner.toFixed(4)} * U, la = min(hinL, -hgo), lb = min(-hinL, reach - ho), ln = max(hc - abs(la - lb), 0.0) / hc, low = max(la, lb) + ln * ln * hc * 0.25;
+            float trunkLow = min(hd, max(low, under - ${TEE_ARMHOLE.far.toFixed(4)} * U)), armLow = min(hd, low);
+            float hw = smoothstep(fabricCutReach.z + ${(TEE_ARMHOLE.above - TEE_ARMHOLE.blend).toFixed(4)} * U, fabricCutReach.z + ${(TEE_ARMHOLE.above + TEE_ARMHOLE.blend).toFixed(4)} * U, hy);
+            return vec3(neck, mix(max(mix(trunkLow, trunkUp, hw), fabricCutStrapAt()), mix(armLow, armUp, hw), a), 0.0);
+          }
+          return vec3(neck, mix(max(hd, fabricCutStrapAt()), sd, a), a);
         }`
           // (a sheet across her front: her front's drawing alone)
           : `vec3 fabricCutAt() {
@@ -595,14 +753,24 @@ function patch(material: THREE.Material, layers: number, masked: boolean, withCu
       ...(masked && entry.low ? ['varying vec4 vFabricLow;', 'uniform vec4 fabricLowAxis;', 'uniform vec4 fabricLowSpineA;', 'uniform vec4 fabricLowSpineB;', 'uniform float fabricLowFloor;', 'uniform vec4 fabricLowStay;', `uniform float fabricLowCrease[${CREASE_STEPS}];`, 'uniform vec4 fabricLowTurn;', `uniform vec4 fabricLowInner[${(BAND_STEPS / 4) * layers}];`, 'uniform vec4 fabricLowMoonK;', 'uniform vec4 fabricLowFrontK;', 'uniform vec4 fabricLowFoldK;', 'uniform float fabricLowFoldT[16];', 'uniform float fabricLowFoldS[16];', 'uniform vec4 fabricLowSideL[3];', 'uniform vec4 fabricLowSideR[3];', 'uniform float fabricLowOnSkin;', 'uniform vec4 fabricLowGusset;', `uniform vec4 fabricLowMoon[${((2 * MOON_STEPS) / 4) * layers}];`,
         ...idx.flatMap((i) => [`uniform float fabricLowOn${i};`, `uniform vec4 fabricLowWaist${i};`, `uniform vec4 fabricLowLeg${i};`, `uniform vec4 fabricLowBand${i};`, `uniform vec4 fabricLowSwing${i};`, `uniform float fabricLowInnerOn${i};`, `uniform vec4 fabricLowMoonW${i};`, `uniform vec4 fabricLowFront${i};`, `uniform vec4 fabricLowOpen${i};`]), lowGlsl()] : []),
       ...idx.flatMap((i) => [`uniform float fabricOn${i};`, `uniform sampler2D fabricMap${i};`, `uniform float fabricTile${i};`, `uniform float fabricOpacity${i};`, `uniform float fabricRough${i};`]),
+      // a finish (fabricFinish.ts) and her accents (accentShapes.ts): in a program compiled with them alone
+      ...(entry.finish ? ['uniform float fabricFlakeCell;', ...idx.map((i) => `uniform vec4 fabricFinish${i};`), finishGlsl()] : []),
+      ...((masked || cut) && entry.accents ? [`uniform vec4 fabricAccents[${entry.accents * ACCENT_VEC4}];`, ...idx.map((i) => `uniform vec4 fabricAccentRange${i};`), accentGlsl(),
+        // (an accent's colour on the piece's own knit: its light over the fabric's average, held -- an edging's way; knit 0, flat)
+        'vec3 fabricAccentOn(vec3 c, float light, float knit) { return knit > 0.0 ? c * clamp(light * knit, 0.45, 1.75) : c; }'] : []),
       shader.fragmentShader,
-    ].join('\n').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, fabricRoughness, fabricMatte);')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.0, fabricMatte);')
+    ].join('\n').replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, fabricRoughness, fabricMatte);${entry.finish ? `\nroughnessFactor = mix(roughnessFactor, ${FINISH.flakeRoughness.toFixed(3)}, fabricFlake.w * fabricMatte);` : ''}`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, ${entry.finish ? 'fabricMetal' : '0.0'}, fabricMatte);`)
+      // (a FINISH: its flakes' tilt on the surface's facing, and a soft studio in its reflection -- the room has no
+      // environment to reflect: fabricFinish.ts says why -- where a piece with a finish of its own covers her)
+      .replace('#include <normal_fragment_maps>', entry.finish ? '#include <normal_fragment_maps>\nnormal = normalize(normal + fabricFlake.xyz * fabricFlake.w * fabricMatte);' : '#include <normal_fragment_maps>')
+      .replace('#include <lights_fragment_maps>', entry.finish ? '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\nradiance += fabricFinishStudio(reflect(-geometryViewDir, geometryNormal), material.roughness, viewMatrix) * fabricStudio * fabricMatte;\n#endif' : '#include <lights_fragment_maps>')
       // fabric covers her skin's own texture: under paint the skin's normal map (pores, and the relief of her nipples
       // and navel) gives way to the smooth surface, except near those details, where DETAIL THROUGH PAINT says how much
       .replace('#include <normal_fragment_maps>', masked ? '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, fabricMatte * (1.0 - vFabricDetailKeep)));' : '#include <normal_fragment_maps>')
       .replace('#include <map_fragment>', `#include <map_fragment>
-    float fabricMatte = 0.0, fabricRoughness = 1.0;
+    float fabricMatte = 0.0, fabricRoughness = 1.0;${entry.finish ? `
+    float fabricMetal = 0.0, fabricShimmer = 0.0, fabricStudio = 0.0; vec4 fabricFlake = vec4(0.0);` : ''}
     {
       vec3 fw = pow(abs(normalize(vFabricNrm)), vec3(8.0));
       fw /= max(fw.x + fw.y + fw.z, 1e-5);
@@ -618,12 +786,13 @@ function patch(material: THREE.Material, layers: number, masked: boolean, withCu
       float fabricLegShare = smoothstep(0.4, 0.6, -vFabricLimb), fabricNotArm = 1.0 - smoothstep(0.4, 0.6, vFabricLimb);` : ''}
       ${idx.map(sample).join('\n')}
       ${cut && !masked ? 'if (fabricCutWorn) { if (fabricCover < 0.004) discard; diffuseColor.a *= fabricCover; }' : ''}
-      ${masked ? 'if (fabricShowRegions > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vFabricTint.rgb, 0.78 * vFabricTint.a);' : ''}
+      ${masked ? 'if (fabricShowRegions > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vFabricTint.rgb, 0.78 * vFabricTint.a);' : ''}${entry.finish ? `
+      fabricFlake = fabricFinishFlake(vFabricPos, fabricFlakeCell, fabricShimmer);` : ''}
     }`);
   };
-  material.customProgramCacheKey = function () { return `${cacheKey.call(this)}|fabric-${layers}${masked ? '-painted' : cut ? '-cut' : ''}-v19${entry.details ? '-detail' : ''}${entry.low ? '-low' : ''}`; };
+  material.customProgramCacheKey = function () { return `${cacheKey.call(this)}|fabric-${layers}${masked ? '-painted' : cut ? '-cut' : ''}-v19${entry.details ? '-detail' : ''}${entry.low ? '-low' : ''}${entry.finish ? '-fin' : ''}${entry.accents ? `-acc${entry.accents}` : ''}`; };
   material.needsUpdate = true;
-  const entry: Patched = { uniforms, layers, masked, cut, details: false, low: false };
+  const entry: Patched = { uniforms, layers, masked, cut, details: false, low: false, finish: false, accents: 0, accentData: Array.from({ length: layers }, () => null) };
   patched.set(material, entry);
   return entry;
 }
@@ -678,8 +847,11 @@ export function setFabricLayer(mesh: THREE.Mesh, material: THREE.Material, index
         // no hoop has not swung)
         const swung = uniforms[`fabricLowSwing${index}`].value as THREE.Vector4, hinge = w.waist ? w.hinge ?? null : null;
         if (hinge === null) { swung.set(0, 1, 0, 0); uniforms[`fabricLowInnerOn${index}`].value = 0; (uniforms[`fabricLowMoonW${index}`].value as THREE.Vector4).set(0, 0, 0, 0); } else swung.x = hinge;
-        (uniforms[`fabricLowLeg${index}`].value as THREE.Vector4).set(w.end ?? LOW_CUT.far, w.start ?? -LOW_CUT.far, w.waist ? 1 : 0, 0);
-        { const o = w.end !== null ? w.open ?? null : null; (uniforms[`fabricLowOpen${index}`].value as THREE.Vector4).set(o ? o[0] : 0, o ? o[1] : 0, o ? o[2] : 0, o ? w.gusset ?? 0 : 0); }
+        // (legwear's top slanted round the thigh rides in its opening's numbers -- legwear has feet, and no leg's end to
+        // shape -- the leg's fourth number saying so: `bottomCut.LowSpec.topOpen`)
+        const topOpen = w.end === null && w.start !== null ? w.topOpen ?? null : null;
+        (uniforms[`fabricLowLeg${index}`].value as THREE.Vector4).set(w.end ?? LOW_CUT.far, w.start ?? -LOW_CUT.far, w.waist ? 1 : 0, topOpen ? 1 : 0);
+        { const o = w.end !== null ? w.open ?? null : topOpen; (uniforms[`fabricLowOpen${index}`].value as THREE.Vector4).set(o ? o[0] : 0, o ? o[1] : 0, o ? o[2] : 0, o && w.end !== null ? w.gusset ?? 0 : 0); }
         (uniforms[`fabricLowBand${index}`].value as THREE.Vector4).set(w.band[0], w.band[1], w.band[2], w.shade);
         const e = w.edging ?? null;
         (uniforms[`fabricCutEdge${index}`].value as THREE.Vector4).set(e ? e.colour[0] : 0, e ? e.colour[1] : 0, e ? e.colour[2] : 0, e ? Math.max(0, e.knit) : -1);
@@ -701,11 +873,77 @@ export function setFabricLayer(mesh: THREE.Mesh, material: THREE.Material, index
   uniforms[`fabricTile${index}`].value = Math.max(1e-4, layer?.tile ?? 1);
   uniforms[`fabricOpacity${index}`].value = layer?.opacity ?? 1;
   uniforms[`fabricRough${index}`].value = layer?.roughness ?? -1;
+  // its finish, and (painted on) its accents: the code for them the first time either is asked for (compiled once more)
+  {
+    const fin = on ? layer?.finish ?? null : null, acc = (masked || cut) && on ? layer?.accents ?? null : null;
+    if (fin || (acc && acc.count > 0)) withFinish(material);
+    (uniforms[`fabricFinish${index}`].value as THREE.Vector4).set(fin ? fin.roughness : -1, fin ? fin.metalness : 0, fin ? fin.shimmer : 0, fin ? 1 : 0);
+    if (masked || cut) { const p = patched.get(material)!; p.accentData[index] = acc && acc.count > 0 ? acc : null; layAccents(material); }
+  }
   if (!masked) {
     const seeThrough = on && (layer?.opacity ?? 1) < 0.999;
     const m = material as THREE.MeshStandardMaterial;
     if (m.transparent !== seeThrough) { m.transparent = seeThrough; m.depthWrite = true; m.needsUpdate = true; }
   }
+}
+
+/**
+ * A material given a finish's code, once: it compiles again. (Its cache key is handed on through a new function, as
+ * `withLow`'s is, so her opening's area -- which follows her material by its functions' identity -- compiles with it.)
+ */
+function withFinish(material: THREE.Material): void {
+  const p = patched.get(material);
+  if (!p || p.finish) return;
+  p.finish = true;
+  const key = material.customProgramCacheKey;
+  material.customProgramCacheKey = function () { return key.call(this); };
+  material.needsUpdate = true;
+}
+
+/**
+ * Her layers' accents laid into the one array her program reads, each layer's at its own start (`fabricAccentRange`).
+ * The program is given room for them the first time they need more (`ACCENT_ROOM`; it compiles again once); past the
+ * most, the last are left off.
+ */
+function layAccents(material: THREE.Material): void {
+  const p = patched.get(material);
+  if (!p || !(p.masked || p.cut)) return;
+  const total = p.accentData.reduce((n, a) => n + (a?.count ?? 0), 0);
+  if (total > p.accents) {
+    const room = ACCENT_ROOM.find((r) => r >= total) ?? ACCENT_ROOM[ACCENT_ROOM.length - 1];
+    if (room > p.accents) {
+      p.accents = room;
+      p.uniforms.fabricAccents.value = new Float32Array(room * ACCENT_VEC4 * 4);
+      const key = material.customProgramCacheKey;
+      material.customProgramCacheKey = function () { return key.call(this); };
+      material.needsUpdate = true;
+    }
+  }
+  const all = p.uniforms.fabricAccents.value as Float32Array, size = ACCENT_VEC4 * 4;
+  let start = 0;
+  for (let i = 0; i < p.layers; i++) {
+    const a = p.accentData[i], range = p.uniforms[`fabricAccentRange${i}`].value as THREE.Vector4;
+    const n = a ? Math.max(0, Math.min(a.count, p.accents - start)) : 0;
+    if (!a || !n) { range.set(0, 0, 0, 0); continue; }
+    all.set(a.data.subarray(0, n * size), start * size);
+    range.set(start, n, a.knit, 0);
+    start += n;
+  }
+}
+
+/** Her accents' frame laid on her skin's material (`accentShapes.accentFrame`'s uniform). */
+export function setFabricAccentFrame(material: THREE.Material, uniform: Float32Array): void {
+  const p = patched.get(material);
+  if (p) (p.uniforms.fabricAccentFrame.value as Float32Array).set(uniform.subarray(0, ACCENT_FRAME_VEC4 * 4));
+}
+/** A finish's flakes sized on a mesh (`FINISH.flakeSizeM` in its own units). */
+export function setFabricFinishScale(material: THREE.Material, unitsPerMetre: number): void {
+  const p = patched.get(material);
+  if (p) p.uniforms.fabricFlakeCell.value = FINISH.flakeSizeM * unitsPerMetre;
+}
+/** Whether any of a material's layers wears accents (her skin's slip is laid for them: `fabricPanel.layLowSlip`). */
+export function fabricAccentsWorn(material: THREE.Material): boolean {
+  return !!patched.get(material)?.accentData.some((a) => !!a);
 }
 
 /** A material that reads a top's cut given its details' code and uniforms, once: it compiles again. */
@@ -904,7 +1142,16 @@ export function setFabricCut(material: THREE.Material, cut: FabricCut | null): v
   (u.fabricCutSeam.value as THREE.Vector2).fromArray(cut.seam);
   (u.fabricCutSide.value as THREE.Vector4).fromArray(cut.side ?? [0, 0, 1, 0]);
   (u.fabricCutStart.value as THREE.Vector3).fromArray(cut.start ?? [0, 1e9, 0]);
+  (u.fabricCutStrap.value as THREE.Vector4).fromArray(cut.straps ?? [0, 0, 0, 0]);
+  (u.fabricCutStrapAxis.value as THREE.Vector4).fromArray(cut.strapAxis ?? [0, 0, 1, 0]);
+  (u.fabricCutReach.value as THREE.Vector4).fromArray(cut.reach ?? [0, 0, 0, 1]);
   u.fabricCutHem.value = cut.skinHem ? 2 : cut.ownHem ? 1 : 0;
+}
+/** A painted shirt's hem: how much of it is the line on her skin now (`skinHemShare` of her belly). */
+export function setFabricSkinHem(material: THREE.Material, share: number): void {
+  const p = patched.get(material);
+  if (!p?.cut) return;
+  p.uniforms.fabricCutSkinShare.value = share;
 }
 /**
  * Each sleeve's end as her arm's bone carries it now (her left arm's, her right's): four numbers each, as

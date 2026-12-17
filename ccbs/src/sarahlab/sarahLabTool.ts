@@ -1,3 +1,4 @@
+import { SPACE_OUTFITS } from './spaceOutfits';
 /**
  * THE SARAH LAB'S HUB ENTRY and every name the scene answers to. Pure: no
  * three, no DOM, so a probe and a test can read the names without a renderer.
@@ -774,6 +775,8 @@ export const TEE_SKIRTS: readonly (readonly [string, string, SkirtSettings, Part
   ['cloth tee over maxi skirt (under belly)', '#2f5d50', { top: 'under', length: 1, flare: 0.4, tucked: false }, { neckDepth: 0.04 }],
   ['cloth tee over mini skirt (under belly)', '#8a2f45', { top: 'under', length: 0.15, flare: 0.75, tucked: false }, { neckDepth: 0.04 }],
 ] as const);
+/** The cloth tee over the PENCIL skirt (2026-12-03): the pencil's own skirt (`SKIRTS`), the tee as `TEE_SKIRTS` wear it. */
+export const TEE_PENCIL: readonly [string, string, SkirtSettings, Partial<GarmentSettings>] = Object.freeze(['cloth tee over pencil skirt (under belly)', '#3a3a40', { top: 'under', length: 0.54, flare: 0, fit: 0, tucked: false }, { neckDepth: 0.04 }] as const);
 /**
  * A built-in outfit. `procedural`: its tee is the PROCEDURAL GARMENT (`garment/roomGarment.ts`) in that construction,
  * simulated as cloth and wearing the light tee's own material (so `garments` names the light tee, whose file carries
@@ -793,7 +796,7 @@ export const skirtUnderwear = (tint: string): readonly PaintedLayer[] => Object.
   { template: 'athleticBottomEdge', fabric: { family: 'athletic' as const, colour: 0, tint } },
   { template: 'athleticBottom', fabric: { family: 'athletic' as const, colour: 0, tint } },
 ]);
-export interface BuiltInOutfit { readonly name: string; readonly garments: readonly Garment[]; readonly paint?: readonly PaintedLayer[]; readonly fabrics?: Partial<Record<Garment, OutfitFabric>>; readonly trims?: Partial<Record<Garment, OutfitFabric>>; readonly procedural?: 'raglan' | 'setIn';
+export interface BuiltInOutfit { readonly name: string; readonly description?: string; readonly garments: readonly Garment[]; readonly paint?: readonly PaintedLayer[]; readonly fabrics?: Partial<Record<Garment, OutfitFabric>>; readonly trims?: Partial<Record<Garment, OutfitFabric>>; readonly procedural?: 'raglan' | 'setIn';
   /** A procedural tee's own settings where they are not the approved tee's (`garment/settings.ts`): its neckline, its sleeves, its length. */
   readonly cut?: Partial<GarmentSettings>;
   /** A SKIRT (`skirt/skirtDraft.ts`): its top, its length, its flare, its fit. */
@@ -932,7 +935,26 @@ export const OUTFITS: readonly BuiltInOutfit[] = [
   // HIS TRUE BRIEFS (Joshua, 2026-11-30): a leg opening shaped round his thigh (paintTemplates `briefsMale`). Put after
   // everything there was
   { name: 'his briefs', garments: [], his: true, paint: [{ template: 'briefsMale', fabric: { family: 'athletic', colour: 0, tint: MALE_COLOURS.black } }] },
+  // THE CLOTH TEE OVER THE PENCIL SKIRT (Joshua, 2026-12-03: "hide all the other skirts while we fix it, leave the pencil
+  // skirt"; the tee over a skirt as `TEE_SKIRTS` wear it, its skirt the pencil's own). Put after everything there was
+  ...[TEE_PENCIL].map(([name, tint, skirt, cut]): BuiltInOutfit => ({
+    name, garments: ['shirtSpandexLite'], skirt, skirtTint: tint, procedural: 'raglan', cut,
+    fabrics: { shirtSpandexLite: { family: 'jersey', colour: 0 } }, paint: skirtUnderwear(tint),
+  })),
+  ...SPACE_OUTFITS,
 ];
+/**
+ * OUTFITS KEPT OFF THE MENU (Joshua, 2026-12-03, of the A-line, the mini and the maxi, the cloth tee over them cut off and
+ * their tops wavy: "For now, hide all the other skirts while we fix it, leave the pencil skirt as it also allow custom
+ * length and wavy on it"). Not on the Outfits tab's cards nor stepped by OUTFIT (`onMenu`, `menuOutfits`, `nextOutfit`);
+ * still OFFERED (`offeredOutfits`): a character saved in one opens in it, and its card picture is baked as before.
+ */
+export const OUTFITS_OFF_MENU: ReadonlySet<string> = new Set([
+  'cloth A-line skirt (under belly)', 'cloth mini skirt (under belly)', 'cloth maxi skirt (under belly)',
+  'cloth tee over A-line skirt (under belly)', 'cloth tee over maxi skirt (under belly)', 'cloth tee over mini skirt (under belly)',
+]);
+/** Whether outfit `index` is on the menu (its card, and OUTFIT's steps): every outfit but those `OUTFITS_OFF_MENU` names. */
+export const onMenu = (index: number): boolean => !!OUTFITS[index] && !OUTFITS_OFF_MENU.has(OUTFITS[index].name);
 /**
  * NAMES THE BUILT-IN OUTFITS HAD (Joshua, 2026-11-13: "let's remove the word Sarah and keep everything generic"): the
  * three in her red tee were "Sarah · ..." until then, and a character or a look saved before holds that name. A saved
@@ -993,7 +1015,7 @@ function wantedGarments(index: number, available: readonly Garment[]): Garment[]
 export function nextOutfit(index: number, available: readonly Garment[] = []): number {
   for (let step = 1; step <= OUTFITS.length; step += 1) {
     const next = (index + step) % OUTFITS.length;
-    if (offered(next, available)) return next;
+    if (offered(next, available) && onMenu(next)) return next;
   }
   return (index + 1) % OUTFITS.length;
 }
@@ -1025,6 +1047,10 @@ export function outfitWorn(index: number, available: readonly Garment[]): number
 /** Every outfit a model offering `available` offers, in OUTFITS order, without 'none' (a blank outfit is NEW OUTFIT's). */
 export function offeredOutfits(available: readonly Garment[], his = false): number[] {
   return OUTFITS.map((_, i) => i).filter((i) => OUTFITS[i].name !== 'none' && !!OUTFITS[i].his === his && (his || offered(i, available)));
+}
+/** The outfits whose cards the Outfits tab shows: those offered, less those kept off the menu (`OUTFITS_OFF_MENU`). */
+export function menuOutfits(available: readonly Garment[], his = false): number[] {
+  return offeredOutfits(available, his).filter(onMenu);
 }
 /** The outfit the MALE BASE MODEL opens in: his boxer briefs (he never loads bare). */
 export const HIS_DEFAULT_OUTFIT = OUTFITS.findIndex((o) => o.name === 'his boxer briefs');

@@ -363,6 +363,37 @@ export function dressForm(body: BodyInput, y0: number, y1: number, step: number)
   return formOf(prepare(body), y0, y1, step);
 }
 
+/**
+ * HER TRUNK'S OWN REACH ROUND AN AXIS (a skirt's waist cord: `clothSkirt.ts` `cordOutline`): at y0, y0 + step, ... up to
+ * y1, and in each of `columns` ways round the axis (column c: x = sin, z = cos of 2 pi c / columns), the furthest her trunk's
+ * cut (within TRUNK_HALF_WIDTH of her midline) is crossed by the ray from the axis; NaN where it is not. Her skin itself, not
+ * her outline: under a bump the outline spans from her bump to her hips, and her sides lie inside it.
+ */
+export function trunkReachRound(input: BodyInput, y0: number, y1: number, step: number, cx: number, cz: number, columns: number): { y0: number; step: number; levels: number; table: Float64Array } {
+  const body = prepare(input), levels = Math.max(1, Math.floor((y1 - y0) / step + 1e-9) + 1), table = new Float64Array(levels * columns).fill(NaN);
+  const sx = new Float64Array(columns), sz = new Float64Array(columns);
+  for (let c = 0; c < columns; c++) { const a = (c / columns) * Math.PI * 2; sx[c] = Math.sin(a); sz[c] = Math.cos(a); }
+  for (let i = 0; i < levels; i++) {
+    const cutNow = level(body, y0 + i * step, body.trunk), p = cutNow.p;
+    for (let s = 0; s < cutNow.n; s++) {
+      const ax = p[6 * s] - cx, az = p[6 * s + 2] - cz, bx = p[6 * s + 3] - cx, bz = p[6 * s + 5] - cz;
+      if (Math.abs(p[6 * s]) >= TRUNK_HALF_WIDTH && Math.abs(p[6 * s + 3]) >= TRUNK_HALF_WIDTH) continue;
+      const ex = bx - ax, ez = bz - az;
+      for (let c = 0; c < columns; c++) {
+        // the ray t (sx, sz) meets a + u e: t sx = ax + u ex, t sz = az + u ez
+        const den = sx[c] * ez - sz[c] * ex;
+        if (Math.abs(den) < 1e-15) continue;
+        const u = (sz[c] * ax - sx[c] * az) / den;
+        if (u < -1e-9 || u > 1 + 1e-9) continue;
+        const t = (ax * ez - az * ex) / den;
+        const k = i * columns + c;
+        if (t > 0 && !(t <= table[k])) table[k] = t;
+      }
+    }
+  }
+  return { y0, step, levels, table };
+}
+
 /** The area centroid of a convex outline (the mean of its points when it has no area). */
 function centroid(outline: ArrayLike<number>): [number, number] {
   const n = outline.length >> 1;

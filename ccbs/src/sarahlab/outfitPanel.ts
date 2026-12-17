@@ -1,3 +1,4 @@
+import { SPACE_OUTFITS } from './spaceOutfits';
 /**
  * THE OUTFIT EDITOR'S SAVE WORKSPACE (Joshua, 2026-10-22: "EDIT OUTFIT... NEW OUTFIT... SAVE AS NEW... SAVE CHANGES...
  * PERSONAL OUTFIT... SHARED OUTFIT... Example: Select the default white shirt and gray leggings, change the shirt to red
@@ -258,7 +259,7 @@ export function outfitPanel(hooks: OutfitPanelHooks): OutfitPanel {
     }
     start.value = [...start.options].some((o) => o.value === keep) ? keep : 'blank';
     cards.set([
-      ...hooks.wearable().map((b) => ({ id: `builtin:${b.name}`, name: b.name, note: 'Built-in', thumb: b.thumb, worn: source.kind === 'builtin' && source.name === b.name, action: OUTFIT_ACTION.builtin(b.name) })),
+      ...hooks.wearable().map((b) => ({ id: `builtin:${b.name}`, name: b.name, note: SPACE_OUTFITS.find((outfit) => outfit.name === b.name)?.description ?? 'Built-in', thumb: b.thumb, worn: source.kind === 'builtin' && source.name === b.name, action: OUTFIT_ACTION.builtin(b.name) })),
       ...book.outfits.map((o) => {
         const users = book.characters.filter((c) => c.clothes && 'basedOn' in c.clothes && c.clothes.basedOn.toLowerCase() === o.name.toLowerCase()).map((c) => c.name);
         const pieces = o.clothes.layers.filter(Boolean).length + (o.clothes.built?.pieces.length ?? 0);

@@ -21,6 +21,9 @@ import { SARAH_V2_ARM_BONES, SARAH_V2_JOINTS } from './garment/bodyInput';
 import type { BodyInput } from './garment/types';
 import { SKIRT_CUT, SKIRT_FIT, draftSkirt, heldSpans, hemOf, type SkirtDraft, type SkirtSettings } from './skirt/skirtDraft';
 import { CLOTH_LAYERS, ClothUnder, raiseOver } from './clothLayers';
+import { SKIRT_CORD, WaistCord, cordFollow, cordTubePoints, cordTubeTriangles, tightOf, type CordOutline } from './skirt/waistCord';
+import { dressForm, trunkReachRound } from './garment/measure';
+import { reachOf } from './skirt/skirtDraft';
 
 /**
  * GAME TUNING: a woven skirt -- worn at the size it is cut (restScale 1), folding more easily than a tee's knit, slipping
@@ -79,6 +82,27 @@ const FLOOR = Object.freeze({ inside: 0.012 });
  * point hangs off an edge of her, `FLOOR`).
  */
 export const SHEET_FLOOR = Object.freeze({ deep: 0.06, behind: 0.5 });
+/**
+ * GAME TUNING (metres under the ring, degrees off her back's middle): behind her, under a latched ring, her places go with
+ * the ring all of the way to `full` under it and none of it by `none`, eased between; all of it within `back[0]` of her
+ * back's middle, none past `back[1]` (`ClothSkirt.backShare`). MEASURED 2026-12-03 in the room, the pencil seated (her
+ * crop tee painted): with all of it to 4 cm and none by 14, its rows behind her 2.0, 4.1, 7.4, 12.3, 17.5 and 20.6 cm under
+ * the ring -- 5 cm apart where it eases off, and her seat through it in two specks there (at 0%, larger at 100%); from the
+ * ring itself to none by 20 cm, no speck at 0 or 100%.
+ */
+export const SKIRT_BACK = Object.freeze({ full: 0, none: 0.2, back: Object.freeze([50, 90] as const) });
+/** Each of a draft's points' share of the ring's carry behind her (`SKIRT_BACK`): 0 for the ring itself and all but her back's top. */
+export function backShares(d: { readonly count: number; readonly columns: number; readonly ringY: ArrayLike<number>; readonly hug: ArrayLike<number> | null }, B: { readonly full: number; readonly none: number; readonly back: readonly [number, number] } = SKIRT_BACK): Float32Array {
+  const out = new Float32Array(d.count), H = d.hug, cols = d.columns, ease = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
+  if (!H) return out;
+  for (let c = 0; c < cols; c++) {
+    // (its way round her from her back's middle: column 0 is her front)
+    const off = 180 - Math.abs(((c / cols) * 360 + 180) % 360 - 180), round = 1 - ease((off - B.back[0]) / (B.back[1] - B.back[0]));
+    if (round <= 0) continue;
+    for (let p = cols + c; p < d.count; p += cols) out[p] = round * (1 - ease((d.ringY[c] - H[p * 3 + 1] - B.full) / (B.none - B.full)));
+  }
+  return out;
+}
 /**
  * POINTS OF A SHEET PUT OUT OF HER SKIN (`ClothSkirt.outOfHer`): `x` (three a point), points `from` up to `to`, each
  * against the nearest of her skin found under it -- `point` and `normal` (her skin's own facing there, unit; none: no
@@ -179,6 +203,8 @@ export interface ClothSkirtOptions {
   readonly settings: SkirtSettings;
   /** for a skirt under her belly: how far inside the under-belly waistband each of `input`'s points is (`skirtDraft.SKIRT_LINE`; metres) */
   readonly line?: ArrayLike<number> | null;
+  /** its ring LATCHED AT HER HIPS where it is under her belly (`skirtDraft.SKIRT_LATCH`): true unless said (false: each ring point held to its own spot of her skin, as until 2026-12-03; a probe's) */
+  readonly latch?: boolean;
   /**
    * ALL of her skin's triangles, where her own drawn list leaves some out (her opening's area is drawn by a patch of its
    * own, `vulvaMesh.ts`): what the skirt is drafted on, bound to and walks over, in place of `input`'s -- as her cloth
@@ -201,6 +227,29 @@ export interface ClothSkirtOptions {
 export interface SkirtStool { readonly x: number; readonly z: number; readonly radius: number; readonly top: number }
 
 export interface ClothSkirtStats { readonly worldPerMetre: number; readonly skinMs: number; readonly simMs: number; readonly particles: number; readonly contacts: number; readonly jumps: number; readonly rows: number; readonly columns: number; /** rows held to her whole, and held points that are over a gap (`SKIRT_FIT`) */ readonly heldRows: number; readonly spanned: number; /** points of the sheet put out of her skin this frame, and the furthest one was moved, metres (`outOfHer`: under FIT 1) */ readonly skinPut: number; readonly skinPutMost: number; /** ...and brought out across a crease of her (`tautColumns`), and the furthest, metres */ readonly tautPut: number; readonly tautMost: number }
+
+/**
+ * HER OUTLINE ROUND HER WHERE ITS CORD CAN BE (`waistCord.ts` `CordOutline`): her dress form (her trunk and legs, her arms
+ * left out) from 25 cm under its ring's lowest to 8 cm over its highest, 5 mm a step, read in each column's way round her
+ * from the skirt's axis; between two steps, between their reaches. Her rest frame, as the skirt was cut on her. And her
+ * skin's own reach there (`skin`: not spanning her hollows, nor from her bump to her hips).
+ */
+export function cordOutline(body: BodyInput, d: SkirtDraft): CordOutline | null {
+  const cols = d.columns, [cx, cz] = d.axis;
+  let lo = Infinity, hi = -Infinity;
+  for (let c = 0; c < cols; c++) { if (d.ringY[c] < lo) lo = d.ringY[c]; if (d.ringY[c] > hi) hi = d.ringY[c]; }
+  const step = 0.005, form = dressForm(body, lo - 0.25, hi + 0.08, step), levels = form.hulls.length;
+  if (!levels) return null;
+  const table = new Float64Array(levels * cols).fill(NaN);
+  for (let i = 0; i < levels; i++) { const h = form.hulls[i]; if (h.length >= 6) for (let c = 0; c < cols; c++) table[i * cols + c] = reachOf(h, cx, cz, (c / cols) * Math.PI * 2); }
+  // (and her skin's own reach, for where it may start: `trunkReachRound`)
+  const own = trunkReachRound(body, form.y0, form.y0 + (levels - 1) * step, step, cx, cz, cols);
+  const read = (t: Float64Array, c: number, y: number): number => {
+    const f = Math.min(levels - 1, Math.max(0, (y - form.y0) / form.step)), i = Math.min(levels - 1, Math.floor(f)), j = Math.min(levels - 1, i + 1), p = t[i * cols + c], q = t[j * cols + c];
+    return p !== p ? (q !== q ? 0 : q) : q !== q ? p : p + (f - i) * (q - p);
+  };
+  return { reach: (c, y) => read(table, c, y), skin: (c, y) => read(own.table, c, y) };
+}
 
 export class ClothSkirt {
   readonly mesh: THREE.Mesh;
@@ -311,8 +360,170 @@ export class ClothSkirt {
   private bridgeTo: Int32Array | null = null;
   private bridgeShare: Float32Array | null = null;
   private bridgeAt: Float32Array | null = null;
-  /** (a probe's) her legs' capsules, her skin's floor, the drawn sheet put out of her skin (`outOfHer`) and drawn taut across her creases (`tautColumns`), each switched off to tell which does what */
-  readonly probe = { capsules: true, skin: true, floor: true, taut: true };
+  /** (a probe's) her legs' capsules, her skin's floor, the drawn sheet put out of her skin (`outOfHer`), drawn taut across her creases (`tautColumns`) and its ring put out of her at FIT 0, each switched off to tell which does what */
+  readonly probe = { capsules: true, skin: true, floor: true, taut: true, ring: true };
+  /**
+   * ITS TOP IS LATCHED AT HER HIPS (`skirtDraft.ts` `SKIRT_LATCH`; Joshua, 2026-12-03: "maybe try only the side hip
+   * points… and not front and back… then, don't have to worry about trying to link or not link front and back to
+   * different poses"): a latched ring's places -- the cloth's, and her own under FIT 1 -- are where it was cut, carried
+   * WHOLE BY HER PELVIS each frame, not each by its own spot of her skin, before what hangs from the ring is laid. Seen
+   * from her side it stays the two straight lines it was cut as, however she sits, walks or bends; her skin is still its
+   * floor (a held point is put out of her as any is: `clothSim.ts`).
+   */
+  private holdTop(t: Float32Array): void {
+    const d = this.draft;
+    if (!d.latched) return;
+    const o = this.options, body = o.body, pelvis = SARAH_V2_JOINTS.pelvis, v = this.v, cols = d.columns;
+    this.m.multiplyMatrices(body.skeleton.bones[pelvis].matrixWorld, body.skeleton.boneInverses[pelvis]).multiply(body.bindMatrix);
+    // (ITS WAIST CORD, where it has one: the ring is where the cord lies, and `cordMove` how far that is from where the
+    // ring was cut, as her pelvis carries it -- what the rows under it follow, `cordShare`)
+    const cord = this.cord, at = this.cordAt, move = this.cordMove;
+    if (cord) cord.points(at);
+    for (let c = 0; c < cols; c++) {
+      v.set((d.rest[c * 3] - o.offset[0]) / o.scale, (d.rest[c * 3 + 1] - o.offset[1]) / o.scale, (d.rest[c * 3 + 2] - o.offset[2]) / o.scale).applyMatrix4(this.m);
+      if (cord) {
+        this.latchNow[c * 3] = v.x; this.latchNow[c * 3 + 1] = v.y; this.latchNow[c * 3 + 2] = v.z;
+        const w = this.w.set((at[c * 3] - o.offset[0]) / o.scale, (at[c * 3 + 1] - o.offset[1]) / o.scale, (at[c * 3 + 2] - o.offset[2]) / o.scale).applyMatrix4(this.m);
+        move[c * 3] = w.x - v.x; move[c * 3 + 1] = w.y - v.y; move[c * 3 + 2] = w.z - v.z;
+        v.copy(w);
+      }
+      // (her own places' ring is the cloth's ring: `draftSkirt` lays row 0 of `hug` on `rest`)
+      if (!this.only) { t[c * 3] = v.x; t[c * 3 + 1] = v.y; t[c * 3 + 2] = v.z; }
+      if (this.fitted) { const k = (this.base + c) * 3; t[k] = v.x; t[k + 1] = v.y; t[k + 2] = v.z; }
+    }
+    // ITS BACK, UNDER THE RING, HANGS FROM THE RING (`SKIRT_BACK`): her places there go with the ring by their share
+    const share = this.backShare, H = d.hug;
+    if (!H || !this.fitted) return;
+    if (share) for (let p = cols; p < d.count; p++) {
+      const s = share[p];
+      if (s <= 0) continue;
+      v.set((H[p * 3] - o.offset[0]) / o.scale, (H[p * 3 + 1] - o.offset[1]) / o.scale, (H[p * 3 + 2] - o.offset[2]) / o.scale).applyMatrix4(this.m);
+      const k = (this.base + p) * 3;
+      t[k] += (v.x - t[k]) * s; t[k + 1] += (v.y - t[k + 1]) * s; t[k + 2] += (v.z - t[k + 2]) * s;
+    }
+    // ...and all round her, her places just under the ring go where the cord has taken it (`SKIRT_CORD.follow`); let
+    // fall, all of it
+    const follow = this.cordShare, all = !!cord?.falling;
+    if (cord && follow) for (let p = cols; p < d.count; p++) {
+      const f = all ? 1 : follow[p];
+      if (f <= 0) continue;
+      const c = p % cols, k = (this.base + p) * 3;
+      t[k] += move[c * 3] * f; t[k + 1] += move[c * 3 + 1] * f; t[k + 2] += move[c * 3 + 2] * f;
+    }
+  }
+  /**
+   * ITS WAIST CORD (`skirt/waistCord.ts`; Joshua, 2026-12-03: "add a 0.5mm round cord along the top of the skirt and
+   * actually make it like a real skirt… the default is just enough to stop it from falling… automatically sit and fall like
+   * above her hip bone, and her hips would naturally hold it in place"): a latched skirt's ring is where its cord lies, the
+   * cord let fall onto her and held by her skin (as found under the ring's points last frame: `sheet`, or the cloth's
+   * own) and its elastic, in her rest frame as her pelvis carries it. Null: no cord (a skirt not latched).
+   */
+  readonly cord: WaistCord | null = null;
+  readonly cordMesh: THREE.Mesh;
+  /** each of the sheet's places' share of the cord's move (`cordFollow`), or null */
+  private cordShare: Float32Array | null = null;
+  private readonly cordAt: Float32Array;
+  private readonly cordMove: Float32Array;
+  private readonly cordSkin: { point: Float32Array; normal: Float32Array };
+  private cordPrimed = false;
+  private readonly mInv = new THREE.Matrix4();
+  private readonly down = new THREE.Vector3();
+  /** One frame of its cord: her skin under its points (last frame's, into her rest frame), her rest frame's down, and the step. */
+  private stepCord(dt: number): void {
+    const cord = this.cord, d = this.draft;
+    if (!cord) return;
+    if (!this.cordPrimed) { this.cordPrimed = true; return; }
+    const o = this.options, body = o.body, pelvis = SARAH_V2_JOINTS.pelvis, cols = d.columns;
+    this.m.multiplyMatrices(body.skeleton.bones[pelvis].matrixWorld, body.skeleton.boneInverses[pelvis]).multiply(body.bindMatrix);
+    const inv = this.mInv.copy(this.m).invert(), v = this.v;
+    const from = this.sheet ?? this.before, P = this.cordSkin.point, N = this.cordSkin.normal;
+    for (let c = 0; c < cols; c++) {
+      const i = c * 3, nx = from.normal[i], ny = from.normal[i + 1], nz = from.normal[i + 2];
+      if (nx === 0 && ny === 0 && nz === 0) { N[i] = N[i + 1] = N[i + 2] = 0; continue; }
+      v.set(from.point[i], from.point[i + 1], from.point[i + 2]).applyMatrix4(inv);
+      P[i] = v.x * o.scale + o.offset[0]; P[i + 1] = v.y * o.scale + o.offset[1]; P[i + 2] = v.z * o.scale + o.offset[2];
+      v.set(nx, ny, nz).transformDirection(inv);
+      N[i] = v.x; N[i + 1] = v.y; N[i + 2] = v.z;
+    }
+    const down = this.down.set(0, -1, 0).transformDirection(inv);
+    // (the floor in her rest frame, under the skirt's middle: let fall, it stops there)
+    if (cord.falling) {
+      const x = this.position.array as Float32Array;
+      let mx = 0, mz = 0; for (let c = 0; c < cols; c++) { mx += x[c * 3]; mz += x[c * 3 + 2]; }
+      v.set(mx / cols, GROUND_CLEAR * o.unitsPerMetre + (SKIRT_CORD.casing / 2) * o.unitsPerMetre, mz / cols).applyMatrix4(inv);
+      cord.floor = v.y * o.scale + o.offset[1];
+    }
+    cord.step(dt, [down.x, down.y, down.z], this.cordSkin);
+  }
+  /** LET IT FALL off her to the floor (true), or put it back on her (false: laid on her afresh). A game's moment: no cut. */
+  setFalling(on: boolean): void {
+    if (!this.cord || this.cord.falling === on) return;
+    this.cord.falling = on;
+    if (!on) this.restart();
+  }
+  get falling(): boolean { return !!this.cord?.falling; }
+  /**
+   * (a probe's) WHAT ITS CORD COLLIDES WITH, in her rest frame (metres) and each column's half-plane (how far out from the
+   * skirt's axis, how high): each point's place and where it was cut; for the columns `of`, her outline from 18 cm under
+   * its cut to 8 cm over it, and the nearest of her skin it was set against last (its place and facing; null: none).
+   */
+  cordPicture(of: readonly number[]): unknown {
+    const cord = this.cord, d = this.draft;
+    if (!cord) return null;
+    const C = d.columns, [cx, cz] = d.axis, P = this.cordSkin.point, N = this.cordSkin.normal, o = cord.outline;
+    const col = (c: number) => {
+      const s = Math.sin((c / C) * Math.PI * 2), co = Math.cos((c / C) * Math.PI * 2), y0 = cord.y[c] + cord.dropAt(c), prof: number[][] = [];
+      if (o) for (let y = y0 - 0.18; y <= y0 + 0.08; y += 0.005) prof.push([+o.reach(c, y).toFixed(4), +y.toFixed(4)]);
+      const has = N[c * 3] !== 0 || N[c * 3 + 1] !== 0 || N[c * 3 + 2] !== 0;
+      return { c, cord: [+cord.r[c].toFixed(4), +cord.y[c].toFixed(4)], cut: +y0.toFixed(4), outline: prof,
+        skin: has ? { at: [+((P[c * 3] - cx) * s + (P[c * 3 + 2] - cz) * co).toFixed(4), +P[c * 3 + 1].toFixed(4)], facing: [+(N[c * 3] * s + N[c * 3 + 2] * co).toFixed(3), +N[c * 3 + 1].toFixed(3)] } : null };
+    };
+    return { mode: cord.mode, columns: of.map(col), all: Array.from({ length: C }, (_, c) => [+cord.r[c].toFixed(4), +cord.y[c].toFixed(4), +(cord.y[c] + cord.dropAt(c)).toFixed(4)]) };
+  }
+  /** (a probe's) what its cord collides with: her outline and her skin facing up ('outline'), or her nearest skin alone ('skin'). */
+  setCordMode(mode: 'outline' | 'skin'): void { if (this.cord && (mode === 'skin' || this.cord.outline)) this.cord.mode = mode; }
+  /** Its cord's TIGHTNESS (0..1), at once: no cut. */
+  setTight(t: number): void { if (this.cord) this.cord.tight = t; }
+  /** Its cord's tube laid along the sheet's top as drawn (`cordTubePoints`). */
+  private layCord(): void {
+    if (!this.cord) return;
+    const d = this.draft, cols = d.columns, x = this.position.array as Float32Array, g = this.cordMesh.geometry, P = g.getAttribute('position') as THREE.BufferAttribute, N = g.getAttribute('normal') as THREE.BufferAttribute;
+    const out = this.cordOut;
+    let mx = 0, mz = 0;
+    for (let c = 0; c < cols; c++) { mx += x[c * 3]; mz += x[c * 3 + 2]; }
+    mx /= cols; mz /= cols;
+    for (let c = 0; c < cols; c++) { const ox = x[c * 3] - mx, oz = x[c * 3 + 2] - mz, l = Math.hypot(ox, oz) || 1; out[c * 3] = ox / l; out[c * 3 + 1] = 0; out[c * 3 + 2] = oz / l; }
+    cordTubePoints(x, out, cols, (SKIRT_CORD.casing / 2) * this.options.unitsPerMetre, P.array as Float32Array, N.array as Float32Array);
+    P.needsUpdate = true; N.needsUpdate = true;
+  }
+  private readonly cordOut: Float32Array;
+  /** where the ring was cut, as her pelvis carries it, this frame and the one before (the jump check's, with a cord: what the cord does on her is no jump) */
+  private readonly latchNow: Float32Array;
+  private readonly latchWas: Float32Array;
+  /**
+   * ITS BACK HANGS LOOSE FROM ITS RING, SPANNING THE HOLLOW OF HER BACK (Joshua, 2026-12-03, of the pencil skirt seated,
+   * its top at her back dragged down into a jagged dip: "just fix the back part and let it be loose so it can span the gap
+   * without distortion… I like the side, front, and everything is good… just the back"). Under a latched ring, her places
+   * (FIT under 1) behind her are bound to her skin, and seated her seat's skin slides some 11 cm down her (MEASURED
+   * 2026-12-03, the pencil at 0%: its first row under the ring at her back 12.3 cm under it seated, 2 cm standing) -- held by
+   * her skin, the ring went down with it in a U, ragged; held by her pelvis, the run from the ring to that row went straight
+   * through her seat, her skin through it in two patches. So behind her the places under the ring are carried by her
+   * pelvis as the ring is, by less the further under it (`SKIRT_BACK`), and from `back[0]` degrees off her back's
+   * middle to none at `back[1]` (her sides and her front as they were); her skin puts them out of her (`outOfHer`). Its
+   * share a point, worked out once (`backShare`). GAME TUNING.
+   */
+  private backShare: Float32Array | null = null;
+  /** (a probe's) its back's reach (`SKIRT_BACK`'s numbers), or none of it (`off`): what it is now. */
+  backTune(tune?: { readonly full?: number; readonly none?: number; readonly back?: readonly [number, number]; readonly off?: boolean }): { full: number; none: number; back: readonly [number, number]; off: boolean } {
+    const was = this.backNow;
+    if (tune) {
+      this.backNow = { full: tune.full ?? was.full, none: tune.none ?? was.none, back: tune.back ?? was.back, off: tune.off ?? was.off };
+      const d = this.draft;
+      this.backShare = d.hug && d.latched && !this.backNow.off ? backShares(d, this.backNow) : null;
+    }
+    return { ...this.backNow };
+  }
+  private backNow: { full: number; none: number; back: readonly [number, number]; off: boolean } = { full: SKIRT_BACK.full, none: SKIRT_BACK.none, back: SKIRT_BACK.back, off: false };
   private restScaleWorld = 0;
   private primed = false;
   private warm = 0;
@@ -327,7 +538,7 @@ export class ClothSkirt {
     this.settings = options.settings;
     this.cloth = { ...SKIRT_CLOTH_SETTINGS, ...(options.cloth ?? {}) };
     const input = options.skin ? { ...options.input, triangles: options.skin } : options.input;
-    const d = this.draft = draftSkirt(input, options.settings, options.line ?? null), M = options.unitsPerMetre;
+    const d = this.draft = draftSkirt(input, options.settings, options.line ?? null, options.latch !== false), M = options.unitsPerMetre;
     const region = new Uint8Array(d.count).fill(BIND_TRUNK), bind = { scale: options.scale, offset: options.offset, minOffset: SKIRT_BODY.clearance, maxOffset: 3 };
     const cloth = bindParticles(input, d.rest, region, bind);
     // UNDER FIT 1 ITS ON-HER CUT IS BOUND TO HER SKIN AS WELL, as a second set of particles after the cloth's own (`fitted`)
@@ -368,6 +579,8 @@ export class ClothSkirt {
         k++;
       }
     }
+    // (its back hangs from its ring: `backShare`)
+    if (d.hug && d.latched) this.backShare = backShares(d);
     if (d.hug) {
       // the crease at the top of her thighs, bridged in front of her (`bridgeTo`)
       const H = d.hug, cols = d.columns, under = hemOf(input.joints, 0) - SKIRT_FIT.bridge, to = this.bridgeTo = new Int32Array(cols).fill(-1), share = this.bridgeShare = new Float32Array(cols), along = this.bridgeAt = new Float32Array(n);
@@ -411,6 +624,25 @@ export class ClothSkirt {
     this.mesh.matrixAutoUpdate = false;
     this.mesh.castShadow = options.body.castShadow; this.mesh.receiveShadow = options.body.receiveShadow;
     this.mesh.userData.clothSkirt = true;
+    // ITS WAIST CORD (a latched skirt's): from its ring as cut, at its TIGHTNESS; the sheet's places under it follow it
+    const cols = d.columns, sides = SKIRT_CORD.sides;
+    this.cordAt = new Float32Array(cols * 3); this.cordMove = new Float32Array(cols * 3); this.cordOut = new Float32Array(cols * 3);
+    this.latchNow = new Float32Array(cols * 3); this.latchWas = new Float32Array(cols * 3);
+    this.cordSkin = { point: new Float32Array(cols * 3), normal: new Float32Array(cols * 3) };
+    if (d.latched) {
+      this.cord = new WaistCord(d.axis, d.rest, cols, tightOf(options.settings), cordOutline(input, d));
+      const H = d.hug ?? d.rest, f = this.cordShare = new Float32Array(d.count);
+      for (let p = cols; p < d.count; p++) f[p] = cordFollow(d.ringY[p % cols] - H[p * 3 + 1]);
+    }
+    const cg = new THREE.BufferGeometry();
+    cg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(cols * sides * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    cg.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(cols * sides * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    cg.setIndex(new THREE.BufferAttribute(cordTubeTriangles(cols, sides), 1));
+    const was = options.material as THREE.MeshStandardMaterial;
+    this.cordMesh = new THREE.Mesh(cg, new THREE.MeshStandardMaterial({ color: was.color ? was.color.clone() : new THREE.Color('#6a6f7c'), roughness: 0.6, metalness: 0 }));
+    this.cordMesh.name = 'skirt-cord'; this.cordMesh.frustumCulled = false; this.cordMesh.matrixAutoUpdate = false;
+    this.cordMesh.visible = !!this.cord;
+    this.cordMesh.castShadow = options.body.castShadow; this.cordMesh.receiveShadow = options.body.receiveShadow;
   }
 
   /** Her thighs and shins now (and what she sits on), world, into `out`. */
@@ -435,8 +667,11 @@ export class ClothSkirt {
   /** Lay it on her as she is posed now -- as cut, carried whole by her pelvis -- and let it fall from there. */
   restart(): void {
     const d = this.draft, o = this.options, x = this.scratch, body = o.body;
-    // (her skin's walk starts again from each point's bound place; the ring's points are laid on their holds)
+    // (her skin's walk starts again from each point's bound place; the ring's points are laid on their holds, the cord
+    // back where it was cut, to fall onto her again from there)
     this.skin.initial(x);
+    this.cord?.reset(); this.cordPrimed = false;
+    this.holdTop(x);
     const pelvis = SARAH_V2_JOINTS.pelvis;
     this.m.multiplyMatrices(body.skeleton.bones[pelvis].matrixWorld, body.skeleton.boneInverses[pelvis]).multiply(body.bindMatrix);
     const v = this.v;
@@ -475,21 +710,25 @@ export class ClothSkirt {
     const sim = this.sim!, n = this.draft.count;
     sim.settings = this.cloth;
     let skinMs = this.skin.update(sim.positions, this.after);
+    this.stepCord(dt);
+    this.holdTop(this.after.pinTarget);
     this.legs(this.capsNow, stool);
     // (under FIT 1, her places: where her skin has them now, the gaps spanned)
     if (this.fitted) this.place(this.after.pinTarget);
     this.floors(sim.positions, this.after);
     this.raised = 0;
     if (this.under) { this.layer.build(this.under.x, this.under.n, CLOTH_LAYERS.cell * this.options.unitsPerMetre); this.raised = raiseOver(this.layer, this.after, n, this.options.unitsPerMetre, { most: CLOTH_LAYERS.tuckedMost, held: this.draft.pin, lift: this.under.lift ?? 0 }); }
-    if (this.primed) {
-      const a = this.after.pinTarget, b = this.before.pinTarget, jump = Math.max(JUMP_M, JUMP_SPEED * span) * this.options.unitsPerMetre, pin = this.draft.pin;
+    if (this.primed && !this.cord?.falling) {
+      // (with a cord, where the ring was cut as her pelvis carries it: the cord sliding on her moves the ring, and is no jump)
+      const a = this.cord ? this.latchNow : this.after.pinTarget, b = this.cord ? this.latchWas : this.before.pinTarget, jump = Math.max(JUMP_M, JUMP_SPEED * span) * this.options.unitsPerMetre, pin = this.draft.pin;
       let most = 0;
       // (its RING's places: on her hips. A skirt held further down her has held points on her knees and her shins,
       // which a walk swings faster than any jump's measure)
       for (let p = 0; p < this.draft.columns; p++) { if (pin[p] < 1) continue; const i = p * 3, q = (a[i] - b[i]) ** 2 + (a[i + 1] - b[i + 1]) ** 2 + (a[i + 2] - b[i + 2]) ** 2; if (q > most) most = q; }
-      if (most > jump * jump) { this.jumps++; this.restart(); skinMs += this.skin.update(sim.positions, this.after); if (this.fitted) this.place(this.after.pinTarget); this.floors(sim.positions, this.after); }
+      if (most > jump * jump) { this.jumps++; this.restart(); skinMs += this.skin.update(sim.positions, this.after); this.holdTop(this.after.pinTarget); if (this.fitted) this.place(this.after.pinTarget); this.floors(sim.positions, this.after); }
     }
     if (!this.primed) { copyContacts(this.after, this.before); this.copyCaps(this.capsNow, this.capsWas); this.primed = true; }
+    this.latchWas.set(this.latchNow);
     if (this.warm > 0) { this.warm -= dt; sim.settings = { ...this.cloth, damping: Math.max(this.cloth.damping, WARM_DAMPING) }; }
     if (!this.probe.skin) { this.after.normal.fill(0); this.before.normal.fill(0); }
     const stats = this.probe.capsules ? sim.step(dt, this.before, this.after, { before: this.capsWas, after: this.capsNow }) : sim.step(dt, this.before, this.after);
@@ -520,8 +759,11 @@ export class ClothSkirt {
       this.skinPut = 0; this.skinPutMost = 0; this.tautPut = 0; this.tautMost = 0;
       if ((this.between || this.only) && this.probe.floor) skinMs += this.outOfHer(shown);
     } else shown.set(sim.positions.subarray(0, n * 3));
+    // (let fall: none of it through the floor -- what reaches it lies on it)
+    if (this.cord?.falling) { const low = GROUND_CLEAR * this.options.unitsPerMetre; for (let i = 1; i < n * 3; i += 3) if (shown[i] < low) shown[i] = low; }
     clothNormals(shown, this.draft.triangles, n, this.normal.array as Float32Array);
     this.position.needsUpdate = true; this.normal.needsUpdate = true;
+    this.layCord();
     const k = 1 / SMOOTHING, s = this.shown_;
     s.skinMs += (skinMs - s.skinMs) * k; s.simMs += (stats.ms - s.simMs) * k; s.contacts = stats.contacts;
   }
@@ -530,7 +772,10 @@ export class ClothSkirt {
    * THE SHEET AS DRAWN, PUT OUT OF HER SKIN (`between`, `sheetOutOfSkin`): `x`, its points (world). Her skin is walked
    * under them where they are (the third set: `sheetOrder`, in this frame's pose), and each is set against the nearest
    * of her found there -- the point of her, and her skin's own facing -- to a stand-off between her places' (the
-   * cut's ease, at FIT 0) and the cloth's own (at 1). Never its ring, which is the cloth's. The milliseconds her skin took.
+   * cut's ease, at FIT 0) and the cloth's own (at 1). Never its ring where that is the cloth's; ON HER (FIT 0), where the
+   * ring is her places' own, the ring as well (`probe.ring`; Joshua, 2026-12-03, of the pencil seated at 100%, a gap in its
+   * top in front of her hip with her underwear in it: "Did you fix the skin coming through the skirt?" -- seated, the
+   * latched ring there lay up to 4 mm inside her hip, MEASURED). The milliseconds her skin took.
    */
   private outOfHer(x: Float32Array): number {
     const c = this.sheet, d = this.draft, M = this.options.unitsPerMetre;
@@ -540,7 +785,7 @@ export class ClothSkirt {
     const ms = this.skin.update(x, c, true);
     if (this.sheetOrder) this.skin.setOrder(this.simOrder);
     const ease = this.settings.tucked ? SKIRT_CUT.easeTucked : SKIRT_CUT.ease, off = (ease + (SKIRT_BODY.clearance - ease) * d.fit) * M;
-    const moved = sheetOutOfSkin(x, d.columns, d.count, c.point, c.normal, 0, off, SHEET_FLOOR.deep * M);
+    const moved = sheetOutOfSkin(x, this.only && this.probe.ring ? 0 : d.columns, d.count, c.point, c.normal, 0, off, SHEET_FLOOR.deep * M);
     this.skinPut = moved.put; this.skinPutMost = moved.most;
     // ...and taut across her creases, which it would otherwise go into behind her skin's own lip (`SHEET_TAUT`)
     this.tautPut = 0; this.tautMost = 0;
@@ -646,5 +891,7 @@ export class ClothSkirt {
   dispose(): void {
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
+    this.cordMesh.removeFromParent();
+    this.cordMesh.geometry.dispose(); (this.cordMesh.material as THREE.Material).dispose();
   }
 }

@@ -12,6 +12,10 @@
  *                  her lighter would buy there (perfCheck.ts: the screen at 1x, her shapes locked in, DETAIL at 50 and
  *                  25%, her hair off, her hidden) -- and the screen at 3x, what it would cost -- each switched on for a
  *                  few seconds and put back
+ *   SKIRTS         a list of CASES (bakeCases.ts: an outfit, her belly, a pose, a hook or two, the pictures to take), run
+ *                  one after another, each read as the lead's room batches read it (Joshua, 2026-12-03: "set up a
+ *                  script in your DEV room that will automatically run each one after the other so I can view and
+ *                  render myself"); RUN ALL runs every check here in turn, as a batch
  *
  * and, PARKED with the 9K and 20K game skins (Joshua, 2026-12-02: "I rather just one… Still sharing as it did work… but
  * will hold off"):
@@ -31,6 +35,9 @@
 import type { BuildInfo } from '../ui/buildInfo';
 import { clock, dataUrlBytes, packBakeReport, type BakeCheck, type BakePin, type BakeShot, type BakeStep } from './bakeReport';
 import { parseGlb } from './gameSkin/dressedFile';
+import { SPACE_OUTFITS } from './spaceOutfits';
+import { ACCENT_CASES, BREEZY_CASES, SKIRT_CASES, pointsOf, skirtThroughTee, type BakeCase } from './bakeCases';
+import { checkForUpdate, pageEntry } from '../pwa/onDevice';
 import { gainOf, perfVerdict, readFrames, screenCap, type FrameTimes, type PerfReading, type PerfTry } from './perfCheck';
 
 type Hook = (...args: unknown[]) => unknown;
@@ -45,6 +52,9 @@ interface Shot { label: string; at: string; url: string; width: number; height: 
 interface Exported { name: string; said: string; files: Record<string, string> }
 
 class Stopped extends Error { constructor() { super('stopped'); } }
+
+/** GAME TUNING: as the bake room opens, a newer one is opened in its place at most once in this many ms (`checkUpdate`). */
+export const BAKE_UPDATE = Object.freeze({ again: 60_000 });
 
 /** GAME TUNING: where the camera stands for a check's pictures (the lead's own batches' views: yaw, pitch, cm, m). */
 const VIEWS = Object.freeze({
@@ -170,6 +180,41 @@ export function mountBakeRoom(opts: {
   const header = el('div', { className: 'bake-head' },
     el('div', {}, el('b', { textContent: 'BAKE ROOM' }), el('span', { className: 'bake-small', textContent: ` · v${opts.build.version} · ${opts.build.commit}${opts.preview ? ' · WORK PREVIEW' : ''}` })),
     button('MINIMIZE ▴', 'minimize', () => setMinimized(true)));
+  // CHECK FOR UPDATE (Joshua, 2026-12-03, of an hour-old bake room his browser kept: "It should update the PWA when there
+  // is a change or can you add a check updates for the Bake Room?"): the server's page asked for afresh, past every copy
+  // (a never-asked address, `no-store`), its bundle set beside this page's own (`pageEntry`); another is another build,
+  // and this page is opened again at a never-asked address, so no kept copy can answer it. Asked by itself as the bake
+  // room opens (`BAKE_UPDATE`), and by the button.
+  const updateRow = el('div', { className: 'bake-row' });
+  let lossSaid = false;
+  const ownEntry = (() => { for (const sc of Array.from(document.querySelectorAll<HTMLScriptElement>('script[type="module"][src]'))) { const e = pageEntry(sc.outerHTML); if (e) return e; } return null; })();
+  async function checkUpdate(auto: boolean): Promise<void> {
+    if (running) { if (!auto) say('a check is running: look for an update once it is done'); return; }
+    if (!auto) say('asking for the newest bake room…');
+    const fresh = () => `${location.pathname}?bakeroom&v=${Date.now().toString(36)}`;
+    const answer = await checkForUpdate({ entry: ownEntry, online: navigator.onLine !== false, fetchPage: async () => {
+      const r = await fetch(`${location.pathname}?bakeroom&check=${Date.now().toString(36)}`, { cache: 'no-store' });
+      return r.ok ? r.text() : null;
+    } });
+    if (answer === 'newer') {
+      if (auto && !mayReloadNow()) return;
+      if (shots.length && !lossSaid) { lossSaid = true; say('A newer bake room is out. SAVE REPORT first if you want these pictures, then tap CHECK FOR UPDATE again.'); return; }
+      say('A newer bake room is out: opening it…');
+      location.replace(fresh());
+      return;
+    }
+    if (!auto) say(answer === 'current' ? `This is the newest bake room (v${opts.build.version} · ${opts.build.commit}).` : answer === 'offline' ? 'Could not ask: no connection just now. Try again in a moment.' : 'Not a published page: there is nothing to check here.');
+  }
+  /** Opened again by itself at most once in `BAKE_UPDATE.again` ms (a server that answered two ways in a row must not keep it reloading). */
+  function mayReloadNow(): boolean {
+    try {
+      const last = Number(sessionStorage.getItem('ccbs-bake-update') ?? 0), now = Date.now();
+      if (now - last < BAKE_UPDATE.again) return false;
+      sessionStorage.setItem('ccbs-bake-update', String(now));
+    } catch { /* no storage: once, as far as this page knows */ }
+    return true;
+  }
+  updateRow.append(button('CHECK FOR UPDATE', 'update', () => void checkUpdate(false).catch((e) => say(`could not check: ${String(e)}`))));
   snapFloat.addEventListener('click', () => {
     if (running !== null) return;
     snapFloat.disabled = true;
@@ -178,7 +223,7 @@ export function mountBakeRoom(opts: {
       .catch((e) => { snapFloat.textContent = '📷 FAILED'; say(String(e)); })
       .finally(() => setTimeout(() => { snapFloat.textContent = '📷 SNAPSHOT'; snapFloat.disabled = running !== null; }, 1200));
   });
-  panel.append(header, status,
+  panel.append(header, updateRow, status,
     el('h3', { textContent: 'CHECKS' }), checkBox, perfBox,
     el('h3', { textContent: 'VIEW' }), liveBox,
     el('h3', { textContent: 'PICTURES · tap one to pin a note' }), shotBox,
@@ -337,6 +382,114 @@ export function mountBakeRoom(opts: {
     }
   });
 
+  // ---- CASES (bakeCases.ts) ---------------------------------------------------------------------------------------
+  /** The outfit she has on now, by name (`wearOutfitNamed` of no outfit puts nothing on and says what she wears). */
+  const wearing = () => call<string>('wearOutfitNamed', '\u0000');
+  /** Her clothes put on and let hang, the clock running: her outfit's name worn, a cloth tee tailored, a skirt cut. */
+  async function waitDressed2(name: string | null): Promise<void> {
+    for (let k = 0; k < 600; k++) { checkpoint(); if (name === null || (await wearing()) === name) break; await wait(250); }
+    for (let k = 0; k < 600; k++) {
+      checkpoint();
+      const g = await call<{ tailoring: boolean; tailorKey: string; committed: string } | null>('garmentWorn');
+      if (!g || (!g.tailoring && g.tailorKey === g.committed)) break;
+      await wait(250);
+    }
+    await settle(2500);
+  }
+  /** The room's ARMS slider set (degrees: 0 straight down, 90 straight out), as a hand moves it. */
+  function armsTo(deg: number): void {
+    const label = document.querySelector('[data-field="sarahlab-arms"]'), input = (label?.querySelector('input') ?? label?.nextElementSibling) as HTMLInputElement | null;
+    if (!input) return;
+    input.value = String(deg); input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  /** Her skin's folds repaired (`crease`), so a picture is of her as she is drawn at rest. */
+  async function creaseLaid(): Promise<void> {
+    for (let k = 0; k < 60; k++) { checkpoint(); const c = await call<{ pending: boolean }>('crease'); if (!c?.pending) break; await wait(250); }
+    await wait(300);
+  }
+  async function readCase(c: BakeCase, into: Record<string, unknown>): Promise<void> {
+    const want = c.read ?? [];
+    if (want.includes('skirt')) {
+      const s = await call<Record<string, any> | null>('skirt'), t = await call<Record<string, any> | null>('skirtTop');
+      into.skirt = s ? { hemCm: s.hem, ringCm: s.ring, lineFound: s.lineFound, teeRides: s.teeRides, teeFloorsRaised: s.teeFloorsRaised, skirtHiddenUnderTee: s.skirtUnderTee, jumps: s.stats?.jumps, skinPut: s.stats?.skinPut, skinPutMostMm: s.stats ? +(s.stats.skinPutMost * 1000).toFixed(1) : null } : null;
+      into.top = t ? { latched: t.latched, wave: t.wave, sideBendCm: t.sideBendCm, ringYcm: t.ringYcm } : null;
+    }
+    if (want.includes('teeOverSkirt')) {
+      const sp = await call<{ columns: number; rows: number; data: string } | null>('skirtPoints'), tp = await call<{ count: number; liftM: number; data: string } | null>('teePoints');
+      into.throughTee = sp && tp ? skirtThroughTee(pointsOf(sp.data), sp.columns, sp.rows, pointsOf(tp.data), tp.liftM) : 'no skirt or no cloth tee';
+    }
+  }
+  async function shoot(c: BakeCase, also = ''): Promise<void> {
+    await creaseLaid();
+    for (const [label, view] of c.views) { checkpoint(); await aim(view); await snap(`${c.label}${also} · ${label}`); }
+  }
+  async function runCase(r: Run, c: BakeCase, read: Record<string, unknown>): Promise<void> {
+    const got: Record<string, unknown> = {};
+    read[c.id] = got;
+    await call('hold', false);
+    if (c.outfit) await r.step(`${c.id}: dressed`, async () => { if ((await wearing()) !== c.outfit) await call('wearOutfitNamed', c.outfit); await waitDressed2(c.outfit!); });
+    if (c.belly !== undefined) await r.step(`${c.id}: belly ${c.belly}%`, async () => { if ((await call<number>('bump')) !== c.belly) { await call('bump', c.belly); await settle(1500); await waitDressed2(null); } });
+    for (const [name, ...args] of c.set ?? []) got[`set ${name}`] = await call(name, ...args);
+    const pose = c.pose ?? 'stand';
+    await r.step(`${c.id}: posed, the clock held`, async () => {
+      // (her cloth laid on her afresh, as any change of pose lays it, with what `set` turned: T-POSE, then STAND)
+      await call('hold', true); press('sarahlab:tpose'); await call('animate', 1, 1 / 30);
+      press('sarahlab:stand'); await call('animate', 1.5, 1 / 30);
+      if (pose === 'sit') { press('sarahlab:sit'); await call('animate', 4, 1 / 30); }
+      else if (pose === 'tpose') { press('sarahlab:tpose'); await call('animate', 2.5, 1 / 30); }
+      else if (pose === 'armsDown') { armsTo(0); await call('animate', 2.5, 1 / 30); }
+      else if (pose === 'stand') await call('animate', 2.5, 1 / 30);
+    });
+    if (typeof pose === 'object') {
+      press('sarahlab:walk');
+      let t = 0;
+      for (const m of pose.walk) {
+        await r.step(`${c.id}: ${m} s into her walk`, () => call('animate', m - t, 1 / 30)); t = m;
+        const at: Record<string, unknown> = {}; got[`walk ${m}s`] = at;
+        await readCase(c, at); await shoot(c, ` · ${m} s`);
+      }
+    } else { await readCase(c, got); await r.step(`${c.id}: pictures`, () => shoot(c)); }
+    press('sarahlab:stand'); await call('animate', 1, 1 / 30); await call('hold', false);
+  }
+  /** A list of cases, one after another; her outfit, belly and the hooks they move put back after. */
+  const casesCheck = (name: string, cases: readonly BakeCase[]) => runCheck(name, async (r) => {
+    const was = { outfit: await wearing(), belly: await call<number>('bump') };
+    r.readings.was = was;
+    const read: Record<string, unknown> = {};
+    r.readings.cases = read;
+    try { for (const c of cases) await runCase(r, c, read); }
+    finally {
+      await call('hold', false);
+      if (cases === SKIRT_CASES) for (const [name, ...args] of [['teeOverSkirt', true], ['skirtTop', true]] as const) { try { await call(name, ...args); } catch (e) { noteError(`${name}: ${String(e)}`); } }
+      press('sarahlab:stand');
+      if ((await call<number>('bump')) !== was.belly) await call('bump', was.belly);
+      // (a case that painted her itself -- Breezy's -- is undone by her outfit put on afresh)
+      if (was.outfit && ((await wearing()) !== was.outfit || cases.some((c) => c.set?.some(([n]) => n === 'paintWear')))) await call('wearOutfitNamed', was.outfit);
+    }
+  });
+  const skirtsCheck = () => casesCheck('Skirts', SKIRT_CASES);
+  const breezyCheck = () => casesCheck('Breezy', BREEZY_CASES);
+  const accentsCheck = () => casesCheck('Accents', ACCENT_CASES);
+  // One suit per report keeps the review small enough to share from a phone.
+  async function wornSpaceCheck(): Promise<void> {
+    const outfit = await wearing();
+    if (!SPACE_OUTFITS.some(o => o.name === outfit)) { say('Put on a space outfit in the room first, then press CHECK WORN SPACE OUTFIT.'); return; }
+    // GAME TUNING: requested belly checkpoints and full-body camera framing, metres for the offset, cm for distance.
+    const cases: BakeCase[] = [0, 100, 200].flatMap(belly => (['stand', 'sit'] as const).map(pose => ({
+      id: `${outfit}-${pose}-${belly}`, label: `${outfit} · ${pose} · ${belly}%`, pose, belly,
+      views: [['front', [0, 0.04, 380, 0, 0]], ['side', [Math.PI / 2, 0.04, 380, 0, 0]]],
+    })));
+    await casesCheck(outfit, cases);
+  }
+  /** RUN ALL: every check here, one after another (the parked ones aside); STOP ends the batch. */
+  async function runAll(): Promise<void> {
+    for (const run of [skirtsCheck, perfCheck]) {
+      await run();
+      const last = checks[checks.length - 1];
+      if (!last || last.stopped) break;
+    }
+  }
+
   // ---- PERFORMANCE (perfCheck.ts) --------------------------------------------------------------------------------
   /** Waits, hearing STOP every quarter second. */
   async function settle(ms: number): Promise<void> { const t0 = performance.now(); while (performance.now() - t0 < ms) { checkpoint(); await wait(250); } }
@@ -444,9 +597,15 @@ export function mountBakeRoom(opts: {
   function renderChecks(): void {
     const busy = running !== null;
     const perfRow = el('div', { className: 'bake-row' },
+      button('RUN ALL', 'run-all', () => void runAll()),
+      button(`SKIRTS (${SKIRT_CASES.length} cases)`, 'skirts', () => void skirtsCheck()),
+      // (Breezy's armhole, straps and slant are drawn in the work preview alone: `paintTemplates.BREEZY_WIP`)
+      ...(opts.preview ? [button(`BREEZY (${BREEZY_CASES.length} cases)`, 'breezy', () => void breezyCheck())] : []),
+      button(`ACCENTS (${ACCENT_CASES.length} cases)`, 'accents', () => void accentsCheck()),
+      button('CHECK WORN SPACE OUTFIT', 'space-outfit', () => void wornSpaceCheck()),
       button('PERFORMANCE', 'performance', () => void perfCheck()),
       button('STOP', 'stop', () => { stopAsked = true; say('stopping after this step…'); }));
-    for (const b of perfRow.querySelectorAll('button')) b.disabled = b.dataset.action === 'bake:stop' ? !busy : busy || !hooks() || !opts.frames;
+    for (const b of perfRow.querySelectorAll('button')) b.disabled = b.dataset.action === 'bake:stop' ? !busy : busy || !hooks() || (b.dataset.action === 'bake:performance' && !opts.frames);
     const parked = el('div', { className: 'bake-small', textContent: 'PARKED · the 9K and 20K game skins' });
     const sizes = el('div', { className: 'bake-row' },
       el('span', { className: 'bake-small', textContent: 'GAME SKIN' }),
@@ -556,11 +715,13 @@ export function mountBakeRoom(opts: {
   }
 
   renderChecks(); renderLive(); renderShots(); renderSave();
+  // (as it opens: a newer bake room, if there is one, before anything is run here)
+  void checkUpdate(true).catch(() => { /* no answer: this one stands */ });
   // the room's hooks are there once she is: look until they are
   const ready = setInterval(() => {
     if (!hooks() || !statusLine()?.dataset.model) return;
     clearInterval(ready);
-    say('Ready. Set her up in the room, then run PERFORMANCE (about 2 minutes: keep the phone still and the screen on).');
+    say('Ready. RUN ALL runs every check in turn (SKIRTS dresses her itself, then PERFORMANCE); keep the phone still and the screen on, then SAVE REPORT.');
     renderChecks(); renderLive();
   }, 500);
 }

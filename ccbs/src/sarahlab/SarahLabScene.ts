@@ -42,8 +42,10 @@ import { FACE_REST_OFFSET, FACE_REST_SCALE, HER_FACE, faceHasDetails, faceNeedsD
 import { MALE_FACE } from './maleFace';
 import { DRAW_LIFT, REST_SCALE, RoomGarment } from './garment/roomGarment';
 import { ClothSkirt } from './clothSkirt';
-import { CLOTH_LAYERS, ClothUnder, besideCloth, cinchUnder, coveredBy, holdInside, underTop } from './clothLayers';
+import { tightOf } from './skirt/waistCord';
+import { CLOTH_LAYERS, ClothUnder, besideCloth, cinchUnder, coveredBy, holdInside, raiseOver, underTop } from './clothLayers';
 import { SKIRT_RECORD_VERSION, anchorsOf, clampSkirt, fitOf, sameSkirt, type SkirtRecord, type SkirtSettings } from './skirt/skirtDraft';
+import { ringWave, sideBend } from './skirt/ringCurve';
 import { SkirtPanel } from './skirtPanel';
 import { bodyInputOf, rigOf } from './garment/bodyInput';
 import type { BodyInput } from './garment/types';
@@ -487,7 +489,7 @@ import { UNITS_PER_METRE } from './units';
 import { LIGHT_BODY_TRIANGLES,
   SARAH_V2_HAIR_MODEL, BELLY_MOTION, BELLY_TARGET, BELLY_KEYS, trimShown, BREAST_TARGETS, BUMP_MAX_PERCENT, GARMENTS, RECOVERED_SHIRTS, followingGarment, OUTFITS, outfitLine, modelLine, nextModel, openingLine, refineLine, refineWeight, nextOutfit, wornGarments, coverMask, bodyNeverHidden, uncoveredSkinIndices, UNDER_TOP_GARMENT, BELLY_REFINE_TARGET, SEAT_TARGET, seatCorrectiveWeight, SARAH_LAB_MODELS, SARAH_LAB_DEFAULT_MODEL, SARAH_SKELETON_MODEL, levelArmsModel, fleshlessModel, SARAH_LAB_ACTION, SARAH_LAB_FIELD, birthOpenLine, foldBackLine, xrayLine, birthBulgeLine, SARAH_LAB_HUD_ROLE, SARAH_LAB_SCENE_ID, shirtLengthLine, sarahModelPath, BODY_RANDOM_SPECS, CLOTH_SHIRT_PATH, teeLengthLine, teeLengthParts, sleevesLine, necklineLine, neckShapeLine, CLOTH_NECKLINE_DEFAULT, clothLine, CLOTH_DIALS, CLOTH_TUNE_DEFAULT, CLOTH_TEE_LENGTH_DEFAULT, clothTuning, clothRestScale, type ClothTune,
   labTitle, CLOTH_SEATED_LINE, bellyMotionWeights, bellyWeights, breastWeightsForShape, bodyShapeFieldWeights, SIZE_TILT_PRESETS_DEG, effectiveTiltDeg, stepSeated, bustVolume, BREAST_GROW_TARGET, settledSitFor, bellyUpperWeight, BELLY_UPPER_TARGET, navelWeights, NAVEL_FLAT_TARGET, NAVEL_INNIE_EXTRA, NAVEL_OUTIE_EXTRA, tPoseTurns, ARM_SIDES, armsLine, ARM_RAISE_TARGETS, armRaiseWeight, SEAT_V2_TARGET, seatCorrectiveV2Weight, fingerBend, THUMB_TO_PALM, bumpLine, fingersLine, restingBellySpring, statusLine, walkBounceAccel, walkSwayAccel,
-  offeredOutfits, outfitThumbPath, HIS_DEFAULT_OUTFIT, MODELLED_SETS, type ModelledSet,
+  offeredOutfits, menuOutfits, outfitThumbPath, HIS_DEFAULT_OUTFIT, MODELLED_SETS, type ModelledSet,
   type Garment, type SarahLabPose, isBirthPose, recoveredPartsFor, recoveredPartPath, isShirtPart, shirtOfPart, type RecoveredPart, SARAH_DEFAULT_OUTFIT, SIM_TEE_OUTFIT, RECOVERED_GARMENTS, outfitWorn, outfitNamed, modelName, modelsOnMenu, isMaleModel,
   BIKINI_BOTTOM_FROM_SKIN, BIKINI_BOTTOM_SOURCE, SKIRT_UNDER_BAND,
 } from './sarahLabTool';
@@ -3906,6 +3908,10 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
   const skirtBand = new ClothUnder(); let teeCinched = 0;
   const skirtCover = new ClothUnder(); let teeHidden = new Uint8Array(0), teeUnderSkirt = 0;
   const teeOver = new ClothUnder(); let skirtHidden = new Uint8Array(0), skirtUnderTee = 0, skirtHeldIn = 0;
+  /** A tee over a skirt RIDES it (2026-12-03): the skirt as drawn, its floors raised over it (`raiseOver`). False: the 2026-11-17 hiding, a probe's to compare. */
+  const skirtLayer = new ClothUnder(); let teeRaised = 0, teeRidesSkirt = true;
+  /** A skirt under her belly is LATCHED AT HER HIPS (`skirtDraft.SKIRT_LATCH`, 2026-12-03). False: its ring held spot by spot on her skin, as before (a probe's, to compare). */
+  let skirtLatchOn = true;
   let skirtRoom: ClothSkirt | null = null, skirtKey = '', skirtPoseKey = '', skirtProbe: SkirtSettings | null = null, skirtColour = '';
   /**
    * HER SKIRT'S NUMBERS AS SHE WEARS THEM (Joshua, 2026-11-17: "is the length adjustable yet or not yet? Setting preset
@@ -4991,6 +4997,8 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
     if (!own) return;
     skirtShown = clampSkirt({ ...next, top: own.top, tucked: own.tucked });
     if (final) { skirtWorn = skirtShown; syncSkirt(); }
+    // (its cord's tightness as a finger drags: no cut, the cord's own length changed)
+    else skirtRoom?.setTight(tightOf(skirtShown));
     refresh();
   }
   /**
@@ -5182,7 +5190,7 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
     // its colour: the outfit's own skirt's (`BuiltInOutfit.skirtTint`); a probe's skirt over some other outfit takes that outfit's first paint layer's
     const first = own?.skirt && own.skirtTint ? { family: 'athletic', colour: 0, tint: own.skirtTint } as const : own?.paint?.[0]?.fabric, colour = first ? pickHex({ family: first.family, colour: first.colour, ...(first.tint ? { tint: first.tint } : {}) } as Parameters<typeof pickHex>[0]) : '#6a6f7c';
     const anchors = anchorsOf(want), key = `${want.top}|${want.length.toFixed(3)}|${want.flare.toFixed(3)}|${fitOf(want).toFixed(3)}|${want.tucked ? 't' : 'u'}|${anchors.front ? 'f' : ''}${anchors.back ? 'b' : ''}${anchors.left ? 'l' : ''}${anchors.right ? 'r' : ''}`;
-    if (skirtRoom && key === skirtKey) { if (colour !== skirtColour) { (skirtRoom.mesh.material as THREE.MeshStandardMaterial).color.set(colour); skirtColour = colour; } return; }
+    if (skirtRoom && key === skirtKey) { if (colour !== skirtColour) { (skirtRoom.mesh.material as THREE.MeshStandardMaterial).color.set(colour); (skirtRoom.cordMesh.material as THREE.MeshStandardMaterial).color.set(colour); skirtColour = colour; } skirtRoom.setTight(tightOf(want)); return; }
     skirtRoom?.dispose(); skirtRoom = null; skirtNavel = null;
     model.updateMatrixWorld(true);
     // her shape as it stands: her rest places with her shape fields as they are laid, and every morph she wears but her
@@ -5205,11 +5213,11 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
     // (named as the garment it is: its fabric is the editor's choice for 'skirt', laid by `fabricPanel`'s sync)
     material.name = 'skirt';
     const every = skinTrianglesOf(body), skin = every && every !== body.geometry.index?.array ? (every instanceof Uint32Array ? every : Uint32Array.from(every)) : null;
-    skirtRoom = new ClothSkirt({ body, input, settings: want, line, skin, material, unitsPerMetre: M, scale: FACE_REST_SCALE, offset: FACE_REST_OFFSET });
+    skirtRoom = new ClothSkirt({ body, input, settings: want, line, skin, material, unitsPerMetre: M, scale: FACE_REST_SCALE, offset: FACE_REST_OFFSET, latch: skirtLatchOn });
     skirtOnLine = !!line; skirtJoints = input.joints;
     skirtKey = key; skirtColour = colour; skirtPoseKey = clothPoseNow(); skirtShapeKey = shapeKeyNow(); skirtRecut = false;
     skirtCutMs = performance.now() - t0;
-    three.add(skirtRoom.mesh);
+    three.add(skirtRoom.mesh); three.add(skirtRoom.cordMesh);
     fabric?.sync(); fabric?.refreshTargets();
   }
   /** The procedural tee off her, and the light tee's cloth copy drawn again if it is on. */
@@ -5783,6 +5791,8 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
       own: () => { const own = OUTFITS[outfit]?.skirt; return own ? clampSkirt(own) : null; },
       change: (next, final) => skirtChanged(next, final),
       measures: () => { const j = skirtJoints; return skirtRoom && j ? { hip: (j.hip[0][1] + j.hip[1][1]) / 2, knee: (j.knee[0][1] + j.knee[1][1]) / 2, ankle: (j.ankle[0][1] + j.ankle[1][1]) / 2 } : null; },
+      // LET IT FALL (2026-12-03): a game's moment, not kept with her
+      fall: { on: () => !!skirtRoom?.falling, set: (on) => skirtRoom?.setFalling(on) },
     });
     right.appendChild(skirtPanel.element);
     // ...and its dials, live (Joshua, 2026-10-24: "Could potentially even add sliders to play with values in real time")
@@ -6068,7 +6078,7 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
       characterName: () => characters?.name() ?? '',
       builtins: () => OUTFITS.filter((o) => (o.his ? isMaleModel(SARAH_LAB_MODELS[modelIndex].id) : o.paint ? recovered : o.name !== 'none')).map((o) => o.name),
       // her own outfit first, then the rest in the room's order
-      wearable: () => offeredOutfits(garments, isMaleModel(SARAH_LAB_MODELS[modelIndex].id)).sort((a, b) => Number(b === SARAH_DEFAULT_OUTFIT) - Number(a === SARAH_DEFAULT_OUTFIT)).map((i) => ({ name: OUTFITS[i].name, thumb: assetUrl(outfitThumbPath(OUTFITS[i].name)) })),
+      wearable: () => menuOutfits(garments, isMaleModel(SARAH_LAB_MODELS[modelIndex].id)).sort((a, b) => Number(b === SARAH_DEFAULT_OUTFIT) - Number(a === SARAH_DEFAULT_OUTFIT)).map((i) => ({ name: OUTFITS[i].name, thumb: assetUrl(outfitThumbPath(OUTFITS[i].name)) })),
       thumbnail: () => thumbnail(),
       wearBuiltin: (name) => {
         const index = outfitNamed(name);
@@ -6118,6 +6128,8 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
     fabric = fabricPanel({
       // (her belly slider's %: an under-belly waistband follows it, `paintTemplates.UNDER_BELLY_FOLLOW`)
       bellyPct: () => bump,
+      // (how much she stands on her feet: a painted shirt's hem spans a groove of hers only standing, hemBand.ts)
+      standing: () => pose === 'sit' || sitMoving ? 1 - seatShare() : pose === 'library' ? (libraryNow()?.support === 'feet' ? 1 : 0) : isBirthPose(pose) ? (pose === 'apart' ? 1 : 0) : 1,
       // (and her skirt, a garment of its own: `syncSkirt`)
       meshes: () => [...skinned, ...(skirtRoom ? [skirtRoom.mesh as unknown as THREE.SkinnedMesh] : []), ...(garmentRoom && isMaleModel(SARAH_LAB_MODELS[modelIndex].id) ? [garmentRoom.cloth.mesh as unknown as THREE.SkinnedMesh] : [])],
       body: () => skinned.find(m => !!m.geometry.getAttribute('_cloth_cover')) ?? null,
@@ -12243,6 +12255,7 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
       } }
       if (skirtRoom) {
         skirtRoom.mesh.visible = !!model?.visible && (skinBare ? 'none' : garmentView) === 'all' && !bottomsOff();
+        skirtRoom.cordMesh.visible = skirtRoom.mesh.visible && !!skirtRoom.cord;
         if (model?.visible) {
           // LAID ON HER AFRESH WHEN HER POSE CHANGES, STANDING TO WALKING AND BACK AMONG THEM, as v0.9.43 has it. LEFT
           // HANGING between those two was tried 2026-11-17 (the pencil rolls up her legs as her walk begins) AND PUT
@@ -12268,14 +12281,21 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
             if (teeHidden.length < n) teeHidden = new Uint8Array(n);
             teeUnderSkirt = coveredBy(skirtCover, contacts, x, n, M, teeHidden) + underTop(sx, skirt.draft.columns, x, n, M, teeHidden, skirtBand); tee.hidden = teeHidden; };
           if (tee && !skirt.settings.tucked) tee.hidden = null;
-          // (a tee OVER the skirt does not ride it: `holdInside` and `besideCloth`, below)
-          if (tee) tee.over = null;
+          // A TEE OVER THE SKIRT RIDES IT, AND NONE OF THE SKIRT IS HIDDEN (Joshua, 2026-12-03, of the cloth tee over the
+          // mini, the skirt cut off under its hem and a gap of her legs beside it: "the cloth shirt was above the skirts
+          // at one point which looked fine during your renderings, but not sure why you chose to hide it… it looks
+          // weird… that's not how it works"). Untucked, the tee's floors are raised over the skirt AS IT IS DRAWN
+          // (`raiseOver`: its height off her there, 3 mm more), the skirt stepped first this frame. From 2026-11-17 the tee
+          // did not ride it (`holdInside`, `besideCloth`): riding a skirt that sat HIGH, in the crease under her bust, it
+          // stood in darts from her armpits and a ridge across her back; every skirt sits low, under her belly, since the
+          // same day, and the hiding stayed when it was no longer wanted. (`teeRidesSkirt` false: the hiding, a probe's.)
+          if (tee) tee.over = skirt.settings.tucked || !teeRidesSkirt ? null : (contacts, n) => { const x = skirt.shown ?? skirt.positions; if (!x) return; skirtLayer.build(x, skirt.draft.count, CLOTH_LAYERS.cell * M); teeRaised = raiseOver(skirtLayer, contacts, n, M); };
           model.updateMatrixWorld(true);
           const pieces = dt > 1 / 40 ? 2 : 1;
           const seat = sitAmount > 0 && stool.visible ? { x: stool.position.x, z: stool.position.z, radius: 0.21 * M, top: stool.scale.y } : null;
           for (let k = 0; k < pieces; k++) skirtRoom.frame(dt / pieces, seat, dt);
-          // ...and what of the SKIRT is under that tee is not drawn (his: "can hide clothing"; never her skin)
-          if (tee && !skirt.settings.tucked && skirt.positions) {
+          // ...(the probe's old way, `teeRidesSkirt` false: what of the SKIRT is under that tee is not drawn)
+          if (tee && !skirt.settings.tucked && skirt.positions && !teeRidesSkirt) {
             const sx = skirt.positions, count = skirt.draft.count;
             teeOver.build(tee.wornPositions, tee.active, CLOTH_LAYERS.cell * M);
             // THE TEE DOES NOT RIDE THE SKIRT (`clothLayers.ts` `holdInside`): the skirt is brought in under it a little a
@@ -14335,6 +14355,8 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
         wornFabrics: () => { const c = fabric?.clothes(); return c && fabric ? { match: fabric.setMatched(), garments: c.garments, layers: c.layers.map((l) => (l ? { fabric: l.choice.fabric, stitch: l.choice.stitch, template: l.template?.id ?? null } : null)) } : null; },
         // (a probe's) the drawn top she wears (topCut.ts): her measures, its cut, her slip about her neck, her bridge under it
         paintCutState: (detail?: boolean) => fabric?.cutState(!!detail) ?? null,
+        // (a probe's) a paint layer's FINISH and ACCENTS (accents.ts), set as the editor sets them; null leaves either as it is
+        accents: (index: number, finish?: unknown, list?: unknown) => fabric?.accentsOn(index, (finish ?? null) as Parameters<FabricPanel['accentsOn']>[1], (list ?? null) as Parameters<FabricPanel['accentsOn']>[2]) ?? null,
         // (a probe's) the drawn bottoms she wears (bottomCut.ts): her measures, each layer's waistband and legs, her skin's slip about her hips
         paintLowState: () => fabric?.lowState() ?? null,
         // a gusset's numbers tried (bottomCut.GUSSET, GAME TUNING), laid on her skin's material at once
@@ -14362,6 +14384,8 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
         sitWeights: (on?: boolean) => { if (on !== undefined && on !== sitWeightsOn) { sitWeightsOn = on; birthRoomFor = ''; applyLook(); } return { on: sitWeightsOn, share: sitWeightsShare() }; },
         seatShapes: (on?: boolean) => { if (on !== undefined && on !== seatShapesOn) { seatShapesOn = on; applyLook(); applyMotion(); } return seatShapesOn; },
         paintBridgeOff: (off: boolean) => { fabric?.bridgeLeftOff(!!off); return !!off; },
+        // a painted shirt's hem band (hemBand.ts): off, how far it stands and its fold, times their own; what it is laid on
+        hemBand: (patch?: { off?: boolean; lift?: number; roll?: number; share?: number | null; span?: Record<string, number | boolean>; points?: boolean; bare?: boolean } | null) => fabric?.hemBandTune(patch ?? null) ?? null,
         paintFieldState: () => { const b = bodyOf()?.mesh; if (!b) return null; const m = (Array.isArray(b.material) ? b.material[0] : b.material) as THREE.Material, g = b.geometry; const areaSlip = vulva?.mesh.geometry.getAttribute('fabricSlip') as THREE.BufferAttribute | undefined; let areaLongest = 0; if (areaSlip) for (let i = 0; i < areaSlip.count; i++) areaLongest = Math.max(areaLongest, Math.hypot(areaSlip.getX(i), areaSlip.getY(i), areaSlip.getZ(i)));
           return { field: fabricFieldState(m), slip: fabric?.slipState() ?? null, area: vulva ? { visible: vulva.mesh.visible, points: vulva.mesh.geometry.getAttribute('position').count, slip: !!areaSlip, longest: areaLongest, attributes: Object.keys(vulva.mesh.geometry.attributes).length } : null, attributes: Object.keys(g.attributes).length, shaderAttributes: (ctx.renderer.gl.info.programs ?? []).map((q) => Object.keys(q.getAttributes() as object)).sort((x, y) => y.length - x.length)[0] ?? [], attributeLimit: ctx.renderer.gl.getContext().getParameter(ctx.renderer.gl.getContext().MAX_VERTEX_ATTRIBS) as number, material: m.name, count: g.getAttribute('position').count }; },
         bodyMeshes: (hideBody?: boolean) => { const b = bodyOf()?.mesh; if (b && hideBody !== undefined) b.visible = !hideBody; const out: string[] = []; model?.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh && m.visible) out.push(`${m.name}:${m.geometry.getAttribute('position').count}${m === b ? '*' : ''}:${(m.material as THREE.Material).name}`); }); return out; },
@@ -14604,17 +14628,34 @@ export function buildSarahLabScene(ctx: SceneContext, hooks: SarahLabHooks): App
           return out;
         },
         // a skirt as cloth (clothSkirt.ts): put one on by its three numbers (null: the outfit's own again), and read it
-        skirt: (settings?: Partial<SkirtSettings> | null) => { if (settings !== undefined) { skirtProbe = settings ? clampSkirt(settings) : null; syncSkirt(); } return skirtRoom ? { settings: skirtRoom.settings, stats: skirtRoom.stats(), cutMs: Math.round(skirtCutMs), skirtFloorsRaised: skirtRoom.floorsRaised, teeCinched, teeUnderSkirt, skirtUnderTee, skirtHeldIn, onLine: skirtOnLine, lineFound: +skirtRoom.draft.lineFound.toFixed(3), ring: (() => { const d = skirtRoom.draft, c = d.columns, cm = (k: number) => +(d.ringY[k] * 100).toFixed(1); return [cm(0), cm(c >> 2), cm(c >> 1)]; })(), hem: +(skirtRoom.draft.hemY * 100).toFixed(1) } : null; },
+        skirt: (settings?: Partial<SkirtSettings> | null) => { if (settings !== undefined) { skirtProbe = settings ? clampSkirt(settings) : null; syncSkirt(); } return skirtRoom ? { settings: skirtRoom.settings, stats: skirtRoom.stats(), cutMs: Math.round(skirtCutMs), skirtFloorsRaised: skirtRoom.floorsRaised, teeCinched, teeUnderSkirt, skirtUnderTee, skirtHeldIn, teeRides: teeRidesSkirt, teeFloorsRaised: teeRaised, onLine: skirtOnLine, lineFound: +skirtRoom.draft.lineFound.toFixed(3), ring: (() => { const d = skirtRoom.draft, c = d.columns, cm = (k: number) => +(d.ringY[k] * 100).toFixed(1); return [cm(0), cm(c >> 2), cm(c >> 1)]; })(), hem: +(skirtRoom.draft.hemY * 100).toFixed(1) } : null; },
+        // (2026-12-03) a tee over a skirt rides it (true) or hides the skirt under it as from 2026-11-17 until then (false)
+        // (2026-12-03) the skirt's top edge: LATCHED AT HER HIPS, straight to her front and her back (true), or held spot by
+        // spot on her skin as before (false: cut again), and how wavy its drawn ring is now (`ringWave`: cm, each point off
+        // the middle of its two neighbours) and how far from straight seen from her side (`sideBend`: cm, the most a ring
+        // point stands off the straight line from her side's latch through her front's, or her back's)
+        skirtTop: (latch?: boolean) => { if (latch !== undefined && latch !== skirtLatchOn) { skirtLatchOn = latch; skirtKey = ''; syncSkirt(); } if (!skirtRoom) return null; const x = skirtRoom.shown, c = skirtRoom.draft.columns, w = x ? ringWave(x, 0, c) : null, b = x ? sideBend(x, 0, c) : null, cm = (v: number) => +(v / M * 100).toFixed(3);
+          return { latched: skirtRoom.draft.latched, wave: w ? { meanCm: cm(w.mean), mostCm: cm(w.most), heightSpreadCm: cm(w.heightSpread) } : null, sideBendCm: b ? { front: cm(b.front), back: cm(b.back) } : null, ringYcm: Array.from(skirtRoom.draft.ringY, (v) => +(v * 100).toFixed(1)) }; },
+        teeOverSkirt: (on?: boolean) => { if (on !== undefined) { teeRidesSkirt = on; if (!on) { teeRaised = 0; } else skirtRoom?.hide(null); } return teeRidesSkirt; },
         skirtRestart: () => { skirtRoom?.restart(); return !!skirtRoom; },
+        // (its back hanging from its ring, `SKIRT_BACK`: its numbers, or off)
+        skirtBack: (tune?: { full?: number; none?: number; back?: [number, number]; off?: boolean }) => skirtRoom ? skirtRoom.backTune(tune) : null,
+        // (its WAIST CORD, `skirt/waistCord.ts`: its TIGHTNESS set as the panel does, and how it lies -- its own length,
+        // how long it lies on her, the ring as cut, and how far under (+) where it was cut each column is, cm)
+        // (and what it collides with: `mode`, and `picture` the columns to draw it for -- `ClothSkirt.cordPicture`)
+        skirtCordPicture: (of?: number[]) => skirtRoom?.cordPicture(of ?? [0, 9, 18, 27, 36]) ?? null,
+        skirtCord: (tight?: number | null, fall?: boolean | null, mode?: 'outline' | 'skin' | null) => { if (!skirtRoom) return null; if (typeof tight === 'number') skirtRoom.setTight(tight); if (typeof fall === 'boolean') skirtRoom.setFalling(fall); if (mode) skirtRoom.setCordMode(mode); const c = skirtRoom.cord; if (!c) return { cord: false }; const cm = (v: number) => +(v * 100).toFixed(2); return { cord: true, mode: c.mode, falling: c.falling, tight: c.tight, ownCm: cm(c.length), lyingCm: cm(c.lying()), cutCm: cm(c.cut), dropCm: Array.from({ length: c.columns }, (_, i) => cm(c.dropAt(i))), overCutCm: Array.from({ length: c.columns }, (_, i) => cm(c.overCut(i))), startOverCm: Array.from({ length: c.columns }, (_, i) => cm(c.startOver(i))), start: c.startNote && { frontOn: c.startNote.frontOn, middleUpCm: cm(c.startNote.middleUp), overhangCm: cm(c.startNote.overhang), middleProfileCm: c.startNote.middleProfile.map(cm) } }; },
         // (a probe's) the sheet's points as it is drawn now (`ClothSkirt.shown`), metres in the room's frame as `bodyPoints('posed')`
         // is, base64 Float32 triples: row by row from its ring, `columns` a row
         // (a probe's) her skin as the skirt's own walk poses it this frame (her soft body's moves among them), metres, base64 Float32
         skirtSkin: () => { if (!skirtRoom) return null; const x = skirtRoom.skinPosed(); for (let i = 0; i < x.length; i++) x[i] /= M; const bytes = new Uint8Array(x.buffer); let t = ''; for (let i = 0; i < bytes.length; i += 0x8000) t += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(t); },
         // (...`of` 'cloth': its cloth's own points; 'places': each point's place on her, under FIT 1 -- the two it is drawn between)
+        // (2026-12-03) the cloth tee's worn points as simulated (drawn `DRAW_LIFT` further out), metres, base64 Float32: read against the skirt's
+        teePoints: () => { const c = garmentRoom?.cloth; if (!c) return null; const n = c.active, x = c.wornPositions, out = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) out[i] = x[i] / M; const bytes = new Uint8Array(out.buffer); let t = ''; for (let i = 0; i < bytes.length; i += 0x8000) t += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return { count: n, liftM: DRAW_LIFT, data: btoa(t) }; },
         skirtPoints: (of: 'shown' | 'cloth' | 'places' = 'shown') => { const all = skirtRoom?.positions, n = skirtRoom?.draft.count ?? 0, x = of === 'shown' ? skirtRoom?.shown : !all ? null : of === 'cloth' ? (all.length >= n * 6 ? all.subarray(0, n * 3) : skirtRoom!.draft.hug && skirtRoom!.draft.fit <= 0 ? null : all.subarray(0, n * 3)) : all.length >= n * 6 ? all.subarray(n * 3, n * 6) : skirtRoom!.draft.hug ? all.subarray(0, n * 3) : null; if (!skirtRoom || !x) return null; const out = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) out[i] = x[i] / M; const bytes = new Uint8Array(out.buffer); let t = ''; for (let i = 0; i < bytes.length; i += 0x8000) t += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return { columns: skirtRoom.draft.columns, rows: skirtRoom.draft.rows, data: btoa(t) }; },
         // her skirt's own numbers, as its panel moves them (`skirtChanged`): what she wears, and what a save would keep
         skirtSettings: (patch?: Partial<SkirtSettings> | null, final = true) => { if (patch && skirtShown) skirtChanged(clampSkirt({ ...skirtShown, ...patch }), final); else if (patch === null) adoptSkirt(null); return { shown: skirtShown, worn: skirtWorn, saved: currentClothes().skirt ?? null }; },
-        skirtParts: (capsules?: boolean | null, skin?: boolean | null, floor?: boolean | null, taut?: boolean | null) => { if (!skirtRoom) return null; if (typeof capsules === 'boolean') skirtRoom.probe.capsules = capsules; if (typeof skin === 'boolean') skirtRoom.probe.skin = skin; if (typeof floor === 'boolean') skirtRoom.probe.floor = floor; if (typeof taut === 'boolean') skirtRoom.probe.taut = taut; return { ...skirtRoom.probe }; },
+        skirtParts: (capsules?: boolean | null, skin?: boolean | null, floor?: boolean | null, taut?: boolean | null, ring?: boolean | null) => { if (!skirtRoom) return null; if (typeof capsules === 'boolean') skirtRoom.probe.capsules = capsules; if (typeof skin === 'boolean') skirtRoom.probe.skin = skin; if (typeof floor === 'boolean') skirtRoom.probe.floor = floor; if (typeof taut === 'boolean') skirtRoom.probe.taut = taut; if (typeof ring === 'boolean') skirtRoom.probe.ring = ring; return { ...skirtRoom.probe }; },
         skirtWire: (on: boolean) => { if (!skirtRoom) return false; (skirtRoom.mesh.material as THREE.MeshStandardMaterial).wireframe = on; return true; },
         garmentWire: (on: boolean) => { if (!garmentRoom) return false; (garmentRoom.cloth.mesh.material as THREE.MeshStandardMaterial).wireframe = on; return true; },
         // her particles now (world), and which piece each is of, for a probe drawing its own pictures

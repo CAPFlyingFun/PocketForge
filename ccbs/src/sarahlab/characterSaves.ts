@@ -48,6 +48,7 @@ import { heartDefault, lungsDefault, readHeart, readLungs, type Heart, type Lung
 import { readSkirtRecord, sameSkirt, type SkirtRecord } from './skirt/skirtDraft';
 
 import { PICTURE_ID } from './pictureStore';
+import { finishIsPlain, readAccents, readFinish, type Accent, type Finish } from './accents';
 export type SaveScope = 'all' | 'body' | 'clothes';
 
 export interface SavedBody {
@@ -443,8 +444,12 @@ function readChoice(v: unknown): FabricChoice | null {
     trim: readPick(v.trim),
     stitch: num(v.stitch, 0.1, 10, 1),
     opacity: v.opacity === null || v.opacity === undefined ? null : num(v.opacity, 0, 1, 1),
+    // (its finish and its accents: only where it has them, so a save from before reads as the text it was)
+    ...withFinish(v.finish), ...withAccents(v.accents),
   };
 }
+function withFinish(v: unknown): { finish?: Finish } { const f = readFinish(v); return finishIsPlain(f) ? {} : { finish: f }; }
+function withAccents(v: unknown): { accents?: readonly Accent[] } { const a = readAccents(v); return a.length ? { accents: a } : {}; }
 function readDetail(v: unknown): DetailOverride {
   if (!isRecord(v)) return AUTO_DETAIL;
   const one = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : null);

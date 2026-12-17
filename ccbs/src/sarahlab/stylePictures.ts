@@ -51,7 +51,8 @@ const SHORTS: PaintedLayer = Object.freeze({ template: 'shortsMid', fabric: UNDE
 /** What she wears for a style's picture, as an outfit's paint: bottom layer first (at most three: the room has three paint layers). */
 export function stylePictureLayers(templateId: string, kind: PieceKind): readonly PaintedLayer[] {
   // (a style with an edging of its own in one of the room's outfits is pictured as that outfit has it)
-  const own = OUTFITS.flatMap((o) => o.paint ?? []).find((l) => l.template === templateId && !!l.edging);
+  const own = (templateId === 'teeRinger' || templateId === 'teeRaglan')
+    ? OUTFITS.flatMap((o) => o.paint ?? []).find((l) => l.template === templateId && !!l.edging) : undefined;
   const style: PaintedLayer = own ?? { template: templateId, fabric: STYLE_FABRIC };
   if (kind === 'top') return [UNDER, style];
   if (kind === 'onePiece') return [style];
