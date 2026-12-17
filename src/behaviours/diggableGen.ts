@@ -100,7 +100,7 @@ function dwGenerate(o) {
   // caves: random speckle (caveAmount), then cellular smoothing (caveSize passes) makes it into rooms and tunnels
   let cave = new Uint8Array(cols * rows);
   const inGround = (c, r) => r >= heights[c] + 2 && r < rows - 1;
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (inGround(c, r) && rng() < caveAmount * 0.45) cave[r * cols + c] = 1;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (inGround(c, r) && rng() < (caveAmount > 0 ? 0.3 + caveAmount * 0.2 : 0)) cave[r * cols + c] = 1;
   for (let p = 0; p < caveSize; p++) {
     const next = new Uint8Array(cols * rows);
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {

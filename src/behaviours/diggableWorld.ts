@@ -129,7 +129,7 @@ function stepCode(s: Settings): string {
     '    let working = null;',
     '    for (const o of crowd) {',
     '      if (!o || o === self || !o.alive || o.visible === false) continue;',
-    '      let x = null, y = null;',
+    '      let x = null, y = null, ex = null, ey = 0;',
     // a tap / click on the world (only the hero), inside its reach
     who === 'hero' && tapOn(s) && lines(
       '      if (game.pointer && game.pointer.down) {',
@@ -143,8 +143,10 @@ function stepCode(s: Settings): string {
       "        if (game.keyHeld('ArrowDown') || game.keyHeld('S')) d = 3; else if (game.keyHeld('ArrowUp') || game.keyHeld('W')) d = 1;",
       '        const dx = [1, 0, -1, 0][d], dy = [0, -1, 0, 1][d];',
       '        x = o.cx + dx * (o.w / 2 + w.size * 0.5); y = o.cy + dy * (o.h / 2 + w.size * 0.5);',
+      // down / up: a hero straddling two columns digs both (the edge cells under its width), so it can drop through
+      '        if (dx === 0 && o.w > 2) { ex = [o.cx - o.w / 2 + 1, o.cx + o.w / 2 - 1]; ey = y; }',
       '      }'),
-    '      if (x !== null) { working = { x, y }; break; }',
+    '      if (x !== null) { working = { x, y, ex, ey }; break; }',
     '    }',
     '    if (working) {',
     '      const c = w.cellOf(working.x, working.y);',
@@ -152,6 +154,10 @@ function stepCode(s: Settings): string {
     '        const r = w.work(c.c, c.r, game.dt);',
     '        rt.target = r.blocked ? null : c; rt.progress = r.progress;',
     '        if (r.dug.length) rt.report(r.dug);',
+      '        if (working.ex) for (const xx of working.ex) {',
+      '          const c2 = w.cellOf(xx, working.ey);',
+      '          if (c2 && c2.c !== c.c) { const r2 = w.work(c2.c, c2.r, game.dt); if (r2.dug.length) rt.report(r2.dug); }',
+      '        }',
     '      }',
     '    } else { rt.target = null; rt.progress = 0; }',
     fallingOn(s) && lines(
@@ -292,7 +298,7 @@ export const diggableWorld: BehaviourDef = {
     { key: 'who', label: 'Who digs', kind: 'choice', default: 'hero', options: [['hero', '🎮 the hero'], ['everything', '🌍 everything'], ['tag', '🏷 a node or tag']] },
     { key: 'tag', label: 'Nodes or tags', kind: 'object', default: '', blank: '(pick a node or tag)', shown: (s) => whoOf(s) === 'tag' },
     { key: 'digKey', label: 'Dig key (hold)', kind: 'text', default: 'E', hint: 'Blank turns the key off (tap or messages only).' },
-    { key: 'digByTap', label: 'The hero digs where it taps / clicks', kind: 'bool', default: true, shown: (s) => whoOf(s) === 'hero' },
+    { key: 'digByTap', label: 'The hero digs where it taps / clicks', kind: 'bool', default: true, hint: 'On a phone the left 40% of the screen is the move stick, so taps there move the hero. Tap the right side, or use the dig key.', shown: (s) => whoOf(s) === 'hero' },
     { key: 'digSpeed', label: 'Seconds per cell (dirt)', kind: 'number', default: 0.4, min: 0.01, max: 60 },
     { key: 'digRadius', label: 'Brush (1 = one cell, 2 = 3x3)', kind: 'number', default: 1, min: 1, max: 6 },
     { key: 'digReach', label: 'Tap reach (px)', kind: 'number', default: 96, min: 0, max: 5000, shown: (s) => whoOf(s) === 'hero' && tapOn(s) },
