@@ -129,6 +129,7 @@ const OFF: [id: string, called: string, test: string][] = [
   ['slipperySurface', '(slippery surface|ice|icy floor)', 'remove slippery surface from the rock'],
   ['conveyorBelt', '(conveyor belt|conveyor|treadmill)', 'remove conveyor belt from the rock'],
   ['crumblingPlatform', '(crumbling platform|crumbling floor|collapsing platform)', 'remove crumbling platform from the rock'],
+  ['diggableWorld', '(diggable world|dig world|ant farm|digging world)', 'remove diggable world from the rock'],
   ['teleporter', '(teleporter|warp)', 'remove teleporter from the rock'],
   ['forceZone', '(wind|current|conveyor|force zone)', 'remove force zone from the rock'],
   ['magnet', '(magnet|attract)', 'remove magnet from the rock'],
