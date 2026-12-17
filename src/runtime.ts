@@ -3816,7 +3816,7 @@ export class Game {
    * least time still to run and the models' rate so far (seconds a model, for those left), never past the most it may take.
    */
   private loadingStats(g: NonNullable<Game['going']>): { done: number; total: number; elapsed: number; eta: number | null } {
-    const L = g.load!, m = this.modelsProgress(), t = g.phase === 'hold' ? g.t : L.cfg.maxSeconds;
+    const L = g.load!, m = this.modelsProgress(g.phase === 'hold' ? g.t : 99), t = g.phase === 'hold' ? g.t : L.cfg.maxSeconds;
     const minLeft = Math.max(0, L.cfg.minSeconds - t);
     let eta: number | null = minLeft;
     if (L.cfg.waitForModels && m.total && m.done < m.total) eta = m.done > 0 ? Math.max(minLeft, (t / m.done) * (m.total - m.done)) : t > 1.5 ? null : Math.max(minLeft, 2);
@@ -3824,7 +3824,7 @@ export class Game {
     return { done: m.done, total: m.total, elapsed: L.clock, eta };
   }
   /** ⏳ How many of the room's 3D models are ready (a model with an error is done: nothing more will come of waiting). */
-  private modelsProgress(): { done: number; total: number } {
+  private modelsProgress(waited = 99): { done: number; total: number } {
     let done = 0, total = 0;
     for (const inst of this.instances) {
       if (!inst.alive || !inst.isModel) continue;
@@ -3832,6 +3832,13 @@ export class Game {
       const look = inst.ownLook ?? inst.obj.sprite.model;
       if (!look || !this.live) { done++; continue; }
       const st = look.ccbs ? this.live.ccbsStatus(inst.id) : this.live.status(look);
+      // 🫀 a model with its live body on is ready only once that body is running (it opens seconds after the model shows;
+      // before, the loading screen lifted as soon as the model was in, and the body popped in behind it). A body that can't
+      // open ("failed", "busy") is done: nothing more will come of waiting. 'off' is waited for only until the first frames.
+      if (st !== 'loading' && inst.liveBody) {
+        const b = this.live.liveBodyState(inst.id).state;
+        if (b === 'opening' || (b === 'off' && waited < 2)) continue;
+      }
       if (st !== 'loading') done++;
     }
     return { done, total };
@@ -4690,7 +4697,7 @@ export class Game {
       }
       else if (g.phase === 'hold' && g.load) {
         // ⏳ behind the loading screen: until its least time has passed and the room's models are ready (or its most)
-        const L = g.load, m = this.modelsProgress();
+        const L = g.load, m = this.modelsProgress(g.t);
         L.clock += this.realDt;
         const target = Math.min(m.total ? m.done / m.total : 1, L.cfg.minSeconds > 0 ? Math.min(1, g.t / L.cfg.minSeconds) : 1);
         L.shown += (target - L.shown) * Math.min(1, this.realDt * 8);
