@@ -339,6 +339,19 @@ export const BEHAVIOURS: PackPart = {
       says: 'make it bring the {foe} in waves',
       tests: [['make it bring the rock in waves', { foe: 'Rock' }], ['make it spawn waves of the rock', { foe: 'Rock' }]],
     }),
+    // 🏁 Racing: a track with lanes, and the racers on it
+    bh('raceTrack', 1, {
+      phrases: [`make ${IT} a race track [for the {racer}]`, `make ${IT} (the|a) race track with lanes`],
+      slots: { racer: s('node', { default: 'Racer' }) },
+      says: 'make it a race track for the {racer}',
+      tests: [['make it a race track for the runner', { racer: 'Runner' }], ['make it the race track with lanes', {}]],
+    }),
+    bh('racer', 1, {
+      phrases: [`make ${IT} (a|the) racer [on the {track}]`, `make ${IT} race (on|along) [the] {track}`],
+      slots: { track: s('node', { default: 'Track' }) },
+      says: 'make it a racer on the {track}',
+      tests: [['make it a racer on the track', { track: 'Track' }], ['make it race on the track', { track: 'Track' }]],
+    }),
     bh('joint', 1, {
       phrases: [`hang ${IT} from [the] {to} [(by|on) a rope]`, `(tie|join|attach) ${IT} to [the] {to} (with|by) a rope`],
       slots: { to: s('node') },

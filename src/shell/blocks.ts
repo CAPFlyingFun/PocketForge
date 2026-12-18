@@ -50,6 +50,13 @@ export const SHELL_BLOCKS: BlockDef[] = [
     toCode: (a) => `game.giveGear(${ex(a.item, "''")}, ${ex(a.level, '1')});`,
   },
   {
+    id: 'buyGear', category: 'Progress', label: '🛒 Buy gear {item} (its price)',
+    params: [
+      { key: 'item', label: 'Item (its name)', kind: 'expr', default: '"Blaster"' },
+    ],
+    toCode: (a) => `game.buyGear(${ex(a.item, "''")});`,
+  },
+  {
     id: 'equip', category: 'Progress', label: '🛡 Wear {what}',
     params: [{ key: 'what', label: 'A gear id, or an item (its best piece)', kind: 'expr', default: 'game.uiItem.id' }],
     toCode: (a) => `game.equip(${ex(a.what, "''")});`,
@@ -213,6 +220,7 @@ export const SHELL_BLOCK_HELP: Record<string, BlockHelp> = {
   equip: { help: 'Wears a piece of gear in its slot (what was there is taken off).', more: 'A gear id (game.uiItem.id in a 🔁 list of game.gear), or an item’s name: its best piece. Its bonus counts in game.total(stat).', see: ['unequip', 'autoEquip'] },
   unequip: { help: 'Takes off what’s worn in a slot.', see: ['equip'] },
   autoEquip: { help: 'Wears the best owned piece in every slot: by a stat’s bonus, or (blank) by every bonus, then rarity and level.', see: ['equip'] },
+  buyGear: { help: 'Buys a piece of gear: the item’s price (Game tab › 🎒) is paid from the wallet, then it is owned. Nothing happens if you can’t afford it.', see: ['giveGear', 'equip'] },
   upgradeGear: { help: 'Upgrades a piece of gear a level: its item’s upgrade price paid (it grows each level), its bonus bigger.', see: ['giveGear'] },
   summon: { help: 'Summons 1 or 10 from a summon (Game tab › 🎰 Summons): its free one if it’s ready (×1), else paid. What came is gear.', more: 'game.summoned is what came (item names): show them in a 🔁 list. It stops if it can’t be paid.', see: ['giveGear'] },
   addUse: { help: 'Counts uses of an item (a kill with it) toward its next level in the collection (its "collect" counts).', more: 'game.useLevel(item) is its level; game.useNext(item) its { have, need } for a 📊 bar. Its level going up rings "When an item levels up".' },

@@ -5801,6 +5801,7 @@ export class Game {
   }
   /** 🛡 The slots, each with what's worn in it: { slot, icon, kind, worn } (worn: its gear's info, or null). */
   get slotList() { return (this.project.slots ?? []).map((s) => ({ slot: s.name, icon: s.icon ?? '🛡', kind: s.kind ?? s.name, worn: this.gearInfo(this.shell.worn(s.name)) })); }
+  buyGear(item: string, level = 1) { const g = this.shell.buyGear(item, level); return g ? this.gearInfo(g) : null; }
   giveGear(item: string, level = 1) { return this.gearInfo(this.shell.giveGear(item, level)); }
   equip(what: string) { return this.shell.equip(String(what)); }
   unequip(slot: string) { this.shell.unequip(slot); }

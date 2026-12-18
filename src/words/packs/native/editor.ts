@@ -148,6 +148,8 @@ const OFF: [id: string, called: string, test: string][] = [
   ['gate', '(gate|multiplier gate)', 'take the gate off the rock'],
   ['turnBattler', '(turn battler|turn battle unit)', 'remove the turn battler from the rock'],
   ['battleWaves', '(turn battle waves|battle waves)', 'remove the turn battle waves from the rock'],
+  ['raceTrack', '(race track|racetrack)', 'remove the race track from the rock'],
+  ['racer', '(racer|racing)', 'remove the racer from the rock'],
   // ⚔️ the Battle Bag presets
   ['bagSpawner', 'bag spawner', 'remove the bag spawner from the rock'],
   ['mergeLevels', '(merge levels|merging)', 'remove merge levels from the rock'],

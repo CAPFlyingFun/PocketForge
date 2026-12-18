@@ -348,10 +348,23 @@ export class Shell {
   /** Wear a piece (in its slot, what was there taken off). False if it has no slot. */
   equip(what: string): boolean {
     const g = this.findGear(what);
-    const s = g && this.slotFor(g);
-    if (!g || !s) return false;
+    if (!g) return false;
+    if (this.isWorn(g.id)) return true;
+    // several slots of one kind (Gadget 1, Gadget 2, ...): an empty one first, else the first
+    const kind = this.itemType(g.item)?.slot;
+    const all = kind ? (this.project.slots ?? []).filter((x) => (x.kind ?? x.name) === kind) : [];
+    const s = all.find((x) => !this.worn(x.name)) ?? all[0];
+    if (!s) return false;
     this.state.worn[s.name] = g.id;
     return true;
+  }
+  /** Buy a piece of gear from its item's price (a map of currency -> amount): paid, then owned. Null when it can't be afforded. */
+  buyGear(item: string, level = 1): Gear | null {
+    const t = this.itemType(item);
+    if (!t) return null;
+    const price = (t as { price?: Record<string, number> }).price;
+    if (price && !this.pay(price)) return null;
+    return this.giveGear(item, level);
   }
   unequip(slot: string) { delete this.state.worn[slot]; }
   /** How much a piece adds to a stat (its add × level, and its % of the stat's base). */
