@@ -198,7 +198,7 @@ export class GameInstance {
   vspeed = 0;
   gravity = 0;
   /** Like GameMaker's image_angle: how the sprite is DRAWN (degrees, 0 = right, 90 = up). */
-  get angle() { return this._angle; }
+  get angle() { return this.angleUsed ? this._angle : this.artFacing; }
   set angle(a: number) { this._angle = a; this.angleUsed = true; }
   private _angle = 0;
   /** True once anything sets the angle (only then do we turn the art to match). */

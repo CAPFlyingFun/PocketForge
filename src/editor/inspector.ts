@@ -382,7 +382,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
     extra?.vars ?? null,
     clashNote(obj.name),
     gridCard(obj),
-    pointsCard(obj, { changed: () => changed('inspector'), field }),
+    pointsCard(obj, { changed: () => changed('inspector'), field, emoji: copy?.own?.emoji }),
     jointCard(obj, { changed: () => changed('inspector') }),
     collisionCard(obj),
     nodeControlsCard(obj),

@@ -57,10 +57,10 @@ export function picturesFor(obj: ObjectDef, assets: Asset[], loaded: () => void)
 interface View { anim: string; col: number; dir: number; turn: number; mirror: boolean }
 
 /** The node as the editor shows it: a copy whose box is at (x, y), w × h, on the frame and turn chosen. */
-function nodeFor(obj: ObjectDef, box: { x: number; y: number; w: number; h: number }, v: View): PointNode {
+function nodeFor(obj: ObjectDef, box: { x: number; y: number; w: number; h: number }, v: View, emoji?: string): PointNode {
   const s = obj.sprite, dirs = s.shape === 'sheet' ? s.sheet?.directions ?? 1 : 1;
   const angle = s.shape === 'model' ? 0 : dirs > 1 ? (v.dir * 360) / dirs : s.shape === 'sheet' ? v.turn : (s.facing ?? 0) + v.turn;
-  return { ...box, angle, angleUsed: true, flipX: v.mirror, flipY: false, facing: undefined, anim: v.anim, imageIndex: v.col, modelDir: 0, obj };
+  return { ...box, angle, angleUsed: true, flipX: v.mirror, flipY: false, facing: undefined, anim: v.anim, imageIndex: v.col, modelDir: 0, obj, ...(emoji ? { emoji } : {}) };
 }
 
 /** Draw its look into a node's box: turned and mirrored round its pivot as the game draws it, on its frame (and its
@@ -72,7 +72,7 @@ export function paintArt(g: CanvasRenderingContext2D, obj: ObjectDef, n: PointNo
   const frame = sh ? { row: (anim?.row ?? 0) + Math.max(0, pose.dirIndex), col: pose.col } : undefined;
   g.save();
   if (pose.kind === 'flat' ? pose.rot % 360 || pose.fx < 0 || pose.fy < 0 : pose.fx < 0) turnArt(g, s, n.x, n.y, n.w, n.h, pose.kind === 'flat' ? pose.rot : 0, pose.fx < 0, pose.fy < 0);
-  drawSprite(g, s, n.x, n.y, n.w, n.h, s.color, s.emoji ?? '', images, 0, false, false, frame);
+  drawSprite(g, s, n.x, n.y, n.w, n.h, s.color, (n as { emoji?: string }).emoji || s.emoji || '', images, 0, false, false, frame);
   g.restore();
   if (!box) return;
   // its box, before it's turned (dashed): what x / y / w / h mean
@@ -121,7 +121,7 @@ function drawDot(g: CanvasRenderingContext2D, x: number, y: number, colour: stri
  * 📍 Open the Pivot & points editor for a node. `changed` is called after each change (the editor's own: autosave,
  * undo, the inspector). Returns a function that closes it.
  */
-export function openPointsEditor(obj: ObjectDef, changed: () => void, opts: { assets?: Asset[] } = {}): () => void {
+export function openPointsEditor(obj: ObjectDef, changed: () => void, opts: { assets?: Asset[]; emoji?: string } = {}): () => void {
   const s = obj.sprite as PointSprite;
   const sh = s.shape === 'sheet' ? s.sheet : undefined;
   const dirs = sh?.directions ?? 1;
@@ -146,7 +146,7 @@ export function openPointsEditor(obj: ObjectDef, changed: () => void, opts: { as
     const k = Math.min(cw / (W * 1.7), ch / (H * 1.7));
     return { x: (cw - W * k) / 2, y: (ch - H * k) / 2, w: W * k, h: H * k, k };
   };
-  const nodeNow = () => { const b = boxNow(); return nodeFor(obj, { x: b.x, y: b.y, w: b.w, h: b.h }, v); };
+  const nodeNow = () => { const b = boxNow(); return nodeFor(obj, { x: b.x, y: b.y, w: b.w, h: b.h }, v, opts.emoji); };
   /** This frame's key for a point's own place (a sheet of directions, facing another way: that direction's own). */
   const keyNow = () => (dirs > 1 && v.dir > 0 ? frameKey(v.anim, v.col, v.dir) : frameKey(v.anim, v.col));
   /** A point's own place on the frame showing (null: it uses its place for every frame). */
@@ -452,7 +452,7 @@ export function markPlacedPoints(ctx: CanvasRenderingContext2D, obj: ObjectDef, 
  * 📍 The inspector's card: the pivot and points drawn small, the pivot's quick places, the points' list, and
  * Edit points… (the editor above). `hooks.changed` after a change; `hooks.field` is the inspector's labelled row.
  */
-export function pointsCard(obj: ObjectDef, hooks: { changed(): void; field(label: string, input: HTMLElement): HTMLElement }): HTMLElement {
+export function pointsCard(obj: ObjectDef, hooks: { changed(): void; field(label: string, input: HTMLElement): HTMLElement; emoji?: string }): HTMLElement {
   const s = obj.sprite as PointSprite;
   const W = Math.max(1, s.w), H = Math.max(1, s.h);
   const pv = pivotOf(s), pts = pointsOf(s);
@@ -464,7 +464,7 @@ export function pointsCard(obj: ObjectDef, hooks: { changed(): void; field(label
     g.setTransform(2, 0, 0, 2, 0, 0);
     g.clearRect(0, 0, 96, 96);
     const k = Math.min(96 / (W * 1.5), 96 / (H * 1.5));
-    const n = nodeFor(obj, { x: (96 - W * k) / 2, y: (96 - H * k) / 2, w: W * k, h: H * k }, { anim: s.sheet?.anims[0]?.name ?? '', col: 0, dir: 0, turn: 0, mirror: false });
+    const n = nodeFor(obj, { x: (96 - W * k) / 2, y: (96 - H * k) / 2, w: W * k, h: H * k }, { anim: s.sheet?.anims[0]?.name ?? '', col: 0, dir: 0, turn: 0, mirror: false }, hooks.emoji);
     paintArt(g, obj, n, images);
     pts.forEach((p, i) => { const at = pointAt(n, p.name); g.fillStyle = POINT_COLOURS[i % POINT_COLOURS.length]; g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath(); g.arc(at.x, at.y, 3.5, 0, Math.PI * 2); g.fill(); g.stroke(); });
     const c = pointAt(n, '');
@@ -499,7 +499,7 @@ export function pointsCard(obj: ObjectDef, hooks: { changed(): void; field(label
               h('span', null, `${Math.round(p.x * W)}, ${Math.round(p.y * H)} px${own ? ` · ${own} frame${own > 1 ? 's' : ''} its own` : ''}`));
           })
           : h('p', { class: 'hint tiny' }, `No points yet (room for ${MAX_POINTS}): a Muzzle to fire from, a Hand to hold things, a Turret for a turret to ride on.`))),
-    h('button', { class: 'btn', onclick: () => openPointsEditor(obj, hooks.changed) }, '📍 Edit pivot & points…'),
+    h('button', { class: 'btn', onclick: () => openPointsEditor(obj, hooks.changed, hooks.emoji ? { emoji: hooks.emoji } : {}) }, '📍 Edit pivot & points…'),
     // 🎓 the two-minute lesson: a turret on a hull (its pivot, a Muzzle, riding, firing)
     h('button', { class: 'btn small pts-learn', onclick: () => void import('../tutorial/lessons').then((m) => m.openLessons({ about: 'points' })) }, '🎓 Lesson: a turret on a hull'),
     h('p', { class: 'hint tiny' }, 'Blocks: 📍 Make … at my point (a shot from the Muzzle), 🔗 Ride on … at its point (a turret on its hull). 🪢 Joint (below) hangs it from another node’s point by a rope, a pin or a spring. Code: self.pointAt(\'Muzzle\'). It turns round its pivot, and riders sit on it.'),
