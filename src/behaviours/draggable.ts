@@ -24,7 +24,7 @@ import { block, bool, code, event, indent, lines, lit, messageEvent, num, q, tex
 /** How long it's held before it's picked up (✊ hold-to-move), in seconds. */
 const holdOf = (s: Settings) => num(s.hold, 0.4, 0.1, 5);
 /** It has somewhere it can't go: solid tiles, or nodes named. */
-const hasRules = (s: Settings) => bool(s.solid) || !!text(s.notOn);
+const hasRules = (s: Settings) => bool(s.solid) || !!text(s.notOn) || !!text(s.onlyOn);
 /** "Rock, Tower" → "a Rock or a Tower". */
 const anyOf = (names: string) => names.split(',').map((n) => n.trim()).filter(Boolean).map((n) => `a ${n}`).join(' or ');
 
@@ -33,8 +33,8 @@ const anyOf = (names: string) => names.split(',').map((n) => n.trim()).filter(Bo
  * the nodes it can't be on (at the size it is when it's asked: lifted while it's held, its own once it's let go).
  */
 function canGoCode(s: Settings): string {
-  const solid = bool(s.solid), notOn = text(s.notOn);
-  const what = [solid && 'on a solid tile', notOn && `touching ${anyOf(notOn)}`].filter(Boolean).join(', or ');
+  const solid = bool(s.solid), notOn = text(s.notOn), onlyOn = text(s.onlyOn);
+  const what = [solid && 'on a solid tile', notOn && `touching ${anyOf(notOn)}`, onlyOn && `not on ${anyOf(onlyOn)}`].filter(Boolean).join(', or ');
   return lines(
     `// where it can't go: its middle at midX, midY is fine, unless it would be ${flat(what)}`,
     'const canGo = (midX, midY) => {',
@@ -50,6 +50,10 @@ function canGoCode(s: Settings): string {
     notOn && indent(lines(
       `// touching ${flat(anyOf(notOn))} there? (GameMaker's place_meeting)`,
       `if (place_meeting(left, top, ${q(notOn)})) return false;`,
+    )),
+    onlyOn && indent(lines(
+      `// it has to be on ${flat(anyOf(onlyOn))} (a trap goes on the road, a tower on a block)`,
+      `if (!place_meeting(left, top, ${q(onlyOn)})) return false;`,
     )),
     '  return true;',
     '};',
@@ -213,6 +217,7 @@ export const draggable: BehaviourDef = {
     { key: 'lift', label: 'Lifted while held (a little bigger, drawn over everything)', kind: 'bool', default: true },
     { key: 'solid', label: 'Can’t be put on solid tiles', kind: 'bool', default: true },
     { key: 'notOn', label: 'Can’t be put on', kind: 'object', default: '', blank: 'nothing' },
+    { key: 'onlyOn', label: 'Can only be put on', kind: 'object', default: '', blank: 'anywhere', hint: 'Name the nodes it has to touch when let go (a trap on the road, a tower on a block). Anywhere else it goes back.' },
     { key: 'bad', label: 'Let go where it can’t go', kind: 'choice', default: 'back', shown: hasRules, options: [['back', '↩ it goes back where it was picked up'], ['stay', '📍 it stays there (your “can’t go” event decides)'], ['block', '🧱 it’s never let in: it stops at what’s in the way']] },
   ],
   summary: (s) => [

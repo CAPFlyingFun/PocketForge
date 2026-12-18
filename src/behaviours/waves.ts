@@ -34,6 +34,10 @@ const leakOf = (s: Settings) => num(s.leak, 1, 0, 1000);
 const hudOf = (s: Settings) => (s.hud === undefined ? true : bool(s.hud));
 const pathOf = (s: Settings) => text(s.path);
 const targetOf = (s: Settings) => text(s.target);
+const hpVarOf = (s: Settings) => (/^[A-Za-z_$][\w$]*$/.test(text(s.hpVar)) ? text(s.hpVar) : 'hp');
+const hpGrowOf = (s: Settings) => num(s.hpGrow, 1, 0.1, 10);
+const bossEveryOf = (s: Settings) => Math.round(num(s.bossEvery, 0, 0, 1000));
+const bossScaleOf = (s: Settings) => num(s.bossScale, 5, 1, 1000);
 
 /** Where the enemy just made goes (o: it; v: the screen's rectangle). */
 function placeCode(where: string): string {
@@ -112,6 +116,14 @@ function stepCode(s: Settings): string {
       `const o = game.spawn(${q(what)}, self.x, self.y);`,
       'if (o) {',
       indent(placeCode(whereOf(s))),
+      hpGrowOf(s) !== 1 || bossEveryOf(s) ? lines(
+        '  // tougher each wave; every so often the last of the wave is a boss (bigger, with more hp)',
+        `  const hpv = ${q(hpVarOf(s))};`,
+        `  let m = Math.pow(${lit(hpGrowOf(s))}, W.n - 1);`,
+        bossEveryOf(s) ? `  const boss = W.todo === 1 && W.n % ${bossEveryOf(s)} === 0;` : '  const boss = false;',
+        `  if (boss) { m *= ${lit(bossScaleOf(s))}; o.w *= 1.6; o.h *= 1.6; game.vars.boss = true; }`,
+        '  if (typeof o.vars[hpv] === \'number\') { o.vars[hpv] = Math.max(1, Math.round(o.vars[hpv] * m)); if (typeof o.vars[hpv + \'Max\'] === \'number\') o.vars[hpv + \'Max\'] = o.vars[hpv]; }',
+      ) : '',
       '  W.mine.push(o);',
       '}',
       'W.todo--;',
@@ -170,6 +182,10 @@ export const waves: BehaviourDef = {
     { key: 'pause', label: 'Intermission between waves (s)', kind: 'number', default: 8, min: 0, max: 600 },
     { key: 'total', label: 'Number of waves', kind: 'number', default: 0, min: 0, max: 1000, hint: '0: they never stop.' },
     { key: 'win', label: 'Win the game after the last wave', kind: 'bool', default: false, shown: (s) => totalOf(s) > 0 },
+    { key: 'hpGrow', label: 'Each wave their hp ×', kind: 'number', default: 1, min: 0.1, max: 10, hint: '1: no change. 1.15 makes wave 5 about 1.75× tougher than wave 1.' },
+    { key: 'hpVar', label: 'Their hp variable', kind: 'text', default: 'hp', shown: (s) => hpGrowOf(s) !== 1 || bossEveryOf(s) > 0 },
+    { key: 'bossEvery', label: 'A boss closes every … waves', kind: 'number', default: 0, min: 0, max: 1000, hint: '0: no bosses. The last enemy of that wave is bigger and has more hp.' },
+    { key: 'bossScale', label: 'A boss has this × the hp', kind: 'number', default: 5, min: 1, max: 1000, shown: (s) => bossEveryOf(s) > 0 },
     { key: 'where', label: 'They start', kind: 'choice', default: 'here', options: Object.entries(WHERE) },
     { key: 'path', label: 'Path (game variable with a list of points)', kind: 'text', default: '', blank: 'none' },
     { key: 'target', label: 'Walk toward (node)', kind: 'object', default: '', blank: '(none)' },

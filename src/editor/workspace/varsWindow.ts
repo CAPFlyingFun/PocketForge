@@ -19,11 +19,26 @@ const parse = (old: VarDef['value'], t: string): VarDef['value'] =>
 
 // (what the last ▶ Play ended with: the game covers the screen while it runs, so the values are read here after it stops)
 const last: { game: Record<string, any>; copies: Record<string, Record<string, any>[]> } = { game: {}, copies: {} };
+// (a copy's vars can hold other copies -- waves and traps do -- so a loop or a copy is left out, and a bad one never throws)
+const plain = (o: unknown): Record<string, any> => {
+  const seen = new WeakSet<object>();
+  try {
+    return JSON.parse(JSON.stringify(o ?? {}, (k, v) => {
+      if (k.startsWith('_')) return undefined;
+      if (v && typeof v === 'object') {
+        if (typeof (v as any).destroy === 'function' && 'alive' in v) return undefined;
+        if (seen.has(v)) return undefined;
+        seen.add(v);
+      }
+      return v;
+    }));
+  } catch { return {}; }
+};
 const snap = () => {
   const g = playWatch.game as any; if (!g) return;
-  last.game = JSON.parse(JSON.stringify(g.vars ?? {}));
+  last.game = plain(g.vars);
   last.copies = {};
-  for (const c of (g.instances ?? []) as any[]) if (c.alive) (last.copies[c.name] ??= []).push(JSON.parse(JSON.stringify(c.vars ?? {})));
+  for (const c of (g.instances ?? []) as any[]) if (c.alive) (last.copies[c.name] ??= []).push(plain(c.vars));
 };
 setInterval(snap, 300);
 

@@ -51,7 +51,7 @@ function stepCode(s: Settings): string {
     `// 🛤 Path follower: ${pts.length} point${pts.length === 1 ? '' : 's'}, ${mode}${pause ? `, waits ${lit(pause)} s${ends ? ' at the ends' : ' at each'}` : ''}`,
     `const P = self.vars._pf || (self.vars._pf = { i: 0, dir: 1, wait: 0, done: false });`,
     `const pts = ${JSON.stringify(wire)};`,
-    `const SP = ${liveCode(s.speed, 80, 0, 5000)};`,
+    `// speedScale (1 normal, below 1 slowed) is the shared convention of traps and status effects\nconst SP = ${liveCode(s.speed, 80, 0, 5000)} * (Number.isFinite(Number(self.vars.speedScale)) ? Number(self.vars.speedScale) : 1);`,
     '// a point is an x,y place, or a node (the nearest one now; none made yet: it waits)',
     'const at = (k) => {',
     '  const p = pts[k];',

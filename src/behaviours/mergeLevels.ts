@@ -24,6 +24,32 @@ const statOf = (s: Settings) => (/^[A-Za-z_$][\w$]*$/.test(text(s.stat)) ? text(
 /** Code: `valueAt(level)` -- its number at a level. */
 const valueAt = (s: Settings) => `const valueAt = (lv) => Math.round(${lit(num(s.base, 10, 0))} * Math.pow(${lit(num(s.grow, 1.2, 1, 100))}, Math.max(0, lv - 1)));`;
 const most = (s: Settings) => Math.round(num(s.most, 10, 1, 99));
+/** Other nodes it can merge with (besides its own kind): "Archer, Mage" -- a list of names. */
+const partnersOf = (s: Settings) => text(s.partners).split(',').map((n) => n.trim()).filter(Boolean);
+
+/** 🫳 Dropped (off a board: dragged free by 🖐 Draggable): onto a twin it touches, the two become one, a level up. */
+function freeDropCode(s: Settings): string {
+  return lines(
+    '// ✨ Merge levels, free dragging: let go touching a twin (its own kind' + (partnersOf(s).length ? ', or ' + partnersOf(s).join(', ') : '') + ') of the same level -> one of them, a level up',
+    'if (!self.onGrid) {',
+    indent(lines(
+      valueAt(s),
+      `const kinds = [self.name, ...${JSON.stringify(partnersOf(s))}];`,
+      'let twin = null;',
+      'for (const k of kinds) { for (const o of game.all(k)) { if (o !== self && o.alive && !o.dragging && (o.vars.level || 1) === (self.vars.level || 1) && self.touches(o)) { twin = o; break; } } if (twin) break; }',
+      `if (twin && (twin.vars.level || 1) < ${most(s)}) {`,
+      '  twin.vars.level = (twin.vars.level || 1) + 1;',
+      `  if (twin.name === self.name) twin.vars[${q(statOf(s))}] = valueAt(twin.vars.level);`,
+      "  game.pop('LEVEL ' + twin.vars.level, twin.cx, twin.y, '#ffd34d');",
+      "  twin.burst('stars');",
+      "  game.goalAdd('merge', 1);",
+      "  game.send('merged', twin);",
+      '  self.destroy();',
+      '}',
+    )),
+    '}',
+  );
+}
 
 function createCode(s: Settings): string {
   return lines(
@@ -114,13 +140,14 @@ export const mergeLevels: BehaviourDef = {
     'A piece with a LEVEL: dropped on its twin (the same node at the same level), the two become one a level up -- up to its top level.',
     'Its number (attack, hp…) is a variable of its own: its base at level 1, times “grow” for each level up. ⏳ Bag spawner reads attack; troops have hp.',
     'While it’s dragged, what a drop would do shows over it: “MERGE 1.15K → 1.33K” over its twin, the bag’s ⚔ attack and ❤ HP change over another piece.',
-    'Works on a 🔲 board (a grid’s pieces): a drop on another piece rings “When dropped on another piece”.',
+    'On a 🔲 board (a grid’s pieces) a drop on another piece rings “When dropped on another piece”. Off a board, with 🖐 Draggable on it, letting go touching a twin merges them too.',
   ],
   settings: [
     { key: 'stat', label: 'Its number (a variable)', kind: 'text', default: 'attack', hint: 'attack for a weapon, hp for a troop' },
     { key: 'base', label: 'At level 1', kind: 'number', default: 10, min: 0 },
     { key: 'grow', label: 'Times each level up', kind: 'number', default: 1.2, min: 1, max: 100 },
     { key: 'most', label: 'Top level', kind: 'number', default: 10, min: 1, max: 99 },
+    { key: 'partners', label: 'Also merges with (other nodes)', kind: 'text', default: '', blank: 'only its own kind', hint: 'Names, separated by commas: a Mage and an Archer of the same level can merge. The one dropped on takes the level.' },
     { key: 'preview', label: 'Dragged: show what a drop would do', kind: 'bool', default: true },
     { key: 'badge', label: 'Its level in a corner', kind: 'bool', default: true },
   ],
@@ -129,6 +156,7 @@ export const mergeLevels: BehaviourDef = {
     event('create', [code(createCode(s))]),
     event('step', [code(stepCode(s))]),
     event('droppedOnPiece', [code(droppedCode(s))]),
+    event('message', [code(freeDropCode(s))], 'dropped'),
     event('draw', [code(drawCode(s))]),
   ],
   optional: [
