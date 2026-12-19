@@ -363,6 +363,11 @@ export const BEHAVIOURS: PackPart = {
       says: 'make it the arena',
       tests: [['make it the arena', {}], ['make it a battle arena', {}]],
     }),
+    bh('pilotPower', 1, {
+      phrases: [`make ${IT} a pilot power`, `give ${IT} a (pilot|special) power`],
+      says: 'make it a pilot power',
+      tests: [['make it a pilot power', {}], ['give it a special power', {}]],
+    }),
     bh('joint', 1, {
       phrases: [`hang ${IT} from [the] {to} [(by|on) a rope]`, `(tie|join|attach) ${IT} to [the] {to} (with|by) a rope`],
       slots: { to: s('node') },
