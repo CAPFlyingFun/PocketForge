@@ -24,6 +24,7 @@ import { state } from '../editor/state';
 import { bugCatcher } from '../sample';
 import { TEMPLATES } from '../samples/templates';
 import { tankBattle } from '../samples/tankBattle';
+import { machineBattle } from '../samples/machineBattle';
 import { antBag } from '../samples/antBag';
 import { antTrail } from '../samples/antTrail';
 import { antFarm } from '../samples/antFarm';
@@ -41,6 +42,7 @@ export const UNDO_MS = 6000;
 /** What a game can be started from: the templates (as File › New from template has them), then the samples. */
 interface Starter { icon: string; name: string; about: string; make: () => Project; sample?: boolean }
 const STARTERS: Starter[] = [
+  { icon: '🤖', name: 'Machine battle', about: 'Build a battle machine from parts in the garage, pick a pilot card, then fight: saws dig the ground, ⚡ fires your power.', make: machineBattle },
   { icon: '🛡', name: 'Tank battle', about: 'Steer the tank with the left stick, aim its turret with the right; enemy tanks patrol and attack.', make: tankBattle },
   ...TEMPLATES,
   { icon: '🐜', name: 'Bug Catcher', about: 'A joystick ant catching bugs: spawning, touching, score and game over, all blocks.', make: bugCatcher, sample: true },
