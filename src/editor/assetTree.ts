@@ -25,7 +25,7 @@ import { isOpen, setOpen } from './folds';
 const USED_KIND: Record<string, true> = { objects: true, rooms: true, sounds: true, images: true, items: true, currencies: true, tables: true, shapes: true, stories: true };
 
 /** One asset as the tree shows it. */
-export interface TreeItem { id: string; label: string; icon: Node | string; count?: string; active?: boolean; onTap: () => void }
+export interface TreeItem { id: string; label: string; icon: Node | string; count?: string; active?: boolean; onTap: () => void; onRename?: () => void }
 /** One kind of asset: its key (where its folders are kept), title, items, and maybe buttons beside its title. */
 export interface TreeKind { key: string; title: string; items: TreeItem[]; extra?: HTMLElement | null; open?: boolean }
 
@@ -143,10 +143,14 @@ function searchKind(p: Project, kind: TreeKind, q: string): HTMLElement {
 }
 
 function itemRow(i: TreeItem, path?: string) {
-  return h('button', { class: 'obj-item' + (i.active ? ' active' : ''), 'data-id': i.id, 'data-tut': `asset:${i.label}`, onclick: () => i.onTap() },
+  const row = h('button', { class: 'obj-item' + (i.active ? ' active' : ''), 'data-id': i.id, 'data-tut': `asset:${i.label}`, onclick: () => i.onTap() },
     typeof i.icon === 'string' ? h('span', { class: 'obj-icon' }, i.icon) : i.icon,
     h('span', { class: 'obj-name' }, i.label, path ? h('span', { class: 'tree-path' }, `📁 ${path}`) : null),
     i.count !== undefined ? h('span', { class: 'obj-count' }, i.count) : null);
+  if (!i.onRename) return row;
+  // ✏️ a rename button beside the row (a button can't hold a button, so the row and the pencil sit side by side)
+  return h('div', { class: 'obj-row-rename' }, row,
+    h('button', { type: 'button', class: 'icon-btn obj-rename', title: `Rename ${i.label}`, 'aria-label': `Rename ${i.label}`, 'data-role': 'obj-rename', onclick: () => i.onRename!() }, '✏️'));
 }
 
 function drawKind(p: Project, kind: TreeKind, changed: () => void): HTMLElement {

@@ -392,6 +392,8 @@ export function startEditor(root: HTMLElement) {
     snapToggle: () => ({ on: state.snap, flip: () => { state.snap = !state.snap; renderToolbar(); stage.draw(); toast(state.snap ? '🧲 Snap on' : '🧲 Snap off', 1000); } }),
     inRoom: () => { state.viewPan = false; state.tool = 'move'; setEnv('room'); openDock('tree'); },
     wholeProject: () => { setEnv('room'); openDock('lib'); }, settings: () => editAction(),
+    objectsList: () => { setEnv('room'); assetSection = 'nodes'; try { localStorage.setItem('pocketforge-assets-section', 'nodes'); } catch { /* fine */ } leftTab = 'lib'; libView = 'list'; try { localStorage.setItem('pocketforge-lib-view', 'list'); } catch { /* fine */ } pLib.dataset.view = 'list'; keepShell(); openDock('lib'); },
+    inObjects: () => goalArea() === 'objects',
     card: (name: 'Behaviours' | 'Mechanics') => { const o = selectedObject(); if (!o) return; setEnv('room'); searchHooks.toNodeCard?.(o.id, name); if (upright()) openDock('insp'); },
     blocks: () => setEnv('events'), code: () => { setEnv('room'); state.tab = 'code'; changed('inspector'); openDock('insp'); },
     hybrid: () => { const o = selectedObject(); if (o) { setEnv('workspace'); workspace.openCode(o.id); } },
@@ -922,6 +924,16 @@ export function startEditor(root: HTMLElement) {
   const treeBox = h('div', { class: 'obj-list' });
   const treeFind = h('input', { class: 'search-box tree-find', type: 'search', placeholder: '🔍 Find an asset or folder…', spellcheck: false, autocapitalize: 'off', autocorrect: 'off',
     oninput: () => { treeQuery = treeFind.value; drawTree(); } }) as HTMLInputElement;
+  /** ✏️ Rename a node from its row in the Objects list: a small box, Enter or Rename. */
+  function renameNodeSheet(o: ObjectDef) {
+    const input = h('input', { class: 'search-box', value: o.name, 'data-role': 'rename-input', spellcheck: false, autocapitalize: 'off', autocorrect: 'off', style: { width: '100%' } }) as HTMLInputElement;
+    let close = () => {};
+    const go = () => { const v = input.value; close(); void import('./inspector').then((m) => m.renameNodeTo(o, v)); };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+    close = sheet(`✏️ Rename ${o.name}`, h('div', { class: 'rename-box' }, input, h('p', { class: 'hint tiny' }, 'Blocks, rules and code that name it follow the new name.'),
+      h('button', { class: 'btn', type: 'button', onclick: go }, 'Rename')));
+    setTimeout(() => { input.focus(); input.select(); }, 60);
+  }
   function drawTree() {
     const p = state.project;
     const room = editRoom();
@@ -934,7 +946,7 @@ export function startEditor(root: HTMLElement) {
     const kinds: TreeKind[] = [
       { key: 'objects', title: '🔷 Nodes', open: true,
         items: p.objects.map((o) => ({ id: o.id, label: o.playable ? `${o.name} 🎮` : o.name, icon: objIcon(o), count: String(room.scene.filter((i) => i.objectId === o.id).length), active: o.id === state.selectedObjectId,
-          onTap: () => treeHooks.node(o.id) })),
+          onTap: () => treeHooks.node(o.id), onRename: () => renameNodeSheet(o) })),
         extra: sel ? h('button', { class: 'icon-btn', title: `Move ${sel.name} to a folder`, 'aria-label': 'Move the selected node to a folder',
           onclick: () => pickFolder(p, 'objects', `📁 Move ${sel.name} to…`, folderOf(p, 'objects', sel.id), (f) => { setFolder(p, 'objects', sel.id, f); if (f) setOpen(`tree:objects:${f}`, true); changed('all'); }) }, '📁') : null },
       { key: 'rooms', title: '🚪 Rooms',

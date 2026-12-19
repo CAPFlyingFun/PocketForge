@@ -274,13 +274,7 @@ function renderObjectTab(body: HTMLElement, obj: ObjectDef) {
       'data-tut': 'obj-name',
       value: obj.name,
       onchange: (e: Event) => {
-        const old = obj.name;
-        const name = (e.target as HTMLInputElement).value.trim() || old;
-        obj.name = name;
-        renameObjectReferences(old, name);
-        renameInCode(state.project, codeName(old), codeName(name));
-        renameCopies(obj.id, old, name);
-        changed('all');
+        renameNodeTo(obj, (e.target as HTMLInputElement).value);
       },
     })),
     field('Look', h('select', {
@@ -1093,6 +1087,18 @@ function sheetInfo(obj: ObjectDef) {
         : h('div', { class: 'hint tiny' }, '3D model not kept — import again to re-render.'),
     ),
   );
+}
+
+/** ✏️ Rename a node (the Name box, and ✏️ on its row in the Objects list): everything that names it follows. */
+export function renameNodeTo(obj: ObjectDef, want: string) {
+  const old = obj.name;
+  const name = want.trim() || old;
+  if (name === old) return;
+  obj.name = name;
+  renameObjectReferences(old, name);
+  renameInCode(state.project, codeName(old), codeName(name));
+  renameCopies(obj.id, old, name);
+  changed('all');
 }
 
 /** When an object is renamed, update blocks/events that point at it by name. */

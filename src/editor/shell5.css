@@ -363,3 +363,10 @@ html.pf-playing .goal-nav { visibility: hidden; pointer-events: none; }
 .sheet-backdrop { bottom: var(--goal-h, 0px); padding-bottom: 8px; }
 /* (!important: style.css's own pf-tall rule sets the full height and was winning, so the sheet's last row hid behind the bar) */
 html.pf-tall .sheet-backdrop { bottom: auto !important; height: calc(var(--app-h) - var(--goal-h, 0px)) !important; }
+
+/* ✏️ a node's row in the Library with a rename pencil beside it (list view); tiles keep their own look and no pencil */
+.obj-row-rename { display: flex; align-items: center; gap: 2px; }
+.obj-row-rename > .obj-item { flex: 1 1 auto; min-width: 0; }
+.obj-row-rename > .obj-rename { flex: none; min-width: 40px; min-height: 40px; }
+#pLib:not([data-view="list"]) .obj-row-rename { display: contents; }
+#pLib:not([data-view="list"]) .obj-row-rename > .obj-rename { display: none; }

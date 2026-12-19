@@ -21,7 +21,7 @@ export interface GoalHooks {
   addObject(): void; addSprite(): void; paste(): void; backToRoom(): boolean; manageRooms(): void; copyRoom(): void;
   snapToggle(): { on: boolean; flip(): void };
   // 📦 Objects
-  inRoom(): void; wholeProject(): void; settings(): void; card(name: 'Behaviours' | 'Mechanics'): void;
+  inRoom(): void; wholeProject(): void; objectsList(): void; inObjects(): boolean; settings(): void; card(name: 'Behaviours' | 'Mechanics'): void;
   // 🧠 Rules
   blocks(): void; code(): void; hybrid(): void; say(): void; assistant(): void; checkGame(): void;
   // 🖼️ Screens
@@ -66,6 +66,9 @@ export function toggleGoal(area: GoalArea, hk: GoalHooks): void {
   document.querySelectorAll<HTMLElement>('.sheet-backdrop .sheet-head .icon-btn').forEach((b) => b.click());
   shown = null;
   if (was?.area === area) return;
+  // 📦 Objects: the first tap goes straight to the list of every object (GameMaker's resources, Godot's scene tree);
+  // a second tap while you are there opens the sheet of buttons (behaviours, mechanics, new object…)
+  if (area === 'objects' && !hk.inObjects()) { hk.objectsList(); return; }
   openGoal(area, hk);
 }
 export function openGoal(area: GoalArea, hk: GoalHooks): void {
