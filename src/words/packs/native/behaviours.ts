@@ -363,6 +363,11 @@ export const BEHAVIOURS: PackPart = {
       says: 'make it the arena',
       tests: [['make it the arena', {}], ['make it a battle arena', {}]],
     }),
+    bh('pilotCards', 1, {
+      phrases: [`make ${IT} pilot cards`, `give ${IT} pilot cards`],
+      says: 'make it pilot cards',
+      tests: [['make it pilot cards', {}], ['give it pilot cards', {}]],
+    }),
     bh('machineBuilder', 1, {
       phrases: [`make ${IT} a machine builder`, `make ${IT} a (garage|workshop)`],
       says: 'make it a machine builder',

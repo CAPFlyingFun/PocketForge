@@ -53,6 +53,7 @@ import { raceTrack, racer } from './raceTrack';
 import { battleMachine, arenaBattle } from './battleMachine';
 import { pilotPower } from './pilotPower';
 import { machineBuilder } from './machineBuilder';
+import { pilotCards } from './pilotCards';
 import { physicsBody } from './physicsBody';
 import { gate } from './gate';
 import { turnBattler } from './turnBattler';
@@ -148,7 +149,7 @@ export const BEHAVIOURS: BehaviourDef[] = [
   // 🏁 lane races: a track with sections and hazards, racers and rivals
   raceTrack, racer,
   // 🤖 machines built from parts that fight by themselves
-  battleMachine, arenaBattle, pilotPower, machineBuilder,
+  battleMachine, arenaBattle, pilotPower, machineBuilder, pilotCards,
 ];
 export const BEHAVIOUR_MAP: Record<string, BehaviourDef> = Object.fromEntries(BEHAVIOURS.map((b) => [b.id, b]));
 /** The picker's groups, in order (a behaviour in a group that isn't here is listed after them). */

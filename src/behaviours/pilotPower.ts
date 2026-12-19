@@ -24,6 +24,7 @@ export const pilotPower: BehaviourDef = {
   ],
   settings: [
     { key: 'power', label: 'Power', kind: 'choice', default: 'drone strike', options: KINDS.map((k) => [k, k] as [string, string]) },
+    { key: 'fromCards', label: 'Use the card picked in 🎴 Pilot cards', kind: 'bool', default: false },
     { key: 'mine', label: 'Your machines (node)', kind: 'object', default: 'Player' },
     { key: 'foe', label: 'Their machines (node)', kind: 'object', default: 'Enemy' },
     { key: 'charge', label: 'Seconds to charge', kind: 'number', default: 12, min: 1, max: 600 },
@@ -33,7 +34,7 @@ export const pilotPower: BehaviourDef = {
   ],
   summary: (s) => `${kindOf(s)} every ${lit(num(s.charge, 12))} s`,
   events: (s) => {
-    const kind = kindOf(s), mine = q(text(s.mine) || 'Player'), foe = q(text(s.foe) || 'Enemy');
+    const kind = kindOf(s), K = bool(s.fromCards) ? `(game.vars.pilotPower || ${JSON.stringify(kind)})` : JSON.stringify(kind), mine = q(text(s.mine) || 'Player'), foe = q(text(s.foe) || 'Enemy');
     return [
       event('create', [code('self.vars._pp = { c: 0, fx: null };')]),
       event('step', [code(lines(
@@ -46,11 +47,10 @@ export const pilotPower: BehaviourDef = {
         'const F = P.fx;',
         'if (F) {',
         '  F.t += game.dt;',
-        kind === 'drone strike'
-          ? `  const every = 0.45; while (F.t >= F.n * every && F.n < ${Math.round(num(s.hits, 3, 1, 20))}) { F.n++; for (const o of foes()) hurt(o, ${lit(num(s.damage, 14, 0, 100000))}); }\n  if (F.n >= ${Math.round(num(s.hits, 3, 1, 20))} && F.t > F.n * every + 0.3) P.fx = null;`
-          : kind === 'orbital laser'
-            ? `  F.x = F.x0 + (F.t / 2.4) * (F.x1 - F.x0); F.tick = (F.tick || 0) - game.dt;\n  if (F.tick <= 0) { F.tick = 0.15; for (const o of foes()) if (Math.abs(o.cx - F.x) < o.w * 0.7 + 20) hurt(o, ${lit(num(s.damage, 14, 0, 100000))}); }\n  if (F.t > 2.4) P.fx = null;`
-            : `  if (!F.done) { F.done = true; for (const o of game.all(${mine})) { const t = o.vars._m; if (t) { t.hp = Math.min(t.hpMax, t.hp + ${lit(num(s.damage, 14, 0, 100000) * 4)}); o.vars.hp = t.hp; game.pop("💚", o.cx, o.y, "#5ee86a"); } } }\n  if (F.t > 0.8) P.fx = null;`,
+        `const K = ${K};`,
+        `if (K === "drone strike") { const every = 0.45; while (F.t >= F.n * every && F.n < ${Math.round(num(s.hits, 3, 1, 20))}) { F.n++; for (const o of foes()) hurt(o, ${lit(num(s.damage, 14, 0, 100000))}); } if (F.n >= ${Math.round(num(s.hits, 3, 1, 20))} && F.t > F.n * every + 0.3) P.fx = null; }`,
+        `else if (K === "orbital laser") { F.x = F.x0 + (F.t / 2.4) * (F.x1 - F.x0); F.tick = (F.tick || 0) - game.dt; if (F.tick <= 0) { F.tick = 0.15; for (const o of foes()) if (Math.abs(o.cx - F.x) < o.w * 0.7 + 20) hurt(o, ${lit(num(s.damage, 14, 0, 100000))}); } if (F.t > 2.4) P.fx = null; }`,
+        `else { if (!F.done) { F.done = true; for (const o of game.all(${mine})) { const t = o.vars._m; if (t) { t.hp = Math.min(t.hpMax, t.hp + ${lit(num(s.damage, 14, 0, 100000) * 4)}); o.vars.hp = t.hp; game.pop("💚", o.cx, o.y, "#5ee86a"); } } } if (F.t > 0.8) P.fx = null; }`,
         '}',
       ))], undefined),
       event('message', [code(lines(
@@ -63,18 +63,17 @@ export const pilotPower: BehaviourDef = {
       ))], 'fire power'),
       event('draw', [code(lines(
         'const P = self.vars._pp; const F = P && P.fx; if (!F) return;',
-        kind === 'drone strike'
-          ? 'for (let i = 0; i < 4; i++) draw.text("🚁", ((F.t * 260 + i * 220) % (game.width + 80)) - 40, 30 + (i % 2) * 36, { size: 30, align: "center", valign: "middle" });'
-          : kind === 'orbital laser'
-            ? 'draw.alpha = 0.8; draw.rect(F.x - 7, 0, 14, game.height, "#ff5a5a", true); draw.alpha = 1; draw.rect(F.x - 2, 0, 4, game.height, "#ffffff", true); draw.text("🛰", F.x, 14, { size: 26, align: "center", valign: "middle" });'
-            : 'draw.alpha = Math.max(0, 0.5 - F.t * 0.6); draw.rect(0, 0, game.width, game.height, "#5ee86a", true); draw.alpha = 1;',
+        `const K = ${K};`,
+        'if (K === "drone strike") for (let i = 0; i < 4; i++) draw.text("🚁", ((F.t * 260 + i * 220) % (game.width + 80)) - 40, 30 + (i % 2) * 36, { size: 30, align: "center", valign: "middle" });',
+        'else if (K === "orbital laser") { draw.alpha = 0.8; draw.rect(F.x - 7, 0, 14, game.height, "#ff5a5a", true); draw.alpha = 1; draw.rect(F.x - 2, 0, 4, game.height, "#ffffff", true); draw.text("🛰", F.x, 14, { size: 26, align: "center", valign: "middle" }); }',
+        'else { draw.alpha = Math.max(0, 0.5 - F.t * 0.6); draw.rect(0, 0, game.width, game.height, "#5ee86a", true); draw.alpha = 1; }',
       ))]),
       ...(bool(s.meter) ? [event('drawGui', [code(lines(
         '// 🧑‍✈️ Pilot power: the meter',
         'const P = self.vars._pp; if (!P) return;',
         'const W = game.width, H = game.height, bw = Math.min(220, W * 0.5), x = (W - bw) / 2, y = H - 22;',
         'draw.rect(x, y, bw, 10, "#000000aa", true); draw.rect(x, y, bw * P.c, 10, P.c >= 1 ? "#ffd34d" : "#4da6ff", true);',
-        `draw.text(P.c >= 1 ? "⚡ POWER READY: ${kind}" : "${kind}", W / 2, y - 10, { size: 13, colour: "#ffffff", align: "center", valign: "middle", font: "rounded", outline: "#000000", outlineW: 3 });`,
+        `const K = ${K}; draw.text(P.c >= 1 ? "⚡ POWER READY: " + K : K, W / 2, y - 10, { size: 13, colour: "#ffffff", align: "center", valign: "middle", font: "rounded", outline: "#000000", outlineW: 3 });`,
       ))])] : []),
     ];
   },
