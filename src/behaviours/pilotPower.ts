@@ -19,7 +19,7 @@ export const pilotPower: BehaviourDef = {
   what: 'A special move that charges during the fight and fires on a message: drone strike, orbital laser or heal pulse.',
   words: 'pilot power ultimate special ability drone strike orbital laser heal pulse charge meter craft clash',
   help: [
-    'It charges over time (and a little when your machines hit). When the meter is full, send it 📨 "fire power" (a button’s When pressed) and the power goes off: 🚁 drones hit every foe machine several times, 🛰 a laser beam sweeps across and burns everything on its line, 💚 a pulse heals your machines.',
+    'It charges over time. When the meter is full, send it 📨 "fire power" (a button’s When pressed) and the power goes off: 🚁 drones hit every foe machine several times, 🛰 a laser beam sweeps across and burns everything on its line, 💚 a pulse heals your machines.',
     'The meter is drawn at the bottom of the screen. game.vars.powerReady is true when it is full.',
   ],
   settings: [
@@ -49,8 +49,8 @@ export const pilotPower: BehaviourDef = {
         kind === 'drone strike'
           ? `  const every = 0.45; while (F.t >= F.n * every && F.n < ${Math.round(num(s.hits, 3, 1, 20))}) { F.n++; for (const o of foes()) hurt(o, ${lit(num(s.damage, 14, 0, 100000))}); }\n  if (F.n >= ${Math.round(num(s.hits, 3, 1, 20))} && F.t > F.n * every + 0.3) P.fx = null;`
           : kind === 'orbital laser'
-            ? `  F.x = F.x0 + (F.t / 1.6) * (F.x1 - F.x0); F.tick = (F.tick || 0) - game.dt;\n  if (F.tick <= 0) { F.tick = 0.15; for (const o of foes()) if (Math.abs(o.cx - F.x) < o.w * 0.7 + 20) hurt(o, ${lit(num(s.damage, 14, 0, 100000) / 2)}); }\n  if (F.t > 1.6) P.fx = null;`
-            : `  if (!F.done) { F.done = true; for (const o of game.all(${mine})) { const t = o.vars._m; if (t) { t.hp = Math.min(t.hpMax, t.hp + ${lit(num(s.damage, 14, 0, 100000) * 2)}); o.vars.hp = t.hp; game.pop("💚", o.cx, o.y, "#5ee86a"); } } }\n  if (F.t > 0.8) P.fx = null;`,
+            ? `  F.x = F.x0 + (F.t / 2.4) * (F.x1 - F.x0); F.tick = (F.tick || 0) - game.dt;\n  if (F.tick <= 0) { F.tick = 0.15; for (const o of foes()) if (Math.abs(o.cx - F.x) < o.w * 0.7 + 20) hurt(o, ${lit(num(s.damage, 14, 0, 100000))}); }\n  if (F.t > 2.4) P.fx = null;`
+            : `  if (!F.done) { F.done = true; for (const o of game.all(${mine})) { const t = o.vars._m; if (t) { t.hp = Math.min(t.hpMax, t.hp + ${lit(num(s.damage, 14, 0, 100000) * 4)}); o.vars.hp = t.hp; game.pop("💚", o.cx, o.y, "#5ee86a"); } } }\n  if (F.t > 0.8) P.fx = null;`,
         '}',
       ))], undefined),
       event('message', [code(lines(
