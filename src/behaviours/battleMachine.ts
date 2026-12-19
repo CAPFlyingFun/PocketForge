@@ -75,7 +75,10 @@ function stepCode(s: Settings): string {
     world ? lines(
       `// 🪏 the saws chew the ground ahead of it`,
       'm.dig -= game.dt;',
-      `if (m.parts.saw && m.dig <= 0) { m.dig = ${lit(num(s.digEvery, 0.25, 0.05, 5))}; const w = game.all(${q(world)})[0]; if (w && w.vars.dig) { const fx = self.cx + (self.vars.facing || 1) * self.w * 0.6; w.vars.dig(fx, self.cy); if (m.parts.saw > 1) w.vars.dig(fx, self.cy + self.h * 0.4); } }`,
+      `if (m.parts.saw && m.dig <= 0) { m.dig = ${lit(num(s.digEvery, 0.25, 0.05, 5))}; const w = game.all(${q(world)})[0]; if (w && w.vars.dig) { const fx = self.cx + (self.vars.facing || 1) * self.w * 0.6; w.vars.dig(fx, self.cy); m.chunks = m.chunks || []; for (let i = 0; i < 4; i++) m.chunks.push({ x: fx, y: self.cy, vx: (Math.random() - 0.3 * (self.vars.facing || 1)) * 90, vy: -60 - Math.random() * 90, life: 0.7 + Math.random() * 0.4, c: Math.random() < 0.25 ? "#5fae3a" : (Math.random() < 0.5 ? "#7a5230" : "#9a6b3c"), s: 2 + Math.random() * 3 }); if (m.parts.saw > 1) w.vars.dig(fx, self.cy + self.h * 0.4); } }`,
+    ) : '',
+    world ? lines(
+      'if (m.chunks) { for (const k of m.chunks) { k.life -= game.dt; k.vy += 420 * game.dt; k.x += k.vx * game.dt; k.y += k.vy * game.dt; } m.chunks = m.chunks.filter((k) => k.life > 0); }',
     ) : '',
   );
 }
@@ -87,6 +90,7 @@ function drawCode(s: Settings): string {
     `const ICON = ${JSON.stringify(PART_ICONS)}, f = self.vars.facing || 1;`,
     'const z = Math.max(10, self.h * 0.45);',
     `${text(s.digInto) ? 'if (self.emoji) draw.text(self.emoji, self.cx, self.cy, { size: self.h * 0.85, align: "center", valign: "middle" });' : ''}`,
+    'if (m.chunks) for (const k of m.chunks) { draw.alpha = Math.min(1, k.life * 2); draw.rect(k.x, k.y, k.s, k.s, k.c, true); } draw.alpha = 1;',
     'if (m.parts.saw) draw.text(ICON.saw, self.cx + f * self.w * 0.55, self.cy, { size: z, align: "center", valign: "middle" });',
     'if (m.parts.hammer) draw.text(ICON.hammer, self.cx + f * self.w * 0.45, self.y, { size: z, align: "center", valign: "middle" });',
     'if (m.parts.spikes) draw.text(ICON.spikes, self.cx - f * self.w * 0.55, self.cy, { size: z * 0.8, align: "center", valign: "middle" });',
