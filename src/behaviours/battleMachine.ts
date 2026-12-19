@@ -27,7 +27,9 @@ export function parseParts(v: string): Record<string, number> {
 function createCode(s: Settings): string {
   return lines(
     '// 🤖 Battle machine: its stats come from its parts',
-    `const P = ${JSON.stringify(parseParts(text(s.parts)))}; const g = (k) => P[k] || 0;`,
+    bool(s.fromBuilder)
+      ? `const P = Object.assign({}, (game.vars.builtParts && Object.keys(game.vars.builtParts).length) ? game.vars.builtParts : ${JSON.stringify(parseParts(text(s.parts)))}); const g = (k) => P[k] || 0;`
+      : `const P = ${JSON.stringify(parseParts(text(s.parts)))}; const g = (k) => P[k] || 0;`,
     `const LV = ${text(s.levelStat) ? `Math.max(1, game.total(${q(text(s.levelStat))}))` : '1'};`,
     'const weight = 4 + g("body") * 2 + g("armor") * 3 + g("engine") * 2 + g("wheels") + g("saw") * 2 + g("spikes") + g("hammer") * 4 + g("shield");',
     'const m = {',
@@ -111,6 +113,7 @@ export const battleMachine: BehaviourDef = {
   settings: [
     { key: 'foe', label: 'Fights the node', kind: 'object', default: 'Enemy' },
     { key: 'parts', label: 'Parts (name:count, …)', kind: 'text', default: 'wheels:2, saw:2, armor:1', hint: 'wheels saw spikes hammer armor engine shield body' },
+    { key: 'fromBuilder', label: 'Use the machine built in the 🧰 builder', kind: 'bool', default: false },
     { key: 'levelStat', label: 'Level from the stat', kind: 'text', default: '', blank: 'none' },
     { key: 'baseHp', label: 'Base health', kind: 'number', default: 40, min: 1, max: 100000 },
     { key: 'baseSpeed', label: 'Base speed', kind: 'number', default: 40, min: 1, max: 1000 },
