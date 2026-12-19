@@ -352,6 +352,17 @@ export const BEHAVIOURS: PackPart = {
       says: 'make it a racer on the {track}',
       tests: [['make it a racer on the track', { track: 'Track' }], ['make it race on the track', { track: 'Track' }]],
     }),
+    bh('battleMachine', 1, {
+      phrases: [`make ${IT} a battle machine [that fights the {foe}]`, `make ${IT} a (fighting|battle) (machine|bot) [against [the] {foe}]`],
+      slots: { foe: s('node', { default: 'Enemy' }) },
+      says: 'make it a battle machine that fights the {foe}',
+      tests: [['make it a battle machine that fights the rock', { foe: 'Rock' }], ['make it a battle bot against the rock', { foe: 'Rock' }]],
+    }),
+    bh('arenaBattle', 1, {
+      phrases: [`make ${IT} (the|an) (arena|battle arena)`],
+      says: 'make it the arena',
+      tests: [['make it the arena', {}], ['make it a battle arena', {}]],
+    }),
     bh('joint', 1, {
       phrases: [`hang ${IT} from [the] {to} [(by|on) a rope]`, `(tie|join|attach) ${IT} to [the] {to} (with|by) a rope`],
       slots: { to: s('node') },

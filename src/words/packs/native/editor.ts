@@ -149,6 +149,8 @@ const OFF: [id: string, called: string, test: string][] = [
   ['turnBattler', '(turn battler|turn battle unit)', 'remove the turn battler from the rock'],
   ['battleWaves', '(turn battle waves|battle waves)', 'remove the turn battle waves from the rock'],
   ['raceTrack', '(race track|racetrack)', 'remove the race track from the rock'],
+  ['battleMachine', '(battle machine|machine)', 'remove the battle machine from the rock'],
+  ['arenaBattle', '(arena|battle arena)', 'remove the arena from the rock'],
   ['racer', '(racer|racing)', 'remove the racer from the rock'],
   // ⚔️ the Battle Bag presets
   ['bagSpawner', 'bag spawner', 'remove the bag spawner from the rock'],

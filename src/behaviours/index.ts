@@ -50,6 +50,7 @@ import { trashCan } from './trashCan';
 import { bagTotals } from './bagTotals';
 import { laneBase } from './laneBase';
 import { raceTrack, racer } from './raceTrack';
+import { battleMachine, arenaBattle } from './battleMachine';
 import { physicsBody } from './physicsBody';
 import { gate } from './gate';
 import { turnBattler } from './turnBattler';
@@ -144,10 +145,12 @@ export const BEHAVIOURS: BehaviourDef[] = [
   turnBattler, battleWaves,
   // 🏁 lane races: a track with sections and hazards, racers and rivals
   raceTrack, racer,
+  // 🤖 machines built from parts that fight by themselves
+  battleMachine, arenaBattle,
 ];
 export const BEHAVIOUR_MAP: Record<string, BehaviourDef> = Object.fromEntries(BEHAVIOURS.map((b) => [b.id, b]));
 /** The picker's groups, in order (a behaviour in a group that isn't here is listed after them). */
-export const BEHAVIOUR_GROUPS = ['👆 Touch & placing', '🏃 Moving', '🎱 Physics', '🧠 Thinking (AI)', '❤️ Health & fighting', '✨ Looks & effects', '🎒 Items', '⚔️ Lane battles & bags', '⚔️ Turn battles', '🏁 Racing'];
+export const BEHAVIOUR_GROUPS = ['👆 Touch & placing', '🏃 Moving', '🎱 Physics', '🧠 Thinking (AI)', '❤️ Health & fighting', '✨ Looks & effects', '🎒 Items', '⚔️ Lane battles & bags', '⚔️ Turn battles', '🏁 Racing', '🤖 Machine battles'];
 
 // ------------------------------------------------------------
 // A node's behaviours
